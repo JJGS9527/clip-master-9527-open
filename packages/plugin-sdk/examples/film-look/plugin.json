@@ -1,0 +1,82 @@
+{
+  "$schema": "../../schema/plugin.schema.json",
+  "id": "com.example.film-look",
+  "name": "胶片质感示例",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "description": "示例插件：一个带颗粒和暗角的胶片调色着色器，加一个暖调 LUT。",
+  "author": {
+    "name": "剪辑高手9527 示例"
+  },
+  "license": "MIT",
+  "contributes": {
+    "effects": [
+      {
+        "id": "film",
+        "name": "胶片质感",
+        "description": "偏色 + 颗粒 + 暗角",
+        "category": "color",
+        "shader": "shaders/film.frag",
+        "params": [
+          {
+            "key": "amount",
+            "label": "强度",
+            "type": "range",
+            "min": 0,
+            "max": 1,
+            "step": 0.01,
+            "default": 0.6
+          },
+          {
+            "key": "tint",
+            "label": "偏色",
+            "type": "color",
+            "default": "#ffd9a0"
+          },
+          {
+            "key": "grain",
+            "label": "颗粒",
+            "type": "toggle",
+            "default": true
+          },
+          {
+            "key": "vignette",
+            "label": "暗角",
+            "type": "range",
+            "min": 0,
+            "max": 1,
+            "step": 0.01,
+            "default": 0.35
+          },
+          {
+            "key": "look",
+            "label": "影调",
+            "type": "select",
+            "default": "soft",
+            "options": [
+              {
+                "value": "soft",
+                "label": "柔和"
+              },
+              {
+                "value": "punchy",
+                "label": "浓郁"
+              },
+              {
+                "value": "faded",
+                "label": "褪色"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "luts": [
+      {
+        "id": "warm",
+        "name": "暖调 LUT",
+        "file": "luts/warm.cube"
+      }
+    ]
+  }
+}

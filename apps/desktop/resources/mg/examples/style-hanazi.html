@@ -1,0 +1,51 @@
+<!doctype html>
+<!--
+  改编自 mg-styles-15（MIT，Copyright (c) 2026 Vincentwei1021）demos/18-hanazi：综艺花字 · 喵呜日记 EP.07。
+  已修改：资源路径换成本地库（kb-mg://lib/mg/styles/hanazi/）、去掉 importmap、内联脚本挪到同目录 inline-*.js、
+         字体换成随程序分发的 OFL / Apache 字体（HarmonyOS Sans / 阿里巴巴普惠体 / 阿里妈妈数黑体 / 资源圆体 → 思源黑体），主要文字改成参数。
+  模板：综艺花字（1080×1920，10 秒，原片 30 fps）。每一帧都是原片的 renderAt(t)：排版、节奏、镜头、声音都是调好的成品，只换文字。
+  样子：竖屏综艺 vlog：三张猫咪照片快切，每个镜头配一组立体描边花字（今日份快乐、空气突然安静、前方高能、震惊！！、绝绝子、下期见～），电池充电、发量检测仪表、印章、节目徽章、集中线、糖果擦屏
+  改不了：三张猫咪照片（内容是猫的综艺 vlog）
+  参数：title 开场大花字（正好 5 个字） / aside1 旁白小字第一行（最多 8 个字） / aside2 旁白小字第二行（最多 12 个字） / charging 电池下面的字（最多 6 个字） / charged 充满时的字（最多 5 个字） / quiet 第二个镜头的竖排字（正好 6 个字） / guest 嘉宾牌（正好 4 个字） / name 嘉宾名（正好 2 个字） / role 嘉宾名下面的飘带（正好 4 个字） / warn 警告横幅（正好 4 个字） / shock 高潮大字（正好 4 个字） / subline 高潮下面的一行（正好 8 个字） / meter 仪表上的标签（正好 4 个字） / meterLow 仪表左边（正好 2 个字） / meterHigh 仪表右边（正好 2 个字） / bao 仪表旁的大字（正好 3 个字） / jue 结尾大字（正好 3 个字） / bye 结尾第二行（正好 4 个字） / stamp1 印章上行（正好 3 个字） / stamp2 印章下行（正好 2 个字） / stampEn 印章外圈英文（最多 14 个字） / show 节目徽章名（最多 4 个字） / ep 徽章上的集数（最多 5 个字） / audio 原片声音：true 要（默认）/ false 不要 / 数字 = 音量 dB（如 -10，垫在旁白下面）
+  桥接：kb-mg://lib/mg/styles/_shared/bridge.js 把 window.renderAt(t) 接到 MG 运行时（MG.onRender + MG.delay），window.__ready 当准备完成。
+-->
+<html><head>
+<script src="kb-mg://lib/mg/styles/_shared/bridge.js" data-style="hanazi" data-size="1080x1920" data-seconds="10"></script><meta charset="utf-8">
+<link rel="stylesheet" href="kb-mg://lib/mg/styles/hanazi/fonts.css">
+<style>
+html,body{margin:0;background:#000;overflow:hidden}
+#stage{position:relative;width:1080px;height:1920px;overflow:hidden;background:#1b1b22}
+.shot{position:absolute;left:0;top:0;width:1080px;height:1920px;overflow:hidden;transform-origin:540px 960px}
+.shot img{position:absolute;left:0;top:0;transform-origin:0 0;max-width:none}
+.ear{visibility:hidden}
+#cardwrap{position:absolute;left:0;top:0;width:1080px;height:1920px;transform-origin:0 0}
+#cardborder{position:absolute;background:#fff;border-radius:36px}
+#vig{position:absolute;left:0;top:0;width:1080px;height:1920px;pointer-events:none;
+  background:radial-gradient(ellipse 80% 62% at 50% 46%, rgba(0,0,0,0) 58%, rgba(28,8,30,.42) 100%)}
+#flash{position:absolute;left:0;top:0;width:1080px;height:1920px;background:#fff;opacity:0}
+#grain{position:absolute;left:0;top:0;width:1080px;height:1920px;background:url(kb-mg://lib/mg/styles/_shared/textures/grain/grain_fine_2048.png);
+  mix-blend-mode:overlay;opacity:.09;pointer-events:none}
+svg{position:absolute;left:0;top:0;overflow:visible}
+#sun{position:absolute;left:0;top:0;width:1080px;height:1920px;mix-blend-mode:screen;background:radial-gradient(circle at 92% 6%, rgba(255,236,170,.85) 0, rgba(255,196,110,.35) 22%, rgba(255,170,90,0) 55%)}
+#cutw{position:absolute;left:0;top:0;width:1080px;height:1920px;transform-origin:540px 1420px}
+</style></head>
+<body>
+<div id="stage">
+  <svg id="bg" width="1080" height="1920" viewBox="0 0 1080 1920"></svg>
+  <div id="s1" class="shot"><img id="i1" src="kb-mg://lib/mg/styles/hanazi/assets/white_dof.jpg"><img id="e6" class="ear" src="kb-mg://lib/mg/styles/hanazi/assets/white_ear6.png"><img id="e11" class="ear" src="kb-mg://lib/mg/styles/hanazi/assets/white_ear11.png"><img id="e16" class="ear" src="kb-mg://lib/mg/styles/hanazi/assets/white_ear16.png"><div id="sun"></div></div>
+  <div id="s2" class="shot"><img id="i2" src="kb-mg://lib/mg/styles/hanazi/assets/grey_r2.jpg"></div>
+  <div id="cardwrap">
+    <div id="cardborder"></div>
+    <div id="s3" class="shot">
+      <img id="i3" src="kb-mg://lib/mg/styles/hanazi/assets/tux_r1.jpg"><canvas id="zb" width="1080" height="1920" style="position:absolute;left:0;top:0;filter:saturate(1.2) contrast(1.06)"></canvas>
+      <svg id="rays" width="1080" height="1920" viewBox="0 0 1080 1920"></svg>
+      <div id="cutw"><img id="hL06" src="kb-mg://lib/mg/styles/hanazi/assets/hero_L06.png"><img id="hL12" src="kb-mg://lib/mg/styles/hanazi/assets/hero_L12.png"><img id="hB0" src="kb-mg://lib/mg/styles/hanazi/assets/hero_B0.png"><img id="hB1" src="kb-mg://lib/mg/styles/hanazi/assets/hero_B1.png"><img id="hB2" src="kb-mg://lib/mg/styles/hanazi/assets/hero_B2.png"><img id="hL135" src="kb-mg://lib/mg/styles/hanazi/assets/hero_L135.png"></div>
+    </div>
+  </div>
+  <div id="vig"></div>
+  <svg id="fx" width="1080" height="1920" viewBox="0 0 1080 1920"></svg>
+  <div id="flash"></div>
+  <div id="grain"></div>
+</div>
+<script src="kb-mg://lib/mg/styles/hanazi/inline-0.js"></script>
+</body></html>

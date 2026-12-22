@@ -1,0 +1,151 @@
+<!--
+  改编自 HyperFrames（Apache-2.0，HeyGen）registry/blocks/mk-line-graph/mk-line-graph.html，
+  已修改：改成 MG 场景片段（本地 GSAP、MG.add、MG.params 代替内置 CONFIG），原版是透明叠加层——这里给一个暗色舞台（可自定义背景）+ 标题 / 副标题 / 角注 + 细颗粒，
+  中文默认文案与中文字体，数据改 JSON（series 为 [{name,values,color?}] 数组，xLabels 数组），刻度 / 标签随任意数据自适应。
+  模板：多序列折线图（1920×1080，7 秒）
+  样子：1–2 条折线从左向右画出，端点圆点依次弹出、数值标签骑在描线前沿；坐标轴比标签更淡（层级清晰）；下方图例；停留期端点轻呼吸
+  参数：series 序列数组 [{name,values,color?}] / xLabels X 轴标签数组 / title 标题 / subtitle 副标题 / unit 数值单位 /
+        showValues 显示数值 true|false / note 角注 / accent 主色 / accent2 第二序列色 / bg 背景色
+-->
+<style>
+  :root {
+    --bg: #0c1016;
+    --ink: #eef2f8;
+    --ink-dim: #8b93a7;
+    --accent: #4aa8ff;
+    --accent2: #45d6c8;
+    --axis: rgba(238, 242, 248, 0.22);
+    --sans: "Noto Sans SC", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --num: "Bahnschrift", "DIN Alternate", "Segoe UI", "Noto Sans SC", sans-serif;
+  }
+  body { background: var(--bg); }
+  #stage { position: absolute; inset: 0; overflow: hidden; background: var(--bg); font-family: var(--sans); color: var(--ink); }
+  #glow { position: absolute; inset: -12%;
+    background: radial-gradient(120% 90% at 30% 26%, color-mix(in srgb, var(--bg) 70%, var(--accent)) 0%, var(--bg) 60%); }
+  .title { position: absolute; left: 120px; top: 96px; font: 900 60px/1.05 var(--sans); letter-spacing: .01em; }
+  .sub { position: absolute; left: 124px; top: 176px; font: 500 30px/1.3 var(--sans); color: var(--ink-dim); }
+  #svg { position: absolute; inset: 0; }
+  #labels { position: absolute; inset: 0; pointer-events: none; }
+  .mk-value { position: absolute; font: 600 30px/38px var(--num); color: var(--ink); font-variant-numeric: tabular-nums;
+    transform: translate(-50%, 0); white-space: nowrap; }
+  .mk-xlabel { position: absolute; font: 400 26px/1 var(--sans); color: var(--ink-dim); transform: translateX(-50%); white-space: nowrap; }
+  .mk-legend { position: absolute; display: flex; gap: 40px; }
+  .mk-legend-item { display: flex; align-items: center; gap: 12px; font: 500 30px/1 var(--sans); color: var(--ink-dim); }
+  .mk-legend-dot { width: 14px; height: 14px; border-radius: 50%; }
+  .note { position: absolute; left: 124px; bottom: 60px; font: 400 24px/1 var(--sans); color: var(--ink-dim); letter-spacing: .06em; }
+  .note:empty { display: none; }
+  #grain { position: absolute; inset: 0; opacity: .05; mix-blend-mode: overlay; pointer-events: none; }
+</style>
+<div id="stage">
+  <div id="glow"></div>
+  <div class="title" id="title"></div>
+  <div class="sub" id="sub"></div>
+  <svg id="svg" viewBox="0 0 1920 1080"></svg>
+  <div id="labels"></div>
+  <div class="note" id="note"></div>
+  <svg id="grain" width="100%" height="100%">
+    <filter id="gn"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" seed="4" /><feColorMatrix type="saturate" values="0" /></filter>
+    <rect width="100%" height="100%" filter="url(#gn)" />
+  </svg>
+</div>
+<script src="kb-mg://lib/gsap/dist/gsap.min.js"></script>
+<script>
+  const P = MG.params
+  const { duration: D } = MG.config
+  const NS = 'http://www.w3.org/2000/svg'
+  const $ = (s) => document.querySelector(s)
+  const css = document.documentElement.style
+  if (P.accent) css.setProperty('--accent', P.accent)
+  if (P.accent2) css.setProperty('--accent2', P.accent2)
+  if (P.bg) css.setProperty('--bg', P.bg)
+  const accent = getComputedStyle($('#stage')).getPropertyValue('--accent').trim()
+  const accent2 = getComputedStyle($('#stage')).getPropertyValue('--accent2').trim()
+  const unit = P.unit ?? ''
+  // 数据：series = [{name, values, color?}]；任意 1–2 条序列、任意长度
+  let series = Array.isArray(P.series) && P.series.length ? P.series : [
+    { name: '销售额', values: [12, 26, 22, 38, 44, 58] },
+    { name: '订单数', values: [8, 14, 18, 16, 28, 36] }
+  ]
+  series = series.slice(0, 2).map((s) => ({ name: s.name ?? '', values: (s.values || []).map(Number), color: s.color || null }))
+  const n = Math.max(...series.map((s) => s.values.length))
+  series.forEach((s) => { while (s.values.length < n) s.values.push(0) })
+  const xLabels = Array.isArray(P.xLabels) && P.xLabels.length ? P.xLabels.map(String) : ['1 月', '2 月', '3 月', '4 月', '5 月', '6 月']
+  const showValues = !(P.showValues === false || P.showValues === 'false')
+  $('#title').textContent = P.title ?? '上半年增长走势'
+  $('#sub').textContent = P.subtitle ?? '某平台月度数据（示例数据）'
+  $('#note').textContent = P.note ?? '数据来源：示例数据，仅作演示'
+  series[0].color = series[0].color || accent
+  series[1] && (series[1].color = series[1].color || accent2)
+  // 绘图区随序列长度稍作留白；纵轴 0..max*1.15
+  const A = { x: 180, y: 300, w: 1560, h: 480 }
+  let max = 0; series.forEach((s) => s.values.forEach((v) => { if (v > max) max = v }))
+  max = (max || 1) * 1.15
+  const px = (i) => A.x + (n === 1 ? 0.5 : i / (n - 1)) * A.w
+  const py = (v) => A.y + A.h - (v / max) * A.h
+  const svg = $('#svg'), labels = $('#labels')
+  const el = (t, a, p) => { const e = document.createElementNS(NS, t); for (const k in a) e.setAttribute(k, a[k]); (p || svg).appendChild(e); return e }
+  // 基线轴
+  const axis = el('line', { class: 'mk-lg-axis', x1: A.x - 20, y1: A.y + A.h, x2: A.x + A.w + 20, y2: A.y + A.h, stroke: 'var(--axis)', 'stroke-width': 2 })
+  const paths = [], dotEls = [], valEls = []
+  const fmt = (v) => (Number.isInteger(v) ? String(v) : v.toFixed(1)) + unit
+  series.forEach((s, si) => {
+    const color = s.color
+    const d = s.values.map((v, i) => (i === 0 ? 'M' : 'L') + px(i) + ' ' + py(v)).join(' ')
+    const path = el('path', { d, fill: 'none', stroke: color, 'stroke-width': 5, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' })
+    paths.push(path)
+    s.values.forEach((v, i) => {
+      const dot = el('circle', { cx: px(i), cy: py(v), r: 9, 'stroke-width': 4, fill: 'var(--bg)', stroke: color })
+      dotEls.push({ el: dot, si, i })
+      if (showValues) {
+        const below = si > 0, GAP = 22
+        const val = document.createElement('div'); val.className = 'mk-value'; val.textContent = fmt(v)
+        val.style.left = px(i) + 'px'; val.style.top = py(v) + (below ? GAP : -(GAP + 38)) + 'px'
+        labels.appendChild(val); valEls.push({ el: val, si, i })
+      }
+    })
+  })
+  // X 轴标签 + 图例
+  xLabels.slice(0, n).forEach((t, i) => {
+    const xl = document.createElement('div'); xl.className = 'mk-xlabel'; xl.textContent = t
+    xl.style.left = px(i) + 'px'; xl.style.top = (A.y + A.h + 26) + 'px'; xl.id = 'xl-' + i; labels.appendChild(xl)
+  })
+  const legend = document.createElement('div'); legend.className = 'mk-legend'
+  legend.style.left = A.x + 'px'; legend.style.top = (A.y + A.h + 92) + 'px'
+  series.forEach((s) => {
+    const item = document.createElement('div'); item.className = 'mk-legend-item'
+    const dot = document.createElement('span'); dot.className = 'mk-legend-dot'; dot.style.background = s.color
+    item.appendChild(dot); item.appendChild(document.createTextNode(s.name)); legend.appendChild(item)
+  })
+  labels.appendChild(legend)
+  // 时间线（原版：轴 + X 标签先落，逐序列描线 1.3s，圆点 / 数值骑前沿）
+  const tl = gsap.timeline({ paused: true })
+  const DRAW = Math.min(1.3, D * 0.28)
+  gsap.set([axis, legend], { opacity: 0 })
+  gsap.set(['#title', '#sub'], { opacity: 0, y: 24 })
+  tl.to('#title', { opacity: 1, y: 0, duration: 0.6, ease: 'expo.out' }, 0.1)
+  tl.to('#sub', { opacity: 1, y: 0, duration: 0.55, ease: 'power2.out' }, 0.25)
+  tl.to(axis, { opacity: 1, duration: 0.5, ease: 'power2.out' }, 0.2)
+  xLabels.slice(0, n).forEach((t, i) => { const xl = $('#xl-' + i); gsap.set(xl, { opacity: 0, y: 10 }); tl.to(xl, { opacity: 1, y: 0, duration: 0.4, ease: 'power2.out' }, 0.25 + i * 0.05) })
+  let lastAt = 0
+  series.forEach((s, si) => {
+    const t0 = 0.5 + si * 0.35, path = paths[si], len = path.getTotalLength()
+    gsap.set(path, { strokeDasharray: len, strokeDashoffset: len })
+    tl.to(path, { strokeDashoffset: 0, duration: DRAW, ease: 'power2.inOut' }, t0)
+    s.values.forEach((v, i) => {
+      const td = t0 + (n === 1 ? 0 : i / (n - 1)) * DRAW * 0.92
+      lastAt = Math.max(lastAt, td)
+      const dot = dotEls.find((d) => d.si === si && d.i === i).el
+      gsap.set(dot, { scale: 0, transformOrigin: '50% 50%' })
+      tl.to(dot, { scale: 1, duration: 0.35, ease: 'back.out(1.2)' }, td)
+      if (showValues) { const val = valEls.find((d) => d.si === si && d.i === i).el; gsap.set(val, { opacity: 0, y: 8 }); tl.to(val, { opacity: 1, y: 0, duration: 0.35, ease: 'power2.out' }, td + 0.06) }
+    })
+  })
+  tl.to(legend, { opacity: 1, duration: 0.5, ease: 'power2.out' }, lastAt + 0.2)
+  tl.from('#note', { opacity: 0, duration: 0.5, ease: 'power2.out' }, lastAt + 0.35)
+  // 停留期：最后序列端点轻呼吸（不静止到底）+ 背景光漂移
+  const lastDot = dotEls[dotEls.length - 1]?.el
+  const holdStart = lastAt + 0.6, drift = Math.max(0, D - holdStart - 0.3)
+  if (drift > 0.2 && lastDot) tl.to(lastDot, { attr: { r: 13 }, duration: drift / 2, ease: 'sine.inOut', yoyo: true, repeat: 1, transformOrigin: '50% 50%' }, holdStart)
+  tl.fromTo('#glow', { scale: 1, xPercent: 0 }, { scale: 1.08, xPercent: 3, duration: D, ease: 'sine.inOut' }, 0)
+  MG.add(tl)
+</script>

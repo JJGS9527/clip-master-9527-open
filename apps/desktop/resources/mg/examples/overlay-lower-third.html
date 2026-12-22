@@ -1,0 +1,69 @@
+<!--
+  示例：透明叠加层 · 人名条（任意画幅，默认 1920×1080，5 秒，transparent: true）
+  用法：write_mg_scene 传 transparent: true；渲染成带透明通道的视频，render_mg_scene place=at 放到人物出场的时间点，自动叠在主画面上方
+  技法：尺寸全用 vmin（按短边缩放）——横屏竖屏同一份代码；竖屏自动抬高避开平台底部界面；
+        强调色竖条生长 → 底板从竖条里「拉」出来 → 文字逐行遮罩上移 → 下划线画出 → 停留期光扫 → 出场比入场快
+  规则：不给 html / body 背景；底板用半透明深色（叠到亮画面、暗画面上都看得清）；
+        声音只给一两个轻音效（-12 dB 以下），不放配乐——片段叠在人声上
+-->
+<style>
+  :root { --accent: #ffd23a; --panel: rgba(12, 14, 22, .78); --text: #ffffff; --dim: rgba(255,255,255,.72);
+    --sans: "Noto Sans SC", "Microsoft YaHei", sans-serif; --num: "Bahnschrift", "Segoe UI", sans-serif; }
+  #lt { position: absolute; left: 6vw; bottom: 11vh; display: flex; align-items: stretch; }
+  .bar { width: 1.1vmin; background: var(--accent); border-radius: .4vmin; transform-origin: 50% 100%; }
+  .panel { position: relative; overflow: hidden; margin-left: 1.2vmin; padding: 2.2vmin 4.4vmin 2.4vmin 3vmin; background: var(--panel);
+    border-radius: 0 1.6vmin 1.6vmin 0; transform-origin: 0 50%; box-shadow: 0 1.5vmin 4vmin rgba(0,0,0,.35); }
+  .mask { overflow: hidden; }
+  .name { font: 900 7.2vmin/1.15 var(--sans); color: var(--text); letter-spacing: .04em; white-space: nowrap; }
+  .role { margin-top: .6vmin; font: 500 3vmin/1.3 var(--sans); color: var(--dim); letter-spacing: .08em; white-space: nowrap; }
+  .role b { color: var(--accent); font-weight: 700; }
+  .rule { height: .35vmin; margin-top: 1.6vmin; background: linear-gradient(90deg, var(--accent), rgba(255,210,58,0)); transform-origin: 0 50%; }
+  .chip { position: absolute; right: 2vmin; top: 2vmin; padding: .5vmin 1.2vmin; border-radius: 99px; font: 700 1.9vmin/1 var(--num); letter-spacing: .18em;
+    color: #111; background: var(--accent); }
+  .shine { position: absolute; top: -50%; left: -40%; width: 30%; height: 200%; transform: rotate(20deg); background: linear-gradient(90deg, transparent, rgba(255,255,255,.18), transparent); }
+</style>
+
+<div id="lt">
+  <div class="bar" id="bar"></div>
+  <div class="panel" id="panel">
+    <div class="chip" id="chip"></div>
+    <div class="mask"><div class="name" id="name"></div></div>
+    <div class="mask"><div class="role" id="role"></div></div>
+    <div class="rule" id="rule"></div>
+    <div class="shine" id="shine"></div>
+  </div>
+</div>
+
+<script src="kb-mg://lib/gsap/dist/gsap.min.js"></script>
+<script>
+  const P = MG.params
+  const { width: W, height: H, duration: D } = MG.config
+  const $ = (s) => document.querySelector(s)
+  $('#name').textContent = P.name || '林小满'
+  $('#role').innerHTML = P.role || '独立纪录片导演 · <b>拍了 12 年</b>'
+  $('#chip').textContent = P.tag || 'GUEST'
+  if (P.accent) document.documentElement.style.setProperty('--accent', P.accent)
+  // 竖屏：平台底部 15% 左右会被界面盖住，整体抬高
+  if (H > W) $('#lt').style.bottom = '24vh'
+
+  const OUT = D - 0.7 // 出场开始
+  const tl = gsap.timeline({ paused: true, defaults: { ease: 'power3.out' } })
+  tl.from('#bar', { scaleY: 0, duration: 0.35, ease: 'power3.out' }, 0.1)
+    .from('#panel', { scaleX: 0, duration: 0.55, ease: 'expo.out' }, 0.3)
+    .from('#name', { yPercent: 105, duration: 0.6, ease: 'expo.out' }, 0.45)
+    .from('#role', { yPercent: 110, duration: 0.55, ease: 'expo.out' }, 0.58)
+    .from('#rule', { scaleX: 0, duration: 0.7, ease: 'power2.inOut' }, 0.7)
+    .from('#chip', { scale: 0, opacity: 0, duration: 0.35, ease: 'back.out(2.5)' }, 0.9)
+    // 停留：光扫一次 + 强调条轻微呼吸
+    .fromTo('#shine', { left: '-40%' }, { left: '130%', duration: 1.1, ease: 'power2.inOut' }, 1.8)
+    .to('#bar', { opacity: 0.6, duration: 0.6, yoyo: true, repeat: 1, ease: 'sine.inOut' }, 2.6)
+    // 出场：文字先退，底板收回竖条，竖条最后缩没（.in，比入场快）
+    .to(['#name', '#role'], { yPercent: -110, duration: 0.3, ease: 'power3.in', stagger: 0.04 }, OUT)
+    .to(['#chip', '#rule'], { opacity: 0, duration: 0.2, ease: 'power1.in' }, OUT)
+    .to('#panel', { scaleX: 0, duration: 0.3, ease: 'power3.in' }, OUT + 0.18)
+    .to('#bar', { scaleY: 0, duration: 0.2, ease: 'power3.in' }, OUT + 0.42)
+  // 声音：叠在口播上，只给两个轻的（别抢人声）——底板拉出、收回
+  MG.sfx('swipe', { at: 0.38, gain: -12 })
+  MG.sfx('swipe', { at: OUT + 0.4, gain: -16 })
+  MG.add(tl)
+</script>

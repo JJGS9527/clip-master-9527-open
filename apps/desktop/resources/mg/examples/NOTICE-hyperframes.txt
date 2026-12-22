@@ -1,0 +1,109 @@
+HyperFrames — third-party notice / 第三方声明
+==============================================
+
+This directory contains files adapted from HyperFrames by HeyGen, Inc.
+本目录中文件名以 hf- 开头的 MG 场景模板改编自 HeyGen 的 HyperFrames。
+
+  Project : HyperFrames
+  Source  : https://github.com/heygen-com/hyperframes
+  Author  : HeyGen, Inc. — Copyright 2026 HeyGen, Inc.
+  License : Apache License, Version 2.0 (full text: LICENSE-hyperframes.txt in this directory)
+
+Modifications / 修改说明
+------------------------
+Every hf-*.html file listed below was MODIFIED from its HyperFrames original. Each file starts
+with a comment naming the original path (registry/...) and describing the changes. In general:
+每个 hf-*.html 文件开头的注释都写明了原始路径和具体改动，总体上：
+
+  - rewritten as an MG scene fragment for this app's renderer: local GSAP (kb-mg://lib/gsap) instead
+    of the CDN, MG.add(timeline) / MG.params / MG.config instead of the HyperFrames runtime
+    (window.__hyperframes.getVariables, data-composition-variables, data-start / data-duration clip
+    visibility, sub-compositions, container-query units);
+    改写为本软件的 MG 场景片段：本地 GSAP、MG.add / MG.params 代替 HyperFrames 运行时，去掉 clip 可见性与子合成；
+  - variables turned into template params with Chinese default texts, Chinese font stacks, hex colour params;
+    变量改为模板参数，中文默认文案与中文字体，颜色改为十六进制参数；
+  - layouts adapted (vw / vh / vmin, auto-fit for Chinese text, portrait adjustments), designed stages
+    added where the original is a bare primitive, timing envelopes adapted to the scene duration,
+    some features extended (e.g. CJK drum for split-flap-board, A/B panels for reveals, film grain on
+    light overlays).
+    版式、舞台、时长包络按本软件调整，部分功能有扩展（翻牌的中文字鼓、揭示转场的 A/B 面板、漏光的胶片颗粒等）。
+
+The file ../../../src/renderer/src/lib/mgDesignGuide.ts (MG_DESIGN_RULES, MG_TRANSITION_GUIDE,
+MG_PALETTES) paraphrases and adapts HyperFrames documentation (skills/hyperframes-creative/references,
+skills/hyperframes-creative/palettes, skills/hyperframes-animation/transitions); palette hex values are
+taken from skills/hyperframes-creative/palettes/*.md.
+apps/desktop/src/renderer/src/lib/mgDesignGuide.ts 的设计规范、转场建议与配色改编自 HyperFrames 的 skills 文档。
+
+hf-split-flap-board keeps the drum order that the HyperFrames block documents as taken from the
+scottbez1/splitflap project (Apache-2.0).
+
+Items that HyperFrames' CREDITS.md marks as contributed with third-party components or other licences
+(canopy-part-title, glass-shard-title, code-slice-hero, frost-sequence-camera-orbit, cuboid-carousel,
+orbit-card, wireframe-portal-title) were NOT ported. No HyperFrames images, video, audio, fonts or
+vendored libraries are included.
+
+Ported items / 移植清单（45）
+-----------------------------
+Lower thirds & overlays / 人名条与叠加层
+  hf-lt-kicker-name              <- registry/blocks/lt-kicker-name/lt-kicker-name.html
+  hf-lt-accent-underline         <- registry/blocks/lt-accent-underline/lt-accent-underline.html
+  hf-lt-bold-block               <- registry/blocks/lt-bold-block/lt-bold-block.html
+  hf-lt-clean-bar                <- registry/blocks/lt-clean-bar/lt-clean-bar.html
+  hf-lt-dark-card                <- registry/blocks/lt-dark-card/lt-dark-card.html
+  hf-lt-mask-reveal              <- registry/blocks/lt-mask-reveal/lt-mask-reveal.html
+  hf-lt-side-rule                <- registry/blocks/lt-side-rule/lt-side-rule.html
+  hf-lt-neon-border              <- registry/blocks/lt-neon-border/lt-neon-border.html
+  hf-news-ticker                 <- registry/blocks/news-ticker/news-ticker.html
+Titles & text / 标题与文字
+  hf-per-word-rise               <- registry/components/per-word-rise/per-word-rise.html
+  hf-kinetic-type-swap           <- registry/components/kinetic-type-swap/kinetic-type-swap.html
+  hf-scramble-reveal             <- registry/components/scramble-reveal/scramble-reveal.html
+  hf-typewriter                  <- registry/components/typewriter/typewriter.html
+  hf-text-shimmer                <- registry/components/text-shimmer/text-shimmer.html
+  hf-headline-slam               <- registry/components/headline-slam/headline-slam.html
+  hf-titlecard-lockup            <- registry/components/titlecard-lockup/titlecard-lockup.html
+  hf-strikethrough-replace       <- registry/components/strikethrough-replace/strikethrough-replace.html
+  hf-split-flap-board            <- registry/blocks/split-flap-board/split-flap-board.html
+Numbers & charts / 数据与图表
+  hf-count-up                    <- registry/components/count-up/count-up.html
+  hf-number-wheel                <- registry/components/number-wheel/number-wheel.html
+  hf-conic-progress-ring         <- registry/components/conic-progress-ring/conic-progress-ring.html
+  hf-chart-story                 <- registry/components/chart-story/chart-story.html
+  hf-data-chart                  <- registry/blocks/data-chart/data-chart.html
+  hf-mk-line-graph               <- registry/blocks/mk-line-graph/mk-line-graph.html
+  hf-star-rating-fill            <- registry/components/star-rating-fill/star-rating-fill.html
+Annotation / 标注
+  hf-hw-title                    <- registry/blocks/hw-title/hw-title.html
+  hf-hw-arrow                    <- registry/components/hw-arrow/hw-arrow.html
+  hf-hw-callout-circle           <- registry/components/hw-callout-circle/hw-callout-circle.html
+  hf-hw-box-label                <- registry/components/hw-box-label/hw-box-label.html
+  hf-hw-underline                <- registry/components/hw-underline/hw-underline.html
+  hf-marker-highlight            <- registry/components/marker-highlight/marker-highlight.html
+  hf-vox-annotate                <- registry/components/vox-annotate/vox-annotate.html
+Backgrounds & light overlays / 背景与光效
+  hf-aurora-drift                <- registry/components/aurora-drift/aurora-drift.html
+  hf-grain-field                 <- registry/components/grain-field/grain-field.html
+  hf-halftone-field              <- registry/blocks/halftone-field/halftone-field.html
+  hf-organic-light-leak-overlay  <- registry/blocks/organic-light-leak-overlay/organic-light-leak-overlay.html
+  hf-editorial-flash-overlay     <- registry/blocks/editorial-flash-overlay/editorial-flash-overlay.html
+Reveals / 揭示转场
+  hf-iris-reveal                 <- registry/components/iris-reveal/iris-reveal.html
+  hf-ink-bleed-reveal            <- registry/components/ink-bleed-reveal/ink-bleed-reveal.html
+  hf-halftone-dissolve           <- registry/components/halftone-dissolve/halftone-dissolve.html
+  hf-zoom-through-transition     <- registry/components/zoom-through-transition/zoom-through-transition.html
+UI / 界面
+  hf-notification-stack          <- registry/components/notification-stack/notification-stack.html
+  hf-terminal-simulator          <- registry/components/terminal-simulator/terminal-simulator.html
+Endings / 结尾
+  hf-cta-close                   <- registry/components/cta-close/cta-close.html
+  hf-logo-sting                  <- registry/components/logo-sting/logo-sting.html
+
+Portrait variants / 竖屏版（与上面同名文件是同一份修改后的代码，只是清单里按 1080×1920 登记）
+  hf-lt-kicker-name-portrait, hf-lt-side-rule-portrait, hf-count-up-portrait,
+  hf-conic-progress-ring-portrait, hf-star-rating-fill-portrait, hf-cta-close-portrait
+
+Licensed under the Apache License, Version 2.0 (the "License"); you may not use these files except
+in compliance with the License. You may obtain a copy of the License at
+http://www.apache.org/licenses/LICENSE-2.0 (also: LICENSE-hyperframes.txt). Unless required by
+applicable law or agreed to in writing, software distributed under the License is distributed on an
+"AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.

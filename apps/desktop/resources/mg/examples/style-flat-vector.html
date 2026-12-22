@@ -1,0 +1,23 @@
+<!doctype html>
+<!--
+  改编自 mg-styles-15（MIT，Copyright (c) 2026 Vincentwei1021）demos/01-flat-vector：扁平矢量动画 · popwise「One Dot」。
+  已修改：资源路径换成本地库（kb-mg://lib/mg/styles/flat-vector/）、去掉 importmap、内联脚本挪到同目录 inline-*.js、
+         字体换成随程序分发的 OFL / Apache 字体（HarmonyOS Sans / 阿里巴巴普惠体 / 阿里妈妈数黑体 / 资源圆体 → 思源黑体），主要文字改成参数。
+  模板：扁平矢量动画（1920×1080，10 秒，原片 30 fps）。每一帧都是原片的 renderAt(t)：排版、节奏、镜头、声音都是调好的成品，只换文字。
+  样子：纯色大色块 + 弹性入场：一个珊瑚色圆点一镜到底——落地弹跳变太阳、城市逐栋弹起、推进窗户、通知气泡擦屏、四宫格图标（柱状图 / 打勾 / 爱心 / 金币），最后收成 popwise 字标 + 中文标语
+  改不了：popwise 字标、中文标语「每天 聪明一点点」（「点点」的八个点会变色，是按这几个字做的）
+  参数：slogan 片尾英文标语（一行，居中，最多 40 个字） / labels 四宫格的四个标签（各 2 个字最好，正好 4 项） / audio 原片声音：true 要（默认）/ false 不要 / 数字 = 音量 dB（如 -10，垫在旁白下面）
+  桥接：kb-mg://lib/mg/styles/_shared/bridge.js 把 window.renderAt(t) 接到 MG 运行时（MG.onRender + MG.delay），window.__ready 当准备完成。
+-->
+<html><head>
+<script src="kb-mg://lib/mg/styles/_shared/bridge.js" data-style="flat-vector" data-size="1920x1080" data-seconds="10"></script><meta charset="utf-8"><title>popwise — One Dot</title>
+<link rel="stylesheet" href="kb-mg://lib/mg/styles/flat-vector/fonts.css">
+<style>
+html,body{margin:0;padding:0;background:#2B2BFF;overflow:hidden;width:1920px;height:1080px}
+svg{display:block}
+</style></head>
+<body>
+<svg id="S" xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080"></svg>
+<script src="kb-mg://lib/mg/styles/flat-vector/inline-0.js"></script>
+<script type="module" src="kb-mg://lib/mg/styles/flat-vector/inline-1.js"></script>
+</body></html>

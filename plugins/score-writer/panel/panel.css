@@ -1,0 +1,181 @@
+html,
+body {
+  height: 100%;
+}
+
+body {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--kb-border);
+  background: var(--kb-panel);
+  flex-wrap: wrap;
+}
+
+.bar select {
+  max-width: 220px;
+}
+
+.bar .sep {
+  width: 1px;
+  height: 18px;
+  background: var(--kb-border);
+}
+
+.bar .grow {
+  flex: 1;
+}
+
+.bar .zoom {
+  min-width: 52px;
+  text-align: center;
+  color: var(--kb-muted);
+  cursor: pointer;
+  user-select: none;
+}
+
+.bar button[disabled] {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.bar button.primary {
+  border-color: var(--kb-accent);
+  color: #fff;
+  background: var(--kb-accent);
+}
+
+.status {
+  padding: 4px 10px;
+  min-height: 18px;
+  color: var(--kb-muted);
+  font-size: 12px;
+  border-bottom: 1px solid var(--kb-border);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.status.error {
+  color: var(--kb-danger);
+}
+
+.status .changed {
+  color: #ffd25e;
+}
+
+.paper {
+  flex: 1;
+  /* 竖滚动条一直占位：谱子变长出现滚动条时宽度不变，不会触发「变宽 → 重排 → 滚动条消失 → 又变宽」 */
+  overflow-x: auto;
+  overflow-y: scroll;
+  background: #2a2a30;
+  padding: 8px;
+}
+
+/* 停在窄栏里：工具栏和纸张边距收一收 */
+@media (max-width: 560px) {
+  .paper {
+    padding: 4px;
+  }
+
+  .bar {
+    gap: 4px;
+    padding: 4px 6px;
+  }
+
+  .bar button {
+    padding: 2px 7px;
+  }
+
+  .bar .sep {
+    display: none;
+  }
+}
+
+.sheet {
+  position: relative;
+  background: #ffffff;
+  color: #000;
+  border-radius: 4px;
+  min-height: 200px;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.4);
+}
+
+.sheet svg {
+  display: block;
+}
+
+.mark {
+  position: absolute;
+  pointer-events: none;
+  border-radius: 3px;
+}
+
+.mark.changed {
+  background: rgba(255, 196, 0, 0.32);
+  outline: 2px solid rgba(255, 170, 0, 0.8);
+  animation: fade 2.8s ease-out forwards;
+}
+
+.mark.playing {
+  background: rgba(79, 140, 255, 0.18);
+  outline: 2px solid rgba(79, 140, 255, 0.7);
+}
+
+@keyframes fade {
+  0% {
+    opacity: 1;
+  }
+
+  70% {
+    opacity: 0.85;
+  }
+
+  100% {
+    opacity: 0;
+  }
+}
+
+.empty {
+  position: absolute;
+  inset: 90px 24px auto 24px;
+  max-width: 560px;
+  margin: 0 auto;
+  padding: 20px 24px;
+  background: var(--kb-panel);
+  border: 1px solid var(--kb-border);
+  border-radius: 8px;
+}
+
+.empty h2 {
+  margin: 0 0 8px;
+  font-size: 16px;
+}
+
+.empty ul {
+  padding-left: 20px;
+}
+
+.empty li {
+  margin: 4px 0;
+}
+
+.muted {
+  color: var(--kb-muted);
+}
+/* 窄栏里按钮文字不折行（「适应宽度」以前会挤成两行） */
+.bar button,
+.bar .zoom {
+  white-space: nowrap;
+}
+.bar .zoom {
+  min-width: 56px;
+}

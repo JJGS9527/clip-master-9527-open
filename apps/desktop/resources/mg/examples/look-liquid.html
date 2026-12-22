@@ -1,0 +1,257 @@
+<!--
+  示例：液态流动风格片 · 一滴水汇成字（1920×1080，7 秒）
+  技法：three.js 全屏片元着色器：变形小球的 metaball 场 + 模糊过的文字场叠成一张「液体场」，阈值处就是液面；
+        液面法线来自场的梯度，算漫反射 + 两层高光 + 菲涅尔边缘光 + 透过液体看到的背景（按法线错位）+ 糖果三色渐变；
+        地面镜面倒影、接触阴影；一大滴落下砸开 → 飞溅的小滴沿抛物线落回 → 汇成字并果冻回弹 → 再有小滴落上去融合
+  改法：文案走 MG.params（word 主体字，1–3 个字最好 / kicker 顶部小字 / tagline 底部一句）；配色改着色器里的 C_PINK / C_ORANGE / C_VIOLET
+  声音：落下 whoosh-down、砸开 bubble + poof、汇成字 reveal、后面几滴 pop；配乐 ambient（params.music = false 关掉）
+-->
+<style>
+  @font-face { font-family: 'LQ Sans'; src: url('kb-mg://lib/mg/styles/_shared/fonts/noto-sans-sc-900.woff2') format('woff2'); font-weight: 900; }
+  @font-face { font-family: 'LQ Sans'; src: url('kb-mg://lib/mg/styles/_shared/fonts/noto-sans-sc-300.woff2') format('woff2'); font-weight: 300; }
+  @font-face { font-family: 'LQ Wide'; src: url('kb-mg://lib/mg/styles/_shared/fonts/sora-300.woff2') format('woff2'); }
+  #stage { position: absolute; inset: 0; overflow: hidden; background: #1a0630; }
+  #gl { position: absolute; inset: 0; width: 100%; height: 100%; }
+  #kicker { position: absolute; left: 0; right: 0; top: 96px; text-align: center; font: 300 26px/1 'LQ Wide', 'LQ Sans'; letter-spacing: .5em; color: rgba(255, 220, 245, .8); }
+  #kicker::before, #kicker::after { content: ''; display: inline-block; width: 90px; height: 1px; background: rgba(255, 200, 240, .5); vertical-align: middle; margin: 0 28px; }
+  #tag { position: absolute; left: 0; right: 0; top: 930px; text-align: center; font: 300 42px/1 'LQ Sans'; letter-spacing: .3em; color: rgba(255, 235, 250, .92); text-shadow: 0 4px 24px rgba(40, 0, 50, .6); }
+  #grain { position: absolute; inset: 0; opacity: .1; mix-blend-mode: overlay; background-size: 256px 256px; }
+</style>
+
+<div id="stage">
+  <canvas id="gl"></canvas>
+  <div id="kicker"></div>
+  <div id="tag"></div>
+  <div id="grain"></div>
+</div>
+
+<script src="kb-mg://lib/gsap/dist/gsap.min.js"></script>
+<script type="module">
+  import * as THREE from 'three'
+  const P = MG.params
+  const W = MG.config.width, H = MG.config.height, D = MG.config.duration
+  const $ = (s) => document.querySelector(s)
+  $('#kicker').textContent = P.kicker || 'LIQUID LAB · 第 01 期'
+  $('#tag').textContent = P.tagline || '一滴，就能改变形状'
+  const word = P.word || '流动'
+
+  // 颗粒
+  {
+    const c = document.createElement('canvas'); c.width = c.height = 256
+    const x = c.getContext('2d'), img = x.createImageData(256, 256), r = MG.random(5)
+    for (let i = 0; i < img.data.length; i += 4) { const v = r() * 255; img.data[i] = img.data[i + 1] = img.data[i + 2] = v; img.data[i + 3] = 255 }
+    x.putImageData(img, 0, 0); $('#grain').style.backgroundImage = `url(${c.toDataURL()})`
+  }
+
+  const FLOOR = 800
+  // 文字场：把字画进半分辨率画布，模糊几次，变成中间高、边缘平滑下降的场
+  const tcv = document.createElement('canvas'); tcv.width = W / 2; tcv.height = H / 2
+  const tex = new THREE.CanvasTexture(tcv)
+  tex.minFilter = THREE.LinearFilter; tex.magFilter = THREE.LinearFilter; tex.generateMipmaps = false
+  // 字的几何：底边坐在地面上；按字数定字号
+  const n = Math.max(1, [...word].length)
+  const fs = Math.min(460, Math.floor(1300 / n))
+  const glyphs = []
+  MG.delay(document.fonts.load(`900 ${fs}px "LQ Sans"`).then(() => {
+    const x = tcv.getContext('2d')
+    x.fillStyle = '#000'; x.fillRect(0, 0, tcv.width, tcv.height)
+    x.font = `900 ${fs / 2}px "LQ Sans"`; x.textAlign = 'center'; x.textBaseline = 'alphabetic'
+    x.filter = 'blur(7px)'; x.fillStyle = '#fff'
+    const gap = fs * 0.06 / 2, wds = [...word].map((ch) => x.measureText(ch).width)
+    const total = wds.reduce((a, b) => a + b, 0) + gap * (n - 1)
+    let cx = tcv.width / 2 - total / 2
+    ;[...word].forEach((ch, i) => {
+      const gx = cx + wds[i] / 2
+      for (let k = 0; k < 2; k++) x.fillText(ch, gx, FLOOR / 2 - fs * 0.06)
+      glyphs.push([gx * 2, FLOOR - fs * 0.45, wds[i]])
+      cx += wds[i] + gap
+    })
+    x.filter = 'none'
+    tex.needsUpdate = true
+  }))
+
+  // ── 液滴（像素坐标，y 向下）──
+  const NB = 20
+  const balls = new Float32Array(NB * 4)
+  const G = 2600
+  const ease = (u) => u * u * (3 - 2 * u)
+  const clamp01 = (v) => Math.min(1, Math.max(0, v))
+  // 飞溅的几滴：从砸开的点出发，抛物线落到字的各处
+  const SPLASH_T = 0.98
+  function splashTargets() {
+    const out = []
+    glyphs.forEach(([gx, gy, gw], i) => {
+      out.push([gx - gw * 0.25, gy - fs * 0.2, 46], [gx + gw * 0.24, gy + fs * 0.1, 52], [gx - gw * 0.08, gy + fs * 0.3, 40], [gx + gw * 0.05, gy - fs * 0.32, 34], [gx - gw * 0.3, gy + fs * 0.22, 30])
+    })
+    return out.slice(0, 12)
+  }
+  const DRIPS = [[3.35, -0.18], [3.85, 0.22], [4.55, 0.02]]
+  const S = { textW: 0, wob: 0, sq: 1 }
+  function updateBalls(t) {
+    balls.fill(0)
+    let k = 0
+    const put = (x, y, r, st) => { if (k < NB && r > 0.5) { balls.set([x, y, r, st], k * 4); k++ } }
+    // 大滴：自由落体，越落越长；砸到后压扁、慢慢被字吸收
+    const t0 = 0.25, y0 = -160, yHit = FLOOR - 96
+    if (t < SPLASH_T) {
+      const u = Math.max(0, t - t0)
+      const y = Math.min(yHit, y0 + 0.5 * G * 1.25 * u * u)
+      put(W / 2, y, 118, 1 + Math.min(0.45, u * 0.9))
+    } else {
+      const u = t - SPLASH_T
+      const flat = 0.45 + 0.4 * (1 - Math.exp(-u * 6)) + Math.sin(u * 18) * 0.12 * Math.exp(-u * 5)
+      put(W / 2, yHit + 46 * (1 - flat), 104 * (1 - ease(clamp01((t - 1.5) / 1.1))), flat)
+    }
+    // 飞溅的小滴
+    if (t >= SPLASH_T && glyphs.length) {
+      const T = 0.72
+      splashTargets().forEach(([tx, ty, r], i) => {
+        const u = t - SPLASH_T - i * 0.025
+        if (u <= 0) return
+        const sx = W / 2 + (tx > W / 2 ? 50 : -50), sy = FLOOR - 50
+        const TT = T + (i % 3) * 0.06, vx = (tx - sx) / TT, vy = (ty - sy - 0.5 * G * TT * TT) / TT
+        const uu = Math.min(u, TT)
+        const x = sx + vx * uu, y = sy + vy * uu + 0.5 * G * uu * uu
+        const sp = Math.hypot(vx, vy + G * uu) / 2400
+        const absorb = 1 - ease(clamp01((u - TT) / 0.9))
+        put(x, y, r * absorb * (0.7 + 0.3 * clamp01(u / 0.12)), 1 + Math.min(0.5, sp * 0.4) * (u < TT ? 1 : 0))
+      })
+    }
+    // 后面落上来的几滴
+    DRIPS.forEach(([td, off]) => {
+      if (!glyphs.length || t < td - 0.6) return
+      const g = glyphs[off < 0 ? 0 : glyphs.length - 1] || glyphs[0]
+      const x = g[0] + off * g[2] * 0.6, yTop = g[1] - fs * 0.34
+      const u = t - (td - 0.6)
+      const y = Math.min(yTop, -60 + 0.5 * G * u * u)
+      const after = clamp01((t - td) / 0.5)
+      put(x, y + after * 30, 34 * (1 - ease(after)), y < yTop ? 1.35 : 1 - after * 0.3)
+    })
+  }
+
+  // ── 着色器 ──
+  const renderer = new THREE.WebGLRenderer({ canvas: $('#gl'), antialias: false })
+  renderer.setPixelRatio(1); renderer.setSize(W, H, false)
+  const scene = new THREE.Scene()
+  const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1)
+  const U = {
+    uRes: { value: new THREE.Vector2(W, H) }, uB: { value: balls }, uText: { value: tex }, uTW: { value: 0 },
+    uWob: { value: 0 }, uSq: { value: 1 }, uT: { value: 0 }, uFloor: { value: FLOOR }
+  }
+  const mat = new THREE.ShaderMaterial({
+    uniforms: U,
+    vertexShader: 'void main(){ gl_Position = vec4(position.xy, 0.0, 1.0); }',
+    fragmentShader: `
+      precision highp float;
+      uniform vec2 uRes; uniform vec4 uB[${NB}]; uniform sampler2D uText; uniform float uTW, uWob, uSq, uT, uFloor;
+      const vec3 C_PINK = vec3(1.0, 0.33, 0.66), C_ORANGE = vec3(1.0, 0.62, 0.26), C_VIOLET = vec3(0.56, 0.38, 1.0);
+      float field(vec2 p) {
+        float f = 0.0;
+        for (int i = 0; i < ${NB}; i++) {
+          vec4 b = uB[i];
+          if (b.z < 0.5) continue;
+          vec2 d = p - b.xy; d.y /= b.w; d.x *= sqrt(b.w);
+          f += 0.5 * b.z * b.z / (dot(d, d) + b.z * b.z * 0.18);
+        }
+        // 文字：按地面压扁 / 拉长（果冻回弹），再加一点晃动
+        vec2 q = p;
+        q.y = uFloor + (q.y - uFloor) / uSq;
+        q.x = uRes.x * 0.5 + (q.x - uRes.x * 0.5) * sqrt(uSq);
+        q.x += sin(q.y * 0.03 + uT * 7.0) * 9.0 * uWob;
+        q.y += sin(q.x * 0.025 + uT * 6.0) * 7.0 * uWob;
+        f += uTW * 1.3 * texture2D(uText, vec2(q.x / uRes.x, 1.0 - q.y / uRes.y)).r;
+        return f;
+      }
+      vec3 bg(vec2 p) {
+        float y = p.y / uRes.y;
+        vec3 c = mix(vec3(0.07, 0.015, 0.15), vec3(0.24, 0.04, 0.3), smoothstep(0.0, 0.74, y));
+        c += vec3(0.6, 0.14, 0.48) * exp(-pow(length((p - vec2(uRes.x * 0.5, 560.0)) / vec2(760.0, 400.0)), 2.0)) * 0.5;
+        if (p.y > uFloor) c = mix(c, vec3(0.12, 0.02, 0.18), smoothstep(uFloor, uFloor + 280.0, p.y));
+        c += vec3(1.0, 0.45, 0.8) * exp(-abs(p.y - uFloor) / 2.2) * 0.14 * smoothstep(900.0, 300.0, abs(p.x - uRes.x * 0.5));
+        vec2 q = p / uRes - 0.5; c *= 1.0 - dot(q, q) * 0.9;
+        return c;
+      }
+      vec3 liquid(vec2 p, float F, vec3 n) {
+        vec3 L = normalize(vec3(-0.45 + 0.15 * sin(uT * 0.5), -0.62, 0.64));
+        vec3 V = vec3(0.0, 0.0, 1.0);
+        float s = clamp((p.x - uRes.x * 0.5 + 520.0) / 1040.0, 0.0, 1.0) + n.y * 0.25;
+        vec3 base = mix(C_VIOLET, C_PINK, smoothstep(0.0, 0.5, s));
+        base = mix(base, C_ORANGE, smoothstep(0.55, 1.0, s));
+        float diff = clamp(dot(n, L), 0.0, 1.0);
+        vec3 Hh = normalize(L + V);
+        float nh = clamp(dot(n, Hh), 0.0, 1.0);
+        float spec = pow(nh, 150.0) * 1.8 + pow(nh, 34.0) * 0.32 + pow(nh, 8.0) * 0.08;
+        float fres = pow(1.0 - clamp(n.z, 0.0, 1.0), 2.4);
+        vec3 refr = bg(p + n.xy * 46.0);
+        vec3 body = base * (0.42 + 0.7 * diff);
+        vec3 c = mix(refr * base * 1.9 + base * 0.1, body, 0.68);
+        c += fres * vec3(1.0, 0.78, 0.96) * 0.5;
+        c += pow(max(n.y, 0.0), 3.0) * vec3(1.0, 0.55, 0.35) * 0.3;
+        c += spec;
+        return c;
+      }
+      void main() {
+        vec2 p = vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y);
+        vec3 col = bg(p);
+        // 地面：接触阴影 + 镜面倒影
+        if (p.y > uFloor) {
+          float dy = p.y - uFloor;
+          float sh = clamp(field(vec2(p.x, uFloor - 10.0)) - 0.25, 0.0, 1.0);
+          col *= 1.0 - sh * 0.55 * exp(-dy / 26.0);
+          vec2 m = vec2(p.x, 2.0 * uFloor - p.y + 4.0);
+          float Fm = field(m);
+          float am = smoothstep(0.45, 0.6, Fm) * exp(-dy / 110.0) * 0.55;
+          if (am > 0.002) {
+            float e = 2.5;
+            vec2 g = vec2(field(m + vec2(e, 0.0)) - field(m - vec2(e, 0.0)), field(m + vec2(0.0, e)) - field(m - vec2(0.0, e))) / (2.0 * e);
+            vec3 nm = normalize(vec3(-g * 150.0 * exp(-max(Fm - 0.5, 0.0) * 2.6), 1.0));
+            col = mix(col, liquid(m, Fm, nm) * 0.8, am);
+          }
+        }
+        float F = field(p);
+        if (F > 0.3) {
+          float e = 2.0;
+          vec2 g = vec2(field(p + vec2(e, 0.0)) - field(p - vec2(e, 0.0)), field(p + vec2(0.0, e)) - field(p - vec2(0.0, e))) / (2.0 * e);
+          vec3 nn = normalize(vec3(-g * 150.0 * exp(-max(F - 0.5, 0.0) * 2.6), 1.0));
+          float fw = max(fwidth(F), 1e-4);
+          float a = smoothstep(0.5 - fw, 0.5 + fw, F);
+          col = mix(col, liquid(p, F, nn), a);
+        }
+        gl_FragColor = vec4(col, 1.0);
+      }`
+  })
+  scene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat))
+
+  MG.onRender((t) => {
+    updateBalls(t)
+    U.uT.value = t; U.uTW.value = S.textW; U.uWob.value = S.wob; U.uSq.value = S.sq
+    renderer.render(scene, cam)
+  })
+
+  // ── 时间线 ──
+  const tl = gsap.timeline({ paused: true })
+  // 1.4–2.6 小滴落回，字慢慢「长」出来
+  tl.to(S, { textW: 1, duration: 1.2, ease: 'power2.inOut' }, 1.45)
+  // 2.4 汇成：压扁 → 拉高 → 回弹，表面晃动慢慢停
+    .to(S, { sq: 0.86, duration: 0.18, ease: 'power2.out' }, 2.35)
+    .to(S, { sq: 1.07, duration: 0.22, ease: 'power2.inOut' }, 2.53)
+    .to(S, { sq: 1, duration: 0.9, ease: 'elastic.out(1, 0.35)' }, 2.75)
+    .fromTo(S, { wob: 0 }, { wob: 1, duration: 0.2, immediateRender: false }, 0.98)
+    .to(S, { wob: 0.25, duration: 2.6, ease: 'power2.out' }, 1.1)
+  // 后面几滴落上去：每滴激起一点晃动
+  DRIPS.forEach(([td]) => tl.to(S, { wob: 0.7, duration: 0.08 }, td).to(S, { wob: 0.15, duration: 0.9, ease: 'power2.out' }, td + 0.08))
+  tl.to(S, { wob: 0.08, duration: 1.2 }, 5.6)
+  // 文案
+  tl.from('#kicker', { opacity: 0, letterSpacing: '.8em', duration: 1.2, ease: 'power3.out' }, 0.2)
+    .from('#tag', { opacity: 0, y: 26, filter: 'blur(8px)', duration: 1.0, ease: 'power3.out' }, 3.1)
+
+  // ── 声音 ──
+  MG.sfx('whoosh-down', { at: 0.8, gain: -10 })
+  MG.sfx('bubble', { at: SPLASH_T, gain: -4 })
+  MG.sfx('poof', { at: SPLASH_T + 0.02, gain: -10 })
+  MG.sfx('reveal', { at: 2.4, gain: -8 })
+  DRIPS.forEach(([td], i) => MG.sfx('pop', { at: td, gain: -10 - i * 2, pan: i % 2 ? 0.3 : -0.3 }))
+  if (P.music !== false) MG.music({ style: P.musicStyle || 'ambient', gain: -4 })
+
+  MG.add(tl)
+</script>

@@ -1,0 +1,2 @@
+// mg-styles-15 10-synthwave/index.html 的第 1 段内联脚本（build-mg-styles.mjs 挪出来的，路径已换成本地库）
+window.addEventListener("unhandledrejection",e=>console.error("UNHANDLED",e.reason&&e.reason.stack||e.reason));window.addEventListener("error",e=>console.error("ERR",e.message));

@@ -1,0 +1,95 @@
+<!--
+  示例：手绘风图表（xkcd 漫画风）· 折线 + 柱状，逐笔画出来（1920×1080，8 秒）
+  技法：chart.xkcd 生成手绘抖动线条的 SVG 图表（本身没有入场动画）→ 用 MGKit.draw.drawIn 把图表里的线条一笔笔画出来、文字淡入；
+        纸张背景；标题手写擦出；最后手绘箭头 + 圈注指出结论（MGKit.draw.mark）
+  数据：MG.params = { title, line: { title, xLabel, yLabel, labels: [...], datasets: [{ label, data: [...] }] }, bar: { title, labels, values }, note }
+  中文用楷体回退（chart.xkcd 自带的 xkcd 字体只有英文）
+-->
+<style>
+  body {
+    color: #1d1a17;
+    font-family: "Noto Sans SC", "Microsoft YaHei", sans-serif
+  }
+
+  .title {
+    position: absolute;
+    left: 100px;
+    top: 56px;
+    font: 700 70px "Ma Shan Zheng", "KaiTi", "STKaiti", serif
+  }
+
+  .box {
+    position: absolute;
+    top: 180px;
+    width: 860px;
+    height: 620px
+  }
+
+  #lineBox {
+    left: 70px
+  }
+
+  #barBox {
+    left: 990px
+  }
+
+  .box svg {
+    width: 860px;
+    height: 620px
+  }
+
+  .note {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 90px;
+    text-align: center;
+    font: 700 52px "Ma Shan Zheng", "KaiTi", "STKaiti", serif;
+    color: #c0392b
+  }
+</style>
+<div class="title" id="title"></div>
+<div class="box" id="lineBox"><svg id="line"></svg></div>
+<div class="box" id="barBox"><svg id="bar"></svg></div>
+<div class="note"><span id="note"></span></div>
+
+<script src="kb-mg://lib/gsap/dist/gsap.min.js"></script>
+<script src="kb-mg://lib/rough/bundled/rough.js"></script>
+<script src="kb-mg://lib/xkcd/dist/chart.xkcd.min.js"></script>
+<script src="kb-mg://lib/mg/kit/draw.js"></script>
+<script>
+  const P = MG.params
+  const D = MGKit.draw
+  const $ = (s) => document.querySelector(s)
+  const font = 'xkcd, "KaiTi", "STKaiti", cursive'
+  $('#title').textContent = P.title || '工作日 vs 周末：我的状态'
+  $('#note').textContent = P.note || '结论：周五下午，能量回来了！'
+  const line = P.line || {
+    title: '一周的精力值', xLabel: '星期', yLabel: '精力',
+    labels: ['周一', '周二', '周三', '周四', '周五', '周六', '周日'],
+    datasets: [{ label: '精力', data: [30, 42, 38, 50, 85, 95, 70] }, { label: '想上班的心', data: [20, 25, 22, 30, 10, 5, 15] }]
+  }
+  const bar = P.bar || { title: '每天喝几杯咖啡', labels: ['周一', '周二', '周三', '周四', '周五'], values: [4, 3, 3, 2, 1] }
+  D.paper(document.body, { color: '#fbf7ee', grain: 0.08 })
+  const tl = gsap.timeline({ paused: true })
+  // chart.xkcd 画出静态的手绘图
+  new chartXkcd.Line($('#line'), {
+    title: line.title, xLabel: line.xLabel, yLabel: line.yLabel,
+    data: { labels: line.labels, datasets: line.datasets },
+    options: { yTickCount: 4, legendPosition: chartXkcd.config.positionType.upLeft, fontFamily: font, backgroundColor: 'transparent', dataColors: ['#e2583e', '#2b59c3', '#3aa675'] }
+  })
+  new chartXkcd.Bar($('#bar'), {
+    title: bar.title,
+    data: { labels: bar.labels, datasets: [{ data: bar.values }] },
+    options: { yTickCount: 4, fontFamily: font, backgroundColor: 'transparent', dataColors: ['#f2a93b', '#e2583e', '#2b59c3', '#3aa675', '#8e5cc7'] }
+  })
+  // 字号放大到视频里看得清（chart.xkcd 默认字号是给网页用的）
+  for (const t of document.querySelectorAll('.box svg text')) t.style.fontSize = `${Math.max(24, parseFloat(getComputedStyle(t).fontSize) * 1.9)}px`
+  // 入场：标题手写 → 两张图的线条一笔笔画出（文字淡入）
+  D.writeText(tl, '#title', { at: 0.1, duration: 1.0 })
+  D.drawIn(tl, '#line', { at: 0.6, duration: 2.4, stagger: 0.02 })
+  D.drawIn(tl, '#bar', { at: 1.6, duration: 2.2, stagger: 0.03 })
+  tl.from('.note', { opacity: 0, y: 20, duration: 0.5 }, 4.6)
+  D.mark(tl, '#note', { type: 'underline', color: '#c0392b', at: 5.1, duration: 0.6 })
+  MG.add(tl)
+</script>

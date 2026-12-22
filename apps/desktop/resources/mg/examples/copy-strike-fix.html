@@ -1,0 +1,154 @@
+<!--
+  示例：口播文案 · 红笔改稿（1920×1080，4.5 秒）
+  技法：和 copy-typewriter 同一套稿纸视觉；上一行是原稿（灰标签），红笔两道抖动的删除线从左划到右、末尾打一个校对用的「删除」圈，
+        原稿随之变淡；一支红色弯箭头从原稿引到下一行，改后的句子逐字写出来（红标签），改动的那段是朱砂红，再被红笔圈一圈，
+        右边手写批注「说人话」+ 对勾；全程镜头缓推。
+  改法：文案走 MG.params（myth 原稿 / truth 改后，用 <b>…</b> 标出改动的那段 / mythTag / truthTag 两个标签 / note 批注 / label 左上角标签）；
+        句子长时按最长一行自动缩字号。
+  声音：删除线 swipe-text、箭头 whoosh-soft、改后逐字 type、圈 swipe、批注 tap；配乐 warm（params.music = false 关掉）
+-->
+<style>
+  @font-face { font-family: 'CW Serif'; src: url('kb-mg://lib/mg/styles/_shared/fonts/noto-serif-sc-900.woff2') format('woff2'); font-weight: 900; }
+  @font-face { font-family: 'CW Sans'; src: url('kb-mg://lib/mg/styles/_shared/fonts/noto-sans-sc-700.woff2') format('woff2'); font-weight: 700; }
+  @font-face { font-family: 'CW Hand'; src: url('kb-mg://lib/mg/styles/_shared/fonts/long-cang-400.woff2') format('woff2'); }
+  @font-face { font-family: 'CW Mono'; src: url('kb-mg://lib/mg/styles/_shared/fonts/ibm-plex-mono-500.woff2') format('woff2'); }
+  :root { --ink: #1f1c1a; --red: #d6402b; --pencil: #8a837a; }
+  #stage { position: absolute; inset: 0; overflow: hidden; background: #efe7d8; }
+  #cam { position: absolute; inset: 0; transform-origin: 50% 48%; }
+  #paper { position: absolute; inset: -60px; background: url('kb-mg://lib/mg/textures/paper.jpg') center / cover; filter: sepia(.18) saturate(.9) brightness(1.05); }
+  #grid { position: absolute; inset: 0; background-image: linear-gradient(rgba(214, 64, 43, .09) 2px, transparent 2px), linear-gradient(90deg, rgba(214, 64, 43, .09) 2px, transparent 2px); background-size: 68px 68px; }
+  #wash { position: absolute; inset: 0; background: radial-gradient(ellipse 78% 70% at 50% 46%, rgba(255, 251, 242, .6), rgba(255, 251, 242, 0) 62%, rgba(110, 80, 50, .2) 100%); }
+  .hd { position: absolute; left: 144px; top: 112px; display: flex; align-items: center; gap: 18px; white-space: nowrap; }
+  .pill { font: 700 28px/1 'CW Sans'; color: #fff; background: var(--red); padding: 11px 18px 12px; border-radius: 8px; }
+  .hd span { font: 500 22px/1 'CW Mono'; letter-spacing: .22em; color: var(--pencil); }
+  .tag { position: absolute; font: 700 26px/1 'CW Sans'; padding: 9px 16px 10px; border-radius: 999px; white-space: nowrap; letter-spacing: .1em; }
+  .tag.old { color: var(--pencil); border: 2.5px solid rgba(138, 131, 122, .7); }
+  .tag.new { color: #fff; background: var(--red); }
+  .line { position: absolute; white-space: nowrap; font-family: 'CW Serif'; font-weight: 900; line-height: 1; }
+  .line span { display: inline-block; }
+  #myth { color: #2b2723; }
+  #truth { color: var(--ink); }
+  #truth .b { color: var(--red); }
+  svg { position: absolute; left: 0; top: 0; overflow: visible; }
+  #note { position: absolute; font: 400 92px/1 'CW Hand'; color: var(--red); white-space: nowrap; -webkit-text-stroke: 1.6px var(--red); transform: rotate(-6deg); }
+  .foot { position: absolute; left: 144px; right: 144px; bottom: 82px; display: flex; justify-content: space-between; align-items: center; }
+  .foot > span { font: 500 20px/1 'CW Mono'; letter-spacing: .2em; color: var(--pencil); }
+  .steps { display: flex; gap: 34px; }
+  .steps span { display: flex; align-items: center; gap: 10px; font: 700 22px/1 'CW Sans'; letter-spacing: .08em; color: rgba(31, 28, 26, .34); white-space: nowrap; }
+  .steps span::before { content: ''; width: 10px; height: 10px; border-radius: 50%; background: currentColor; }
+  .steps span.on { color: var(--red); }
+</style>
+
+<div id="stage">
+  <div id="cam">
+    <div id="paper"></div>
+    <div id="grid"></div>
+    <div id="wash"></div>
+    <div class="hd"><div class="pill" id="label"></div><span>EDIT · 改稿</span></div>
+    <div class="tag old" id="tagOld"></div>
+    <div class="line" id="myth"></div>
+    <div class="tag new" id="tagNew"></div>
+    <div class="line" id="truth"></div>
+    <svg id="pen" width="1920" height="1080" viewBox="0 0 1920 1080"></svg>
+    <div id="note"></div>
+  </div>
+  <div class="foot"><span>口播文案 · COPY</span><div class="steps"><span>写稿</span><span>钩子</span><span class="on">润色</span><span>金句</span></div></div>
+</div>
+
+<script src="kb-mg://lib/gsap/dist/gsap.min.js"></script>
+<script>
+  const P = MG.params
+  const D = MG.config.duration
+  const $ = (s) => document.querySelector(s)
+  const rand = MG.random(5)
+  const NS = 'http://www.w3.org/2000/svg'
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
+  $('#label').textContent = P.label || '润色'
+  $('#tagOld').textContent = P.mythTag || '原稿'
+  $('#tagNew').textContent = P.truthTag || '改后'
+  const MYTH = [...String(P.myth || '这是全网最好的方法')]
+  // 改后：<b>…</b> 里的字标成改动
+  const TRUTH = []
+  String(P.truth || '这是我<b>试过最顺手</b>的方法').split(/(<b>.*?<\/b>)/).forEach((seg) => {
+    const m = seg.match(/^<b>(.*)<\/b>$/)
+    for (const ch of m ? m[1] : seg) TRUTH.push({ ch, b: !!m })
+  })
+  const SIZE = Math.round(Math.min(118, 1440 / Math.max(MYTH.length, TRUTH.length)))
+  const blockW = Math.max(MYTH.length, TRUTH.length) * SIZE
+  const X = Math.round((1920 - blockW) / 2) - 30
+  const Y1 = 400, Y2 = 676
+  const myth = $('#myth'), truth = $('#truth')
+  myth.innerHTML = MYTH.map((c) => `<span>${esc(c)}</span>`).join('')
+  truth.innerHTML = TRUTH.map((c) => `<span class="${c.b ? 'b' : ''}">${esc(c.ch)}</span>`).join('')
+  Object.assign(myth.style, { left: X + 'px', top: Y1 + 'px', fontSize: SIZE + 'px' })
+  Object.assign(truth.style, { left: X + 'px', top: Y2 + 'px', fontSize: SIZE + 'px' })
+  Object.assign($('#tagOld').style, { left: X + 'px', top: Y1 - 74 + 'px' })
+  Object.assign($('#tagNew').style, { left: X + 'px', top: Y2 - 74 + 'px' })
+
+  const pen = $('#pen')
+  const path = (d, w, extra = {}) => {
+    const p = document.createElementNS(NS, 'path')
+    p.setAttribute('d', d)
+    Object.assign(p.style, { fill: 'none', stroke: '#d6402b', strokeWidth: w, strokeLinecap: 'round', strokeLinejoin: 'round' }, extra)
+    pen.appendChild(p)
+    const L = p.getTotalLength()
+    p.style.strokeDasharray = `${L} ${L}`; p.style.strokeDashoffset = L
+    return p
+  }
+  const wobble = (x0, x1, y, amp) => { let d = `M${x0},${y + (rand() - 0.5) * amp}`; for (let x = x0 + 22; x < x1; x += 22) d += ` L${x},${(y + (rand() - 0.5) * amp - (x - x0) * 0.008).toFixed(1)}`; return d + ` L${x1},${(y - (x1 - x0) * 0.008).toFixed(1)}` }
+  // 两道删除线 + 末尾的「删除」圈
+  const mx1 = X + MYTH.length * SIZE
+  const s1 = path(wobble(X - 14, mx1 + 10, Y1 + SIZE * 0.5, 7), 8)
+  const s2 = path(wobble(X - 6, mx1 + 4, Y1 + SIZE * 0.64, 7), 6)
+  const lx = mx1 + 26, ly = Y1 + SIZE * 0.55
+  const loop = path(`M${lx - 16},${ly} C${lx + 30},${ly - 4} ${lx + 46},${ly - 54} ${lx + 18},${ly - 56} C${lx - 8},${ly - 58} ${lx - 2},${ly - 10} ${lx + 30},${ly + 2} C${lx + 60},${ly + 14} ${lx + 72},${ly + 40} ${lx + 52},${ly + 58}`, 7)
+  // 弯箭头：从原稿句首下方勾到改后句首左边
+  const ax0 = X + SIZE * 1.1, ay0 = Y1 + SIZE + 26, ax1 = X - 22, ay1 = Y2 + SIZE * 0.5
+  const arrow = path(`M${ax0},${ay0} C${X - 60},${ay0 + 30} ${X - 96},${ay1 - 10} ${ax1},${ay1}`, 6)
+  const head = path(`M${ax1 - 24},${ay1 - 20} L${ax1},${ay1} L${ax1 - 28},${ay1 + 12}`, 6)
+  // 改动那段：下面红笔划两道（不压字）
+  const b0 = TRUTH.findIndex((c) => c.b), b1 = TRUTH.length - [...TRUTH].reverse().findIndex((c) => c.b)
+  let ring = null, ring2 = null
+  if (b0 >= 0) {
+    const ux0 = X + b0 * SIZE - 6, ux1 = X + b1 * SIZE + 6
+    ring = path(wobble(ux0, ux1, Y2 + SIZE * 1.1, 4), 8)
+    ring2 = path(wobble(ux0 + 20, ux1 - 10, Y2 + SIZE * 1.22, 4), 6)
+  }
+  // 批注 + 对勾：写在两行中间、改后句尾上方
+  const note = $('#note')
+  note.textContent = P.note || '说人话'
+  const noteW = [...note.textContent].length * 84 + 76
+  const nx = Math.min(1776 - noteW, X + TRUTH.length * SIZE - noteW + 30), ny = Y2 - 128
+  Object.assign(note.style, { left: nx + 'px', top: ny + 'px', clipPath: 'inset(-20px 100% -20px 0)' })
+  const tx = nx + [...note.textContent].length * 84 + 34, ty = ny + 50
+  const tick = path(`M${tx},${ty} L${tx + 18},${ty + 22} L${tx + 54},${ty - 26}`, 8)
+
+  const tl = gsap.timeline({ paused: true })
+  tl.from('.hd > *', { opacity: 0, x: -24, duration: 0.45, stagger: 0.06, ease: 'expo.out' }, 0.05)
+    .from('.foot', { opacity: 0, duration: 0.5 }, 0.15)
+    .from('#tagOld', { opacity: 0, scale: 0.6, duration: 0.35, ease: 'back.out(2.5)' }, 0.15)
+    .from('#myth span', { opacity: 0, y: 24, duration: 0.4, stagger: 0.03, ease: 'power3.out' }, 0.2)
+    .to(s1, { strokeDashoffset: 0, duration: 0.42, ease: 'power2.in' }, 0.95)
+    .to(s2, { strokeDashoffset: 0, duration: 0.36, ease: 'power2.in' }, 1.12)
+    .to(loop, { strokeDashoffset: 0, duration: 0.25, ease: 'power1.inOut' }, 1.42)
+    .to('#myth', { opacity: 0.38, duration: 0.4 }, 1.2)
+    .to(arrow, { strokeDashoffset: 0, duration: 0.42, ease: 'power2.inOut' }, 1.62)
+    .to(head, { strokeDashoffset: 0, duration: 0.14, ease: 'power2.out' }, 2.02)
+    .from('#tagNew', { opacity: 0, scale: 0.6, duration: 0.35, ease: 'back.out(2.5)' }, 1.95)
+    .from('#truth span', { opacity: 0, y: 30, scale: 1.25, duration: 0.32, stagger: 0.05, ease: 'power3.out' }, 2.05)
+  const tTruth = 2.05 + TRUTH.length * 0.05 + 0.2
+  if (ring) tl.to(ring, { strokeDashoffset: 0, duration: 0.3, ease: 'power2.inOut' }, tTruth).to(ring2, { strokeDashoffset: 0, duration: 0.26, ease: 'power2.inOut' }, tTruth + 0.2)
+  tl.to(note, { clipPath: 'inset(-20px -20px -20px 0)', duration: 0.5, ease: 'power1.inOut' }, tTruth + 0.4)
+    .to(tick, { strokeDashoffset: 0, duration: 0.22, ease: 'power2.out' }, tTruth + 0.92)
+    .fromTo('#cam', { scale: 1 }, { scale: 1.035, duration: D, ease: 'none' }, 0)
+  tl.to({}, { duration: 0.01 }, D - 0.01)
+  MG.add(tl)
+
+  MG.sfx('swipe-text', { at: 0.95, gain: -12 })
+  MG.sfx('swipe-text', { at: 1.12, gain: -15 })
+  MG.sfx('whoosh-soft', { at: 1.62, gain: -14 })
+  TRUTH.forEach((_, i) => { if (i % 2 === 0) MG.sfx('type', { at: 2.05 + i * 0.05, gain: -16 }) })
+  MG.sfx('swipe', { at: tTruth, gain: -15 })
+  MG.sfx('tap', { at: tTruth + 0.92, gain: -12 })
+  if (P.music !== false) MG.music({ style: P.musicStyle || 'warm', gain: -10 })
+</script>

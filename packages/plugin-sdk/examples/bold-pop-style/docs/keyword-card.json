@@ -1,0 +1,256 @@
+{
+  "schema": 1,
+  "id": "keyword-card",
+  "name": "关键词卡片",
+  "kind": "motion",
+  "durationFrames": 75,
+  "note": "口播里的关键词做成一张白底卡片弹出来：左侧强调色竖条、上方小标签、右上角角标图片（插件目录里的 docs/images/pin.png，可在属性面板里换图）、关键词下面画一道下划线。",
+  "layout": {
+    "maxAspect": 0.75
+  },
+  "params": [
+    {
+      "key": "title",
+      "label": "关键词",
+      "type": "text",
+      "group": "text",
+      "default": "划重点"
+    },
+    {
+      "key": "label",
+      "label": "标签文字",
+      "type": "text",
+      "group": "text",
+      "default": "重点"
+    },
+    {
+      "key": "showLabel",
+      "label": "显示标签",
+      "type": "toggle",
+      "group": "look",
+      "default": true
+    },
+    {
+      "key": "accent",
+      "label": "强调色",
+      "type": "color",
+      "group": "look",
+      "default": "#FF4D4F"
+    },
+    {
+      "key": "cardColor",
+      "label": "卡片底色",
+      "type": "color",
+      "group": "look",
+      "default": "#FFFFFF"
+    },
+    {
+      "key": "textColor",
+      "label": "关键词颜色",
+      "type": "color",
+      "group": "look",
+      "default": "#1F1F1F"
+    },
+    {
+      "key": "cardY",
+      "label": "卡片高度位置",
+      "type": "range",
+      "group": "transform",
+      "min": 0.1,
+      "max": 0.9,
+      "step": 0.01,
+      "default": 0.2
+    },
+    {
+      "key": "cardSize",
+      "label": "卡片大小",
+      "type": "range",
+      "group": "transform",
+      "min": 0.5,
+      "max": 2,
+      "step": 0.05,
+      "default": 1
+    },
+    {
+      "key": "showIcon",
+      "label": "显示角标图片",
+      "type": "toggle",
+      "group": "image",
+      "default": true
+    },
+    {
+      "key": "icon",
+      "label": "角标图片",
+      "type": "image",
+      "group": "image",
+      "default": "docs/images/pin.png"
+    }
+  ],
+  "layers": [
+    {
+      "id": "card",
+      "type": "group",
+      "props": {
+        "x": 0.5,
+        "y": {
+          "param": "cardY"
+        },
+        "scale": {
+          "param": "cardSize"
+        }
+      },
+      "enter": {
+        "preset": "pop",
+        "sec": 0.35
+      },
+      "exit": {
+        "preset": "fadeUp",
+        "sec": 0.25
+      },
+      "children": [
+        {
+          "id": "base",
+          "type": "rect",
+          "props": {
+            "w": 0.62,
+            "h": 0.13,
+            "radius": 0.022,
+            "fill": {
+              "param": "cardColor"
+            },
+            "shadowColor": "rgba(0,0,0,0.35)",
+            "shadowBlur": 0.03,
+            "shadowY": 0.01
+          }
+        },
+        {
+          "id": "bar",
+          "type": "rect",
+          "props": {
+            "x": -0.285,
+            "w": 0.018,
+            "h": 0.085,
+            "radius": 0.006,
+            "fill": {
+              "param": "accent"
+            }
+          }
+        },
+        {
+          "id": "word",
+          "type": "text",
+          "props": {
+            "y": -0.004,
+            "text": {
+              "param": "title"
+            },
+            "size": 0.07,
+            "weight": 900,
+            "fill": {
+              "param": "textColor"
+            },
+            "maxWidth": 0.5
+          }
+        },
+        {
+          "id": "underline",
+          "type": "polyline",
+          "points": [
+            [
+              0,
+              0.5
+            ],
+            [
+              1,
+              0.5
+            ]
+          ],
+          "props": {
+            "y": 0.042,
+            "w": 0.34,
+            "h": 0.01,
+            "stroke": {
+              "param": "accent"
+            },
+            "strokeWidth": 0.008,
+            "draw": {
+              "keys": [
+                {
+                  "s": 0.25,
+                  "v": 0,
+                  "ease": "easeOutCubic"
+                },
+                {
+                  "s": 0.6,
+                  "v": 1
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "tag",
+          "type": "group",
+          "props": {
+            "x": -0.2,
+            "y": -0.085,
+            "visible": {
+              "param": "showLabel"
+            }
+          },
+          "enter": {
+            "preset": "fadeDown",
+            "sec": 0.3,
+            "delay": 0.15
+          },
+          "children": [
+            {
+              "type": "rect",
+              "props": {
+                "w": 0.19,
+                "h": 0.052,
+                "radius": 0.014,
+                "fill": {
+                  "param": "accent"
+                }
+              }
+            },
+            {
+              "type": "text",
+              "props": {
+                "text": {
+                  "param": "label"
+                },
+                "size": 0.032,
+                "weight": 700,
+                "fill": "#FFFFFF"
+              }
+            }
+          ]
+        },
+        {
+          "id": "icon",
+          "type": "image",
+          "props": {
+            "x": 0.29,
+            "y": -0.06,
+            "size": 0.075,
+            "fit": "contain",
+            "radius": 0,
+            "src": {
+              "param": "icon"
+            },
+            "visible": {
+              "param": "showIcon"
+            }
+          },
+          "enter": {
+            "preset": "pop",
+            "sec": 0.3,
+            "delay": 0.2
+          }
+        }
+      ]
+    }
+  ]
+}

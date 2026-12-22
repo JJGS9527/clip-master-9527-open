@@ -1,0 +1,4131 @@
+[
+  {
+    "name": "potato-picture-book",
+    "title": "走读食物绘本",
+    "summary": "掀帘开卷、角色横穿田野、海上漂摇、集市、地下剖面和餐桌结页。",
+    "duration": 7,
+    "width": 1280,
+    "height": 720,
+    "tags": [
+      "食物绘本",
+      "种植史",
+      "动态绘本"
+    ],
+    "params": {
+      "page": "curtain",
+      "heading": "中国的土豆|是怎么来的？",
+      "caption": "餐桌上的土豆，最早来自哪里？",
+      "folio": "食物来历",
+      "paper": "#FAF0DF",
+      "ink": "#102C51",
+      "seal": "#D75536",
+      "font": "Microsoft YaHei",
+      "motion": 1,
+      "parallax": 1,
+      "artScale": 1
+    }
+  },
+  {
+    "name": "title-kinetic",
+    "title": "编辑部动态排版片头",
+    "summary": "米白纸 + 红黑电光蓝：逐字遮罩入场、乱码解码小标题、色块擦除、线框球、光标点击波纹、跑马灯、HUD 时间码，结尾红色色块擦满全屏（接下一场）",
+    "duration": 6,
+    "width": 1920,
+    "height": 1080,
+    "tags": [
+      "GSAP",
+      "SplitText",
+      "ScrambleText",
+      "SVG",
+      "MG.onFrame",
+      "HUD",
+      "跑马灯",
+      "场景转场"
+    ],
+    "params": {
+      "title": "把复杂的事",
+      "title2": "讲简单",
+      "kicker": "MOTION · DESIGN · STORY",
+      "subtitle": "一分钟看懂 · <b>动态图形</b>设计"
+    }
+  },
+  {
+    "name": "data-bars",
+    "title": "竖屏数据柱状图",
+    "summary": "暗场毛玻璃卡片：柱子逐根生长 + 数值同步计数、趋势线描边 + 跟随光点、高亮柱发光、增幅徽章、大数字计数器；数据全走 params",
+    "duration": 7,
+    "width": 1080,
+    "height": 1920,
+    "tags": [
+      "GSAP",
+      "SVG 图表",
+      "计数器",
+      "路径描边",
+      "毛玻璃",
+      "竖屏安全区"
+    ],
+    "params": {
+      "title": "五年增长近 3 倍",
+      "subtitle": "某平台年度活跃用户（亿人）",
+      "unit": "亿",
+      "data": [
+        {
+          "label": "2021",
+          "value": 4.5
+        },
+        {
+          "label": "2022",
+          "value": 6.2
+        },
+        {
+          "label": "2023",
+          "value": 8.1
+        },
+        {
+          "label": "2024",
+          "value": 9
+        },
+        {
+          "label": "2025",
+          "value": 12.8
+        }
+      ],
+      "source": "数据来源：示例数据，仅作演示"
+    }
+  },
+  {
+    "name": "science-particles",
+    "title": "科普暗场 · three.js 粒子星系",
+    "summary": "1.6 万粒子旋臂星系 + 辉光、镜头缓推、极坐标网格；DOM 标注每帧投影跟着 3D 点走，脉冲定位环，底部卡拉 OK 关键词字幕，HUD 比例尺与坐标跳动",
+    "duration": 8,
+    "width": 1920,
+    "height": 1080,
+    "tags": [
+      "three.js",
+      "粒子",
+      "UnrealBloom",
+      "3D→屏幕投影",
+      "卡拉OK字幕",
+      "HUD"
+    ],
+    "params": {
+      "title": "星系是怎么转起来的",
+      "lead": "一分钟天文课 · 银河系",
+      "labels": [
+        {
+          "text": "核球",
+          "en": "BULGE"
+        },
+        {
+          "text": "旋臂",
+          "en": "SPIRAL ARM"
+        },
+        {
+          "text": "太阳系在这里",
+          "en": "YOU ARE HERE"
+        }
+      ],
+      "caption": [
+        {
+          "text": "银河系的旋臂，",
+          "at": 3.9
+        },
+        {
+          "text": "其实是一道",
+          "at": 4.7
+        },
+        {
+          "text": "缓慢移动的",
+          "at": 5.2
+        },
+        {
+          "text": "「密度波」",
+          "at": 5.8,
+          "key": true
+        }
+      ]
+    }
+  },
+  {
+    "name": "paper-sketch",
+    "title": "纸感简笔画科普",
+    "summary": "米白纸 + 黑色手绘线（Rough.js）：逐笔画出、线条抖动、书法标题笔刷揭示、红色印章盖下、简笔人物挥手、对话气泡打字、手绘箭头指向太阳、飞鸟",
+    "duration": 7,
+    "width": 1920,
+    "height": 1080,
+    "tags": [
+      "Rough.js",
+      "逐笔画出",
+      "线条抖动",
+      "书法字",
+      "印章",
+      "简笔人物",
+      "打字机"
+    ],
+    "params": {
+      "title": "天为什么是蓝的",
+      "note": "简笔科普 · 第三集",
+      "seal": "简笔科普",
+      "question": "为什么天是蓝的？"
+    }
+  },
+  {
+    "name": "map-route",
+    "title": "地图纪录片 · 路线逐段画出",
+    "summary": "暗金地形（world-atlas 50m + d3 墨卡托）：金色发光路线按真实距离逐段画出、线头光点、城市弹出 + 脉冲环、真实里程计数、信息卡随站翻页、镜头跟着路线推移",
+    "duration": 8,
+    "width": 1920,
+    "height": 1080,
+    "tags": [
+      "D3",
+      "topojson",
+      "world-atlas",
+      "MG.delay",
+      "路径描边",
+      "计数器",
+      "tl.call",
+      "镜头推移"
+    ],
+    "params": {
+      "chapter": "CHAPTER 01",
+      "title": "丝绸之路",
+      "subtitle": "公元前 138 年 · 张骞出使西域（路线示意）",
+      "stops": [
+        {
+          "name": "长安",
+          "en": "CHANG'AN",
+          "lon": 108.94,
+          "lat": 34.34,
+          "note": "汉都长安，出发点"
+        },
+        {
+          "name": "兰州",
+          "en": "LANZHOU",
+          "lon": 103.83,
+          "lat": 36.06,
+          "note": "渡黄河，进入河西走廊"
+        },
+        {
+          "name": "敦煌",
+          "en": "DUNHUANG",
+          "lon": 94.66,
+          "lat": 40.14,
+          "note": "出玉门关、阳关，西域门户"
+        },
+        {
+          "name": "喀什",
+          "en": "KASHGAR",
+          "lon": 75.99,
+          "lat": 39.47,
+          "note": "南北两道在此交会"
+        },
+        {
+          "name": "撒马尔罕",
+          "en": "SAMARKAND",
+          "lon": 66.97,
+          "lat": 39.65,
+          "note": "中亚的十字路口"
+        }
+      ]
+    }
+  },
+  {
+    "name": "character-bounce",
+    "title": "童话卡通 · 方块机器人登场",
+    "summary": "舞台幕布拉开 + 追光：机器人从天而降、落地挤压弹性恢复、预备起跳拉伸弧线小跳、天线跟随、眨眼、挥手、对话气泡、惊讶表情、落地尘土、彩纸；影子跟离地高度缩放",
+    "duration": 6,
+    "width": 1920,
+    "height": 1080,
+    "tags": [
+      "SVG 角色",
+      "挤压拉伸",
+      "预备动作",
+      "跟随",
+      "表情切换",
+      "Canvas 彩纸",
+      "派生动画"
+    ],
+    "params": {
+      "line": "你好呀！",
+      "ep": "EP.01 · 小方的舞台首秀"
+    }
+  },
+  {
+    "name": "overlay-lower-third",
+    "title": "透明叠加层 · 人名条",
+    "summary": "带透明通道的人名条（叠在口播画面上）：强调竖条生长、底板拉出、文字遮罩上移、下划线画出、光扫、快速出场；尺寸全用 vmin，横竖屏通用，竖屏自动抬高避开平台界面",
+    "duration": 5,
+    "width": 1920,
+    "height": 1080,
+    "transparent": true,
+    "tags": [
+      "透明",
+      "叠加层",
+      "vmin 自适应",
+      "遮罩文字",
+      "入场 / 出场"
+    ],
+    "params": {
+      "name": "林小满",
+      "role": "独立纪录片导演 · <b>拍了 12 年</b>",
+      "tag": "GUEST"
+    }
+  },
+  {
+    "name": "chart-echarts",
+    "title": "ECharts 专业图表 · 折线 + 环形图",
+    "summary": "暗场数据报告：三条平滑折线（面积渐变、发光、最高点标注）按 ECharts 自带动画画出，环形占比图，KPI 计数；tl.call 排 setOption 时机，dispatchAction 弹出提示框 / 高亮做讲解",
+    "duration": 7,
+    "width": 1920,
+    "height": 1080,
+    "tags": [
+      "ECharts",
+      "折线图",
+      "环形图",
+      "tl.call",
+      "dispatchAction",
+      "计数器"
+    ],
+    "params": {
+      "title": "三个渠道，一年里的此消彼长",
+      "subtitle": "各渠道月度新增用户（万人）· 示例数据",
+      "kpi": {
+        "label": "全年新增用户",
+        "value": 6150,
+        "unit": "万"
+      }
+    }
+  },
+  {
+    "name": "globe-flight",
+    "title": "三维地球 · 飞到目的地 + 大圆飞线",
+    "summary": "MGKit.globe3d：NASA 卫星图地球 + 大气辉光 + 星空，镜头从太空推近（远距离自动先拉远再推近），国家高亮（中国自动用 china 数据包的标准画法，没装就不高亮中国），脉冲标记 + 跟着转的标签，大圆飞线逐段画出，真实距离计数卡片，结尾缓慢自转；style 可换 night / dark / dots",
+    "duration": 8,
+    "width": 1920,
+    "height": 1080,
+    "tags": [
+      "MGKit.globe3d",
+      "three.js",
+      "ES 模块",
+      "flyTo",
+      "飞线",
+      "国家高亮",
+      "计数器"
+    ],
+    "params": {
+      "title": "从北京到巴黎",
+      "subtitle": "航线看起来是弯的，其实是地球上最短的大圆弧",
+      "from": {
+        "name": "北京",
+        "lon": 116.4,
+        "lat": 39.9
+      },
+      "to": {
+        "name": "巴黎",
+        "lon": 2.35,
+        "lat": 48.86
+      },
+      "highlight": [
+        "中国",
+        "法国"
+      ],
+      "style": "day"
+    }
+  },
+  {
+    "name": "map-china-provinces",
+    "title": "中国地图 · 各省数据分级设色",
+    "summary": "需要 china 数据包（没装时显示提示、不画地图）。MGKit.geo 省级边界 + 等积圆锥投影，省份从西往东依次按数值上色，前三名抬起（放大 + 投影、其余变暗）+ 数值标签，右下角南海诸岛小图，右侧排行条形图同步生长 + 计数，色带图例，示例数据 / 示意图角标",
+    "duration": 8,
+    "width": 1920,
+    "height": 1080,
+    "tags": [
+      "MGKit.geo",
+      "china 数据包",
+      "分级设色",
+      "lift",
+      "南海诸岛",
+      "排行榜",
+      "计数器"
+    ],
+    "params": {
+      "title": "各省常住人口",
+      "unit": "万人",
+      "top": 3,
+      "data": {
+        "广东": 12601,
+        "山东": 10153,
+        "河南": 9937,
+        "江苏": 8475,
+        "四川": 8367,
+        "河北": 7461,
+        "湖南": 6644,
+        "浙江": 6457,
+        "安徽": 6103,
+        "湖北": 5775,
+        "广西": 5013,
+        "云南": 4721,
+        "江西": 4519,
+        "辽宁": 4259,
+        "福建": 4154,
+        "陕西": 3953,
+        "贵州": 3856,
+        "山西": 3492,
+        "重庆": 3205,
+        "黑龙江": 3185,
+        "新疆": 2585,
+        "甘肃": 2502,
+        "上海": 2487,
+        "吉林": 2407,
+        "内蒙古": 2405,
+        "北京": 2189,
+        "天津": 1387,
+        "海南": 1008,
+        "宁夏": 720,
+        "青海": 592,
+        "西藏": 365
+      }
+    }
+  },
+  {
+    "name": "map-history-territory",
+    "title": "历史地图 · 疆域变化 + 进军箭头",
+    "summary": "需要 china 数据包（没装时显示提示）。暗金地形底图（卫星图重投影 + 滤镜）+ 现代省界淡线；每个时期的疆域 = 几个现代省份合并，从都城向外扩散显现；进军箭头从尾巴长出来；朝代大字 + 年份计数（公元前 221 年 → 公元前 60 年）；上一时期退成淡色轮廓；图例逐条出现；镜头缓推；角标注明「示意」",
+    "duration": 9,
+    "width": 1920,
+    "height": 1080,
+    "tags": [
+      "MGKit.geo",
+      "china 数据包",
+      "merge 合并疆域",
+      "reveal 扩散显现",
+      "进军箭头",
+      "raster 暗金地形",
+      "年份计数"
+    ],
+    "params": {
+      "note": "疆域为示意（按现代省界粗略拼合）· 地图为示意图"
+    }
+  },
+  {
+    "name": "stickman-story",
+    "title": "火柴人小剧场 · 对话讲道理",
+    "summary": "MGKit.stickman + MGKit.draw：纸张点阵背景、地平线逐笔画出、标题手写擦出；火柴人走进来、挥手、思考、指向、惊讶跳起、欢呼，说话气泡逐字打出 + 嘴一张一合，自动眨眼；存钱罐图标逐笔画出、大数字计数弹出 + 手绘圈注；线条轻微抖动（手绘动画感）",
+    "duration": 8.5,
+    "width": 1920,
+    "height": 1080,
+    "tags": [
+      "MGKit.stickman",
+      "MGKit.draw",
+      "说话气泡",
+      "walk",
+      "jump",
+      "图标描边",
+      "圈注",
+      "线条抖动"
+    ],
+    "params": {
+      "title": "每月存 500，十年后有多少？",
+      "lines": [
+        {
+          "who": "a",
+          "text": "每个月存 500 块，\n有用吗？",
+          "at": 2.2,
+          "duration": 1.8
+        },
+        {
+          "who": "b",
+          "text": "坚持 10 年，\n本金就有 6 万！",
+          "at": 4.1,
+          "duration": 2
+        }
+      ],
+      "number": 60000,
+      "numberLabel": "元"
+    }
+  },
+  {
+    "name": "stickman-cast",
+    "title": "卡通角色登场 · 十个现成角色",
+    "summary": "MGKit.stickman 描边卡通人：上班族、眼镜男、长发女生、短发女生、嘻哈、女学生、老爷爷、西装男、厨师、肌肉男依次从地面弹出 + 名字牌，挥手、点头、欢呼、托腮、说话气泡（嘴动、大胡子跟着动），自动眨眼；MGKit.draw 纸张点阵背景、两条地平线逐笔画出、标题手写擦出、线条轻微抖动。角色可换、部件可单独改（发型 / 帽子 / 眼镜 / 衣服 / 鞋 / 颜色）",
+    "duration": 8.5,
+    "width": 1920,
+    "height": 1080,
+    "tags": [
+      "MGKit.stickman",
+      "卡通角色",
+      "role",
+      "换装",
+      "说话气泡",
+      "MGKit.draw",
+      "线条抖动"
+    ],
+    "params": {
+      "title": "认识一下这十位角色",
+      "cast": [
+        {
+          "role": "office",
+          "name": "上班族",
+          "act": "wave"
+        },
+        {
+          "role": "nerd",
+          "name": "眼镜男",
+          "act": "think"
+        },
+        {
+          "role": "lady",
+          "name": "长发女生",
+          "act": "wave"
+        },
+        {
+          "role": "bob",
+          "name": "短发女生",
+          "act": "nod"
+        },
+        {
+          "role": "hiphop",
+          "name": "嘻哈",
+          "act": "cheer"
+        },
+        {
+          "role": "student",
+          "name": "女学生",
+          "act": "say",
+          "text": "大家好～"
+        },
+        {
+          "role": "grandpa",
+          "name": "老爷爷",
+          "act": "say",
+          "text": "年轻人，加油！"
+        },
+        {
+          "role": "business",
+          "name": "西装男",
+          "act": "nod"
+        },
+        {
+          "role": "chef",
+          "name": "厨师",
+          "act": "cheer"
+        },
+        {
+          "role": "muscle",
+          "name": "肌肉男",
+          "act": "say",
+          "text": "一起练起来！"
+        }
+      ]
+    }
+  },
+  {
+    "name": "whiteboard-explainer",
+    "title": "白板手绘讲解 · 手拿马克笔画出来",
+    "summary": "MGKit.draw：白板背景，同一只「手 + 马克笔」依次手写标题、画大图标（Tabler 线条图标逐笔画出）、画输入 / 输出图标和手绘箭头（penExit: false 笔停在原地、下一组从这里移过去），标签同步擦出，最后荧光笔强调结论 + 手绘圈注，线条轻微抖动",
+    "duration": 10.5,
+    "width": 1920,
+    "height": 1080,
+    "tags": [
+      "MGKit.draw",
+      "白板手绘",
+      "手 + 笔",
+      "Tabler 图标",
+      "手绘箭头",
+      "手写字",
+      "荧光笔",
+      "圈注"
+    ],
+    "params": {
+      "title": "光合作用",
+      "center": {
+        "icon": "plant-2",
+        "label": "植物（叶绿体）"
+      },
+      "inputs": [
+        {
+          "icon": "sun",
+          "label": "阳光"
+        },
+        {
+          "icon": "droplet",
+          "label": "水 H₂O"
+        },
+        {
+          "icon": "cloud",
+          "label": "二氧化碳 CO₂"
+        }
+      ],
+      "outputs": [
+        {
+          "icon": "wind",
+          "label": "氧气 O₂"
+        },
+        {
+          "icon": "candy",
+          "label": "葡萄糖"
+        }
+      ],
+      "conclusion": "植物把光能变成了化学能"
+    }
+  },
+  {
+    "name": "hanzi-writing",
+    "title": "汉字书写 · 真实笔顺一笔一笔写",
+    "summary": "MGKit.draw.hanzi：9000+ 字的真实笔画数据，每笔沿中线描出、按笔画轮廓裁切（有笔锋）；米字格 / 田字格 + 描红底字，毛笔跟着笔尖走，「第几笔 / 共几笔」计数跟着进度变；右侧书法标题、拼音、释义逐行出现；下一行小格子接着写一个词；最后盖红色印章",
+    "duration": 10,
+    "width": 1920,
+    "height": 1080,
+    "tags": [
+      "MGKit.draw.hanzi",
+      "笔顺",
+      "米字格",
+      "毛笔",
+      "宣纸",
+      "印章",
+      "MG.onRender"
+    ],
+    "params": {
+      "char": "永",
+      "phrase": "永和九年",
+      "pinyin": "yǒng",
+      "title": "永字八法",
+      "desc": [
+        "一个「永」字，包含楷书最基本的八种笔画：",
+        "点、横、竖、钩、提、撇、短撇、捺。",
+        "练好这八笔，就练好了楷书的根基。"
+      ],
+      "seal": "书法"
+    }
+  },
+  {
+    "name": "math-derivation",
+    "title": "公式推导 · 一步步变形（求根公式）",
+    "summary": "MGKit.math + MathJax：第一步逐笔写出（先描边再填充），之后每一步 M.transform——相同的字符飞到新位置、消失的淡出、新出现的淡入（TransformMatchingTex）；\\textcolor 给配方项上色；上方步骤说明 + 底部进度点；最后一步画框 + 闪一下；数学动画暗场 + 漂移细网格",
+    "duration": 11.5,
+    "width": 1920,
+    "height": 1080,
+    "tags": [
+      "MGKit.math",
+      "MathJax",
+      "公式书写",
+      "公式变形",
+      "TransformMatchingTex",
+      "画框",
+      "闪烁强调"
+    ],
+    "params": {
+      "title": "求根公式是怎么来的",
+      "steps": [
+        {
+          "tex": "ax^2+bx+c=0",
+          "note": "一元二次方程（a ≠ 0）"
+        },
+        {
+          "tex": "x^2+\\frac{b}{a}x=-\\frac{c}{a}",
+          "note": "两边同除以 a，常数项移到右边"
+        },
+        {
+          "tex": "x^2+\\frac{b}{a}x+\\textcolor{#ffd23a}{\\frac{b^2}{4a^2}}=\\textcolor{#ffd23a}{\\frac{b^2}{4a^2}}-\\frac{c}{a}",
+          "note": "两边加上「一次项系数一半的平方」"
+        },
+        {
+          "tex": "\\left(x+\\frac{b}{2a}\\right)^2=\\frac{b^2-4ac}{4a^2}",
+          "note": "左边正好是一个完全平方"
+        },
+        {
+          "tex": "x=\\frac{-b\\pm\\sqrt{b^2-4ac}}{2a}",
+          "note": "开平方，整理得到求根公式"
+        }
+      ]
+    }
+  },
+  {
+    "name": "math-function",
+    "title": "函数图像 · 导数的几何意义",
+    "summary": "MGKit.math.plane：坐标轴 / 网格 / 曲线逐条画出，MathJax 公式标签；M.track 数值追踪器推着切点走——切线滑过曲线、导函数上的点同步移动并把导函数曲线「描」出来（clipPath 跟着露出），右侧读数面板实时显示 x 和斜率，切线水平处弹出「k = 0」标记，最后写出导函数公式并闪一下；函数用 JS 表达式传",
+    "duration": 10,
+    "width": 1920,
+    "height": 1080,
+    "tags": [
+      "MGKit.math",
+      "坐标系",
+      "函数图像",
+      "切线",
+      "M.track",
+      "数值读数",
+      "MathJax"
+    ],
+    "params": {
+      "title": "导数 = 切线的斜率",
+      "f": "x*x*x/3 - x",
+      "df": "x*x - 1",
+      "fTex": "f(x)=\\frac{x^3}{3}-x",
+      "dfTex": "f'(x)=x^2-1",
+      "x": [
+        -3,
+        3
+      ],
+      "y": [
+        -2.5,
+        4.5
+      ],
+      "from": -2.2,
+      "to": 2.2,
+      "zeros": [
+        -1,
+        1
+      ]
+    }
+  },
+  {
+    "name": "math-pythagoras",
+    "title": "几何证明 · 赵爽弦图证勾股定理",
+    "summary": "黑板粉笔风（MGKit.draw 黑板 + 粉笔质感）：MGKit.math.geometry 画直角三角形（直角记号、边长 a/b/c 标注），复制三份绕大正方形中心依次甩 90° 拼成弦图，中间小正方形填色标 b − a；右侧 MathJax 写出面积关系，两次 M.transform 化简，相消的两项先标红（\\\\class + f.color），最后 c²=a²+b² 画框 + 闪一下",
+    "duration": 10,
+    "width": 1920,
+    "height": 1080,
+    "tags": [
+      "MGKit.math",
+      "几何作图",
+      "旋转复制",
+      "MathJax",
+      "公式变形",
+      "黑板粉笔"
+    ],
+    "params": {
+      "title": "赵爽弦图 · 勾股定理",
+      "a": 3,
+      "b": 4,
+      "unit": 110,
+      "note": "大正方形 = 4 个直角三角形 + 中间的小正方形"
+    }
+  },
+  {
+    "width": 1920,
+    "height": 1080,
+    "name": "diagram-flow",
+    "title": "流程图 · 自动布局 + 走一遍路径",
+    "summary": "MGKit.diagram.flow（dagre 自动布局；pill / diamond / parallelogram / cylinder / rect 节点形状）：按连接顺序节点弹出、连线画过去，光点沿主路径逐段跑，最后点亮整条路径（其余变暗）；右侧说明卡片随步骤切换",
+    "duration": 8,
+    "tags": [
+      "MGKit.diagram",
+      "dagre",
+      "流程图",
+      "判断分支",
+      "pulse 光点",
+      "路径高亮"
+    ],
+    "params": {
+      "title": "一个订单是怎么走完的",
+      "direction": "TB",
+      "path": [
+        "a",
+        "b",
+        "c",
+        "e",
+        "f"
+      ],
+      "steps": [
+        "用户提交订单，系统先检查库存",
+        "库存充足：扣减库存并生成订单",
+        "订单写入数据库，通知仓库",
+        "仓库发货，流程结束"
+      ]
+    }
+  },
+  {
+    "width": 1920,
+    "height": 1080,
+    "name": "diagram-mindmap",
+    "title": "思维导图 · 从中心一层层长出来",
+    "summary": "MGKit.diagram.tree（layout mind 左右分支 / right 向右 / down 组织架构、家谱）：中心先弹出，连线画出去、节点接着弹出，每个一级分支一种颜色；纸感方格背景，标题手写擦出，停留期中心节点呼吸",
+    "duration": 7,
+    "tags": [
+      "MGKit.diagram",
+      "思维导图",
+      "树",
+      "d3.tree",
+      "纸感"
+    ],
+    "params": {
+      "title": "一张图看懂：怎么学得更快",
+      "layout": "mind",
+      "theme": "paper"
+    }
+  },
+  {
+    "width": 1920,
+    "height": 1080,
+    "name": "diagram-timeline",
+    "title": "历史时间轴 · 年份指针走一遍",
+    "summary": "MGKit.diagram.timeline：按真实年份间距排布，卡片上下交错（公元前自动写成「公元前 221 年」）；轴从左往右画出、画到哪个事件哪个就弹出；年份指针从头走到尾、年份数字跟着滚；最后聚焦一个事件；纸感背景",
+    "duration": 9,
+    "tags": [
+      "MGKit.diagram",
+      "时间轴",
+      "历史",
+      "年份计数",
+      "focus"
+    ],
+    "params": {
+      "title": "两千年，一条线看懂",
+      "subtitle": "中国古代主要王朝的开端（按真实年份间距排布）",
+      "focus": 4,
+      "spacing": "time"
+    }
+  },
+  {
+    "width": 1920,
+    "height": 1080,
+    "name": "diagram-network",
+    "title": "人物关系图 · 力导向 + 聚焦",
+    "summary": "MGKit.diagram.network（d3-force 自动排布，结果确定）：从关系最多的人开始沿关系逐个弹出、连线画过去、关系标签淡入；按阵营上色、敌对关系虚线；最后聚焦一个人和他直接相关的人（其余变淡）；阵营图例；节点可用头像（MG.asset）",
+    "duration": 8,
+    "tags": [
+      "MGKit.diagram",
+      "关系图",
+      "力导向",
+      "d3-force",
+      "历史人物",
+      "focus"
+    ],
+    "params": {
+      "title": "三国人物关系",
+      "focus": "zgl",
+      "groups": [
+        "蜀",
+        "魏",
+        "吴",
+        "群雄"
+      ]
+    }
+  },
+  {
+    "width": 1920,
+    "height": 1080,
+    "name": "chart-bar-race",
+    "title": "排名动态条形图 · 名次实时交换",
+    "summary": "ECharts 6 realtimeSort（柱子按数值实时重排）+ valueAnimation（数字跟着滚）：tl.call 按节拍换下一年的数据，过渡动画由虚拟时钟驱动；右下角超大年份；每个类别固定颜色；最后高亮第一名；数据全走 params（不给就用虚构示例数据）",
+    "duration": 10,
+    "tags": [
+      "ECharts",
+      "Bar Chart Race",
+      "realtimeSort",
+      "valueAnimation",
+      "tl.call",
+      "排行榜"
+    ],
+    "params": {
+      "title": "编程语言热度排行",
+      "unit": "热度指数",
+      "top": 8,
+      "step": 0.95,
+      "years": [
+        2016,
+        2017,
+        2018,
+        2019,
+        2020,
+        2021,
+        2022,
+        2023,
+        2024
+      ]
+    }
+  },
+  {
+    "width": 1920,
+    "height": 1080,
+    "name": "chart-xkcd",
+    "title": "手绘风图表 · 折线 + 柱状逐笔画出",
+    "summary": "chart.xkcd 生成漫画风抖动线条的 SVG 图表 → MGKit.draw.drawIn 把线条一笔笔画出、文字淡入；纸张背景、标题手写擦出、结论手绘下划线；中文走楷体回退",
+    "duration": 8,
+    "tags": [
+      "chart.xkcd",
+      "手绘图表",
+      "MGKit.draw",
+      "逐笔画出",
+      "纸感"
+    ],
+    "params": {
+      "title": "工作日 vs 周末：我的状态",
+      "note": "结论：周五下午，能量回来了！",
+      "line": {
+        "title": "一周的精力值",
+        "xLabel": "星期",
+        "yLabel": "精力",
+        "labels": [
+          "周一",
+          "周二",
+          "周三",
+          "周四",
+          "周五",
+          "周六",
+          "周日"
+        ],
+        "datasets": [
+          {
+            "label": "精力",
+            "data": [
+              30,
+              42,
+              38,
+              50,
+              85,
+              95,
+              70
+            ]
+          },
+          {
+            "label": "想上班的心",
+            "data": [
+              20,
+              25,
+              22,
+              30,
+              10,
+              5,
+              15
+            ]
+          }
+        ]
+      },
+      "bar": {
+        "title": "每天喝几杯咖啡",
+        "labels": [
+          "周一",
+          "周二",
+          "周三",
+          "周四",
+          "周五"
+        ],
+        "values": [
+          4,
+          3,
+          3,
+          2,
+          1
+        ]
+      }
+    }
+  },
+  {
+    "name": "ui-chat",
+    "title": "聊天记录演示 · 手机里的微信群聊",
+    "summary": "MGKit.ui：手机外框（状态栏 / 灵动岛）+ 微信主题聊天——时间分隔、对方「正在输入」三个点、消息弹出、消息多了自动上滚；顶部通知横幅；右侧大标题 + 未读计数跳动；底部弹幕飘过；手机整体缓慢漂浮；主题可换 imessage / dark",
+    "duration": 9,
+    "width": 1920,
+    "height": 1080,
+    "tags": [
+      "MGKit.ui",
+      "手机",
+      "微信聊天",
+      "正在输入",
+      "通知横幅",
+      "弹幕",
+      "计数"
+    ],
+    "params": {
+      "title": "家人群里的<br>「年味」",
+      "sub": "一句「回来吗」，全家都在等",
+      "chatTitle": "相亲相爱一家人(6)",
+      "theme": "wechat"
+    }
+  },
+  {
+    "name": "ui-code",
+    "title": "代码演示 · 打字 → 运行 → 输出 → 讲解",
+    "summary": "MGKit.ui：代码窗口（highlight.js 高亮，按列逐字打出、带光标）→ 鼠标沿弧线移到运行按钮点击（按下 + 波纹）→ 终端窗口逐行打出输出 → 高亮关键几行（其余变暗）+ 右侧讲解卡片；背景光斑缓慢移动",
+    "duration": 10.5,
+    "width": 1920,
+    "height": 1080,
+    "tags": [
+      "MGKit.ui",
+      "代码高亮",
+      "highlight.js",
+      "打字机",
+      "鼠标点击",
+      "终端",
+      "行高亮"
+    ],
+    "params": {
+      "title": "三行代码算斐波那契",
+      "language": "python"
+    }
+  },
+  {
+    "name": "map-world-countries",
+    "title": "世界地图 · 逐个点亮国家 + 排行 + 推近",
+    "summary": "MGKit.geo 世界地图（自然地球投影）：装了 china 数据包自动中国标准画法（国界 + 南海诸岛十段线），没装只画海陆轮廓（合规降级）；国家按顺序点亮 + 中文国名标签（labelPoint：最大陆块中心）+ 右侧排行条与数值计数同步；最后镜头推到一片区域（zoomTo），停留期慢慢推近（zoom）；中国 / 印度只有装了数据包才能高亮",
+    "duration": 10,
+    "width": 1920,
+    "height": 1080,
+    "tags": [
+      "MGKit.geo",
+      "世界地图",
+      "国家高亮",
+      "labelPoint",
+      "zoomTo",
+      "排行榜",
+      "合规降级"
+    ],
+    "params": {
+      "title": "七国集团（G7）",
+      "unit": "万亿美元",
+      "countries": [
+        {
+          "name": "美国",
+          "value": 29.2
+        },
+        {
+          "name": "德国",
+          "value": 4.7
+        },
+        {
+          "name": "日本",
+          "value": 4
+        },
+        {
+          "name": "英国",
+          "value": 3.6
+        },
+        {
+          "name": "法国",
+          "value": 3.2
+        },
+        {
+          "name": "意大利",
+          "value": 2.4
+        },
+        {
+          "name": "加拿大",
+          "value": 2.2
+        }
+      ],
+      "focus": [
+        "德国",
+        "法国",
+        "英国",
+        "意大利"
+      ]
+    }
+  },
+  {
+    "name": "collage-vox-explainer",
+    "title": "纸拼贴讲解",
+    "summary": "MGKit.collage：纸底纸纹、剪报标题纸条、照片贴纸 + 胶带、爆炸贴纸、半调网点、荧光笔、翻页转场换拍、勒索信标题、钉住的撕纸清单 + 百分比计数、删除线、印章砸下，停留期 12 fps 定格抖动",
+    "duration": 9,
+    "width": 1920,
+    "height": 1080,
+    "tags": [
+      "GSAP",
+      "MGKit.collage",
+      "拼贴",
+      "剪报",
+      "撕纸",
+      "半调",
+      "荧光笔",
+      "印章",
+      "翻页转场",
+      "定格"
+    ],
+    "params": {
+      "theme": "vox-paper",
+      "title1": "一杯 **30 块**的咖啡",
+      "title2": "==钱==都去哪了？",
+      "price": "¥30",
+      "caption": "门店拿铁 · 示意图",
+      "items": [
+        {
+          "label": "房租",
+          "pct": 35
+        },
+        {
+          "label": "人工",
+          "pct": 25
+        },
+        {
+          "label": "杂费 + 利润",
+          "pct": 30
+        },
+        {
+          "label": "咖啡豆",
+          "pct": 10
+        }
+      ],
+      "myth": "豆子最贵",
+      "truth": "其实：**房租**才是大头",
+      "stamp": "真相"
+    }
+  },
+  {
+    "name": "collage-vox-motion",
+    "title": "Vox 动态纪实",
+    "summary": "连续运动图解。由物件、路径、网格和数据承接叙事，按旁白重音变化，逐帧确定性渲染。用 shots 编排多镜，留空可直接替换双列数据。",
+    "duration": 7,
+    "width": 1920,
+    "height": 1080,
+    "tags": [
+      "Vox",
+      "Motion",
+      "动态图形",
+      "人物传记",
+      "科技解说",
+      "动态纪实"
+    ],
+    "params": {
+      "head": "同场测试错误率",
+      "deck": "越低越好",
+      "tag": "同口径对照",
+      "rows": [
+        [
+          "甲组",
+          27
+        ],
+        [
+          "乙组",
+          16
+        ]
+      ],
+      "max": 30,
+      "unit": "%",
+      "reveal": 3.3,
+      "source": "示例数据",
+      "note": "同一测试集",
+      "delta": "相差 11 个百分点",
+      "motion": 1,
+      "camera": 1,
+      "entry": 0.44,
+      "stagger": 0.08,
+      "transition": 0.34,
+      "traceWidth": 7,
+      "grain": 0.55,
+      "font": "Microsoft YaHei",
+      "captionScale": 1,
+      "showSource": true,
+      "accent": "#ffda2f",
+      "blue": "#2459d5",
+      "red": "#ed4d32",
+      "paper": "#f4ecda",
+      "ink": "#151717"
+    }
+  },
+  {
+    "name": "collage-vox-story",
+    "title": "人物与公司传记",
+    "summary": "Vox 纪实讲解。用档案照、地图、文件摘录与同期数据讲清人物的选择和后果，按旁白时点揭示对照值。横屏 16:9。",
+    "duration": 7,
+    "width": 1920,
+    "height": 1080,
+    "tags": [
+      "Vox",
+      "人物传记",
+      "公司史",
+      "纪实",
+      "科技",
+      "数据对照",
+      "档案"
+    ],
+    "params": {
+      "head": "同一项测试，差多少？",
+      "tag": "同口径对照",
+      "rows": [
+        [
+          "甲组",
+          27
+        ],
+        [
+          "乙组",
+          16
+        ]
+      ],
+      "max": 30,
+      "unit": "%",
+      "source": "示例数据",
+      "motion": 1,
+      "accent": "#ffdc36",
+      "blue": "#224dc9",
+      "paper": "#f4f0e6",
+      "ink": "#161719",
+      "showSource": true
+    }
+  },
+  {
+    "name": "collage-vox-investigation",
+    "title": "纸拼贴调查板",
+    "summary": "MGKit.collage 第二版：调查板摆照片 + 发牌上墙 + 按图钉拉红线，镜头缓推后推到关键照片、手画圈 + 手写批注 + 箭头；推进照片穿越换拍；照片显影 + 扇开、档案剪出 + 打字 + 黑条涂掉 + 双划线、便签飘落；撕开转场；大数字展开滚动 + 镜头怼一下、横条剪出 + 圈住；纸条扫过转场；勒索信标题、吊牌摆进来、印章砸下 + 镜头震动。三个转场可换（trans）",
+    "duration": 14,
+    "width": 1920,
+    "height": 1080,
+    "tags": [
+      "GSAP",
+      "MGKit.collage",
+      "拼贴",
+      "调查板",
+      "镜头",
+      "推进穿越",
+      "撕开转场",
+      "纸条转场",
+      "手画圈",
+      "箭头",
+      "红线",
+      "显影",
+      "扇开",
+      "打字机",
+      "涂黑",
+      "定格"
+    ],
+    "params": {
+      "theme": "vox-paper",
+      "title": "谁动了==这张照片==？",
+      "clues": [
+        "线索 A",
+        "线索 B",
+        "线索 C",
+        "线索 D"
+      ],
+      "key": 2,
+      "clue": "就是它！",
+      "doc": [
+        [
+          "时间",
+          "2019 年 3 月"
+        ],
+        [
+          "地点",
+          "城东旧仓库"
+        ],
+        [
+          "目击",
+          "3 人，说法不一"
+        ],
+        [
+          "结论",
+          "照片被剪过"
+        ]
+      ],
+      "redact": 1,
+      "underline": 3,
+      "note": "别信第一眼",
+      "stat": {
+        "to": 87,
+        "suffix": "%",
+        "label": "第一眼就看错的人"
+      },
+      "bars": [
+        {
+          "label": "看错",
+          "pct": 87
+        },
+        {
+          "label": "犹豫",
+          "pct": 9
+        },
+        {
+          "label": "看对",
+          "pct": 4
+        }
+      ],
+      "verdict": "照片没有说谎\n是**我们**只看了一半",
+      "tag": "CASE CLOSED",
+      "stamp": "结案",
+      "trans": [
+        "through",
+        "tearOpen",
+        "strips"
+      ]
+    },
+    "paramDocs": {
+      "title": "第 1 拍标题（一行，==词== = 荧光笔划的词）",
+      "clues": "调查板上的照片说明，2–6 张（每条 ≤ 6 字）",
+      "key": "关键照片的序号（从 0 数）：镜头推过去、圈住、推进它换拍",
+      "photos": "照片素材名数组，和 clues 一一对应（write_mg_scene 的 assets 里声明）；不给画占位图",
+      "doc": "档案的几行 [键, 值]，3–5 行（值 ≤ 10 字）",
+      "redact": "黑条涂掉 doc 的第几行（从 0 数）",
+      "underline": "双划线划 doc 的第几行",
+      "stat": "大数字 { to, suffix, label }",
+      "bars": "横条 [{ label, pct }]，2–4 条；最大那条标红并圈住",
+      "verdict": "结论（两行，**词** = 强调色；第二行反色）",
+      "trans": "三个转场：through（推进照片穿越）/ tearOpen（撕开）/ strips（纸条扫过）/ scribble（马克笔涂满）/ iris（撕边圆展开）/ slideOver（新纸盖上）/ pageFlip（3D 翻页）/ sweep（整张纸扫过）"
+    }
+  },
+  {
+    "name": "collage-vox-layers",
+    "title": "纸拼贴抠像合成",
+    "summary": "MGKit.collage 第三版（22 条 Vox / EarnEdits 参考片）：字插在人后（原照片 → 大字 → 抠出来的人）+ 字母乱序拼出 + 窗格光影慢慢走；负片闪转场；破框（头伸出圆框）+ 沿轮廓的同心环往外流 + 签名写出来；老电视雪花换台；齿孔邮票发牌 + 黑白照片只留红色 + 卡片 3D 后仰转正；白闪；旗子飘 + 剪报标题乱序拼出 + 印章砸下。抠像图用 cutout_asset 先抠好（trim:false）",
+    "duration": 13,
+    "width": 1920,
+    "height": 1080,
+    "tags": [
+      "GSAP",
+      "MGKit.collage",
+      "拼贴",
+      "抠像",
+      "字在人后",
+      "破框",
+      "同心环",
+      "只留一种颜色",
+      "负片闪",
+      "老电视",
+      "窗格光影",
+      "乱序拼字",
+      "签名写出",
+      "邮票",
+      "旗子飘",
+      "3D 透视"
+    ],
+    "params": {
+      "theme": "vox-paper",
+      "word": "GUCCI",
+      "name": "Guccio Gucci",
+      "stamps": [
+        {
+          "brand": "POSTE ITALIANE",
+          "value": "1000 L",
+          "caption": "FIRENZE"
+        },
+        {
+          "brand": "MADE IN ITALY",
+          "value": "500 L",
+          "caption": "1953"
+        },
+        {
+          "brand": "BAMBOO",
+          "value": "750 L",
+          "caption": "ROMA"
+        }
+      ],
+      "flag": [
+        "#0f5132",
+        "#c0392b",
+        "#0f5132"
+      ],
+      "title": "MICHELIN\nGUIDE",
+      "stamp": "★★★"
+    },
+    "paramDocs": {
+      "word": "第 1 拍插在人后面的大字（一个词，≤ 6 个字母 / 3 个汉字）",
+      "photo": "人像原图的素材名（write_mg_scene 的 assets 里声明）；不给画示意图",
+      "cutout": "同一张图抠出来的透明 PNG 的素材名：cutout_asset({ assetId, mode:\"person\", trim:false }) 抠好入库（和原图一样大，破框 / 字插在人后才对得上）",
+      "name": "第 2 拍签名写出来的那行字",
+      "stamps": "邮票 [{ brand 左上, value 右下竖排, caption 左下 }]，1–3 张",
+      "stampPhotos": "邮票里的照片素材名数组（不给用人像 / 小车示意图）",
+      "photo2": "第 3 拍要「只留一种颜色」的照片素材名（不给画一辆红色小车）",
+      "keep": "只留的颜色（默认主题红）",
+      "flag": "旗子的几道竖条颜色（Gucci 绿红绿、意大利绿白红）",
+      "title": "第 4 拍剪报标题（\\n 分行，第二行反色）",
+      "stamp": "印章上的字"
+    }
+  },
+  {
+    "name": "finance-market-brief",
+    "title": "竖屏财经早报",
+    "summary": "MGKit.finance：深蓝网格舞台、顶部行情跑马灯、报价卡（迷你走势描线）、K 线逐根生长 + 均线 + 成交量、放量标注、成交额「万亿」滚动 + 涨跌徽章、免责角标常驻；红涨绿跌可切换，避开竖屏平台 UI",
+    "duration": 8,
+    "width": 1080,
+    "height": 1920,
+    "tags": [
+      "GSAP",
+      "MGKit.finance",
+      "财经",
+      "K线",
+      "跑马灯",
+      "报价卡",
+      "计数器",
+      "免责声明",
+      "竖屏安全区"
+    ],
+    "params": {
+      "title": "今日市场早报",
+      "date": "2026.09.28 · 周一",
+      "convention": "cn",
+      "turnover": 1280000000000,
+      "turnoverChange": 12.6,
+      "markText": "放量突破",
+      "disclaimer": "示例数据"
+    }
+  },
+  {
+    "name": "product-lipstick-3d",
+    "title": "三维产品展示 · 口红",
+    "summary": "MGKit.product3d：程序建模的口红（金属管身 + 雾面斜切膏体），影棚布光、接触阴影、闪光粒子；转着升入 → 拔盖旋出膏体 → 转台 + 跟着 3D 点走的卖点标注 → 换色号（色板同步高亮）→ 光扫 + 推近 + 价格卡砸入，音效对齐动作。createProduct 的 type 换成 bottle / jar / compact / box 就是香水、面霜、粉饼、礼盒",
+    "duration": 7.5,
+    "width": 1080,
+    "height": 1920,
+    "tags": [
+      "MGKit.product3d",
+      "three.js",
+      "ES 模块",
+      "产品展示",
+      "电商",
+      "美妆",
+      "PBR 材质",
+      "3D 标注",
+      "竖屏"
+    ],
+    "params": {
+      "brand": "MAISON ROUGE",
+      "title": "丝绒雾面唇膏",
+      "subtitle": "一抹显白 · 持妆 12 小时",
+      "features": [
+        {
+          "anchor": "tip",
+          "text": "斜切膏体",
+          "sub": "精准勾勒唇形",
+          "side": "left"
+        },
+        {
+          "anchor": "body",
+          "text": "金属管身",
+          "sub": "磨砂质感",
+          "side": "left"
+        }
+      ],
+      "shades": [
+        {
+          "name": "#01 正红",
+          "color": "#b0102b"
+        },
+        {
+          "name": "#02 豆沙",
+          "color": "#a4474d"
+        },
+        {
+          "name": "#03 枫叶",
+          "color": "#8a2a1c"
+        }
+      ],
+      "price": "¥199",
+      "cta": "新品上市",
+      "finish": "matte",
+      "metal": "gold",
+      "backdrop": [
+        "#4a0f1d",
+        "#0c0306"
+      ]
+    }
+  },
+  {
+    "name": "hf-lt-kicker-name",
+    "title": "人名条 · 标签 + 粗名字 + 下划线",
+    "summary": "无底板的人名条（透明，叠在口播画面上）：强调色小标签从遮罩上方落下、粗体名字弹上来、强调色下划线从左画出，停留后快速收回；可加一行头衔；vw/vmin 自适应，竖屏自动抬高。适合采访嘉宾、播客、节目期数",
+    "duration": 4.8,
+    "width": 1920,
+    "height": 1080,
+    "transparent": true,
+    "tags": [
+      "HyperFrames",
+      "人名条",
+      "透明",
+      "叠加层",
+      "入场 / 出场"
+    ],
+    "params": {
+      "kicker": "第 47 期 · 嘉宾",
+      "name": "陈思雨",
+      "role": "",
+      "accent": "#46e5b7",
+      "tagInk": "#141518",
+      "nameColor": "#ffffff"
+    }
+  },
+  {
+    "name": "hf-count-up",
+    "title": "大数字计数 · 卡片舞台",
+    "summary": "暗场径向光 + 半透明卡片：一个关键数字从起点缓入缓出滚到终值（等宽数字不抖、精确落在终值），落定时轻轻一胀，上方小标题、下方说明；前后缀、小数位、千分位可调。适合「一个数字就是论据」：用户数、营收、增幅、倍数",
+    "duration": 3.5,
+    "width": 1920,
+    "height": 1080,
+    "tags": [
+      "HyperFrames",
+      "数据",
+      "计数器",
+      "大数字",
+      "卡片"
+    ],
+    "params": {
+      "start": 0,
+      "end": 12500,
+      "decimals": 0,
+      "separator": ",",
+      "prefix": "",
+      "suffix": "+",
+      "kicker": "2025 年度数据",
+      "label": "新增付费用户",
+      "note": "",
+      "accent": "#c5a3ff",
+      "bg": "#0b0c0e",
+      "glow": false,
+      "exit": "none"
+    }
+  },
+  {
+    "name": "hf-lt-accent-underline",
+    "title": "人名条 · 下划线",
+    "summary": "透明叠加层：粗名字淡入上移，强调色下划线从左画出，头衔跟着淡入；停留后依次收走。用在访谈、播客、口播嘉宾出场时打人名头衔，画面干净不挡主体。",
+    "duration": 4.8,
+    "width": 1920,
+    "height": 1080,
+    "transparent": true,
+    "tags": [
+      "HyperFrames",
+      "人名条",
+      "叠加层",
+      "透明"
+    ],
+    "params": {
+      "name": "陈思雨",
+      "role": "主持人 · 神经科学博士",
+      "accent": "#46e5b7",
+      "nameColor": "#ffffff"
+    }
+  },
+  {
+    "name": "hf-lt-bold-block",
+    "title": "人名条 · 粗色块",
+    "summary": "透明叠加层：深色块从左擦入，粗黑名字在块内向上弹入，强调色标签从下弹出；停留后色块向左擦走。高能量粗黑风，适合播客、访谈、观点类口播打人名标签。",
+    "duration": 4.8,
+    "width": 1920,
+    "height": 1080,
+    "transparent": true,
+    "tags": [
+      "HyperFrames",
+      "人名条",
+      "叠加层",
+      "透明"
+    ],
+    "params": {
+      "name": "陈思雨",
+      "tag": "主持人 · 神经科学",
+      "block": "#141518",
+      "accent": "#ffd23f",
+      "tagInk": "#141518"
+    }
+  },
+  {
+    "name": "hf-lt-clean-bar",
+    "title": "人名条 · 干净白卡",
+    "summary": "透明叠加层：白色圆角卡从左擦入，左侧强调色竖条向下展开，名字和头衔依次上移淡入；停留后整体下滑淡出。简洁明亮风，适合知识、商业、访谈类口播打人名头衔。",
+    "duration": 4.8,
+    "width": 1920,
+    "height": 1080,
+    "transparent": true,
+    "tags": [
+      "HyperFrames",
+      "人名条",
+      "叠加层",
+      "透明"
+    ],
+    "params": {
+      "name": "陈思雨",
+      "role": "主持人 · 神经科学博士",
+      "accent": "#ff5a36",
+      "card": "#ffffff",
+      "ink": "#0f1115"
+    }
+  },
+  {
+    "name": "hf-lt-dark-card",
+    "title": "人名条 · 深色卡片",
+    "summary": "透明叠加层：深色卡片从下方滑上淡入，名字淡入，强调色下划线从左画出，头衔跟着淡入；停留后整体下滑淡出。深底板压得住明亮画面，适合口播、访谈打人名头衔。",
+    "duration": 4.8,
+    "width": 1920,
+    "height": 1080,
+    "transparent": true,
+    "tags": [
+      "HyperFrames",
+      "人名条",
+      "叠加层",
+      "透明"
+    ],
+    "params": {
+      "name": "陈思雨",
+      "role": "主持人 · 神经科学博士",
+      "accent": "#f5b942",
+      "card": "#16181d"
+    }
+  },
+  {
+    "name": "hf-lt-mask-reveal",
+    "title": "人名条 · 扫光揭示",
+    "summary": "透明叠加层：一道强调色竖光从左扫到右，名字被光后的遮罩逐渐揭出，头衔跟着上移淡入；停留后名字反向擦回。带扫光的揭示感，适合口播、访谈开场打人名头衔。",
+    "duration": 4.8,
+    "width": 1920,
+    "height": 1080,
+    "transparent": true,
+    "tags": [
+      "HyperFrames",
+      "人名条",
+      "叠加层",
+      "透明"
+    ],
+    "params": {
+      "name": "陈思雨",
+      "role": "主持人 · 神经科学博士",
+      "accent": "#ffd23f",
+      "nameColor": "#ffffff"
+    }
+  },
+  {
+    "name": "hf-lt-side-rule",
+    "title": "人名条 · 左侧竖条",
+    "summary": "透明叠加层：强调色竖条从上往下生长，名字和头衔从左侧滑入淡入；停留后依次收走。大字号粗黑体，适合口播、访谈、纪录片里给人物打醒目的姓名头衔。",
+    "duration": 4.8,
+    "width": 1920,
+    "height": 1080,
+    "transparent": true,
+    "tags": [
+      "HyperFrames",
+      "人名条",
+      "叠加层",
+      "透明"
+    ],
+    "params": {
+      "name": "陈思雨",
+      "role": "主持人 · 神经科学博士",
+      "accent": "#46e5b7",
+      "nameColor": "#ffffff"
+    }
+  },
+  {
+    "name": "hf-lt-neon-border",
+    "title": "人名条 · 霓虹描边框",
+    "summary": "透明叠加层：暗底圆角框，一段强调色光弧（及其对角）沿边框不停跑动跑光，名字头衔淡入上移；停留期光一直在跑，最后整体淡出。科技感强，适合口播、科技访谈、产品发布打人名头衔。",
+    "duration": 4.8,
+    "width": 1920,
+    "height": 1080,
+    "transparent": true,
+    "tags": [
+      "HyperFrames",
+      "人名条",
+      "叠加层",
+      "透明",
+      "界面"
+    ],
+    "params": {
+      "name": "陈思雨",
+      "role": "主持人 · 神经科学博士",
+      "accent": "#cc9149",
+      "movement": "step",
+      "speed": 1.6,
+      "cornerRadius": 26,
+      "thickness": 5,
+      "arcLength": 22,
+      "glow": 1
+    }
+  },
+  {
+    "name": "hf-news-ticker",
+    "title": "新闻跑马灯 · 播报下沿条",
+    "summary": "透明叠加层：整条从底部升入，红色直播台标滑入圆点呼吸，主标题擦入，时间码和标签弹入，下排词条从右向左滚动还有高光扫过；结尾整条下沉淡出。电视新闻播报风，适合资讯、快讯、盘点类口播叠字幕条。",
+    "duration": 7,
+    "width": 1920,
+    "height": 1080,
+    "transparent": true,
+    "tags": [
+      "HyperFrames",
+      "叠加层",
+      "透明",
+      "标题"
+    ],
+    "params": {
+      "live": "直播",
+      "desk": "环球快讯",
+      "headline": "AI 视频工具正从原型走向量产",
+      "accentWord": "原型",
+      "time": "09:41",
+      "label": "突发",
+      "items": [
+        "创作团队把上线周期缩短 38%",
+        "渲染队列 2 分钟内清空",
+        "新素材模块在产品演示里走红",
+        "剪辑师转向 HTML 优先的动效系统"
+      ],
+      "accent": "#ff4455"
+    }
+  },
+  {
+    "name": "hf-per-word-rise",
+    "title": "逐词升起",
+    "summary": "暗场径向光加细颗粒背景上，一句话按词从下方带模糊升起、逐个落定由糊转清，排成一行后完全静止到收尾。适合口播开场点题、金句强调或知识短视频的核心观点亮相。",
+    "duration": 3.5,
+    "width": 1920,
+    "height": 1080,
+    "tags": [
+      "HyperFrames",
+      "文字",
+      "标题"
+    ],
+    "params": {
+      "text": "把复杂的事 讲简单",
+      "split": "word",
+      "cues": "",
+      "accent": "#71f5a7",
+      "bg": "#0b0c0e",
+      "exit": "none"
+    }
+  },
+  {
+    "name": "hf-kinetic-type-swap",
+    "title": "动词滚动替换",
+    "summary": "固定前缀后留一个词槽，在遮罩里向上滚动依次换出多个词，句子始终不回流，末词落定后轻轻呼吸。适合口播里强调产品或方法的多重卖点、一句话排比递进，比如「让剪辑 更快/更稳/更省心」。",
+    "duration": 4,
+    "width": 1920,
+    "height": 1080,
+    "tags": [
+      "HyperFrames",
+      "文字",
+      "标题"
+    ],
+    "params": {
+      "prefix": "让剪辑",
+      "options": "更快,更稳,更省心",
+      "suffix": "",
+      "cues": "",
+      "accent": "#71f5a7",
+      "bg": "#0b0c0e",
+      "exit": "none"
+    }
+  },
+  {
+    "name": "hf-scramble-reveal",
+    "title": "乱码解码显字",
+    "summary": "终端边框里目标文字先是一串确定性乱码，随后从左到右逐字锁定成真身，停留时极轻微漂移后静止。适合口播里揭晓产品名、栏目名或数字，带科技/黑客感；中文用中文字乱码、英文数字用字母乱码。",
+    "duration": 3,
+    "width": 1920,
+    "height": 1080,
+    "tags": [
+      "HyperFrames",
+      "文字",
+      "标题"
+    ],
+    "params": {
+      "text": "晨光实验室",
+      "accent": "#71f5a7",
+      "bg": "#0b0c0e",
+      "style": "terminal",
+      "exit": "none"
+    }
+  },
+  {
+    "name": "hf-typewriter",
+    "title": "打字机逐字",
+    "summary": "暗色终端卡片里一行提示符后，文字带竖线或方块光标一字一字打出来，打完光标继续闪烁。适合口播开场抛出主题、代码/教程类内容或结尾留一句话，营造专注、极客的书写感。",
+    "duration": 5,
+    "width": 1920,
+    "height": 1080,
+    "tags": [
+      "HyperFrames",
+      "文字",
+      "标题"
+    ],
+    "params": {
+      "text": "一分钟讲清一件事",
+      "textColor": "#e9eef5",
+      "accent": "#34d399",
+      "bg": "#0c0f14",
+      "caret": "line",
+      "prompt": "> ",
+      "exit": "none"
+    }
+  },
+  {
+    "name": "hf-text-shimmer",
+    "title": "文字高光扫过",
+    "summary": "暗场里一行标题静止显示，一条窄高光带斜扫过字面一次，前后都是干净文字。适合口播里给关键词、slogan 或品类名加一点高级的金属反光质感，不抢戏、可无缝接上下文。",
+    "duration": 3,
+    "width": 1920,
+    "height": 1080,
+    "tags": [
+      "HyperFrames",
+      "文字",
+      "标题"
+    ],
+    "params": {
+      "text": "毫不费力的好画面",
+      "accent": "#22c55e",
+      "textColor": "#f8fafc",
+      "bg": "#0b0c0e",
+      "sweepAt": 0.55
+    }
+  },
+  {
+    "name": "hf-headline-slam",
+    "title": "标题砸落",
+    "summary": "暗场里标题从放大砸落到位、撞出三帧微抖，其中一个词用强调色点亮，停留轻漂后向上甩出画外。适合口播强口气的观点、口号、章节大标题登场，冲击力强、节奏干脆。",
+    "duration": 3.5,
+    "width": 1920,
+    "height": 1080,
+    "tags": [
+      "HyperFrames",
+      "标题",
+      "文字"
+    ],
+    "params": {
+      "text": "现在 就出发",
+      "accentWordIndex": 0,
+      "accent": "#71f5a7",
+      "bg": "#0b0c0e",
+      "shadow": true,
+      "exit": "none"
+    }
+  },
+  {
+    "name": "hf-titlecard-lockup",
+    "title": "片名定版",
+    "summary": "暗场里小标签淡入、主字标稳稳沉到正中、一条细线从左画到右、线下小注淡入后整体定住，克制且高级。适合口播片头的栏目名/工作室名亮相，或章节过场，用安静的定版建立信任感。",
+    "duration": 4,
+    "width": 1920,
+    "height": 1080,
+    "tags": [
+      "HyperFrames",
+      "标题",
+      "文字"
+    ],
+    "params": {
+      "wordmark": "晨光工作室",
+      "label": "把想法 讲成好片子",
+      "kicker": "正式推出",
+      "rule": "show",
+      "accent": "#71f5a7",
+      "bg": "#0b0c0e",
+      "exit": "none"
+    }
+  },
+  {
+    "name": "hf-strikethrough-replace",
+    "title": "划掉纠错",
+    "summary": "暗场里先出现「误区」和错误说法，一条彩色横线把它划掉，再从下方升起「真相」和高亮的正确说法。适合口播里破除常见误解、对比错误与正确做法、辟谣类知识内容，一划一换观点鲜明。",
+    "duration": 4.5,
+    "width": 1920,
+    "height": 1080,
+    "tags": [
+      "HyperFrames",
+      "文字",
+      "标题"
+    ],
+    "params": {
+      "myth": "喝咖啡会脱水",
+      "truth": "适量咖啡<b>不会</b>脱水",
+      "mythTag": "误区",
+      "truthTag": "真相",
+      "origin": "left",
+      "thickness": "standard",
+      "tint": "#ef4444",
+      "textColor": "#f4f6fa",
+      "bg": "#0b0c0e",
+      "exit": "none"
+    }
+  },
+  {
+    "name": "hf-split-flap-board",
+    "title": "翻牌信息板",
+    "summary": "暗场机场/车站风格的翻牌信息板，每格从空白开始逐张翻动、错峰启动：数字与字母沿字鼓翻到目标，中文格沿一段固定汉字池翻过若干张后落定，最终拼出整句。适合年度盘点、日期揭晓、航班/车次等复古机械翻牌效果。",
+    "duration": 3.6,
+    "width": 1920,
+    "height": 1080,
+    "tags": [
+      "HyperFrames",
+      "翻牌",
+      "标题",
+      "揭晓"
+    ],
+    "params": {
+      "title": "年 度 揭 晓",
+      "boardText": "2025 年度盘点",
+      "flipDuration": 0.09,
+      "cellStagger": 0.06,
+      "cellCount": 12,
+      "cjkPool": "年月日北上广京海度盘点站台航班到达出发",
+      "flapAlphabet": " ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.,:'→",
+      "note": "示例数据 · 仅作演示"
+    }
+  },
+  {
+    "name": "hf-number-wheel",
+    "title": "数字滚轮",
+    "summary": "暗场卡片里一串大号数字，每一位像老虎机滚轮从 0 向上滚到自己的数字，逐列错峰落定，支持前后缀与千分位。适合指标、价格、计数、榜单等需要有仪式感地揭示一个大数字的场合。",
+    "duration": 4,
+    "width": 1920,
+    "height": 1080,
+    "tags": [
+      "HyperFrames",
+      "数据",
+      "数字",
+      "计数"
+    ],
+    "params": {
+      "value": "30,222",
+      "prefix": "",
+      "suffix": "+",
+      "spin": "single",
+      "spacing": "standard",
+      "kicker": "累计下载量",
+      "label": "全平台下载次数（示例数据）",
+      "note": "",
+      "accent": "#34d399",
+      "bg": "#071b16"
+    }
+  },
+  {
+    "name": "hf-conic-progress-ring",
+    "title": "环形进度",
+    "summary": "暗场卡片中央一枚圆环，强调色沿顶点顺时针填到目标百分比，中心数字同步滚动到目标值，填充与计数永不脱节。适合展示目标完成度、达成率、评分或任何需要一眼看懂的进度指标。",
+    "duration": 4,
+    "width": 1920,
+    "height": 1080,
+    "tags": [
+      "HyperFrames",
+      "数据",
+      "进度",
+      "图表"
+    ],
+    "params": {
+      "progress": 86,
+      "thickness": 12,
+      "label": "86%",
+      "caption": "示例数据 · 仅作演示",
+      "title": "本季目标完成度",
+      "note": "",
+      "accent": "#35d6a0",
+      "bg": "#0b0c0e"
+    }
+  },
+  {
+    "name": "hf-chart-story",
+    "title": "数据故事图（四形态）",
+    "summary": "一张图按阅读顺序从数据长出并精确落在给定值，可用 type 切四种形态：柱状、折线带面积、环形、进度条。坐标与标签依次淡入，强调项取强调色并弹出精确到值加单位的数值气泡。适合季度指标、占比、增长、达成率等一图讲清一个数据故事。",
+    "duration": 5,
+    "width": 1920,
+    "height": 1080,
+    "tags": [
+      "HyperFrames",
+      "数据",
+      "图表",
+      "四形态"
+    ],
+    "params": {
+      "type": "bars",
+      "values": [
+        12,
+        28,
+        45,
+        64
+      ],
+      "labels": [
+        "一季度",
+        "二季度",
+        "三季度",
+        "四季度"
+      ],
+      "emphasize": 3,
+      "unit": "%",
+      "title": "本季度关键指标",
+      "subtitle": "按季度拆解（示例数据）",
+      "note": "数据来源：示例数据，仅作演示",
+      "accent": "#71f5a7",
+      "exit": "none",
+      "bg": "#0b0e14"
+    }
+  },
+  {
+    "name": "hf-data-chart",
+    "title": "报社双轴组合图",
+    "summary": "米白纸面配衬线大标题，深灰柱子（左轴金额）从底部逐根长出，蓝色折线（右轴百分比）从左描到右、圆点跟随、数值逐点计数。报社/编辑风的双轴组合图，适合营收对转化、销量对增长率等两组指标同框对比。",
+    "duration": 12,
+    "width": 1920,
+    "height": 1080,
+    "tags": [
+      "HyperFrames",
+      "数据",
+      "图表",
+      "编辑风"
+    ],
+    "params": {
+      "title": "月度营收 vs. 转化率",
+      "subtitle": "2024 年上半年（示例数据）",
+      "bars": [
+        {
+          "label": "1 月",
+          "value": 80
+        },
+        {
+          "label": "2 月",
+          "value": 120
+        },
+        {
+          "label": "3 月",
+          "value": 150
+        },
+        {
+          "label": "4 月",
+          "value": 110
+        },
+        {
+          "label": "5 月",
+          "value": 180
+        },
+        {
+          "label": "6 月",
+          "value": 220
+        }
+      ],
+      "line": [
+        2.1,
+        2.8,
+        3.2,
+        2.9,
+        3.8,
+        4.2
+      ],
+      "barName": "营收",
+      "lineName": "转化率",
+      "barUnit": "万元",
+      "lineUnit": "%",
+      "barMax": 0,
+      "lineMax": 0,
+      "source": "数据来源：示例数据，仅作演示",
+      "accent": "#326fa8"
+    }
+  },
+  {
+    "name": "hf-mk-line-graph",
+    "title": "多序列折线图",
+    "summary": "1 到 2 条折线从左向右画出，端点圆点依次弹出、数值标签骑在描线前沿，坐标轴比标签更淡以突出层级，下方带图例。适合展示月度趋势、双指标对比、增长走势等干净利落的演示折线。",
+    "duration": 7,
+    "width": 1920,
+    "height": 1080,
+    "tags": [
+      "HyperFrames",
+      "数据",
+      "图表",
+      "折线"
+    ],
+    "params": {
+      "series": [
+        {
+          "name": "销售额",
+          "values": [
+            12,
+            26,
+            22,
+            38,
+            44,
+            58
+          ]
+        },
+        {
+          "name": "订单数",
+          "values": [
+            8,
+            14,
+            18,
+            16,
+            28,
+            36
+          ]
+        }
+      ],
+      "xLabels": [
+        "1 月",
+        "2 月",
+        "3 月",
+        "4 月",
+        "5 月",
+        "6 月"
+      ],
+      "title": "上半年增长走势",
+      "subtitle": "某平台月度数据（示例数据）",
+      "unit": "",
+      "showValues": true,
+      "note": "数据来源：示例数据，仅作演示",
+      "accent": "#4aa8ff",
+      "accent2": "#45d6c8",
+      "bg": "#0c1016"
+    }
+  },
+  {
+    "name": "hf-star-rating-fill",
+    "title": "星级评分填充",
+    "summary": "暗场卡片里一排灰底星，强调色从左到右扫过精确停在目标评分（小数留半颗星），右侧数字同步滚动，下面一行评价条数。适合美妆 / 商品口碑、满意度、评分结果的一眼可信证明。",
+    "duration": 4,
+    "width": 1920,
+    "height": 1080,
+    "tags": [
+      "HyperFrames",
+      "数据",
+      "评分",
+      "口碑"
+    ],
+    "params": {
+      "rating": 4.7,
+      "starCount": 5,
+      "showValue": true,
+      "title": "用户真实评价",
+      "reviews": "基于 12,846 条评价 · 示例数据",
+      "note": "",
+      "accent": "#ffc53d",
+      "bg": "#0b0c0e"
+    }
+  },
+  {
+    "name": "hf-hw-title",
+    "title": "手写标题",
+    "summary": "一行手写楷体大字，逐字由暗到亮点亮扫过，随后一条手绘波浪下划线画出，全程带轻微手绘抖动，停留后整体淡出。适合口播开场标题或章节小标题，透明背景可直接叠在真人或空镜素材上。",
+    "duration": 6,
+    "width": 1920,
+    "height": 1080,
+    "transparent": true,
+    "tags": [
+      "HyperFrames",
+      "标注",
+      "手绘",
+      "标题",
+      "叠加层"
+    ],
+    "params": {
+      "text": "把话说清楚就是本事",
+      "fontSize": 128,
+      "scheme": "chalk",
+      "accent": "#ffb020",
+      "underline": true,
+      "sweep": true,
+      "boil": "calm",
+      "x": "",
+      "y": ""
+    }
+  },
+  {
+    "name": "hf-hw-arrow",
+    "title": "手绘箭头指向",
+    "summary": "灰底数据卡上，一支手绘弯箭头一笔画出、指向关键数字，箭尾带手写批注并轻微抖动到底。适合口播科普里强调某个数据、图表或画面局部，透明背景可直接叠在真人素材上指向任意位置。",
+    "duration": 4,
+    "width": 1920,
+    "height": 1080,
+    "transparent": true,
+    "tags": [
+      "HyperFrames",
+      "标注",
+      "手绘",
+      "箭头",
+      "叠加层"
+    ],
+    "params": {
+      "showCard": true,
+      "cardTitle": "本月转化率",
+      "cardValue": "38.6%",
+      "tx": 620,
+      "ty": 430,
+      "tw": 360,
+      "th": 220,
+      "arrowX": null,
+      "arrowY": null,
+      "arrowW": 420,
+      "arrowH": 220,
+      "note": "看这个数",
+      "color": "#ffb020",
+      "arrowStyle": "swoop",
+      "strokeType": "plain",
+      "boil": "calm",
+      "drawAt": 0.4
+    }
+  },
+  {
+    "name": "hf-hw-callout-circle",
+    "title": "手绘圈选标注",
+    "summary": "灰底上一个占位主体被一只手绘椭圆圈起来、内里斜线涂画，再拉一根弯连接线到末端楷体手写标签、带弹跳落定，圈线持续手绘微抖。适合口播里圈出画面主体、图表某项或关键词并配一句旁注，透明可叠素材。",
+    "duration": 4,
+    "width": 1920,
+    "height": 1080,
+    "transparent": true,
+    "tags": [
+      "HyperFrames",
+      "标注",
+      "手绘",
+      "圈选",
+      "叠加层"
+    ],
+    "params": {
+      "cx": 700,
+      "cy": 400,
+      "cw": 460,
+      "ch": 320,
+      "label": "就是他",
+      "color": "#f4f2ec",
+      "accent": "#ffb020",
+      "scribble": true,
+      "connector": true,
+      "labelAt": "right",
+      "strokeType": "plain",
+      "boil": "calm",
+      "drawAt": 0.4,
+      "showTarget": true,
+      "targetText": "主体"
+    }
+  },
+  {
+    "name": "hf-hw-box-label",
+    "title": "手绘方框标注",
+    "summary": "灰底上一块占位区域被一只手绘圆角方框框起来，可一笔画出或落下带接触挤压回弹，配楷体手写标签、持续手绘微抖。适合口播里框住画面某个区域、图表某块或截图重点，透明背景可直接叠在素材上。",
+    "duration": 4,
+    "width": 1920,
+    "height": 1080,
+    "transparent": true,
+    "tags": [
+      "HyperFrames",
+      "标注",
+      "手绘",
+      "方框",
+      "叠加层"
+    ],
+    "params": {
+      "bx": 700,
+      "by": 420,
+      "bw": 520,
+      "bh": 260,
+      "label": "重点区域",
+      "color": "#ffb020",
+      "entrance": "draw",
+      "strokeType": "plain",
+      "labelPos": "above",
+      "boil": "calm",
+      "drawAt": 0.4,
+      "showTarget": true,
+      "targetText": "示例区域"
+    }
+  },
+  {
+    "name": "hf-hw-underline",
+    "title": "手绘划线记号",
+    "summary": "深色板上依次列出几行口播要点，逐行画出手绘记号：波浪下划线、双道删除线、方括号三选一，笔画带手绘微抖。适合口播里逐条强调要点、否定某个说法或框住一段关键内容，做板书式讲解。",
+    "duration": 4,
+    "width": 1920,
+    "height": 1080,
+    "tags": [
+      "HyperFrames",
+      "标注",
+      "手绘",
+      "下划线",
+      "板书"
+    ],
+    "params": {
+      "line1": "开头三秒定生死",
+      "line2": "别堆专业术语",
+      "line3": "一条只讲一个点",
+      "style1": "underline",
+      "style2": "strike",
+      "style3": "bracket",
+      "color": "#ffb020",
+      "textColor": "#f4f2ec",
+      "bg": "",
+      "boil": "calm",
+      "drawAt": 0.4,
+      "stagger": 0.6
+    }
+  },
+  {
+    "name": "hf-marker-highlight",
+    "title": "马克笔划重点",
+    "summary": "一句口播文案缓缓升入，随后在关键词上一笔画出手绘马克笔痕（高亮、圈选、下划线或涂画四选一），词随笔落轻轻一弹、笔痕持续手绘微抖。适合知识口播里给一句话中的核心词做重点强调。",
+    "duration": 3.5,
+    "width": 1920,
+    "height": 1080,
+    "tags": [
+      "HyperFrames",
+      "标注",
+      "手绘",
+      "文字强调",
+      "马克笔"
+    ],
+    "params": {
+      "text": "把复杂的事讲简单才是真本事",
+      "emphasis": "讲简单",
+      "style": "highlight",
+      "accent": "#71f5a7",
+      "drawAt": 0.9,
+      "exit": "none",
+      "bg": "#0b0c0e",
+      "fg": "#f8fafc"
+    }
+  },
+  {
+    "name": "hf-vox-annotate",
+    "title": "手绘关键词批注",
+    "summary": "一句口播文案升入后，关键词一笔画出手绘马克笔痕，同时一根细连接线向上画出、末端等宽批注淡入，整组像一次呼吸。适合给核心词补一句旁注或解释，是科普讲解里常见的关键词标注手法。",
+    "duration": 4,
+    "width": 1920,
+    "height": 1080,
+    "tags": [
+      "HyperFrames",
+      "标注",
+      "手绘",
+      "关键词",
+      "旁注"
+    ],
+    "params": {
+      "text": "先讲故事再讲参数",
+      "keyword": "故事",
+      "note": "这就是记忆点",
+      "style": "highlight",
+      "accent": "#71f5a7",
+      "drawAt": 0.9,
+      "exit": "none",
+      "bg": "#0b0c0e",
+      "fg": "#f8fafc"
+    }
+  },
+  {
+    "name": "hf-aurora-drift",
+    "title": "极光漂移背景",
+    "summary": "深色底上三团柔焦极光色斑极慢漂移、压暗角，画面安静有层次；可当纯背景垫在口播下，也可叠一行居中中文标题加副标题当片头。首尾姿态一致，能无缝循环。",
+    "duration": 5,
+    "width": 1920,
+    "height": 1080,
+    "tags": [
+      "HyperFrames",
+      "背景",
+      "循环"
+    ],
+    "params": {
+      "title": "灵感·如极光",
+      "subtitle": "在深夜里缓缓流动",
+      "base": "#050711",
+      "c1": "#34d399",
+      "c2": "#38bdf8",
+      "c3": "#a78bfa",
+      "strength": 0.46,
+      "vignette": 0.6,
+      "titleColor": "#f8fafc"
+    }
+  },
+  {
+    "name": "hf-grain-field",
+    "title": "网点场背景",
+    "summary": "深色带强调色的底子上，一整片规则圆点缓缓横竖漂移，像被设计过的印刷网点，安静又有质感；可当纯背景垫在口播下，也可叠一行居中中文标题当章节页。首尾一致可循环。",
+    "duration": 5,
+    "width": 1920,
+    "height": 1080,
+    "tags": [
+      "HyperFrames",
+      "背景",
+      "循环"
+    ],
+    "params": {
+      "title": "细节·成就质感",
+      "subtitle": "像印刷网点一样规整",
+      "base": "#080a10",
+      "dot": "#34d399",
+      "cell": 3.2,
+      "dotSize": 0.48,
+      "opacity": 0.82,
+      "titleColor": "#f8fafc"
+    }
+  },
+  {
+    "name": "hf-halftone-field",
+    "title": "网点噪声场背景",
+    "summary": "深底上一整片圆点按噪声流场明灭起伏、缓缓流动，像发光的 LED 点阵墙，科技感强；可当纯背景垫在口播下，也可叠一行居中中文标题当片头。全程持续流动。",
+    "duration": 6,
+    "width": 1920,
+    "height": 1080,
+    "tags": [
+      "HyperFrames",
+      "背景",
+      "WebGL",
+      "循环"
+    ],
+    "params": {
+      "title": "未来·已来",
+      "subtitle": "像点阵墙一样流动",
+      "frequency": 2,
+      "speed": 5,
+      "cellSize": 54,
+      "gamma": 12,
+      "paletteBias": 2,
+      "palette1": "#00AAFF",
+      "palette2": "#C2FF67",
+      "palette3": "#6600FF",
+      "palette4": "#000000",
+      "background": "#000000",
+      "titleColor": "#f8fafc"
+    }
+  },
+  {
+    "name": "hf-organic-light-leak-overlay",
+    "title": "有机漏光叠加层",
+    "summary": "暖橙、红粉、金色三层柔焦光斑用叠加模式扫过并缓缓错位漂移，像老胶片的漏光，还带一层随光明灭的胶片颗粒；透明背景，叠在素材或口播画面上做转场点缀或情绪铺垫，出现时刻、强度、停留、颗粒与颜色都可调。",
+    "duration": 4,
+    "width": 1920,
+    "height": 1080,
+    "transparent": true,
+    "tags": [
+      "HyperFrames",
+      "叠加层",
+      "透明",
+      "漏光"
+    ],
+    "params": {
+      "at": 0.4,
+      "intensity": 0.9,
+      "hold": 0.62,
+      "grain": 0.5,
+      "amber": "#fff1c5",
+      "red": "#ff4f3d",
+      "gold": "#ff903e"
+    }
+  },
+  {
+    "name": "hf-editorial-flash-overlay",
+    "title": "编辑部闪光叠加层",
+    "summary": "像拍照打闪：一瞬间白洗铺满、中心高光弹出、一道斜光扫过，随即快速回落并留一层暖调余晖缓缓散去；全程叠一层随光明灭的胶片颗粒，透明背景，叠在素材切换或强调处做「咔嚓」定格感，闪光时刻、强度、余晖、颗粒与冷暖色都可调。",
+    "duration": 4,
+    "width": 1920,
+    "height": 1080,
+    "transparent": true,
+    "tags": [
+      "HyperFrames",
+      "叠加层",
+      "透明",
+      "闪光"
+    ],
+    "params": {
+      "at": 0.5,
+      "intensity": 0.95,
+      "afterglow": 0.5,
+      "grain": 0.4,
+      "wash": "#fffdfa",
+      "warm": "#ffae69",
+      "cool": "#b7daff"
+    }
+  },
+  {
+    "name": "hf-iris-reveal",
+    "title": "圆形光圈揭示",
+    "summary": "A 面板（灰度压暗）上，一圈从指定圆心张开的圆形窗口把满色的 B 面板揭出来，圆边一道强调色细环随之扩散又淡出，最后定在 B；适合做前后对比、章节切换等 A→B 转场，两个面板文案与配色、圆心、时刻都可调。",
+    "duration": 3.5,
+    "width": 1920,
+    "height": 1080,
+    "tags": [
+      "HyperFrames",
+      "转场",
+      "揭示"
+    ],
+    "params": {
+      "kickerA": "过去",
+      "titleA": "手动剪一条视频\n要 3 小时",
+      "subA": "一帧一帧对，一句一句删",
+      "kickerB": "现在",
+      "titleB": "自动粗剪\n只要 3 分钟",
+      "subB": "把时间留给创意本身",
+      "bgA": "#172033",
+      "bgB": "#0f2a1e",
+      "accent": "#22c55e",
+      "textColor": "#f8fafc",
+      "irisX": 50,
+      "irisY": 50,
+      "openAt": 0.35,
+      "register": "color",
+      "exit": "none",
+      "imageA": "",
+      "imageB": ""
+    }
+  },
+  {
+    "name": "hf-ink-bleed-reveal",
+    "title": "水墨晕染揭示",
+    "summary": "A 面板上一团强调色水墨从中心晕开、几股墨迹像液体一样合并铺满，随后收缩消退，露出下面满色的 B 面板，全程带一层静态纸纹颗粒；适合做章节切换、前后对比等 A→B 转场，两个面板文案与配色、墨团数、晕开时刻都可调。",
+    "duration": 4,
+    "width": 1920,
+    "height": 1080,
+    "tags": [
+      "HyperFrames",
+      "转场",
+      "揭示",
+      "水墨"
+    ],
+    "params": {
+      "kickerA": "章节一",
+      "titleA": "灵感\n慢慢渗出",
+      "subA": "像墨在宣纸上化开",
+      "kickerB": "章节二",
+      "titleB": "成稿\n一气呵成",
+      "subB": "收笔即见分晓",
+      "bgA": "#1a1626",
+      "bgB": "#14223a",
+      "accent": "#6d5cff",
+      "textColor": "#f8fafc",
+      "blobs": 5,
+      "revealAt": 0.5,
+      "exit": "none",
+      "imageA": "",
+      "imageB": ""
+    }
+  },
+  {
+    "name": "hf-halftone-dissolve",
+    "title": "网点溶解揭示",
+    "summary": "A 面板上一整片强调色网点由小到大弹出、每个点又开成一扇看向 B 的圆窗，窗口彼此吞并直到满色 B 面板完全盖过 A；适合做前后对比、章节切换等 A→B 转场，两个面板文案与配色、网点密度、溶解方向与时刻都可调。",
+    "duration": 3.5,
+    "width": 1920,
+    "height": 1080,
+    "tags": [
+      "HyperFrames",
+      "转场",
+      "揭示",
+      "网点"
+    ],
+    "params": {
+      "kickerA": "旧版",
+      "titleA": "模糊的\n旧印象",
+      "subA": "一点点被打散",
+      "kickerB": "新版",
+      "titleB": "清晰的\n新面貌",
+      "subB": "像网点重新聚合",
+      "bgA": "#14171c",
+      "bgB": "#0f2a1e",
+      "accent": "#71f5a7",
+      "textColor": "#f8fafc",
+      "dotSize": "medium",
+      "direction": "ltr",
+      "dissolveAt": 1,
+      "exit": "none",
+      "imageA": "",
+      "imageB": ""
+    }
+  },
+  {
+    "name": "hf-zoom-through-transition",
+    "title": "推进穿越转场",
+    "summary": "A 面板先在场，推进开始时 B 面板带强调色内描边从右侧擦入、A 面板后退变小并模糊，一道扫光掠过并伴一下 RGB 错位频闪，最后定在 B；适合做镜头切换、章节推进等 A→B 转场，两个面板文案与配色、推进幅度、时刻都可调。",
+    "duration": 3,
+    "width": 1920,
+    "height": 1080,
+    "tags": [
+      "HyperFrames",
+      "转场",
+      "推进"
+    ],
+    "params": {
+      "kickerA": "上一个",
+      "titleA": "旧的画面\n正在离场",
+      "subA": "后退、变虚",
+      "kickerB": "下一个",
+      "titleB": "新的画面\n推进入场",
+      "subB": "一穿而过",
+      "bgA": "#111827",
+      "bgB": "#0f2233",
+      "accent": "#61a8ff",
+      "textColor": "#f8fafc",
+      "depth": "standard",
+      "pushAt": 0.35,
+      "exit": "none",
+      "imageA": "",
+      "imageB": ""
+    }
+  },
+  {
+    "name": "hf-notification-stack",
+    "title": "通知卡堆叠",
+    "summary": "透明叠加层：1~5 张通知卡按节奏依次从顶部落入堆叠，新卡在最上、旧卡下移一格，全部落定后焦点卡放大提亮、其余按层级变暗，随后静止。适合产品演示、功能讲解口播里展示状态推进、消息提醒。",
+    "duration": 4,
+    "width": 1920,
+    "height": 1080,
+    "transparent": true,
+    "tags": [
+      "HyperFrames",
+      "界面",
+      "叠加层",
+      "透明"
+    ],
+    "params": {
+      "titles": "构建已排队,检查已通过,已上线部署",
+      "bodies": "已为 main 分支启动流水线,全部 42 项检查通过,正在提供 2.4 版本服务",
+      "expand": -1,
+      "cues": "",
+      "accent": "green",
+      "exit": "none"
+    }
+  },
+  {
+    "name": "hf-terminal-simulator",
+    "title": "终端模拟器",
+    "summary": "暗底居中代码窗：红黄绿三点标题栏、左侧文件树、右侧骨架代码行逐条擦长，底部绿色终端里命令逐字敲出、光标闪烁、输出结果淡入；停留光标继续闪。适合开发、技术、教程类口播演示命令行操作。",
+    "duration": 5,
+    "width": 1920,
+    "height": 1080,
+    "transparent": false,
+    "tags": [
+      "HyperFrames",
+      "界面",
+      "代码"
+    ],
+    "params": {
+      "title": "终端模拟器",
+      "files": [
+        "index.html",
+        "style.css",
+        "timeline.js"
+      ],
+      "command": "$ kb render --scene=terminal-simulator",
+      "output": "✓ 渲染完成 · 输出 mp4",
+      "accent": "#86efac",
+      "exit": "none"
+    }
+  },
+  {
+    "name": "hf-cta-close",
+    "title": "行动号召收尾",
+    "summary": "暗场里一句行动文案逐词落定到画面中上部，下方一个强调色胶囊按钮带一次回弹弹出，按钮与背景光轻呼吸。适合口播结尾引导观众下一步动作——关注、点赞、下单、报名，收束干净有号召力。",
+    "duration": 3.5,
+    "width": 1920,
+    "height": 1080,
+    "tags": [
+      "HyperFrames",
+      "结尾",
+      "文字"
+    ],
+    "params": {
+      "actionLine": "现在就开始",
+      "buttonLabel": "立即体验",
+      "accent": "#71f5a7",
+      "bg": "#0b0c0e",
+      "exit": "none"
+    }
+  },
+  {
+    "name": "hf-logo-sting",
+    "title": "Logo 冲击定版",
+    "summary": "暗场里字标从放大带冲击缓动硬落到正中，落地瞬间一圈强调色光环向外扩散并闪一帧白，随后定版，字标与背景光极轻呼吸。适合口播片头/片尾亮出工作室名或栏目名，干脆有冲击力。",
+    "duration": 2.2,
+    "width": 1920,
+    "height": 1080,
+    "tags": [
+      "HyperFrames",
+      "结尾",
+      "标题"
+    ],
+    "params": {
+      "wordmark": "晨光工作室",
+      "tagline": "MOTION LAB",
+      "accent": "#5df28b",
+      "bg": "#0b0c0e"
+    }
+  },
+  {
+    "name": "hf-lt-kicker-name-portrait",
+    "title": "人名条 · 标签 + 粗名字 + 下划线（竖屏）",
+    "summary": "竖屏版（1080×1920，避开平台顶部 / 底部界面）。无底板的人名条（透明，叠在口播画面上）：强调色小标签从遮罩上方落下、粗体名字弹上来、强调色下划线从左画出，停留后快速收回；可加一行头衔；vw/vmin 自适应，竖屏自动抬高。适合采访嘉宾、播客、节目期数",
+    "duration": 4.8,
+    "width": 1080,
+    "height": 1920,
+    "transparent": true,
+    "tags": [
+      "HyperFrames",
+      "人名条",
+      "透明",
+      "叠加层",
+      "入场 / 出场",
+      "竖屏"
+    ],
+    "params": {
+      "kicker": "第 47 期 · 嘉宾",
+      "name": "陈思雨",
+      "role": "",
+      "accent": "#46e5b7",
+      "tagInk": "#141518",
+      "nameColor": "#ffffff"
+    }
+  },
+  {
+    "name": "hf-lt-side-rule-portrait",
+    "title": "人名条 · 左侧竖条（竖屏）",
+    "summary": "竖屏版（1080×1920，避开平台顶部 / 底部界面）。透明叠加层：强调色竖条从上往下生长，名字和头衔从左侧滑入淡入；停留后依次收走。大字号粗黑体，适合口播、访谈、纪录片里给人物打醒目的姓名头衔。",
+    "duration": 4.8,
+    "width": 1080,
+    "height": 1920,
+    "transparent": true,
+    "tags": [
+      "HyperFrames",
+      "人名条",
+      "叠加层",
+      "透明",
+      "竖屏"
+    ],
+    "params": {
+      "name": "陈思雨",
+      "role": "主持人 · 神经科学博士",
+      "accent": "#46e5b7",
+      "nameColor": "#ffffff"
+    }
+  },
+  {
+    "name": "hf-count-up-portrait",
+    "title": "大数字计数 · 卡片舞台（竖屏）",
+    "summary": "竖屏版（1080×1920，避开平台顶部 / 底部界面）。暗场径向光 + 半透明卡片：一个关键数字从起点缓入缓出滚到终值（等宽数字不抖、精确落在终值），落定时轻轻一胀，上方小标题、下方说明；前后缀、小数位、千分位可调。适合「一个数字就是论据」：用户数、营收、增幅、倍数",
+    "duration": 3.5,
+    "width": 1080,
+    "height": 1920,
+    "tags": [
+      "HyperFrames",
+      "数据",
+      "计数器",
+      "大数字",
+      "卡片",
+      "竖屏"
+    ],
+    "params": {
+      "start": 0,
+      "end": 12500,
+      "decimals": 0,
+      "separator": ",",
+      "prefix": "",
+      "suffix": "+",
+      "kicker": "2025 年度数据",
+      "label": "新增付费用户",
+      "note": "",
+      "accent": "#c5a3ff",
+      "bg": "#0b0c0e",
+      "glow": false,
+      "exit": "none"
+    }
+  },
+  {
+    "name": "hf-conic-progress-ring-portrait",
+    "title": "环形进度（竖屏）",
+    "summary": "竖屏版（1080×1920，避开平台顶部 / 底部界面）。暗场卡片中央一枚圆环，强调色沿顶点顺时针填到目标百分比，中心数字同步滚动到目标值，填充与计数永不脱节。适合展示目标完成度、达成率、评分或任何需要一眼看懂的进度指标。",
+    "duration": 4,
+    "width": 1080,
+    "height": 1920,
+    "tags": [
+      "HyperFrames",
+      "数据",
+      "进度",
+      "图表",
+      "竖屏"
+    ],
+    "params": {
+      "progress": 86,
+      "thickness": 12,
+      "label": "86%",
+      "caption": "示例数据 · 仅作演示",
+      "title": "本季目标完成度",
+      "note": "",
+      "accent": "#35d6a0",
+      "bg": "#0b0c0e"
+    }
+  },
+  {
+    "name": "hf-star-rating-fill-portrait",
+    "title": "星级评分填充（竖屏）",
+    "summary": "竖屏版（1080×1920，避开平台顶部 / 底部界面）。暗场卡片里一排灰底星，强调色从左到右扫过精确停在目标评分（小数留半颗星），右侧数字同步滚动，下面一行评价条数。适合美妆 / 商品口碑、满意度、评分结果的一眼可信证明。",
+    "duration": 4,
+    "width": 1080,
+    "height": 1920,
+    "tags": [
+      "HyperFrames",
+      "数据",
+      "评分",
+      "口碑",
+      "竖屏"
+    ],
+    "params": {
+      "rating": 4.7,
+      "starCount": 5,
+      "showValue": true,
+      "title": "用户真实评价",
+      "reviews": "基于 12,846 条评价 · 示例数据",
+      "note": "",
+      "accent": "#ffc53d",
+      "bg": "#0b0c0e"
+    }
+  },
+  {
+    "name": "hf-cta-close-portrait",
+    "title": "行动号召收尾（竖屏）",
+    "summary": "竖屏版（1080×1920，避开平台顶部 / 底部界面）。暗场里一句行动文案逐词落定到画面中上部，下方一个强调色胶囊按钮带一次回弹弹出，按钮与背景光轻呼吸。适合口播结尾引导观众下一步动作——关注、点赞、下单、报名，收束干净有号召力。",
+    "duration": 3.5,
+    "width": 1080,
+    "height": 1920,
+    "tags": [
+      "HyperFrames",
+      "结尾",
+      "文字",
+      "竖屏"
+    ],
+    "params": {
+      "actionLine": "现在就开始",
+      "buttonLabel": "立即体验",
+      "accent": "#71f5a7",
+      "bg": "#0b0c0e",
+      "exit": "none"
+    }
+  },
+  {
+    "name": "style-flat-vector",
+    "title": "扁平矢量动画风格片 · popwise「One Dot」",
+    "summary": "纯色大色块 + 弹性入场：一个珊瑚色圆点一镜到底——落地弹跳变太阳、城市逐栋弹起、推进窗户、通知气泡擦屏、四宫格图标（柱状图 / 打勾 / 爱心 / 金币），最后收成 popwise 字标 + 中文标语。每一帧都是原片的 renderAt(t)：排版、节奏、镜头、声音都是调好的成品，只换文字；改不了的：popwise 字标、中文标语「每天 聪明一点点」（「点点」的八个点会变色，是按这几个字做的）。自带原片声音（配乐 + 音效）。原片 30 fps",
+    "duration": 10,
+    "width": 1920,
+    "height": 1080,
+    "tags": [
+      "风格模板",
+      "扁平矢量动画",
+      "SVG",
+      "弹性缓动",
+      "一镜到底",
+      "形状擦除转场",
+      "原片声音",
+      "mg-styles-15"
+    ],
+    "params": {
+      "slogan": "EVERY DAY, A LITTLE WISER",
+      "labels": [
+        "进步",
+        "搞定",
+        "心动",
+        "攒钱"
+      ],
+      "audio": true
+    },
+    "paramDocs": {
+      "slogan": "片尾英文标语（一行，居中，最多 40 个字）",
+      "labels": "四宫格的四个标签（各 2 个字最好，正好 4 项）",
+      "audio": "原片声音：true 要（默认）/ false 不要 / 数字 = 音量 dB（如 -10，垫在旁白下面）"
+    }
+  },
+  {
+    "name": "style-line-art",
+    "title": "线条动画风格片 · ATELIER LINEA「一笔画」",
+    "summary": "深海军蓝底上一根香槟金线一笔画到底：种子、藤蔓、城市天际线、海浪卷曲，线在太阳处鼓成金币，最后落款 ATELIER LINEA + 中文标语。每一帧都是原片的 renderAt(t)：排版、节奏、镜头、声音都是调好的成品，只换文字；改不了的：一笔画的图形（种子、藤蔓、天际线、海浪、金色标志）。自带原片声音（配乐 + 音效）。原片 30 fps",
+    "duration": 10,
+    "width": 1920,
+    "height": 1080,
+    "tags": [
+      "风格模板",
+      "线条动画",
+      "Canvas2D",
+      "一笔画",
+      "描线",
+      "金色辉光",
+      "原片声音",
+      "mg-styles-15"
+    ],
+    "params": {
+      "brand": "ATELIER LINEA",
+      "tagline": "始于一线",
+      "audio": true
+    },
+    "paramDocs": {
+      "brand": "片尾字标（英文大写，逐字展开，最多 24 个字）",
+      "tagline": "字标下面的中文标语（最多 14 个字）",
+      "audio": "原片声音：true 要（默认）/ false 不要 / 数字 = 音量 dB（如 -10，垫在旁白下面）"
+    }
+  },
+  {
+    "name": "style-isometric",
+    "title": "等轴 2.5D风格片 · ISOPOLIS「让城市自己生长」",
+    "summary": "淡紫等轴世界：一块地砖落下，城市一格格长出来（建筑、道路、车流、风车），三张数据卡片从建筑里展开计数，镜头拉远，立体字标 ISOPOLIS 逐字倒下落地 + 中文标语。每一帧都是原片的 renderAt(t)：排版、节奏、镜头、声音都是调好的成品，只换文字；改不了的：城市模型和卡片里的小图表。自带原片声音（配乐 + 音效）。原片 30 fps",
+    "duration": 10,
+    "width": 1920,
+    "height": 1080,
+    "tags": [
+      "风格模板",
+      "等轴 2.5D",
+      "three.js",
+      "WebGL",
+      "等轴",
+      "数据卡片",
+      "opentype 立体字",
+      "原片声音",
+      "mg-styles-15"
+    ],
+    "params": {
+      "wordmark": "ISOPOLIS",
+      "tagline": "让城市自己生长",
+      "mono": "CITY OS · 144 TILES · ONLINE",
+      "cards": [
+        {
+          "label": "清洁能源",
+          "en": "ENERGY",
+          "value": 98.6,
+          "unit": "%"
+        },
+        {
+          "label": "平均通勤",
+          "en": "COMMUTE",
+          "value": 12,
+          "unit": "min"
+        },
+        {
+          "label": "数据吞吐",
+          "en": "DATA",
+          "value": 1.28,
+          "unit": "PB/s"
+        }
+      ],
+      "audio": true
+    },
+    "paramDocs": {
+      "wordmark": "立体字标（英文大写 / 数字，最多 8 个）",
+      "tagline": "地面上的中文标语（最多 14 个字）",
+      "mono": "标语下面的英文小字（最多 35 个字）",
+      "cards": "三张数据卡片（value 会从 0 计数上来，小数位数跟原片那张一样，正好 3 项，每项 { label ≤4 字, en ≤7 个英文字母, value 数字, unit ≤4 字 }，没给的字段用原片的）",
+      "audio": "原片声音：true 要（默认）/ false 不要 / 数字 = 音量 dB（如 -10，垫在旁白下面）"
+    }
+  },
+  {
+    "name": "style-cel-boil",
+    "title": "逐帧手绘 / 线条沸腾风格片 · 手作 HAND MADE",
+    "summary": "米黄纸上的逐帧手绘（线条一直在沸腾抖动）：火柴划着、小火苗精灵醒来跳舞、爆开成徽章，火花一笔一笔写出「手作」+ HAND MADE，最后拉远成灯箱上的一叠原画。每一帧都是原片的 renderAt(t)：排版、节奏、镜头、声音都是调好的成品，只换文字；改不了的：「手作」HAND MADE 徽章大字（火花按笔顺写出来）、「第 146 张」。自带原片声音（配乐 + 音效）。原片 24 fps",
+    "duration": 10,
+    "width": 1920,
+    "height": 1080,
+    "tags": [
+      "风格模板",
+      "逐帧手绘 / 线条沸腾",
+      "Canvas2D",
+      "逐帧手绘",
+      "线条沸腾",
+      "一拍二",
+      "opentype 字形",
+      "原片声音",
+      "mg-styles-15"
+    ],
+    "params": {
+      "tagline1": "一帧一帧",
+      "tagline2": "亲手点亮",
+      "brand": "星火牌",
+      "label": "安 全 火 柴",
+      "slate": "SC. 05",
+      "audio": true
+    },
+    "paramDocs": {
+      "tagline1": "片尾标语前半句（手写字形，最多 8 个字）",
+      "tagline2": "标语后半句（最多 8 个字）",
+      "brand": "火柴盒上的牌子（最多 3 个字）",
+      "label": "火柴盒上的小字（最多 9 个字）",
+      "slate": "左上角的场记号（最多 8 个字）",
+      "audio": "原片声音：true 要（默认）/ false 不要 / 数字 = 音量 dB（如 -10，垫在旁白下面）"
+    }
+  },
+  {
+    "name": "style-collage",
+    "title": "拼贴剪贴风格片 · NOGGIN 脑洞季刊",
+    "summary": "牛皮纸上的定格拼贴（12 fps 手放抖动）：巨手推进一张复古人像，下巴开合说话、剪刀沿虚线剪开头顶、火箭蝴蝶从脑子里喷出，四个剪报大字砸下，撕页转场到红色封底。每一帧都是原片的 renderAt(t)：排版、节奏、镜头、声音都是调好的成品，只换文字；改不了的：复古人像和拼贴素材、对白「咳咳」AHEM、Nº06 小标。自带原片声音（配乐 + 音效）。原片 30 fps",
+    "duration": 10,
+    "width": 1920,
+    "height": 1080,
+    "tags": [
+      "风格模板",
+      "拼贴剪贴",
+      "Canvas2D",
+      "定格拼贴",
+      "撕纸",
+      "剪报字",
+      "12 fps",
+      "原片声音",
+      "mg-styles-15"
+    ],
+    "params": {
+      "hero": "脑洞大开",
+      "band": "THE MIND IS A COLLAGE",
+      "masthead": "NOGGIN",
+      "subtitle": "脑洞季刊",
+      "kicker": "NOGGIN QUARTERLY — Nº06 — AUTUMN 2026",
+      "issue": "Nº06 · THE MIND IS A COLLAGE · AUTUMN 2026",
+      "price": "NOGGIN QUARTERLY — ¥19.60",
+      "badge1": "随刊附赠",
+      "badge2": "剪刀一把",
+      "audio": true
+    },
+    "paramDocs": {
+      "hero": "四个剪报大字（正好 4 个字）",
+      "band": "黑色斜条上的英文大字（最多 28 个字）",
+      "masthead": "封底刊名（英文，最多 7 个字母）",
+      "subtitle": "封底中文刊名（最多 5 个字）",
+      "kicker": "左上角刊头小字（最多 48 个字）",
+      "issue": "封底刊名下面的小字（最多 48 个字）",
+      "price": "封底左上角小字（最多 40 个字）",
+      "badge1": "圆形价签第一行（正好 4 个字）",
+      "badge2": "圆形价签第二行（正好 4 个字）",
+      "audio": "原片声音：true 要（默认）/ false 不要 / 数字 = 音量 dB（如 -10，垫在旁白下面）"
+    }
+  },
+  {
+    "name": "style-liquid",
+    "title": "液态流动风格片 · drop.「万物始于一滴」",
+    "summary": "黑底上的高光液体（WebGL 元球 + 折射）：一滴水落下溅起皇冠，四滴汇合、紫色液面涨潮退去，留下的液团挤成 drop 液态字标，最后一滴从 p 的下沿滴落，波纹里浮出中英文标语。每一帧都是原片的 renderAt(t)：排版、节奏、镜头、声音都是调好的成品，只换文字；改不了的：drop 液态字标（字形是做死的）。自带原片声音（配乐 + 音效）。原片 30 fps",
+    "duration": 10,
+    "width": 1920,
+    "height": 1080,
+    "tags": [
+      "风格模板",
+      "液态流动",
+      "WebGL2",
+      "元球",
+      "液体折射",
+      "SDF 字形",
+      "片内运动模糊",
+      "原片声音",
+      "mg-styles-15"
+    ],
+    "params": {
+      "tagline": "万物始于一滴",
+      "taglineEn": "EVERYTHING BEGINS AS A DROP",
+      "audio": true
+    },
+    "paramDocs": {
+      "tagline": "字标下面的中文标语（右对齐到 p 的下沿，最多 12 个字）",
+      "taglineEn": "中文标语下面的英文小字（最多 40 个字）",
+      "audio": "原片声音：true 要（默认）/ false 不要 / 数字 = 音量 dB（如 -10，垫在旁白下面）"
+    }
+  },
+  {
+    "name": "style-morph",
+    "title": "形变动画风格片 · morphe.「一形万象」",
+    "summary": "一个形状连续形变讲完一天：墨滴→咖啡杯→太阳→落日→海鸥→纸飞机→定位针→爱心，每次变形都带着整屏色场换色，最后爱心分裂成 morphe 字标 + 「一形 · 万象」。每一帧都是原片的 renderAt(t)：排版、节奏、镜头、声音都是调好的成品，只换文字；改不了的：morphe. 字标（字形轮廓是做死的）和全部形状。自带原片声音（配乐 + 音效）。原片 30 fps",
+    "duration": 10,
+    "width": 1920,
+    "height": 1080,
+    "tags": [
+      "风格模板",
+      "形变动画",
+      "Canvas2D",
+      "形状变形",
+      "色场擦除",
+      "纸纹颗粒",
+      "原片声音",
+      "mg-styles-15"
+    ],
+    "params": {
+      "captions": [
+        "早安",
+        "日出",
+        "日落",
+        "海风",
+        "远行",
+        "抵达",
+        "心动"
+      ],
+      "captionsEn": [
+        "GOOD MORNING",
+        "SUNRISE",
+        "SUNSET",
+        "SEA BREEZE",
+        "TAKE OFF",
+        "ARRIVAL",
+        "LOVE"
+      ],
+      "tagline": "一形万象",
+      "taglineEn": "ONE SHAPE · EVERY STORY",
+      "audio": true
+    },
+    "paramDocs": {
+      "captions": "左下角七个章节词（正好 7 个，各 2 个字最好）",
+      "captionsEn": "章节词旁边的英文（正好 7 项）",
+      "tagline": "字标下面的标语（正好 4 个字，排成「一形 · 万象」）",
+      "taglineEn": "标语下面的英文（最多 40 个字）",
+      "audio": "原片声音：true 要（默认）/ false 不要 / 数字 = 音量 dB（如 -10，垫在旁白下面）"
+    }
+  },
+  {
+    "name": "style-bauhaus",
+    "title": "几何构成 / 包豪斯风格片 · 二十拍构成 KONSTRUKTION",
+    "summary": "米色纸上的包豪斯海报按 120 BPM 一拍一拍构成：红圆、黄三角、蓝方、黑条依次砸进网格，整组旋转，竖排 BAUHAUS 逐字印出，卡片瀑布翻面再翻回，最后套印锁版。每一帧都是原片的 renderAt(t)：排版、节奏、镜头、声音都是调好的成品，只换文字；改不了的：构成图形、FORM · FARBE · FUNKTION 和竖排的「形式 色彩 功能」。自带原片声音（配乐 + 音效）。原片 30 fps",
+    "duration": 10,
+    "width": 1920,
+    "height": 1080,
+    "tags": [
+      "风格模板",
+      "几何构成 / 包豪斯",
+      "Canvas2D 分色版",
+      "WebGL 印刷",
+      "网格",
+      "卡片翻转",
+      "套印错位",
+      "原片声音",
+      "mg-styles-15"
+    ],
+    "params": {
+      "wordmark": "BAUHAUS",
+      "footer": "BOGEN 09 — KONSTRUKTION IN 20 SCHLÄGEN · 120 BPM · M = 120 PX",
+      "header": "KINETISCHES PLAKAT · Nº 09 · WEIMAR 1919",
+      "audio": true
+    },
+    "paramDocs": {
+      "wordmark": "竖排大字（正好 7 个英文大写字母）",
+      "footer": "底边小字（别太长，要在中线左边结束，最多 64 个字）",
+      "header": "右上角小字（最多 48 个字）",
+      "audio": "原片声音：true 要（默认）/ false 不要 / 数字 = 音量 dB（如 -10，垫在旁白下面）"
+    }
+  },
+  {
+    "name": "style-synthwave",
+    "title": "复古 80s Synthwave / VHS风格片 · NEON DRIVE",
+    "summary": "录像带质感的 80 年代霓虹夜驰：紫粉网格公路、棕榈树、条纹落日，跑车一路加速，镀铬大字 NEON DRIVE 砸下，霓虹灯管手写字点亮，VHS 跟踪噪点、倒带、停止，CRT 关机收尾。每一帧都是原片的 renderAt(t)：排版、节奏、镜头、声音都是调好的成品，只换文字；改不了的：录像带屏显（PLAY / TRACKING / 时间码）。自带原片声音（配乐 + 音效）。原片 30 fps",
+    "duration": 10,
+    "width": 1920,
+    "height": 1080,
+    "tags": [
+      "风格模板",
+      "复古 80s Synthwave / VHS",
+      "three.js",
+      "WebGL",
+      "VHS",
+      "霓虹",
+      "镀铬字",
+      "原片声音",
+      "mg-styles-15"
+    ],
+    "params": {
+      "title": "NEON DRIVE",
+      "script": "Midnight",
+      "tagline": "SUMMER 1986  ·  IN HI-FI STEREO",
+      "plate": "NDR 86",
+      "audio": true
+    },
+    "paramDocs": {
+      "title": "镀铬大字（自动缩放到 1400 px 宽，英文大写字母 / 数字 / 空格，最多 14 个）",
+      "script": "霓虹手写字（只能是英文字母，最多 10 个）",
+      "tagline": "顶部霓虹小字（最多 40 个字）",
+      "plate": "车牌（最多 7 个字符）",
+      "audio": "原片声音：true 要（默认）/ false 不要 / 数字 = 音量 dB（如 -10，垫在旁白下面）"
+    }
+  },
+  {
+    "name": "style-aurora-glass",
+    "title": "弥散渐变 / 玻璃拟态风格片 · Aurora「思考，自有光」",
+    "summary": "极光弥散渐变上漂着三张毛玻璃卡片（AI 对话、语音波形、专注开关），开关的旋钮变成一颗液态玻璃透镜，掠过文字、卡片像帘子一样分开，透镜落成字标 Aurora 的 o。每一帧都是原片的 renderAt(t)：排版、节奏、镜头、声音都是调好的成品，只换文字；改不了的：Aurora 字标（透镜落成字母 o）、卡片上的 Listening / Glow 小字。自带原片声音（配乐 + 音效）。原片 30 fps",
+    "duration": 10,
+    "width": 1920,
+    "height": 1080,
+    "tags": [
+      "风格模板",
+      "弥散渐变 / 玻璃拟态",
+      "WebGL2",
+      "玻璃拟态",
+      "弥散渐变",
+      "折射透镜",
+      "界面演示",
+      "原片声音",
+      "mg-styles-15"
+    ],
+    "params": {
+      "tagline": "Think in light.",
+      "taglineCn": "思考，自有光",
+      "assistant": "Aurora",
+      "ask": "Plan a slow Sunday for me.",
+      "reply": [
+        "Slow breakfast at ten.",
+        "The lake path at four,",
+        "when the light turns gold.",
+        "I’ve cleared the rest."
+      ],
+      "chips": [
+        "Add to calendar",
+        "Remind me at 3:30"
+      ],
+      "caption": "“…keep tonight free”",
+      "focus": "Focus",
+      "focusSub": "Only family can reach you",
+      "audio": true
+    },
+    "paramDocs": {
+      "tagline": "字标下面的英文标语（最多 30 个字）",
+      "taglineCn": "英文标语右边的中文（最多 12 个字）",
+      "assistant": "对话卡片的助手名（最多 12 个字）",
+      "ask": "用户气泡（中英文都行，最多 34 个字）",
+      "reply": "助手回复（正好 4 行，逐词 / 逐字浮出）",
+      "chips": "回复下面的两个按钮（正好 2 项）",
+      "caption": "语音卡片的字幕（要短，最多 24 个字）",
+      "focus": "专注卡片标题（最多 12 个字）",
+      "focusSub": "专注卡片副标题（最多 28 个字）",
+      "audio": "原片声音：true 要（默认）/ false 不要 / 数字 = 音量 dB（如 -10，垫在旁白下面）"
+    }
+  },
+  {
+    "name": "style-hanazi",
+    "title": "综艺花字风格片 · 喵呜日记 EP.07",
+    "summary": "竖屏综艺 vlog：三张猫咪照片快切，每个镜头配一组立体描边花字（今日份快乐、空气突然安静、前方高能、震惊！！、绝绝子、下期见～），电池充电、发量检测仪表、印章、节目徽章、集中线、糖果擦屏。每一帧都是原片的 renderAt(t)：排版、节奏、镜头、声音都是调好的成品，只换文字；改不了的：三张猫咪照片（内容是猫的综艺 vlog）。自带原片声音（配乐 + 音效）。原片 30 fps",
+    "duration": 10,
+    "width": 1080,
+    "height": 1920,
+    "tags": [
+      "风格模板",
+      "综艺花字",
+      "SVG 花字",
+      "竖屏",
+      "综艺",
+      "照片快切",
+      "印章",
+      "原片声音",
+      "mg-styles-15"
+    ],
+    "params": {
+      "title": "今日份快乐",
+      "aside1": "（小声）",
+      "aside2": "正在光合作用…",
+      "charging": "充电中…",
+      "charged": "满电！",
+      "quiet": "空气突然安静",
+      "guest": "本期嘉宾",
+      "name": "警长",
+      "role": "发量担当",
+      "warn": "前方高能",
+      "shock": "震惊！！",
+      "subline": "这发量合理吗？！",
+      "meter": "发量检测",
+      "meterLow": "正常",
+      "meterHigh": "爆表",
+      "bao": "爆表！",
+      "jue": "绝绝子",
+      "bye": "下期见～",
+      "stamp1": "猫主子",
+      "stamp2": "认证",
+      "stampEn": "MIAOWU DIARY",
+      "show": "喵呜日记",
+      "ep": "EP.07",
+      "audio": true
+    },
+    "paramDocs": {
+      "title": "开场大花字（正好 5 个字）",
+      "aside1": "旁白小字第一行（最多 8 个字）",
+      "aside2": "旁白小字第二行（最多 12 个字）",
+      "charging": "电池下面的字（最多 6 个字）",
+      "charged": "充满时的字（最多 5 个字）",
+      "quiet": "第二个镜头的竖排字（正好 6 个字）",
+      "guest": "嘉宾牌（正好 4 个字）",
+      "name": "嘉宾名（正好 2 个字）",
+      "role": "嘉宾名下面的飘带（正好 4 个字）",
+      "warn": "警告横幅（正好 4 个字）",
+      "shock": "高潮大字（正好 4 个字）",
+      "subline": "高潮下面的一行（正好 8 个字）",
+      "meter": "仪表上的标签（正好 4 个字）",
+      "meterLow": "仪表左边（正好 2 个字）",
+      "meterHigh": "仪表右边（正好 2 个字）",
+      "bao": "仪表旁的大字（正好 3 个字）",
+      "jue": "结尾大字（正好 3 个字）",
+      "bye": "结尾第二行（正好 4 个字）",
+      "stamp1": "印章上行（正好 3 个字）",
+      "stamp2": "印章下行（正好 2 个字）",
+      "stampEn": "印章外圈英文（最多 14 个字）",
+      "show": "节目徽章名（最多 4 个字）",
+      "ep": "徽章上的集数（最多 5 个字）",
+      "audio": "原片声音：true 要（默认）/ false 不要 / 数字 = 音量 dB（如 -10，垫在旁白下面）"
+    }
+  },
+  {
+    "name": "style-paperclip",
+    "title": "粗描边贴纸人科普 MG风格片 · 一部手机里，藏着多少种元素？",
+    "summary": "浅灰点阵屏上的贴纸风科普：标题 + 手机贴纸飞进来拆成电池 / 主板 / 芯片 / 磁铁，元素徽章飞进元素周期表点亮 70 格，按类别统计柱状图、世界地图标产地，最后结论卡「70 / 118」。每一帧都是原片的 renderAt(t)：排版、节奏、镜头、声音都是调好的成品，只换文字；改不了的：大标题「一部手机里，藏着多少种元素？」、贴纸、元素周期表和统计数据（内容是这支片子专门做的）。自带原片声音（配乐 + 音效）。原片 30 fps",
+    "duration": 10,
+    "width": 1920,
+    "height": 1080,
+    "tags": [
+      "风格模板",
+      "粗描边贴纸人科普 MG",
+      "DOM + SVG",
+      "贴纸",
+      "科普",
+      "元素周期表",
+      "地图",
+      "原片声音",
+      "mg-styles-15"
+    ],
+    "params": {
+      "kicker": "硬核拆解",
+      "subEn": "HOW MANY ELEMENTS HIDE INSIDE ONE PHONE?",
+      "note": "拆开一部智能手机，逐一对照元素周期表",
+      "audio": true
+    },
+    "paramDocs": {
+      "kicker": "标题上面的小标签（最多 8 个字）",
+      "subEn": "标题下面的英文（最多 48 个字）",
+      "note": "英文下面的一行说明（最多 24 个字）",
+      "audio": "原片声音：true 要（默认）/ false 不要 / 数字 = 音量 dB（如 -10，垫在旁白下面）"
+    }
+  },
+  {
+    "name": "style-pixel",
+    "title": "像素风风格片 · PIXEL QUEST 像素冒险",
+    "summary": "320×180 像素画放大 6 倍 + CRT 显像管：开机光点，小勇士跑过群山瀑布、踩史莱姆、开宝箱对话框打字，宝箱里飞出水晶，天色从午后到黄昏到夜晚，像素大标题 PIXEL QUEST 砸下，PRESS START 闪烁。每一帧都是原片的 renderAt(t)：排版、节奏、镜头、声音都是调好的成品，只换文字；改不了的：PIXEL QUEST 像素大标题（字形是逐格画的，只有这几个字母）。自带原片声音（配乐 + 音效）。原片 30 fps",
+    "duration": 10,
+    "width": 1920,
+    "height": 1080,
+    "tags": [
+      "风格模板",
+      "像素风",
+      "像素画",
+      "调色板动画",
+      "WebGL CRT",
+      "对话框打字",
+      "原片声音",
+      "mg-styles-15"
+    ],
+    "params": {
+      "npc": "神秘宝箱",
+      "dialog": "欢迎来到像素世界！",
+      "ribbon": "像素冒险",
+      "press": "PRESS START",
+      "audio": true
+    },
+    "paramDocs": {
+      "npc": "对话框的名牌（最多 4 个字）",
+      "dialog": "对话框里打出来的话（最多 9 个字）",
+      "ribbon": "大标题下面的红飘带（最多 4 个字）",
+      "press": "底部闪烁的字（最多 14 个字）",
+      "audio": "原片声音：true 要（默认）/ false 不要 / 数字 = 音量 dB（如 -10，垫在旁白下面）"
+    }
+  },
+  {
+    "name": "style-hud",
+    "title": "赛博朋克 HUD / FUI风格片 · 隼眼-9 · 目标锁定",
+    "summary": "卫星光学系统的科幻界面：开机自检、全息地球、雷达扫描，三个候选目标逐个排除，括号收拢锁定上海，镜头穿过瞄准环俯冲到海岸，城市 / 航迹标注，橙色告警锁定画面停住，最后整屏故障闪断关机。每一帧都是原片的 renderAt(t)：排版、节奏、镜头、声音都是调好的成品，只换文字；改不了的：地球、雷达、数据面板，镜头固定飞到上海附近的海岸（城市标注是那一带的）。自带原片声音（配乐 + 音效）。原片 30 fps",
+    "duration": 10,
+    "width": 1920,
+    "height": 1080,
+    "tags": [
+      "风格模板",
+      "赛博朋克 HUD / FUI",
+      "three.js",
+      "WebGL",
+      "HUD",
+      "全息地球",
+      "扫描 / 锁定",
+      "原片声音",
+      "mg-styles-15"
+    ],
+    "params": {
+      "callsign": "KESTREL-9",
+      "system": "隼眼-9 · 轨道光学系统",
+      "track": "隼眼-9 · 512 KM",
+      "lock": "目标锁定",
+      "coord": "N31°14′  E121°29′",
+      "audio": true
+    },
+    "paramDocs": {
+      "callsign": "左上角系统代号（英文，最多 10 个字符）",
+      "system": "代号右边的中文（最多 16 个字）",
+      "track": "卫星轨迹旁的小字（最多 14 个字）",
+      "lock": "锁定横幅的中文大字（最多 4 个字）",
+      "coord": "锁定后打出来的坐标（只是显示的字：地图固定飞到上海附近，最多 24 个字）",
+      "audio": "原片声音：true 要（默认）/ false 不要 / 数字 = 音量 dB（如 -10，垫在旁白下面）"
+    }
+  },
+  {
+    "name": "look-synthwave",
+    "title": "复古 80s 合成器浪潮 / VHS 风格片 · 夜行电台",
+    "summary": "霓虹网格地面 + 切缝落日 + 线框山：镜头低空穿过一排霓虹门框后抬起看落日，镀铬中文大字砸入、霓虹手写体通电闪亮，VHS 扫描线 / 色差 / 时间码；改 title / script / kicker / subtitle 换文案",
+    "duration": 7,
+    "width": 1920,
+    "height": 1080,
+    "tags": [
+      "three.js",
+      "着色器",
+      "UnrealBloom",
+      "VHS",
+      "镀铬字",
+      "霓虹",
+      "风格片"
+    ],
+    "params": {
+      "title": "夜行电台",
+      "script": "Night FM",
+      "kicker": "FM 88.6 · 午夜频道 · STEREO",
+      "subtitle": "每晚 23:00，陪你开过整座城"
+    }
+  },
+  {
+    "name": "look-hud",
+    "title": "赛博 HUD / FUI 风格片 · 台风眼追踪锁定",
+    "summary": "暗青底 HUD：正交投影海陆轮廓上螺旋云系在转，刻度环反向旋转、雷达扫描，锁定框阶梯收拢到风眼后整体换成琥珀色警报，弹出坐标标签、画出 72 小时预报路径；两侧遥测数字、回波波形、频谱和打字日志；改 system / target / lockText，storm 改风眼和路径",
+    "duration": 7,
+    "width": 1920,
+    "height": 1080,
+    "tags": [
+      "canvas",
+      "d3-geo",
+      "HUD",
+      "FUI",
+      "雷达",
+      "锁定",
+      "风格片"
+    ],
+    "params": {
+      "system": "风眼-07",
+      "systemSub": "海洋气象追踪系统",
+      "target": "第 14 号 · 超强台风",
+      "code": "TY-2614",
+      "lockText": "风眼锁定",
+      "note": "示意数据 · 非真实气象信息"
+    }
+  },
+  {
+    "name": "look-aurora-glass",
+    "title": "弥散极光 / 玻璃拟态风格片 · AI 专注助手发布",
+    "summary": "缓慢漂移的极光光斑上，三张毛玻璃卡片按景深视差浮动：语音卡声波跳动 + 识别文字逐字出、日程卡改时间、控制卡开关拨动和滑块到位，玻璃球把任务带过去，最后卡片散开、玻璃球飞到中间当品牌标志定版；改 brand / tagline / badge / heard / reply / plan",
+    "duration": 7,
+    "width": 1920,
+    "height": 1080,
+    "tags": [
+      "backdrop-filter",
+      "玻璃拟态",
+      "极光渐变",
+      "UI 演示",
+      "品牌发布",
+      "风格片"
+    ],
+    "params": {
+      "brand": "澄光",
+      "tagline": "让每一分钟，都有光",
+      "badge": "AI 专注助手 · 现已上线",
+      "heard": "把下午的会往后挪半小时",
+      "reply": "已为你空出 2 小时专注时间"
+    }
+  },
+  {
+    "name": "look-liquid",
+    "title": "液态流动风格片 · 一滴水汇成字",
+    "summary": "深紫舞台上一大滴糖果色液体落地砸开，飞溅的小滴沿抛物线落回、融成主体字并果冻回弹，后面几滴落上去激起晃动；WebGL 着色器 metaball 场 + 文字场，高光 / 菲涅尔边缘光 / 透过液体的折射 / 地面镜面倒影；改 word（1–3 个字）/ kicker / tagline",
+    "duration": 7,
+    "width": 1920,
+    "height": 1080,
+    "tags": [
+      "three.js",
+      "着色器",
+      "metaball",
+      "液态",
+      "果冻字",
+      "风格片"
+    ],
+    "params": {
+      "word": "流动",
+      "kicker": "LIQUID LAB · 第 01 期",
+      "tagline": "一滴，就能改变形状"
+    }
+  },
+  {
+    "name": "look-bauhaus",
+    "title": "几何构成风格片 · 十四拍构成海报",
+    "summary": "墨黑纸面 + 米白细网格，方 / 圆 / 三角 / 四分之一圆只用红黄蓝米白：120 BPM 每拍一变（弹入、拼成 2×2、整组转 90°、四色轮换），32 块瓷砖从中心炸开铺满、转向、换色、斜向收起，露出「山丘红日」定版海报，竖排大字标题砸入；改 title / subtitle / issue / note",
+    "duration": 7,
+    "width": 1920,
+    "height": 1080,
+    "tags": [
+      "SVG",
+      "GSAP",
+      "包豪斯",
+      "几何构成",
+      "卡点",
+      "风格片"
+    ],
+    "params": {
+      "title": "构成",
+      "subtitle": "形与色的十四拍",
+      "issue": "第 07 号",
+      "note": "方 · 圆 · 角 —— 一拍一变"
+    }
+  },
+  {
+    "name": "look-morph",
+    "title": "形变动画风格片 · 一个点的五次变形",
+    "summary": "暖灰纸面上一个朱红形状一路变形：圆点 → 水滴 → 灯泡 → 对话气泡 → 对勾 → 星星，每次都有下蹲、起跳拉长、转身、落地压扁回弹，地面软影和涟漪、三颗卫星绕椭圆轨道转；底部步骤标签滚动换字 + 进度条，最后变回圆点跳到标题末尾当句点；改 title / subtitle / brand / steps",
+    "duration": 7,
+    "width": 1920,
+    "height": 1080,
+    "tags": [
+      "MorphSVG",
+      "SVG",
+      "形变",
+      "挤压拉伸",
+      "品牌片",
+      "风格片"
+    ],
+    "params": {
+      "title": "从一个点开始",
+      "subtitle": "灵感 · 想法 · 表达 · 完成 · 闪光",
+      "brand": "点 · 成形"
+    }
+  },
+  {
+    "name": "look-flat-vector",
+    "title": "扁平矢量 MG 风格片 · 一封信飞过城市",
+    "summary": "全 SVG 扁平插画：信封弹出翻盖、信纸折成纸飞机起飞，镜头跟着飞机横移穿过三层视差的彩色城市（窗户逐格亮起、树弹一下、小巴士开过），中途翻一个筋斗，钻进邮筒后小旗翻起、爱心和「已送达」气泡弹出；最后四色面板从四个方向拼满屏，中间卡片定版；改 title / subtitle / delivered / steps",
+    "duration": 7,
+    "width": 1920,
+    "height": 1080,
+    "tags": [
+      "SVG",
+      "GSAP",
+      "扁平插画",
+      "视差",
+      "路径动画",
+      "风格片"
+    ],
+    "params": {
+      "title": "一句话快递",
+      "subtitle": "寄出去的每一句，都有人收到",
+      "delivered": "已送达",
+      "steps": [
+        "写下",
+        "折好",
+        "飞过",
+        "送达"
+      ]
+    }
+  },
+  {
+    "name": "look-isometric",
+    "title": "等轴 2.5D 风格片 · 一座海边小岛长出来",
+    "summary": "three.js 正交相机等轴视角：圆角地砖从海里一块块升起拼成小岛（草地 / 沙滩 / 小路），栈桥伸出去，树、房子、市政厅依次弹出，红白灯塔一节节长高后亮灯、光束旋转，两艘小帆船绕岛航行，海面浪花一圈圈往外推；三张数据牌钉在 3D 锚点上数字滚动，镜头慢慢拉远，左下角标题定版；改 title / subtitle / kicker / cards",
+    "duration": 7,
+    "width": 1920,
+    "height": 1080,
+    "tags": [
+      "three.js",
+      "等轴",
+      "2.5D",
+      "阴影",
+      "数据牌",
+      "风格片"
+    ],
+    "params": {
+      "title": "小岛生长记",
+      "subtitle": "一座海边小镇，从零长出来",
+      "kicker": "ISLAND · 第 03 号",
+      "cards": [
+        {
+          "label": "灯塔高度",
+          "value": 28,
+          "unit": "米"
+        },
+        {
+          "label": "常住人口",
+          "value": 1280,
+          "unit": "人"
+        },
+        {
+          "label": "绿化率",
+          "value": 46,
+          "unit": "%"
+        }
+      ]
+    }
+  },
+  {
+    "name": "look-line-art",
+    "title": "线条动画风格片 · 一笔画出山水",
+    "summary": "墨绿夜色上一根金色细线从左到右一笔画出远山、松树、河流、小帆船，再升起画一弯月亮、落回地平线收一个小圈；笔头带光晕和飘散的光尘，画过的线轻轻呼吸发光，星星在笔头经过后亮起，镜头跟着笔头横移，画完拉远看全景，衬线标题淡入；改 title / kicker / subtitle",
+    "duration": 7,
+    "width": 1920,
+    "height": 1080,
+    "tags": [
+      "SVG",
+      "描边动画",
+      "一笔画",
+      "线条",
+      "国风",
+      "风格片"
+    ],
+    "params": {
+      "title": "山水之间",
+      "kicker": "一笔画 · 第 02 号",
+      "subtitle": "一根线，走过山、松、河、船与月"
+    }
+  },
+  {
+    "name": "look-cel-boil",
+    "title": "逐帧手绘 / 线条沸腾风格片 · 灯泡的灵感",
+    "summary": "纸面上按一拍二（12 fps）重画的变宽墨线，每拍换噪声种子线条一直沸腾，平涂和墨线错开套色：灯泡在桌上打呼，火花弹进来砸中它，一闪一闪亮起，预备、起跳、落地挤压，炸成红黄白三层漫画爆炸云盖满屏，散开后灯泡用手绘对话气泡喊出标题；改 title / subtitle / boom",
+    "duration": 7,
+    "width": 1920,
+    "height": 1080,
+    "tags": [
+      "canvas",
+      "逐帧",
+      "线条沸腾",
+      "一拍二",
+      "漫画",
+      "风格片"
+    ],
+    "params": {
+      "title": "灵感来了！",
+      "subtitle": "每个点子，都值得被画出来",
+      "boom": "嘭！"
+    }
+  },
+  {
+    "name": "look-collage",
+    "title": "拼贴剪贴风格片 · 脑子里的小宇宙",
+    "summary": "牛皮纸底上拍上一张张撕边纸：假报纸版面、红色撕纸、程序画的网点星球（按球面光照算网点大小 + 红色星环）、网点大眼睛，胶带图钉固定，勒索信大标题逐字拍上；镜头推到星球上写手写批注、画箭头和圈，回全景后斜条幅、爆炸贴纸、印章砸下，纸星星飘落，全程 12 fps 定格抖动；改 title / banner / note / stamp / badge",
+    "duration": 7,
+    "width": 1920,
+    "height": 1080,
+    "tags": [
+      "MGKit.collage",
+      "拼贴",
+      "网点",
+      "勒索信字",
+      "定格抖动",
+      "风格片"
+    ],
+    "params": {
+      "title": "脑子里的小宇宙",
+      "banner": "灵感拼贴 · 第七期",
+      "note": "想太多也是一种天赋",
+      "stamp": "已收集",
+      "badge": "NEW!"
+    }
+  },
+  {
+    "name": "look-paperclip",
+    "title": "粗描边贴纸科普片 · 一杯拿铁里藏着几个国家",
+    "summary": "三幕科普片：现画的贴纸拿铁杯（白外圈 + 粗描边 + 平涂 + 高光暗面）被三条引线拆成牛奶 / 浓缩 / 咖啡豆；杯子缩小飞到太平洋居中的世界地图上的上海，镜头拉远，产地依次弹出（咖啡豆图钉 + 涂黄 + 标签条），弧线航线画向上海、小圆点流动、货轮沿航线开，小卡一格格填满；深色圆形转场后大数字滚到 20,000 公里 + 一句总结；底部四段章节进度条；改 title / mark / parts / origins / total / end",
+    "duration": 8,
+    "width": 1920,
+    "height": 1080,
+    "tags": [
+      "贴纸",
+      "科普",
+      "世界地图",
+      "航线",
+      "引线拆解",
+      "风格片"
+    ],
+    "params": {
+      "brand": "豆知识",
+      "brandEn": "BEAN LAB",
+      "issue": "EXPLAINER · NO.03",
+      "title": [
+        "一杯拿铁里，",
+        "藏着几个国家？"
+      ],
+      "mark": "几个国家",
+      "en": "HOW MANY COUNTRIES HIDE IN ONE LATTE?",
+      "desc": "拆开一杯拿铁，顺着每一样原料往回找",
+      "parts": [
+        {
+          "name": "牛奶",
+          "en": "MILK",
+          "tag": "200 毫升"
+        },
+        {
+          "name": "浓缩",
+          "en": "ESPRESSO",
+          "tag": "36 毫升"
+        },
+        {
+          "name": "咖啡豆",
+          "en": "COFFEE BEANS",
+          "tag": "18 克"
+        }
+      ],
+      "mapTitle": "它们从哪里来",
+      "dest": "上海",
+      "destEn": "SHANGHAI",
+      "total": {
+        "value": 20000,
+        "unit": "公里",
+        "label": "最远的那一颗豆"
+      },
+      "end": "一杯拿铁，绕了大半个地球",
+      "endMark": "大半个地球"
+    }
+  },
+  {
+    "name": "look-hanazi",
+    "title": "综艺花字竖屏片 · 干饭日记",
+    "summary": "竖屏三段：现画的 SVG 柴犬吉祥物（四套表情、呼吸摇尾眨眼），多层圆角描边花字逐字弹跳；暖色圆点底上「（小声）正在营业」+「今日份开心」，推镜到脸上压冷色暗角、豆豆眼黑线、彩色问号和汗珠、竖排「空气突然安静」，白闪切粉黄放射背景 + 撕纸相框、爆炸贴纸砸下「震惊!!」并震屏，干饭指数仪表甩到爆表，印章砸下；改 brand / ep / whisper / title / quiet / shock / gauge / stamp",
+    "duration": 8,
+    "width": 1080,
+    "height": 1920,
+    "tags": [
+      "花字",
+      "综艺",
+      "竖屏",
+      "吉祥物",
+      "贴纸",
+      "风格片"
+    ],
+    "params": {
+      "brand": "干饭日记",
+      "ep": "EP.12",
+      "whisper": "（小声）",
+      "whisper2": "正在营业",
+      "title": "今日份开心",
+      "quiet": "空气突然安静",
+      "shock": "震惊!!",
+      "gauge": "干饭指数",
+      "gaugeLow": "正常",
+      "gaugeHigh": "爆表",
+      "burst": "爆表!",
+      "stamp": [
+        "认证",
+        "吃货"
+      ]
+    }
+  },
+  {
+    "name": "look-pixel",
+    "title": "像素横版游戏风格片 · 灯火小镇",
+    "summary": "384×216 小画布按 5 倍最近邻放大：五层视差（Bayer 抖动天空、远山、松林和塔、竹林渐变成小镇、石板路和拱桥），黄昏到夜晚整套调色板分 12 级换色、窗户亮灯星星月亮出现；小旅人四帧走路、跳起吃铜钱、跳过睡觉的小猫、走过拱桥；牌坊下对话框打字，跳起顶亮大灯笼 → 抖动光芒 → 路灯依次点亮 → 像素烟花，像素大标题弹跳落下 + 红飘带 + 按任意键开始；光层模糊当辉光，扫描线暗角圆角屏；改 title / subtitle / sign / npc / line / start / scoreLabel",
+    "duration": 8,
+    "width": 1920,
+    "height": 1080,
+    "tags": [
+      "像素",
+      "游戏",
+      "视差",
+      "抖动",
+      "调色板换色",
+      "风格片"
+    ],
+    "params": {
+      "title": "灯火小镇",
+      "subtitle": "像素冒险 · 第一章",
+      "sign": "灯火",
+      "npc": "灯笼",
+      "line": "点亮今晚的第一盏灯",
+      "start": "按任意键开始",
+      "scoreLabel": "得分"
+    }
+  },
+  {
+    "name": "copy-typewriter",
+    "title": "口播文案 · 稿纸打字",
+    "summary": "纸纹底三行红格稿纸，一句话逐字压进格子（放大模糊落定 + 格子闪红 + 光标跳格 + 字数计数），打完红笔在重点词下画波浪线、上一行手写批注加对勾；改 text / emphasis / note / label",
+    "duration": 4.5,
+    "width": 1920,
+    "height": 1080,
+    "tags": [
+      "文案",
+      "打字",
+      "稿纸",
+      "手写批注",
+      "文字模板"
+    ],
+    "params": {
+      "text": "开头三秒：先抛结论",
+      "emphasis": "先抛结论",
+      "note": "好开头！",
+      "label": "写稿",
+      "draft": "DRAFT 01"
+    }
+  },
+  {
+    "name": "copy-headline-slam",
+    "title": "口播文案 · 钩子大字砸下",
+    "summary": "稿纸视觉：一句钩子按空格分段，每段从放大模糊砸到纸上并震屏、甩出墨点留在纸上，重点段朱砂红，落定后一笔毛边红刷扫过，右上角秒表三秒走满，手写批注加弯箭头；改 text / accentWordIndex / note / label",
+    "duration": 4.5,
+    "width": 1920,
+    "height": 1080,
+    "tags": [
+      "文案",
+      "钩子",
+      "大字",
+      "砸下",
+      "文字模板"
+    ],
+    "params": {
+      "text": "九成的人 都剪错了",
+      "accentWordIndex": 1,
+      "note": "停住划走的手",
+      "label": "钩子",
+      "kicker": "HOOK · 0–3s"
+    }
+  },
+  {
+    "name": "copy-strike-fix",
+    "title": "口播文案 · 红笔改稿",
+    "summary": "稿纸视觉：原稿一行被红笔两道抖动删除线划掉并打删除圈、变淡，弯箭头引到下一行，改后的句子逐字写出、改动那段朱砂红并划两道红线，手写批注「说人话」加对勾；改 myth / truth（<b> 标改动）/ mythTag / truthTag / note",
+    "duration": 4.5,
+    "width": 1920,
+    "height": 1080,
+    "tags": [
+      "文案",
+      "润色",
+      "删除线",
+      "改稿",
+      "文字模板"
+    ],
+    "params": {
+      "myth": "这是全网最好的方法",
+      "truth": "这是我<b>试过最顺手</b>的方法",
+      "mythTag": "原稿",
+      "truthTag": "改后",
+      "note": "说人话",
+      "label": "润色"
+    }
+  },
+  {
+    "name": "copy-marker-quote",
+    "title": "口播文案 · 金句卡",
+    "summary": "稿纸视觉：一张贴了胶带的白卡斜着落到纸上，红色大引号砸下，金句自动断行逐字浮现，荧光笔从左往右刷过重点词并让它变朱砂红，署名出现后红色方印「金句」盖下；改 text / emphasis / author / stamp",
+    "duration": 4.5,
+    "width": 1920,
+    "height": 1080,
+    "tags": [
+      "文案",
+      "金句",
+      "荧光笔",
+      "卡片",
+      "印章",
+      "文字模板"
+    ],
+    "params": {
+      "text": "把复杂的事讲简单才是真本事",
+      "emphasis": "讲简单",
+      "author": "本期金句",
+      "label": "金句"
+    }
+  },
+  {
+    "name": "fin-combo-dual",
+    "title": "财经解说 · 双轴组合图",
+    "summary": "深石墨底亮黄绿强调：网格拉出、柱子逐根长出数值滚动、亮黄绿折线沿右轴画过去并弹出百分比，随后聚焦最后一年（其余压暗 + 高光带 + 提示卡 + 柱面扫光），右栏两张结论卡滑入、涨跌幅滚动；改 labels / bars / line / barName / lineName / barUnit / lineUnit / title / source",
+    "duration": 8,
+    "width": 1920,
+    "height": 1080,
+    "tags": [
+      "财经",
+      "图表",
+      "柱状图",
+      "折线",
+      "双轴",
+      "数据"
+    ],
+    "params": {
+      "kicker": "财经解说 · 数据",
+      "title": "存款越存越多，利息越来越少",
+      "subtitle": "居民存款余额 vs. 一年期存款利率",
+      "labels": [
+        "2019",
+        "2020",
+        "2021",
+        "2022",
+        "2023",
+        "2024"
+      ],
+      "bars": [
+        82,
+        93,
+        103,
+        121,
+        137,
+        151
+      ],
+      "line": [
+        1.5,
+        1.5,
+        1.5,
+        1.65,
+        1.45,
+        1.1
+      ],
+      "barName": "存款余额",
+      "lineName": "一年期利率",
+      "barUnit": "万亿元",
+      "lineUnit": "%",
+      "source": "示意数据，仅作演示"
+    }
+  },
+  {
+    "name": "fin-multi-line",
+    "title": "财经解说 · 多序列折线图",
+    "summary": "深石墨底亮黄绿强调：两到三条平滑曲线同时往右画，线头发光圆点带实时数值牌，主线下有渐隐面积；画完标出各自高点（虚线 + 小旗），线尾挂终值牌和「较高点 −x%」，括号标出两条线的差距；改 xLabels / series / unit / title / source",
+    "duration": 7,
+    "width": 1920,
+    "height": 1080,
+    "tags": [
+      "财经",
+      "图表",
+      "折线",
+      "走势",
+      "对比",
+      "数据"
+    ],
+    "params": {
+      "kicker": "财经解说 · 走势",
+      "title": "房价从高点回落了多少",
+      "subtitle": "一线城市新房 / 二手房均价",
+      "unit": "千元/㎡",
+      "xLabels": [
+        "2019",
+        "2020",
+        "2021",
+        "2022",
+        "2023",
+        "2024"
+      ],
+      "series": [
+        {
+          "name": "新房",
+          "values": [
+            62,
+            66,
+            71,
+            69,
+            64,
+            60
+          ]
+        },
+        {
+          "name": "二手房",
+          "values": [
+            58,
+            63,
+            68,
+            64,
+            57,
+            52
+          ]
+        }
+      ],
+      "source": "示意数据，仅作演示"
+    }
+  },
+  {
+    "name": "fin-count-up",
+    "title": "财经解说 · 关键数字",
+    "summary": "深石墨底亮黄绿强调：大数字是里程表，每一位数字带从右往左依次滚到位（带竖向动态模糊、停下轻微回弹），落定后亮黄绿光扫过字面、细线拉出、涨跌胶囊弹出，右边小柱图长出历年数据；改 value / unit / period / label / delta / history / historyLabels / source",
+    "duration": 5,
+    "width": 1920,
+    "height": 1080,
+    "tags": [
+      "财经",
+      "大数字",
+      "里程表",
+      "滚动",
+      "数据"
+    ],
+    "params": {
+      "kicker": "财经解说 · 关键数字",
+      "period": "2024 年",
+      "label": "全国社会消费品零售总额",
+      "value": 487895,
+      "unit": "亿元",
+      "delta": "+3.5%",
+      "deltaLabel": "同比",
+      "history": [
+        408017,
+        391981,
+        440823,
+        439733,
+        471495,
+        487895
+      ],
+      "historyLabels": [
+        "2019",
+        "2020",
+        "2021",
+        "2022",
+        "2023",
+        "2024"
+      ],
+      "source": "示意数据，仅作演示"
+    }
+  },
+  {
+    "name": "saas3d-phone-macro",
+    "title": "暗场手机微距 · App 发布片",
+    "summary": "MGKit.saas3d：程序建模的手机贴着机身拍（低机位贴底边 → 左上角侧滑 → 右侧掠过屏幕），浅景深焦点跟着 UI 走、子帧运动模糊、边框细长高光；屏幕上的 UI 一层层浮起来（标签栏 → +号 → 视频预览 → 成片卡片，原位压暗 + 软投影）；收尾黑场逐词浮现标语 + 标识发光。截图换成 MG.asset 的用户截图就是用户自己的 App；横竖屏同一份",
+    "duration": 16.5,
+    "width": 1920,
+    "height": 1080,
+    "tags": [
+      "MGKit.saas3d",
+      "three.js",
+      "ES 模块",
+      "SaaS",
+      "App 发布",
+      "手机",
+      "景深",
+      "运动模糊",
+      "浮层 UI",
+      "暗场",
+      "横竖屏"
+    ],
+    "params": {
+      "lines": [
+        {
+          "kicker": "剪辑高手9527",
+          "text": "一句话，AI 帮你剪好"
+        },
+        {
+          "kicker": "实时预览",
+          "text": "改一刀，马上看到"
+        },
+        {
+          "kicker": "AI 成片",
+          "text": "3 分钟口播，58 秒出片"
+        }
+      ],
+      "tagline": "手机上，也能剪大片",
+      "brand": "剪辑高手9527",
+      "finish": "steel"
+    }
+  },
+  {
+    "name": "saas3d-laptop-dolly",
+    "title": "笔记本推轨 · 桌面软件发布片",
+    "summary": "MGKit.saas3d：程序建模的笔记本（铝壳 + 实例化键盘 + 黑玻璃屏）。镜头 1 贴着键盘低机位往屏幕推，焦点从键帽拉焦到视频预览、预览从屏幕里浮出；镜头 2 右侧贴着屏幕掠过时间线，拉焦到动效片段、片段浮起发光；镜头 3 正面拉远 + 黑镜面台倒影 + 标题逐词浮现。浅景深、子帧运动模糊、辉光；截图换成用户自己的软件截图即可，横竖屏同一份",
+    "duration": 14,
+    "width": 1920,
+    "height": 1080,
+    "tags": [
+      "MGKit.saas3d",
+      "three.js",
+      "ES 模块",
+      "SaaS",
+      "软件发布",
+      "笔记本",
+      "拉焦",
+      "景深",
+      "倒影",
+      "暗场",
+      "横竖屏"
+    ],
+    "params": {
+      "lines": [
+        {
+          "kicker": "剪辑高手9527",
+          "text": "所见即所得的剪辑台"
+        },
+        {
+          "kicker": "时间线",
+          "text": "字幕、动效、配乐，一条轨上排好"
+        }
+      ],
+      "title": "剪辑高手9527",
+      "subtitle": "一句话，AI 帮你剪好",
+      "finish": "space"
+    }
+  },
+  {
+    "name": "saas-keynote-type",
+    "title": "发布会大字 · 浅色",
+    "summary": "发布会式留白大字：眉题字距收拢 → 产品名逐词从模糊里浮出 → 一句话逐词浮现 / 散去 → 滚轮词（后半句像老虎机上下滚，邻词虚化）→ 一个词换成带图标的胶囊 → 图片卡片从中间长成满屏、白字压图 → 一圈缩略图带纵深飞入围住一行字 → 现已上线。纯 DOM + GSAP，图片是真素材（换成 MG.asset 的用户素材），light / dark 两套配色，横竖屏同一份",
+    "duration": 21.5,
+    "width": 1920,
+    "height": 1080,
+    "tags": [
+      "GSAP",
+      "SaaS",
+      "发布会",
+      "大字",
+      "逐词模糊浮现",
+      "滚轮词",
+      "图片满屏",
+      "缩略图墙",
+      "浅色",
+      "横竖屏"
+    ],
+    "params": {
+      "theme": "light",
+      "kicker": "全新发布",
+      "name": "剪辑高手9527",
+      "lines": [
+        "一句话，剪好一条片。"
+      ],
+      "roller": {
+        "lead": "剪得",
+        "words": [
+          "更快",
+          "更准",
+          "更好看"
+        ]
+      },
+      "chip": {
+        "before": "一键",
+        "icon": "scissors",
+        "label": "去口癖",
+        "after": "干净利落"
+      },
+      "photo": {
+        "text": "AI 成片"
+      },
+      "grid": {
+        "text": "1000+ 动效与模板"
+      },
+      "end": {
+        "title": "现已上线。",
+        "sub": "剪辑高手9527 · Windows 版"
+      }
+    }
+  },
+  {
+    "name": "saas3d-liquid-glass",
+    "title": "液态玻璃 · 系统级质感",
+    "summary": "MGKit.saas3d + three.js 透射材质（真折射 + 色散）：深蓝波浪壁纸上一条玻璃滑块，白色圆钮带图标滑过、后面的字和波浪透过玻璃折射出彩边；一圈半透明彩色花瓣转着绽开、叠色变深，镜头拉远白底板升起变成应用图标；三块磨砂彩色玻璃卡片（图标 + 字）错开转动再合成一块，标语逐词浮现。浅景深、运动模糊、辉光，横竖屏同一份",
+    "duration": 14,
+    "width": 1920,
+    "height": 1080,
+    "tags": [
+      "MGKit.saas3d",
+      "three.js",
+      "ES 模块",
+      "SaaS",
+      "液态玻璃",
+      "折射",
+      "色散",
+      "花瓣",
+      "磨砂玻璃卡片",
+      "横竖屏"
+    ],
+    "params": {
+      "slide": "滑动，开始剪辑",
+      "icon": "scissors",
+      "appLabel": "剪辑高手9527",
+      "cards": [
+        {
+          "icon": "caption",
+          "label": "字幕",
+          "color": "#b8a3ff"
+        },
+        {
+          "icon": "sparkles",
+          "label": "动效",
+          "color": "#d9b8b0"
+        },
+        {
+          "icon": "music",
+          "label": "配乐",
+          "color": "#9ff0dc"
+        }
+      ],
+      "tagline": "每一层，都通透"
+    }
+  },
+  {
+    "name": "saas3d-launch-x",
+    "title": "极简黑场发布 · App 更新",
+    "summary": "MGKit.saas3d + SVG：黑场一行小字逐字浮现再滑走；手机主屏幕微距（浅景深），程序坞里自己的图标转完一圈更新进度、交叉淡化成新图标并弹一下发光；虚线圆转着出现、中间的词从模糊里浮出，圆一分为二换词、再放大出画换词；手机正面升起、长截图在屏幕里滚动、转一圈换屏；标识收尾。主屏 / 长截图都可换成用户自己的截图，横竖屏同一份",
+    "duration": 20,
+    "width": 1920,
+    "height": 1080,
+    "tags": [
+      "MGKit.saas3d",
+      "three.js",
+      "ES 模块",
+      "SaaS",
+      "App 发布",
+      "极简",
+      "黑场",
+      "手机",
+      "虚线圆",
+      "滚动截图",
+      "横竖屏"
+    ],
+    "params": {
+      "intro": "从零开始，重新做了一遍",
+      "words": [
+        "更快",
+        "更准",
+        "更好看"
+      ],
+      "brand": "剪辑高手9527",
+      "finish": "titanium"
+    }
+  }
+]

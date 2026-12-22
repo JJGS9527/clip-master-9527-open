@@ -1,0 +1,204 @@
+<!--
+  示例：Vox 式抠像合成（1920×1080，13 秒）—— collage.js 第三版：22 条 Vox / EarnEdits 参考片里的抠像玩法、屏幕效果、字的出法
+  技法：
+    第 1 拍 字插在人后：C.layered（原照片 → 大字 → 抠出来的人）+ C.scramble 字母乱序拼出 + C.gobo 窗格光影慢慢走 + 镜头缓推
+    转场 1：C.flash negative 负片闪两帧
+    第 2 拍 人物：C.popOut 破框（头伸出圆框）+ C.contour 沿轮廓的同心环往外流 + C.writeOn 签名写出来
+    转场 2：C.flash tv 老电视雪花换台
+    第 3 拍 物件：C.postage 齿孔邮票三张发牌上墙 + C.keepColor 黑白照片里只留红色 + C.tilt 卡片后仰转正
+    转场 3：C.flash white 白闪
+    第 4 拍 结论：C.wave 旗子飘 + 剪报标题乱序拼出 + 印章砸下
+  数据：MG.params = { theme, word: 'GUCCI', name: '签名那行字', stamps: [{ brand, value, caption }]（1–3 张）, keep: '只留的颜色', flag: ['#0f5132', '#c0392b', '#0f5132'], title, stamp,
+        photo / cutout（第 1、2 拍的人像原图 + 同一张抠出来的透明 PNG，cutout_asset trim:false）, photo2（第 3 拍要只留一种颜色的照片）, stampPhotos: [素材名…] }
+        素材名填 write_mg_scene 的 assets 里声明的名字；不给就用程序画的示意图（人像剪影 + 街景、红色小车）
+-->
+<style>
+  body {
+    margin: 0;
+    overflow: hidden;
+    background: #f2ecdf
+  }
+
+  .beat {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 1920px;
+    height: 1080px
+  }
+
+  .sign {
+    position: absolute;
+    font-family: "Segoe Script", "Brush Script MT", "LXGW WenKai", cursive;
+    font-size: 96px;
+    color: #161513;
+    white-space: nowrap;
+    transform: translate(-50%, -50%) rotate(-4deg)
+  }
+</style>
+<div id="root"></div>
+
+<script src="kb-mg://lib/gsap/dist/gsap.min.js"></script>
+<script src="kb-mg://lib/mg/kit/collage.js"></script>
+<script>
+  const P = MG.params
+  const C = MGKit.collage
+  const th = C.use(P.theme || 'vox-paper')
+  const S = C.stage('#root')
+  const cam = C.camera(S)
+  const tl = gsap.timeline({ paused: true })
+  const beats = [0, 1, 2, 3].map((i) => {
+    const b = document.createElement('div')
+    b.className = 'beat'
+    S.layer.appendChild(b)
+    if (i) gsap.set(b, { opacity: 0 })
+    return b
+  })
+  const [b1, b2, b3, b4] = beats
+  const asset = (name) => (name ? MG.asset(name) : '')
+
+  // ── 没给素材时的示意图：街景 + 人像剪影（原图）和同一个人（抠像，透明底），一辆红色小车 ──
+  function person(x, w, h, scale) {
+    const cx = w / 2
+    const s = scale * h
+    x.fillStyle = '#e2b48f'
+    x.beginPath()
+    x.ellipse(cx, h - s * 0.78, s * 0.11, s * 0.135, 0, 0, Math.PI * 2)
+    x.fill()
+    x.fillStyle = '#1f2433'
+    x.beginPath()
+    x.moveTo(cx - s * 0.3, h)
+    x.quadraticCurveTo(cx - s * 0.31, h - s * 0.52, cx - s * 0.1, h - s * 0.6)
+    x.lineTo(cx + s * 0.1, h - s * 0.6)
+    x.quadraticCurveTo(cx + s * 0.31, h - s * 0.52, cx + s * 0.3, h)
+    x.closePath()
+    x.fill()
+    x.fillStyle = '#c0392b'
+    x.fillRect(cx - s * 0.02, h - s * 0.58, s * 0.04, s * 0.22)
+    x.fillStyle = '#2b2118'
+    x.beginPath()
+    x.ellipse(cx, h - s * 0.86, s * 0.115, s * 0.06, 0, Math.PI, Math.PI * 2)
+    x.fill()
+  }
+  function fake(w, h, kind) {
+    const mk = () => {
+      const c = document.createElement('canvas')
+      c.width = w
+      c.height = h
+      return c
+    }
+    const photo = mk()
+    const p = photo.getContext('2d')
+    if (kind === 'car') {
+      const g = p.createLinearGradient(0, 0, 0, h)
+      g.addColorStop(0, '#7fb2d9')
+      g.addColorStop(0.6, '#d9c9a8')
+      g.addColorStop(1, '#6f8f4e')
+      p.fillStyle = g
+      p.fillRect(0, 0, w, h)
+      p.fillStyle = '#3d6b2f'
+      for (let i = 0; i < 9; i += 1) p.fillRect(i * w * 0.12, h * 0.5 - (i % 3) * 30, w * 0.08, h * 0.2)
+      p.fillStyle = '#d62828'
+      p.beginPath()
+      p.roundRect(w * 0.22, h * 0.6, w * 0.56, h * 0.14, 30)
+      p.roundRect(w * 0.34, h * 0.5, w * 0.3, h * 0.14, 30)
+      p.fill()
+      p.fillStyle = '#111'
+      for (const xx of [0.32, 0.68]) {
+        p.beginPath()
+        p.arc(w * xx, h * 0.75, h * 0.06, 0, Math.PI * 2)
+        p.fill()
+      }
+      return { photo: photo.toDataURL('image/jpeg', 0.9), cut: '' }
+    }
+    const g = p.createLinearGradient(0, 0, w, h)
+    g.addColorStop(0, '#9fb7c9')
+    g.addColorStop(1, '#3b4a5c')
+    p.fillStyle = g
+    p.fillRect(0, 0, w, h)
+    for (let i = 0; i < 7; i += 1) {
+      p.fillStyle = i % 2 ? '#56677a' : '#6e7f92'
+      p.fillRect(i * w * 0.15 - 20, h * (0.25 + (i % 3) * 0.08), w * 0.13, h)
+    }
+    person(p, w, h, 0.95)
+    const cut = mk()
+    person(cut.getContext('2d'), w, h, 0.95)
+    return { photo: photo.toDataURL('image/jpeg', 0.9), cut: cut.toDataURL('image/png') }
+  }
+  const demo = fake(640, 820, 'person')
+  const photo = asset(P.photo) || demo.photo
+  const cutout = asset(P.cutout) || (P.photo ? '' : demo.cut)
+  const photo2 = asset(P.photo2) || fake(760, 520, 'car').photo
+
+  // ── 第 1 拍：字插在人后（0–3 s）──
+  const lay = C.layered(b1, { x: 960, y: 560, w: 640, h: 820, src: photo, front: cutout, text: P.word || 'GUCCI', size: 230, color: th.yellow, textY: 0.36, border: 16 })
+  C.slam(tl, lay.el, { at: 0.1 })
+  C.scramble(tl, lay.text, { at: 0.45, duration: 0.6 })
+  const tag = C.paper(b1, { x: 1500, y: 300, w: 380, h: 120, color: th.red, textColor: '#fff', edge: 'cut', size: 50, rotate: 4, text: '1921 · Florence' })
+  C.cutIn(tl, tag.el, { at: 1.2, from: 'left' })
+  const g = C.gobo(S.el, { angle: -26, count: 5, strength: 0.16 })
+  g.drift(tl, { at: 0, duration: 13 })
+  cam.push(tl, { at: 0, to: 1.06, dur: 3 })
+
+  // ── 转场 1：负片闪（反相的是离开的那一拍最后两帧，像闪回）──
+  const t1 = 3
+  C.flash(tl, { at: t1 - 2 / 30, kind: 'negative', frames: 2 })
+  cam.reset(tl, { at: t1, dur: 0 })
+  tl.set(b1, { opacity: 0 }, t1).set(b2, { opacity: 1 }, t1)
+
+  // ── 第 2 拍：破框 + 同心环 + 签名（3–6 s）──
+  const pop = C.popOut(b2, { x: 640, y: 600, size: 520, src: photo, front: cutout, ring: th.red, ringWidth: 8, plate: th.yellow, scale: 1.05 })
+  C.slam(tl, pop.el, { at: t1 + 0.12 })
+  const ring = C.contour(b2, { x: 1360, y: 560, w: 420, h: 540, src: cutout || demo.cut, colors: [th.red, '#ffffff'], width: 20, rings: 7 })
+  C.stick(tl, ring.el, { at: t1 + 0.35 })
+  ring.play(tl, { at: t1, duration: 3, speed: 0.8 })
+  const sign = document.createElement('div')
+  sign.className = 'sign'
+  sign.textContent = P.name || 'Guccio Gucci'
+  Object.assign(sign.style, { left: '640px', top: '980px' })
+  b2.appendChild(sign)
+  C.writeOn(tl, sign, { at: t1 + 0.9, duration: 1.1 })
+
+  // ── 转场 2：老电视换台 ──
+  const t2 = 6
+  tl.set(b2, { opacity: 0 }, t2 + 1 / 30).set(b3, { opacity: 1 }, t2 + 1 / 30)
+  C.flash(tl, { at: t2, kind: 'tv', frames: 4 })
+
+  // ── 第 3 拍：邮票 + 只留红色 + 3D 卡片（6–9 s）──
+  const stamps = (P.stamps || [{ brand: 'POSTE ITALIANE', value: '1000 L', caption: 'FIRENZE' }, { brand: 'MADE IN ITALY', value: '500 L', caption: '1953' }, { brand: 'BAMBOO', value: '750 L', caption: 'ROMA' }]).slice(0, 3)
+  const stampEls = stamps.map((s, i) =>
+    C.postage(b3, { x: 1380 + (i - 1) * 250, y: 380 + (i % 2) * 120, w: 200, h: 250, src: asset(P.stampPhotos && P.stampPhotos[i]) || (i === 1 ? photo2 : photo), brand: s.brand, value: s.value, caption: s.caption, rotate: (i - 1) * 7, duotone: i === 1 ? null : [th.ink, th.yellow] }).el
+  )
+  C.deal(tl, stampEls, { at: t2 + 0.3, stagger: 0.14 })
+  const car = C.photo(b3, { x: 560, y: 520, w: 760, h: 520, src: photo2, rotate: -2, tape: 'top', caption: '只有它是红的' })
+  C.keepColor(car.pic, { color: P.keep || th.red })
+  C.tilt(tl, car.el, { at: t2 + 0.1, from: { x: 32, y: -22 }, duration: 1.3 })
+
+  // ── 转场 3：白闪 ──
+  const t3 = 9
+  tl.set(b3, { opacity: 0 }, t3).set(b4, { opacity: 1 }, t3)
+  C.flash(tl, { at: t3, kind: 'white', frames: 2 })
+
+  // ── 第 4 拍：旗子飘 + 乱序拼字 + 印章（9–13 s）──
+  const flagCols = P.flag || ['#0f5132', '#c0392b', '#0f5132']
+  const fc = document.createElement('canvas')
+  fc.width = 600
+  fc.height = 360
+  const fx = fc.getContext('2d')
+  flagCols.forEach((c, i) => {
+    fx.fillStyle = c
+    fx.fillRect((i * 600) / flagCols.length, 0, 600 / flagCols.length + 1, 360)
+  })
+  const flag = C.wave(b4, { x: 620, y: 560, w: 600, h: 360, src: fc.toDataURL('image/png'), strips: 30 })
+  gsap.set(flag.el, { filter: `drop-shadow(10px 14px 0 ${th.shadow})` })
+  C.slide(tl, flag.el, { at: t3 + 0.1, from: 'left' })
+  flag.play(tl, { at: t3, duration: 4, amp: 0.06, waves: 1.4, speed: 0.8 })
+  const head = C.headline(b4, P.title || 'MICHELIN\nGUIDE', { x: 1400, y: 470, size: 110, invert: [1] })
+  C.scramble(tl, head.lines, { at: t3 + 0.5, duration: 0.7 })
+  const st = C.stamp(b4, { x: 1420, y: 820, text: P.stamp || '★★★', sub: 'SINCE 1926', rotate: -10, size: 300 })
+  const landed = st.slam(tl, { at: t3 + 1.6 })
+  cam.shake(tl, { at: t3 + 1.82, amp: 9 })
+  C.boil([head.el, st.el], { px: 0.8, deg: 0.3 })
+  tl.to({}, { duration: 0.01 }, Math.max(landed, 12.99))
+  MG.add(tl)
+</script>

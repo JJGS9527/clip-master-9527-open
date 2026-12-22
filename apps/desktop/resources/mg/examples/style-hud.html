@@ -1,0 +1,20 @@
+<!doctype html>
+<!--
+  改编自 mg-styles-15（MIT，Copyright (c) 2026 Vincentwei1021）demos/22-hud：赛博朋克 HUD / FUI · 隼眼-9 · 目标锁定。
+  已修改：资源路径换成本地库（kb-mg://lib/mg/styles/hud/）、去掉 importmap、内联脚本挪到同目录 inline-*.js、
+         字体换成随程序分发的 OFL / Apache 字体（HarmonyOS Sans / 阿里巴巴普惠体 / 阿里妈妈数黑体 / 资源圆体 → 思源黑体），主要文字改成参数。
+  模板：赛博朋克 HUD / FUI（1920×1080，10 秒，原片 30 fps）。每一帧都是原片的 renderAt(t)：排版、节奏、镜头、声音都是调好的成品，只换文字。
+  样子：卫星光学系统的科幻界面：开机自检、全息地球、雷达扫描，三个候选目标逐个排除，括号收拢锁定上海，镜头穿过瞄准环俯冲到海岸，城市 / 航迹标注，橙色告警锁定画面停住，最后整屏故障闪断关机
+  改不了：地球、雷达、数据面板，镜头固定飞到上海附近的海岸（城市标注是那一带的）
+  参数：callsign 左上角系统代号（英文，最多 10 个字符） / system 代号右边的中文（最多 16 个字） / track 卫星轨迹旁的小字（最多 14 个字） / lock 锁定横幅的中文大字（最多 4 个字） / coord 锁定后打出来的坐标（只是显示的字：地图固定飞到上海附近，最多 24 个字） / audio 原片声音：true 要（默认）/ false 不要 / 数字 = 音量 dB（如 -10，垫在旁白下面）
+  桥接：kb-mg://lib/mg/styles/_shared/bridge.js 把 window.renderAt(t) 接到 MG 运行时（MG.onRender + MG.delay），window.__ready 当准备完成。
+-->
+<html><head>
+<script src="kb-mg://lib/mg/styles/_shared/bridge.js" data-style="hud" data-size="1920x1080" data-seconds="10"></script><meta charset="utf-8"><title>22-hud · KESTREL-9 TARGET ACQUIRED</title>
+<link rel="stylesheet" href="kb-mg://lib/mg/styles/hud/fonts.css">
+<style>html,body{margin:0;background:#000;overflow:hidden}canvas{display:block;position:absolute;left:0;top:0;width:1920px;height:1080px}</style>
+<script src="kb-mg://lib/d3/dist/d3.min.js"></script>
+<script src="kb-mg://lib/topojson/dist/topojson-client.min.js"></script>
+</head><body>
+<script type="module" src="kb-mg://lib/mg/styles/hud/inline-0.js"></script>
+</body></html>

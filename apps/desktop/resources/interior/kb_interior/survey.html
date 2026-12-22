@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline';script-src 'unsafe-inline'">
+<title>室内设计 · 现场复核</title>
+<style>
+:root{--ink:#1c392e;--accent:#964422;--bg:#f7f5ee;--line:#d4dacf;--white:#fffefa}*{box-sizing:border-box}
+body{margin:0;color:var(--ink);background:var(--bg);font:15px/1.6 'Microsoft YaHei','PingFang SC',sans-serif}
+main{width:min(1500px,94vw);margin:0 auto}h1,h2,p,header{margin:0}h1{font-size:clamp(28px,4vw,41px);letter-spacing:.08em;font-weight:600}
+p{max-width:980px;color:#405949;margin-top:6px}.small{font-size:13px}header,.row,.controls,nav,.totals{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+header,.row{justify-content:space-between}header{padding:17px 0;border-bottom:1px solid var(--line);font-size:14px}
+header strong{letter-spacing:.14em}.title{padding:20px 0 8px;align-items:flex-end}
+button,input,textarea,select{color:inherit;font:inherit;background:var(--white);border-radius:4px;border:1px solid #b7c4b9;padding:8px 12px;min-width:0}
+button{cursor:pointer}button:hover{border-color:var(--ink);color:var(--accent)}
+button.primary,button[aria-pressed=true]{background:var(--ink);color:white;border-color:var(--ink)}
+input,textarea{width:100%;background:#fcfcf9;font-variant-numeric:tabular-nums;padding:6px 7px}
+input[type=number]{appearance:textfield}input::-webkit-inner-spin-button{appearance:none}
+:focus-visible{outline:3px solid #d67c46;outline-offset:1px}
+textarea{resize:vertical;min-height:43px;display:block}.notePrint{display:none}
+.job{display:grid;grid-template-columns:2fr 1fr 1fr;gap:16px;margin:18px 0}.job label{font-size:14px}.job input{margin-top:5px;font-size:15px}
+.blocks{position:sticky;top:0;z-index:3;background:var(--bg);padding-block:5px 10px}
+.totals{background:#e3eadf;padding:10px 15px;font-size:14px;border-radius:4px;column-gap:24px}.totals b{font:600 23px Georgia,serif;margin-right:3px;vertical-align:middle}
+#late,#bad,#warning,.warn{color:var(--accent)}#warning:empty,#warning[hidden]{display:none}#warning{margin:8px 0}
+#status{margin-left:auto;font-size:13px}nav{margin:12px 0 0;gap:6px}nav button,nav select{font-size:14px;padding:6px 11px}nav select{margin-left:auto}
+table{width:100%;border-spacing:0;background:var(--white);table-layout:fixed;font-variant-numeric:tabular-nums}
+td,th{padding:10px;text-align:left;vertical-align:middle;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+td small{display:block;color:#617469;line-height:1.45;padding-top:3px}td .n{font-size:16px;font-weight:600}td[data-tag]{color:var(--accent);font-weight:600}
+th{background:#e9ebe3;padding-block:9px;font-size:14px}td:nth-child(4),td:nth-child(5),td:nth-child(6),td:nth-child(7){font-size:14px}
+tr[data-state='outside']{background:#fff4e8}tr[data-state='outside'] .result{color:#963616;font-weight:600}tr[data-state='within'] .result{color:#1a654a}
+footer{padding:20px 0 50px;line-height:1.7}#empty{text-align:center;margin:18px 0}
+@media(max-width:980px){
+ .blocks{position:static}.job{gap:8px}.totals{gap:4px 15px}#status{width:100%}
+ table,tbody{display:block;background:none}thead{display:none}tr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;border:1px solid var(--line);border-radius:5px;margin:10px 0;background:var(--white);padding:13px}
+ td{display:block;padding:0;border:0}td:first-child{grid-column:1/-1}td:nth-child(2){grid-column:1/-1}td:nth-child(2) small{display:inline;margin-left:8px}
+ td:nth-child(n+3):before{content:attr(data-title);display:block;color:#546759;font-size:13px;margin-bottom:3px}
+ td:last-child{grid-column:1/-1}td:nth-child(7){grid-column:span 2}.result{display:inline-block}
+ #list tr[hidden]{display:none}.title{gap:14px}nav select{margin-left:0}
+}
+@media(max-width:600px){.job{grid-template-columns:repeat(2,minmax(0,1fr))}.job label:first-child{grid-column:1/-1}
+ button{padding:7px 10px;font-size:14px}nav button,nav select{padding:6px 9px}header{font-size:12px}.totals b{font-size:19px}.totals{padding:10px}
+}
+@page{size:A4 landscape;margin:10mm}
+@media print{
+ body,main{background:white;width:100%;font-size:9pt}header{padding:0}.blocks{position:static;padding:0}.controls,nav,#status,#help,#statusHint,footer button,textarea{display:none}
+ .notePrint{display:block;white-space:pre-wrap;min-height:1.2em}.title,h1{padding:0;font-size:16pt}.job{margin:5px 0}.totals,.totals b{font-size:10pt;padding:1px 3px}.job input,td input{border:0;font-size:9pt;padding:1px}
+ th,td,td:nth-child(n){padding:3px 4px;font-size:9pt}td .n{font-size:10pt}tr{break-inside:avoid}tr[hidden]{display:none}
+}
+</style>
+</head>
+<body>
+<main>
+<header><strong>室内设计　／　尺寸与选材</strong><span id="revision"></span></header>
+<div class="row title"><h1>现场复核表</h1>
+<div class="controls">
+<button id="open">读入记录</button><input type="file" accept=".json" id="file" hidden>
+<button id="save" class="primary">保存记录</button><button id="csv">导出 CSV</button><button id="print">打印</button>
+</div></div>
+<p>以墙轴范围左下角为坐标原点，以完成地面为标高零点。先在现场统一方向和基准。实测值和项目允差由复核人填写，差值为现场值减去设计参考值。</p>
+<p class="small" id="help">页面完全离线。保存 JSON 后可继续填写，打印和 CSV 遵循当前筛选。尺寸对照只反映已填写的项目，不能推算整体视觉还原率或施工合格率。</p>
+<p id="warning" role="alert"></p>
+<div class="job">
+<label>项目或房号<input id="name" autocomplete="off" maxlength="100"></label>
+<label>复核日期<input id="day" type="date"></label>
+<label>复核人<input id="who" autocomplete="off" maxlength="80"></label>
+</div>
+<div class="blocks">
+<div class="totals"><span><b id="num">0</b> 个测量项</span><span><b id="filled">0</b> 已测</span><span><b id="ok">0</b> 在允差内</span><span><b id="bad">0</b> 超出允差</span><span><b id="late">0</b> 缺允差</span><span id="non"></span><span id="status" role="status">等待现场记录</span></div>
+<nav aria-label="按类别筛选" id="groups">
+<select id="filter" aria-label="筛选记录"><option value="all">全部状态</option><option value="todo">待记录</option><option value="outside">超出允差</option><option value="limit">缺少允差</option><option value="photo">材料与观察</option></select>
+</nav>
+</div>
+<table>
+<colgroup><col style="width:7%"><col style="width:24%"><col style="width:10%"><col style="width:10%"><col style="width:9%"><col style="width:8%"><col style="width:10%"><col style="width:22%"></colgroup>
+<thead><tr><th>编号</th><th>项目与记录要点</th><th>设计参考</th><th>现场值</th><th>允差 ±</th><th>差值</th><th>记录状态</th><th>说明或照片编号</th></tr></thead>
+<tbody id="list"></tbody>
+</table>
+<div id="empty" hidden>当前筛选下没有记录。</div>
+<footer><p class="small" id="statusHint">测量项以现场填写的绝对允差进行双向比较，仅适用于这张记录表。产品规格、单侧限值、隐蔽工程、机电、结构、用水区及安装条件请另行复核。未取得现场数据的项目保留为空。</p><p class="small" id="geometry"></p></footer>
+</main>
+<script type="application/json" id="source">__FIELD_DATA__</script>
+<script>
+'use strict'
+const $=id=>document.getElementById(id)
+const model=JSON.parse($('source').textContent)
+const rows=model.rows
+const id=model.revision
+$('revision').textContent='方案编号　'+id
+$('geometry').textContent='模型内部核对通过 '+model.matched+' / '+model.checks+' 项。这里只比较 Blender 模型与参数，不计入现场测量。'
+if(model.matched<model.checks)$('warning').textContent='模型与参考值存在差异，请先查看模型核查报告并核对当前方案。'
+let dirty=false,group='',version=0
+const list=$('list'),filter=$('filter')
+const tags=['编号','项目','设计参考','现场值','约定允差 ±','差值','记录状态','说明或照片编号']
+const titles={todo:'待实测',within:'在允差内',outside:'超出允差',limit:'缺少允差',photo:'已记录',empty:'待记录',invalid:'检查输入'}
+function el(type,parent,text){
+ const node=document.createElement(type)
+ if(text!==undefined)node.textContent=text
+ if(parent)parent.append(node)
+ return node
+}
+function mark(){
+ dirty=true;version++;$('status').textContent='有未保存的记录'
+}
+function text(r){return r.target===null?'观察项':r.target+' '+r.unit}
+function field(td,r,label,isNote){
+ const f=el(isNote?'textarea':'input',td)
+ f.setAttribute('aria-label',r.id+' '+r.label+' '+label)
+ f.autocomplete='off'
+ if(isNote){f.rows=1;f.maxLength=640}
+ else{f.type='number';f.step='any';f.inputMode='decimal';f.min=label==='允差'?'0':'-100000000';f.max='100000000'}
+ return f
+}
+const entries=rows.map(r=>{
+ const tr=el('tr',list),cells=tags.map(t=>{const td=el('td',tr);td.dataset.title=t;return td})
+ cells[0].textContent=r.id;cells[0].dataset.tag='id'
+ cells[1].textContent=r.label;el('small',cells[1],r.group+(r.note?'　·　'+r.note:''))
+ el('span',cells[2],text(r)).className='n'
+ const num=r.target!==null
+ const value=num?field(cells[3],r,'现场值'):null
+ const tol=num?field(cells[4],r,'允差'):null
+ if(!num)cells[3].textContent=cells[4].textContent='—'
+ const record=field(cells[7],r,'说明',true)
+ const print=el('span',cells[7]);print.className='notePrint'
+ const e={r,tr,value,tol,record,print,cells,num}
+ cells[6].className='result'
+ return e
+})
+function check(e){
+ const {r,tr,value,tol,record,print,cells,num}=e
+ let state='todo',delta=''
+ if(!num)state=record.value.trim()?'photo':'empty'
+ else if(!value.validity.valid||!tol.validity.valid)state='invalid'
+ else if(value.value!==''){
+    const d=+(value.valueAsNumber-r.target).toFixed(5)
+    delta=(d>0?'+':'')+d
+    state=tol.value===''?'limit':(Math.abs(d)<=tol.valueAsNumber?'within':'outside')
+ }
+ e.state=state;e.delta=delta
+ if(tr.dataset.state!==state){tr.dataset.state=state;cells[6].textContent=titles[state]}
+ if(cells[5].textContent!==delta)cells[5].textContent=delta
+ if(print.textContent!==record.value)print.textContent=record.value
+}
+function refresh(redraw=true){
+ let num=0,filled=0,ok=0,bad=0,late=0,noted=0,vis=0
+ for(const e of entries){
+   check(e)
+   const s=e.state
+   if(e.num){num++;if(e.value.value!==''&&s!=='invalid')filled++}
+   if(s==='within')ok++
+   if(s==='outside')bad++
+   if(s==='limit')late++
+   if(s==='photo')noted++
+   const f=filter.value
+   if(redraw)e.tr.hidden=!!(group&&e.r.group!==group)||!(f==='all'||(f==='todo'?['empty','todo','invalid'].includes(s):f==='photo'?!e.num:s===f))
+   if(!e.tr.hidden)vis++
+ }
+ for(const [key,n] of Object.entries({num,filled,ok,bad,late}))$(key).textContent=n
+ $('non').textContent='观察记录 '+noted+' / '+(entries.length-num)
+ $('empty').hidden=!!vis
+}
+for(const g of ['',...new Set(rows.map(r=>r.group))]){
+ const b=el('button',null,g||'全表')
+ $('groups').insertBefore(b,filter);b.setAttribute('aria-pressed',String(!g))
+ b.onclick=()=>{
+   group=g
+   for(const x of $('groups').querySelectorAll('button'))x.setAttribute('aria-pressed',String(x===b))
+   refresh()
+ }
+}
+filter.onchange=()=>refresh()
+document.addEventListener('input',e=>{
+ if(e.target.matches('input:not([type=file]),textarea')){mark();refresh(false)}
+})
+document.addEventListener('focusout',e=>{
+ if(e.target.matches('input,textarea')&&filter.value!=='all')setTimeout(()=>{if(!document.activeElement.closest('tr'))refresh()},0)
+})
+function recordData(){
+ if(entries.some(e=>e.state==='invalid'))throw Error('请检查实测值与允差。允差须为非负数。')
+ return {revision:id,project:$('name').value,date:$('day').value,person:$('who').value,
+   items:entries.map(e=>({id:e.r.id,value:e.value?.value||'',tolerance:e.tol?.value||'',note:e.record.value}))}
+}
+function csvText(){
+ const meta=recordData()
+ const data=[['方案编号','项目或房号','复核日期','复核人','编号','类别','项目','单位','设计参考','现场值','允差 ±','差值','状态','说明或照片编号']]
+ for(const e of entries.filter(x=>!x.tr.hidden)){
+   const {r}=e
+   data.push([id,meta.project,meta.date,meta.person,r.id,r.group,r.label,r.unit,r.target??'',e.value?.value||'',e.tol?.value||'',e.delta,titles[e.state],e.record.value])
+ }
+ const quote=s=>{
+   let v=String(s)
+   if(/^\s*[=+@-]/.test(v)&&!/^[-+]?\d+(\.\d+)?$/.test(v))v="'"+v
+   return '"'+v.replaceAll('"','""')+'"'
+ }
+ return '\ufeff'+data.map(r=>r.map(quote).join(',')).join('\r\n')
+}
+function valid(val,n){return typeof val==='string'&&val.length<=n}
+function apply(d){
+ const error=()=>{throw Error('文件和此方案不匹配，或记录值无效。当前页面内容已保留。')}
+ if(!d||d.revision!==id||!Array.isArray(d.items)||d.items.length!==entries.length||!valid(d.project,100)||!valid(d.date,10)||!valid(d.person,80))error()
+ if(d.date&&(!/^\d{4}-\d{2}-\d{2}$/.test(d.date)||isNaN(Date.parse(d.date))||new Date(d.date).toISOString().slice(0,10)!==d.date))error()
+ d.items.forEach((o,i)=>{
+   const e=entries[i]
+   if(!o||o.id!==e.r.id||!valid(o.note,640))error()
+   for(const k of ['value','tolerance']){
+     const v=o[k]
+     if(!valid(v,48))error()
+     if(v!==''&&(!e.num||!/^-?(?:\d+|\d*\.\d+)(?:e[+-]?\d+)?$/i.test(v)||!Number.isFinite(Number(v))||Math.abs(+v)>100000000||k==='tolerance'&&+v<0))error()
+   }
+ })
+ if(dirty&&!confirm('当前有未保存的现场记录。确认用选中的文件替换吗？'))return
+ for(const [i,o] of d.items.entries()){
+   const e=entries[i]
+   if(e.num){e.value.value=o.value;e.tol.value=o.tolerance}
+   e.record.value=o.note
+ }
+ $('name').value=d.project;$('day').value=d.date;$('who').value=d.person
+ refresh();dirty=false;version++;$('status').textContent='记录已读入'
+}
+async function save(kind){
+ try{
+   const v=version
+   const body=kind==='json'?JSON.stringify(recordData(),null,2):csvText()
+   const filename='现场复核-'+id+'.'+kind
+   const blob=new Blob([body],{type:kind==='json'?'application/json':'text/csv;charset=utf-8'})
+   if('showSaveFilePicker' in window){
+     const handle=await window.showSaveFilePicker({suggestedName:filename})
+     const file=await handle.createWritable()
+     await file.write(blob);await file.close()
+     if(kind==='json'&&version===v)dirty=false
+     $('status').textContent=dirty?'有未保存的记录':'已保存'
+   }else{
+     const a=el('a',null);a.href=URL.createObjectURL(blob);a.download=filename;a.click()
+     setTimeout(()=>URL.revokeObjectURL(a.href),30000)
+     $('status').textContent='请核对已下载的文件'
+   }
+ }catch(e){if(e.name!=='AbortError')$('status').textContent=e.message}
+}
+$('save').onclick=()=>save('json')
+$('csv').onclick=()=>save('csv')
+$('open').onclick=()=>$('file').click()
+$('file').onchange=async()=>{
+ const file=$('file').files[0]
+ if(!file)return
+ try{
+   if(file.size>12*1024*1024)throw Error('文件超过 12 MB')
+   apply(JSON.parse((await file.text()).replace(/^\uFEFF/,'')))
+ }catch(e){$('status').textContent='无法读入　'+e.message}
+ $('file').value=''
+}
+$('print').onclick=()=>{refresh();window.print()}
+window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue=''}})
+refresh()
+</script></body></html>

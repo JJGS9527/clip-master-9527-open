@@ -1,0 +1,129 @@
+<!--
+  示例：几何证明 · 赵爽弦图证勾股定理（黑板粉笔风，1920×1080，10 秒）
+  技法：MGKit.math.geometry 几何作图（直角记号、边长标注）+ M.drawIn 画出三角形；
+        三角形复制后绕大正方形中心「甩」90° 到下一个位置（SVG rotate(角度 cx cy) 补间），四个拼成弦图；
+        中间小正方形填色 + 标注 b − a；右侧 MathJax 公式：先写出面积关系，再两次 M.transform 化简，
+        相消的两项先标红（\class 标出来用 f.color），最后画框 + 闪一下；MGKit.draw 的黑板背景 + 粉笔质感滤镜
+  数据：MG.params = { title, a: 3, b: 4, unit: 110 }（a < b，边长按 unit 像素 / 单位换算）
+-->
+<style>
+  body {
+    color: #f4f1ea;
+    font-family: "Noto Sans SC", "Microsoft YaHei", sans-serif
+  }
+
+  #s {
+    position: absolute;
+    left: 0;
+    top: 0
+  }
+
+  .title {
+    position: absolute;
+    left: 110px;
+    top: 70px;
+    font: 700 64px "KaiTi", "STKaiti", serif;
+    letter-spacing: .08em
+  }
+
+  .note {
+    position: absolute;
+    left: 1080px;
+    top: 250px;
+    width: 760px;
+    font: 700 34px/1.6 "KaiTi", "STKaiti", serif;
+    color: #d9e6dc
+  }
+</style>
+<svg id="s" width="1920" height="1080"></svg>
+<div class="title" id="title"></div>
+<div class="note" id="note"></div>
+
+<script src="kb-mg://lib/gsap/dist/gsap.min.js"></script>
+<script src="kb-mg://lib/mg/kit/draw.js"></script>
+<script src="kb-mg://lib/mg/kit/math.js"></script>
+<script src="kb-mg://lib/mathjax/es5/tex-svg-full.js"></script>
+<script>
+  const P = MG.params
+  const M = MGKit.math
+  const D = MGKit.draw
+  const $ = (s) => document.querySelector(s)
+  const NS = 'http://www.w3.org/2000/svg'
+  const a = P.a ?? 3
+  const b = P.b ?? 4
+  const u = P.unit ?? 110
+  const c = Math.hypot(a, b)
+  $('#title').textContent = P.title || '赵爽弦图 · 勾股定理'
+  $('#note').textContent = P.note || '大正方形 = 4 个直角三角形 + 中间的小正方形'
+  const tl = gsap.timeline({ paused: true, defaults: { ease: 'power3.out' } })
+  D.board(document.body, { type: 'green', frame: true })
+  const svg = $('#s')
+
+  // ── 弦图几何：大正方形边长 c，中心 O；第一个三角形斜边在上边，直角顶点在里面 ──
+  const O = [640, 580]
+  const h = (c * u) / 2
+  const A = [O[0] - h, O[1] - h]
+  const B = [O[0] + h, O[1] - h]
+  const cos = b / c
+  const sin = a / c
+  const P1 = [A[0] + b * u * cos, A[1] + b * u * sin]
+  const rot = (p, deg) => M.pt.rotate(p, O, deg)
+  const Gm = M.geometry(svg, { color: '#f4f1ea', width: 4, fontSize: 42 })
+  const tri = (pts, attrs) => {
+    const g = document.createElementNS(NS, 'g')
+    svg.appendChild(g)
+    const p = document.createElementNS(NS, 'path')
+    p.setAttribute('d', `M${pts.map((q) => q.join(' ')).join(' L')} Z`)
+    for (const k in attrs) p.setAttribute(k, attrs[k])
+    g.appendChild(p)
+    return { g, p }
+  }
+  const triStyle = { fill: 'rgba(120, 200, 255, .22)', stroke: '#f4f1ea', 'stroke-width': 4, 'stroke-linejoin': 'round' }
+  const t1 = tri([A, B, P1], triStyle)
+  const right = Gm.right(A, P1, B, { size: 22 })
+  const lab = (p, text, dir) => Gm.label(p, text, { dir, dist: 30, size: 44 })
+  const la = lab(M.pt.mid(P1, B), 'a', 'ne')
+  const lb = lab(M.pt.mid(A, P1), 'b', 'sw')
+  const lc = lab(M.pt.mid(A, B), 'c', 'n')
+  // 另外三个：复制第一个，从上一个的位置甩 90° 到自己的位置
+  const copies = [1, 2, 3].map(() => tri([A, B, P1], triStyle))
+  copies.forEach((cp) => gsap.set(cp.g, { opacity: 0 }))
+  // 中间小正方形（边长 b − a）
+  const Pk = [0, 90, 180, 270].map((d) => rot(P1, d))
+  const inner = tri(Pk, { fill: 'rgba(255, 210, 58, .55)', stroke: '#ffd23a', 'stroke-width': 4 })
+  // 小正方形里的标注用白字（黄底黄字看不清）
+  const innerLab = Gm.label(O, 'b−a', { size: 32, color: '#ffffff', italic: true })
+  // 大正方形：A 左上 → B 右上 → 右下（A 转 180°）→ 左下（B 转 180°）
+  const outer = tri([A, B, rot(A, 180), rot(B, 180)], { fill: 'none', stroke: '#ffd23a', 'stroke-width': 6 })
+  gsap.set([inner.g, innerLab, outer.g], { opacity: 0 })
+  D.texture([svg], 'chalk', { holes: 0.18 })
+
+  tl.from('#title', { opacity: 0, y: 20, duration: 0.6 }, 0.1)
+  M.drawIn(tl, t1.p, { at: 0.4, duration: 1.1 })
+  tl.from([right, la, lb, lc], { opacity: 0, duration: 0.4, stagger: 0.12 }, 1.3)
+  copies.forEach((cp, i) => {
+    const at = 2.0 + i * 0.55
+    const from = i * 90
+    const ang = { v: from }
+    const set = () => cp.g.setAttribute('transform', `rotate(${ang.v.toFixed(2)} ${O[0]} ${O[1]})`)
+    set()
+    tl.to(cp.g, { opacity: 1, duration: 0.1 }, at).to(ang, { v: from + 90, duration: 0.5, ease: 'power2.inOut', onUpdate: set }, at)
+  })
+  tl.to(inner.g, { opacity: 1, duration: 0.5 }, 3.8).to(innerLab, { opacity: 1, duration: 0.4 }, 4.0).to(outer.g, { opacity: 1, duration: 0.4 }, 4.2)
+    .from('#note', { opacity: 0, y: 16, duration: 0.5 }, 4.2)
+
+  MG.delay((async () => {
+    const opt = { size: 70, x: 1460, y: 480, align: 'center', color: '#f4f1ea', hidden: true }
+    const f1 = await M.tex(svg, 'c^2=4\\times\\frac{1}{2}ab+(b-a)^2', opt)
+    const f2 = await M.tex(svg, 'c^2=\\class{x}{2ab}+b^2\\class{y}{-2ab}+a^2', opt)
+    const f3 = await M.tex(svg, 'c^2=a^2+b^2', Object.assign({}, opt, { size: 96, y: 700 }))
+    f1.write(tl, { at: 4.8, duration: 1.2 })
+    M.transform(tl, f1, f2, { at: 6.3, duration: 1.0 })
+    f2.color(tl, 'x', '#ff6b6b', { at: 7.4 })
+    f2.color(tl, 'y', '#ff6b6b', { at: 7.4 })
+    M.transform(tl, f2, f3, { at: 8.0, duration: 1.0 })
+    f3.box(tl, null, { at: 9.0, color: '#ffd23a', padding: 22 })
+    f3.flash(tl, null, { at: 9.2, color: '#ffd23a', scale: 1.1, duration: 0.6 })
+    MG.add(tl)
+  })())
+</script>

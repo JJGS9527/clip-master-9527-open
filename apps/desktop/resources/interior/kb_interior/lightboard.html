@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';img-src 'self' file: data:;style-src 'unsafe-inline';script-src 'unsafe-inline'">
+<title>室内设计 · 灯光对照</title>
+<style>
+:root{--ink:#16392f;--paper:#f8f6f0;--line:#cdd6cb;--dim:#4d6559;--accent:#984421}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.6 'Microsoft YaHei','PingFang SC',sans-serif}
+main{margin:auto;width:min(94vw,1750px);padding-bottom:26px}
+a{color:inherit;text-underline-offset:5px}a:hover{color:var(--accent)}
+header,.row,footer,.split,.bar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header{padding:18px 0;border-bottom:1px solid var(--line);font-size:14px}header strong{letter-spacing:.12em}
+h1,h2,p{margin:0}h1{font-size:clamp(27px,2.5vw,42px);font-weight:600;letter-spacing:.04em;line-height:1.4}h2{font-size:19px;letter-spacing:.04em}
+p{color:var(--dim)}.heading{padding:17px 0 19px;align-items:flex-end}.heading p{margin-top:5px;font-size:15px}
+.head{font-size:14px;color:var(--dim);font-variant-numeric:tabular-nums}
+.layout{display:grid;grid-template-columns:minmax(0,3.1fr) minmax(300px,1fr);gap:22px;align-items:start}
+#stage{position:relative;width:100%;aspect-ratio:16/9;border-radius:5px;overflow:hidden;background:#20312c;isolation:isolate;user-select:none}
+#stage img{display:block;width:100%;height:100%;position:absolute;inset:0;pointer-events:none;object-fit:contain}
+#before{clip-path:inset(0 calc(100% - var(--x)) 0 0)}#handle{position:absolute;z-index:4;top:0;left:var(--x);bottom:0;width:2px;margin-left:-1px;background:#fffdf7;pointer-events:none}
+#handle span{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);display:grid;place-items:center;min-width:40px;min-height:40px;border-radius:50%;color:var(--ink);font-size:23px;background:#fffdf7;box-shadow:0 1px 6px #14251a55}
+#divider{position:absolute;inset:0;opacity:0;margin:0;width:100%;height:100%;cursor:ew-resize;z-index:6;touch-action:pan-y}
+#stage:focus-within{outline:3px solid #d77b43;outline-offset:3px}
+[hidden]{display:none!important}.label,#alert{position:absolute;top:15px;left:15px;font-size:13px;background:#142d24df;color:#fff;padding:6px 13px;border-radius:4px}
+#right{right:15px;left:auto}#alert{top:50%;left:50%;transform:translate(-50%,-50%);z-index:8;min-width:205px;text-align:center}
+.bar{padding:11px 1px;font-size:14px;color:var(--dim)}.bar a{white-space:nowrap}
+.controls{background:#fffefb;border:1px solid var(--line);border-radius:5px;padding:19px clamp(14px,1.55vw,26px)}
+button{font:inherit;color:inherit;cursor:pointer;border:none;background:none;text-align:inherit;border-radius:4px;touch-action:manipulation}
+button:hover{color:var(--accent)}button:focus-visible,a:focus-visible{outline:3px solid #d77b43;outline-offset:2px}
+.switch{padding:11px 0;display:flex;justify-content:space-between;align-items:center;width:100%;border-radius:0;gap:10px}
+.switch>span{display:flex;gap:10px;align-items:baseline}.switch em{font:italic 17px Georgia,serif;color:var(--accent)}
+.switch i{background:#c6cdc5;width:42px;height:24px;border-radius:18px;padding:3px;flex-shrink:0;display:block}
+.switch i:before{content:'';display:block;border-radius:50%;background:white;width:18px;height:18px;box-shadow:0 1px 3px #0a211b33;transition:transform .14s ease}
+.switch[aria-checked=true] i{background:#285b49}.switch[aria-checked=true] i:before{transform:translateX(18px)}
+.line{border-top:1px solid #d9e0d6;padding:4px 0 12px}.line p{font-size:13px;line-height:1.6}.small{font-size:13px}.split{gap:6px}.split button,.action{background:#e6ebe2;padding:8px 14px;font-size:14px;flex:1;text-align:center}
+button.action{display:block;width:100%;margin:9px 0}button.action.on,.action[aria-pressed=true]{background:#224938;color:white}.split button:hover,.action:hover{box-shadow:inset 0 0 0 1px #5e7768}
+#choices{margin:12px 0 5px}.face{display:flex;gap:12px;align-items:flex-start;border-top:1px solid var(--line);padding-top:10px;margin-top:8px;font-size:14px}
+.face b{color:var(--accent);white-space:nowrap}#count{font-size:14px;color:var(--dim)}
+footer{margin-top:15px;padding-top:17px;border-top:1px solid var(--line);font-size:14px;color:var(--dim)}footer p{max-width:950px}
+@media(max-width:1100px){.layout{grid-template-columns:1fr;gap:8px}#choices{display:grid;grid-template-columns:1fr 1fr;column-gap:24px}.controls{padding:16px}.bar{padding:10px 0}.heading{padding:14px 0}.controls>.split{width:min(100%,440px)}}
+@media(max-width:620px){body{font-size:15px}header{padding-block:14px}#choices{display:block}.layout>section{position:sticky;top:0;background:var(--paper);z-index:5;padding-top:5px}.line{padding-bottom:8px}.switch{padding:7px 0}.bar{gap:7px;font-size:13px}.label{font-size:12px;top:7px;left:8px;padding:4px 8px}#right{right:8px}.heading{gap:5px}.heading p,.head{font-size:13px}.switch i{scale:.9}#handle span{min-width:31px;min-height:31px;font-size:18px}main{width:93vw}footer{font-size:13px}}
+@media(max-height:520px){.layout>section{position:relative}}
+</style>
+</head>
+<body>
+<main>
+<header><strong>室内设计　／　灯光对照</strong><a id="back" hidden>返回看房页 ↗</a></header>
+<div class="row heading"><div><h1>同一机位，逐组开灯</h1><p id="guide">切换灯组，观察各处受光。固定一张画面后，可以拖动分界线比较。</p></div><span class="head" id="meta"></span></div>
+<div class="layout">
+<section>
+<div id="stage" style="--x:46%">
+<img id="current" alt="当前配光">
+<img id="before" alt="参考配光" hidden>
+<div class="label" id="left" hidden>参考</div>
+<div class="label" id="right">当前</div>
+<div id="handle" hidden><span>↔</span></div>
+<input id="divider" type="range" min="0" max="100" value="46" aria-label="调整左右对照范围" hidden>
+<span id="alert" role="status" hidden></span>
+</div>
+<div class="bar"><span id="note"></span><a id="open" target="_blank" rel="noopener">查看当前原图 ↗</a></div>
+<div class="face" id="refStatus" hidden><b>参考</b><p id="ref"></p></div>
+<div class="face"><b>当前</b><p id="description" aria-live="polite"></p></div>
+</section>
+<aside class="controls">
+<div class="row"><h2>室内灯组</h2><span id="count"></span></div>
+<div id="choices"></div>
+<div class="split"><button id="all">全部开启</button><button id="none">只留窗光</button></div>
+<button id="compare" class="action on" aria-pressed="false">与关灯时对照</button>
+<button id="pin" class="action">固定当前画面，与另一组对照</button>
+<p class="small">全部关闭时保留室外光和屏幕等自发光物件。开关只控制右侧当前画面。</p>
+</aside>
+</div>
+<footer><p>每个组合均由同一三维场景独立渲染，保持视角、窗光与曝光一致。画面用于判断光线分布，照度和实际色温还需结合具体灯具、材质与现场测量。</p><span id="summary"></span></footer>
+</main>
+<script type="application/json" id="json">__KB_LIGHT_MANIFEST__</script>
+<script>
+'use strict'
+const $=id=>document.getElementById(id)
+const meta=JSON.parse($('json').textContent),view=meta.view,states=meta.states
+const groups=view.groups,max=(1<<groups.length)-1
+let active=max,reference=0,comparing=false
+const labels=n=>groups.filter((g,i)=>n&(1<<i)).map(g=>g.name)
+const buttons=[]
+const fmt=n=>labels(n).join('、')||'室内灯组全关'
+const ev=(view.ev>0?'+':'')+view.ev.toFixed(2)
+$('meta').textContent=view.height?view.width+' × '+view.height+'　·　'+view.focal.toFixed(1)+' mm　·　'+ev+' EV':''
+$('note').textContent=view.note||view.camera
+$('summary').textContent=(max+1)+' 组独立渲染　·　Cycles'
+if(meta.back&&!/[:\\]/.test(meta.back)&&!meta.back.startsWith('/')){$('back').href=meta.back;$('back').hidden=false}
+for(const [i,g] of groups.entries()){
+ const row=document.createElement('div');row.className='line'
+ const b=document.createElement('button');b.className='switch';b.setAttribute('role','switch')
+ const s=document.createElement('span'),em=document.createElement('em')
+ em.textContent=String(i+1).padStart(2,'0');s.append(em,document.createTextNode(g.name))
+ b.append(s,document.createElement('i'));b.onclick=()=>{active^=1<<i;update()}
+ const p=document.createElement('p');p.textContent=g.hint
+ buttons.push(b);row.append(b,p);$('choices').append(row)
+}
+for(const key of ['current','before']){
+ $(key).onerror=()=>{$('alert').textContent='未找到图片，请保留同目录的渲染图';$('alert').hidden=false}
+}
+function update(){
+ $('alert').hidden=true
+ buttons.forEach((b,i)=>b.setAttribute('aria-checked',String(!!(active&(1<<i)))))
+ $('count').textContent='已开 '+labels(active).length+' / '+groups.length
+ $('open').href=states[active].image
+ $('current').src=states[active].image
+ $('current').alt='当前 · '+fmt(active)
+ $('description').textContent=fmt(active)
+ $('ref').textContent=fmt(reference)
+ for(const id of ['refStatus','left','divider','handle','before'])$(id).hidden=!comparing
+ if(comparing){
+   $('before').src=states[reference].image
+   $('before').alt='参考 · '+fmt(reference)
+ }
+ $('compare').setAttribute('aria-pressed',String(comparing))
+ $('compare').textContent=comparing?'退出左右对照':'与关灯时对照'
+}
+$('compare').onclick=()=>{if(!comparing){reference=0;if(active===0)active=max}comparing=!comparing;update()}
+$('pin').onclick=()=>{reference=active;comparing=true;active=active?0:max;update()}
+$('all').onclick=()=>{active=max;update()}
+$('none').onclick=()=>{active=0;update()}
+$('divider').oninput=()=>$('stage').style.setProperty('--x',$('divider').value+'%')
+document.addEventListener('keydown',e=>{
+ if(e.ctrlKey||e.altKey||e.metaKey)return
+ const n=Number(e.key)
+ if(Number.isInteger(n)&&n>=1&&n<=buttons.length)buttons[n-1].click()
+ else if(e.key==='Escape'&&comparing){comparing=false;update()}
+})
+update()
+</script>
+</body>
+</html>

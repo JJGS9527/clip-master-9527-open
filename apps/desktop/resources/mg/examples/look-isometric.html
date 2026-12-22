@@ -1,0 +1,315 @@
+<!--
+  示例：等轴 2.5D 风格片 · 一座海边小岛长出来（1920×1080，7 秒）
+  技法：three.js 正交相机（等轴视角）+ 圆角方块地砖（RoundedBoxGeometry）+ 柔和平行光阴影（PCFSoft）+ 半球光；
+        海面是自写着色器（近岸浅、远处深、岸边一圈圈浪花往外推、碎光），阴影单独用 ShadowMaterial 接；
+        地砖按离中心的距离一块块从海里升起（回弹），草地 / 沙滩 / 小路分色；房子、树、市政厅按顺序弹出来，
+        红白灯塔一节节长高、灯亮后光束旋转，两艘小帆船绕岛航行；三张数据牌钉在 3D 锚点上（每帧投影到屏幕），数字滚动；
+        镜头从近处慢慢拉远、方位角转一点，左下角标题定版
+  改法：文案走 MG.params（title / subtitle / kicker / cards 三张数据牌 [{ label, value, unit }]）；配色改 COL
+  声音：地砖升起 bubble 串、房子 pop、灯塔 riser → 灯亮 ding、数据牌 number-roll、定版 reveal；配乐 warm（params.music = false 关掉）
+-->
+<style>
+  @font-face { font-family: 'IS Sans'; src: url('kb-mg://lib/mg/styles/_shared/fonts/noto-sans-sc-900.woff2') format('woff2'); font-weight: 900; }
+  @font-face { font-family: 'IS Sans'; src: url('kb-mg://lib/mg/styles/_shared/fonts/noto-sans-sc-500.woff2') format('woff2'); font-weight: 500; }
+  @font-face { font-family: 'IS Num'; src: url('kb-mg://lib/mg/styles/_shared/fonts/outfit-600.woff2') format('woff2'); }
+  #stage { position: absolute; inset: 0; overflow: hidden; background: #2f9fb8; font-family: 'IS Sans', sans-serif; color: #24305e; }
+  #gl { position: absolute; inset: 0; width: 100%; height: 100%; }
+  #lines { position: absolute; left: 0; top: 0; }
+  .card { position: absolute; left: 0; top: 0; padding: 16px 24px 18px; border-radius: 22px; background: rgba(255, 255, 255, .94);
+    box-shadow: 0 14px 30px rgba(20, 50, 80, .22); white-space: nowrap; opacity: 0; }
+  .card .lb { display: flex; align-items: center; gap: 10px; font: 500 22px/1 'IS Sans'; color: #5b6488; letter-spacing: .06em; }
+  .card .lb i { width: 12px; height: 12px; border-radius: 50%; }
+  .card .v { margin-top: 10px; font: 600 52px/1 'IS Num'; color: #24305e; font-variant-numeric: tabular-nums; }
+  .card .v small { font: 500 24px/1 'IS Sans'; margin-left: 6px; color: #5b6488; }
+  #lock { position: absolute; left: 96px; bottom: 92px; }
+  #kick { font: 600 22px/1 'IS Num'; letter-spacing: .3em; color: rgba(255, 255, 255, .92); }
+  #title { margin-top: 18px; font: 900 112px/1 'IS Sans'; color: #fff; letter-spacing: .04em; white-space: nowrap; text-shadow: 0 6px 0 rgba(20, 60, 90, .25); }
+  #title span { display: inline-block; }
+  #sub { margin-top: 20px; font: 500 34px/1 'IS Sans'; color: rgba(255, 255, 255, .92); letter-spacing: .12em; white-space: nowrap; }
+  #vig { position: absolute; inset: 0; background: radial-gradient(ellipse 75% 70% at 55% 45%, rgba(0, 0, 0, 0) 55%, rgba(8, 40, 70, .35) 100%); }
+</style>
+
+<div id="stage">
+  <canvas id="gl"></canvas>
+  <div id="vig"></div>
+  <svg id="lines" width="1920" height="1080"></svg>
+  <div id="cards"></div>
+  <div id="lock"><div id="kick"></div><div id="title"></div><div id="sub"></div></div>
+</div>
+
+<script src="kb-mg://lib/gsap/dist/gsap.min.js"></script>
+<script type="module">
+  import * as THREE from 'three'
+  import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
+  const P = MG.params
+  const W = MG.config.width, H = MG.config.height, D = MG.config.duration
+  const $ = (s) => document.querySelector(s)
+  const rnd = MG.random(MG.config.seed || 7)
+  const COL = {
+    sand: '#f6d9a2', grass: '#93d08a', grass2: '#7fc27c', road: '#ece5f3', wallA: '#fff3e2', wallB: '#ffd6c0', wallC: '#d6ecff',
+    roofA: '#ff765a', roofB: '#ffb257', roofC: '#4d6fd6', tree: '#4fb877', tree2: '#3a9f68', trunk: '#8b5e3c', red: '#ff5a4f', white: '#fffaf2', wood: '#c98d5a', sail: '#ff765a'
+  }
+
+  // ── 文案 ──
+  $('#kick').textContent = P.kicker || 'ISLAND · 第 03 号'
+  $('#title').innerHTML = [...(P.title || '小岛生长记')].map((c) => `<span>${c}</span>`).join('')
+  $('#sub').textContent = P.subtitle || '一座海边小镇，从零长出来'
+  const CARDS = (P.cards || [{ label: '灯塔高度', value: 28, unit: '米' }, { label: '常住人口', value: 1280, unit: '人' }, { label: '绿化率', value: 46, unit: '%' }]).slice(0, 3)
+  const DOTC = ['#ff5a4f', '#ffb257', '#4fb877']
+  $('#cards').innerHTML = CARDS.map((c, i) => `<div class="card" id="cd${i}"><div class="lb"><i style="background:${DOTC[i]}"></i>${c.label}</div><div class="v"><span>0</span><small>${c.unit}</small></div></div>`).join('')
+
+  // ── three 基础 ──
+  const renderer = new THREE.WebGLRenderer({ canvas: $('#gl'), antialias: true })
+  renderer.setPixelRatio(1); renderer.setSize(W, H, false)
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap
+  renderer.outputColorSpace = THREE.SRGBColorSpace
+  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05
+  const scene = new THREE.Scene()
+  const VIEW = 15
+  const cam = new THREE.OrthographicCamera((-VIEW * W) / H / 2, (VIEW * W) / H / 2, VIEW / 2, -VIEW / 2, -100, 200)
+  scene.add(new THREE.HemisphereLight('#fff1dc', '#5aa8b8', 1.35))
+  const sunL = new THREE.DirectionalLight('#fff0d8', 2.4)
+  sunL.position.set(-9, 16, 7); sunL.castShadow = true
+  sunL.shadow.mapSize.set(2048, 2048)
+  Object.assign(sunL.shadow.camera, { left: -12, right: 12, top: 12, bottom: -12, near: 1, far: 50 })
+  sunL.shadow.radius = 5; sunL.shadow.bias = -0.0008; sunL.shadow.normalBias = 0.02
+  scene.add(sunL)
+  const mat = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.78, metalness: 0, ...o })
+
+  // ── 海面 + 阴影接收面 ──
+  const sea = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.ShaderMaterial({
+    uniforms: { uT: { value: 0 }, uIsland: { value: 0 } },
+    vertexShader: 'varying vec3 vW; void main(){ vec4 w = modelMatrix * vec4(position,1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
+    fragmentShader: `uniform float uT, uIsland; varying vec3 vW;
+      float h(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5); }
+      void main(){
+        float d = length(vW.xz);
+        vec3 shallow = vec3(0.50, 0.86, 0.84), deep = vec3(0.16, 0.56, 0.68), far = vec3(0.12, 0.42, 0.58);
+        vec3 c = mix(shallow, deep, smoothstep(5.5, 11.0, d));
+        c = mix(c, far, smoothstep(11.0, 30.0, d));
+        // 岸边一圈圈浪花往外推
+        float ring = fract((d - uT * 0.55) / 1.6);
+        float foam = smoothstep(0.0, 0.04, ring) * (1.0 - smoothstep(0.04, 0.12, ring)) * smoothstep(12.0, 6.8, d) * smoothstep(5.6, 6.6, d) * uIsland;
+        c += foam * 0.32;
+        // 碎光
+        vec2 cell = floor(vW.xz * 2.2 + vec2(uT * 0.3, 0.0));
+        float sp = step(0.985, h(cell + floor(uT * 3.0)));
+        c += sp * 0.12 * smoothstep(30.0, 8.0, d);
+        gl_FragColor = vec4(c, 1.0);
+        #include <colorspace_fragment>
+      }`
+  }))
+  sea.rotation.x = -Math.PI / 2; sea.position.y = -0.02
+  scene.add(sea)
+  const shadowCatch = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.ShadowMaterial({ opacity: 0.22 }))
+  shadowCatch.rotation.x = -Math.PI / 2; shadowCatch.position.y = 0.01; shadowCatch.receiveShadow = true
+  scene.add(shadowCatch)
+
+  // ── 地砖 ──
+  const tileGeo = new RoundedBoxGeometry(0.96, 1.6, 0.96, 3, 0.09)
+  const M = { sand: mat(COL.sand), grass: mat(COL.grass), grass2: mat(COL.grass2), road: mat(COL.road) }
+  const isRoad = (i, j) => (i === 0 && j >= -5 && j <= 4) || (j === 1 && i >= -4 && i <= 4)
+  const tiles = new Map()
+  const N = 6
+  for (let i = -N; i <= N; i++) for (let j = -N; j <= N; j++) {
+    const ang = Math.atan2(j, i)
+    const edge = 5.6 + Math.sin(ang * 3 + 1) * 0.5 + Math.cos(ang * 5) * 0.3
+    const d = Math.hypot(i, j)
+    if (d > edge) continue
+    const sand = d > edge - 1.1
+    const road = !sand && isRoad(i, j)
+    const top = sand ? 0.32 : 0.46 + (road ? 0 : Math.floor(rnd() * 2) * 0.05)
+    const m = road ? M.road : sand ? M.sand : rnd() < 0.5 ? M.grass : M.grass2
+    const mesh = new THREE.Mesh(tileGeo, m)
+    mesh.castShadow = true; mesh.receiveShadow = true
+    const g = new THREE.Group(); g.add(mesh); mesh.position.y = -0.8
+    g.position.set(i, top, j)
+    scene.add(g)
+    tiles.set(i + ',' + j, { g, i, j, d, top, sand, road, used: road })
+  }
+  // 栈桥：从岛边伸到海里
+  const pier = new THREE.Group()
+  for (let k = 0; k < 4; k++) {
+    const plank = new THREE.Mesh(new RoundedBoxGeometry(0.7, 0.1, 0.92, 2, 0.03), mat(COL.wood))
+    plank.position.set(0, 0.2, 5.6 + k); plank.castShadow = true; plank.receiveShadow = true
+    pier.add(plank)
+    for (const sx of [-0.3, 0.3]) { const post = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.5, 8), mat('#8b5e3c')); post.position.set(sx, 0, 5.6 + k + 0.3); pier.add(post) }
+  }
+  pier.scale.set(1, 1, 0.001); scene.add(pier)
+
+  // ── 建筑 ──
+  const props = []
+  const onTile = (i, j, obj, kind) => {
+    const t = tiles.get(i + ',' + j)
+    if (!t || t.used) return null
+    t.used = true
+    obj.position.set(i, t.top, j)
+    obj.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true } })
+    obj.scale.setScalar(0.001)
+    scene.add(obj)
+    const p = { obj, i, j, d: t.d, kind }
+    props.push(p)
+    return p
+  }
+  const house = (wall, roof, h = 0.55, w = 0.66) => {
+    const g = new THREE.Group()
+    const body = new THREE.Mesh(new RoundedBoxGeometry(w, h, w, 2, 0.05), mat(wall)); body.position.y = h / 2; g.add(body)
+    const rf = new THREE.Mesh(new THREE.CylinderGeometry(0, w * 0.82, 0.42, 4, 1), mat(roof)); rf.rotation.y = Math.PI / 4; rf.position.y = h + 0.21; g.add(rf)
+    const win = mat('#4d5a8f', { roughness: 0.4 })
+    for (const [x, z, ry] of [[w / 2 + 0.001, 0, Math.PI / 2], [0, w / 2 + 0.001, 0]]) {
+      const wm = new THREE.Mesh(new THREE.PlaneGeometry(0.16, 0.18), win); wm.position.set(x, h * 0.55, z); wm.rotation.y = ry; g.add(wm)
+    }
+    return g
+  }
+  const tree = (c) => {
+    const g = new THREE.Group()
+    const tr = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.07, 0.3, 8), mat(COL.trunk)); tr.position.y = 0.15; g.add(tr)
+    const s = 0.24 + rnd() * 0.1
+    const top = new THREE.Mesh(new THREE.IcosahedronGeometry(s, 1), mat(c, { flatShading: true })); top.position.y = 0.32 + s; g.add(top)
+    return g
+  }
+  const hall = () => {
+    const g = new THREE.Group()
+    const b = new THREE.Mesh(new RoundedBoxGeometry(0.86, 0.7, 0.86, 2, 0.05), mat(COL.wallA)); b.position.y = 0.35; g.add(b)
+    for (const [x, z] of [[-0.3, 0.44], [0, 0.44], [0.3, 0.44]]) { const c = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.6, 8), mat('#ffffff')); c.position.set(x, 0.3, z); g.add(c) }
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(0.34, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), mat(COL.roofC, { roughness: 0.5 })); dome.position.y = 0.7; g.add(dome)
+    const flag = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.3, 0.02), mat('#444')); flag.position.y = 1.15; g.add(flag)
+    return g
+  }
+  // 灯塔：一节节红白条
+  const lighthouse = new THREE.Group(), lhSegs = []
+  for (let k = 0; k < 5; k++) {
+    const r0 = 0.34 - k * 0.025, r1 = r0 - 0.025
+    const seg = new THREE.Mesh(new THREE.CylinderGeometry(r1, r0, 0.36, 24), mat(k % 2 ? COL.white : COL.red))
+    seg.position.y = 0.18 + k * 0.36; lighthouse.add(seg); lhSegs.push(seg)
+  }
+  const gallery = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.06, 24), mat('#3b3f5c')); gallery.position.y = 1.83; lighthouse.add(gallery)
+  const lampMat = new THREE.MeshStandardMaterial({ color: '#fff3b0', emissive: '#ffd34a', emissiveIntensity: 0 })
+  const lamp = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.26, 16), lampMat); lamp.position.y = 1.99; lighthouse.add(lamp)
+  const cap = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.26, 16), mat(COL.red)); cap.position.y = 2.25; lighthouse.add(cap)
+  const beamMat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: { uA: { value: 0 } },
+    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+    fragmentShader: 'uniform float uA; varying vec2 vUv; void main(){ float a = pow(vUv.y, 2.2) * uA; gl_FragColor = vec4(vec3(1.0, 0.93, 0.62) * a, a); }' })
+  const beam = new THREE.Group()
+  const cone = new THREE.Mesh(new THREE.ConeGeometry(0.75, 6, 32, 8, true), beamMat); cone.rotation.z = Math.PI / 2; cone.position.x = 3; beam.add(cone)
+  beam.position.y = 1.99; lighthouse.add(beam)
+
+  // 摆放
+  const LH = onTile(4, -3, lighthouse, 'lh') || onTile(3, -4, lighthouse, 'lh')
+  cone.castShadow = false; cone.receiveShadow = false
+  const HALL = onTile(-1, -1, hall(), 'hall')
+  const HOUSES = [[-2, -1, 'wallA', 'roofA'], [1, -1, 'wallB', 'roofB'], [1, 0, 'wallC', 'roofA'], [-1, 0, 'wallB', 'roofC'], [-2, 2, 'wallA', 'roofB'], [1, 2, 'wallA', 'roofA'],
+    [-1, 2, 'wallC', 'roofB'], [2, 2, 'wallB', 'roofC'], [-1, 3, 'wallA', 'roofA'], [1, 3, 'wallC', 'roofA'], [2, -2, 'wallA', 'roofB'], [-2, -3, 'wallB', 'roofA'], [-3, 0, 'wallC', 'roofB'], [3, 0, 'wallA', 'roofA'], [-1, -3, 'wallA', 'roofC']]
+  HOUSES.forEach(([i, j, w, r]) => onTile(i, j, house(COL[w], COL[r], 0.5 + rnd() * 0.2), 'house'))
+  for (const t of tiles.values()) if (!t.used && !t.sand && rnd() < 0.55) onTile(t.i, t.j, tree(rnd() < 0.5 ? COL.tree : COL.tree2), 'tree')
+  for (const t of tiles.values()) if (!t.used && t.sand && rnd() < 0.12) onTile(t.i, t.j, tree(COL.tree2), 'tree')
+
+  // 小帆船
+  const boats = [0, 1].map((k) => {
+    const g = new THREE.Group()
+    const hull = new THREE.Mesh(new RoundedBoxGeometry(0.8, 0.2, 0.34, 2, 0.08), mat(COL.white)); hull.position.y = 0.08; g.add(hull)
+    const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.8, 6), mat('#6b4a33')); mast.position.y = 0.55; g.add(mast)
+    const sh = new THREE.Shape(); sh.moveTo(0, 0); sh.lineTo(0, 0.68); sh.lineTo(0.42, 0); sh.closePath()
+    const sail = new THREE.Mesh(new THREE.ShapeGeometry(sh), mat(k ? COL.roofB : COL.sail, { side: THREE.DoubleSide })); sail.position.set(0.03, 0.22, 0); g.add(sail)
+    g.traverse((o) => { if (o.isMesh) o.castShadow = true })
+    g.scale.setScalar(0.001)
+    scene.add(g)
+    return { g, r: k ? 8.6 : 7.4, ph: k ? 2.6 : 0.4, sp: k ? -0.16 : 0.2 }
+  })
+
+  // ── 状态 ──
+  const S = { zoom: 1.55, az: 52, isl: 0, lamp: 0, beam: 0, boats: 0, camY: 0.6 }
+  const tmp = new THREE.Vector3()
+  const toScreen = (v) => { tmp.copy(v).project(cam); return [(tmp.x * 0.5 + 0.5) * W, (-tmp.y * 0.5 + 0.5) * H] }
+  // 数据牌：锚点（3D）+ 卡片偏移（屏幕）
+  const anchors = [
+    LH ? new THREE.Vector3(LH.i, 0.32 + 2.3, LH.j) : new THREE.Vector3(4, 2.6, -3),
+    HALL ? new THREE.Vector3(HALL.i, 0.5 + 1.2, HALL.j) : new THREE.Vector3(-1, 1.6, -1),
+    new THREE.Vector3(-3, 1.2, 3)
+  ]
+  const OFF = [[80, -150], [-380, -190], [-360, 40]]
+  const lineSvg = $('#lines')
+  const lines = CARDS.map(() => { const l = document.createElementNS('http://www.w3.org/2000/svg', 'polyline'); l.setAttribute('fill', 'none'); l.setAttribute('stroke', 'rgba(255,255,255,.95)'); l.setAttribute('stroke-width', '3'); l.setAttribute('stroke-dasharray', '1 0'); lineSvg.appendChild(l); return l })
+  const dots = CARDS.map(() => { const c = document.createElementNS('http://www.w3.org/2000/svg', 'circle'); c.setAttribute('r', '9'); c.setAttribute('fill', '#fff'); lineSvg.appendChild(c); return c })
+  const CS = CARDS.map(() => ({ a: 0, v: 0 }))
+
+  MG.onRender((t) => {
+    const az = (S.az * Math.PI) / 180, el = (33 * Math.PI) / 180, R = 40
+    cam.position.set(Math.sin(az) * Math.cos(el) * R, Math.sin(el) * R + S.camY, Math.cos(az) * Math.cos(el) * R)
+    cam.lookAt(0, S.camY, 0.6)
+    cam.zoom = S.zoom; cam.updateProjectionMatrix()
+    sea.material.uniforms.uT.value = t; sea.material.uniforms.uIsland.value = S.isl
+    lampMat.emissiveIntensity = S.lamp * 2.2
+    beamMat.uniforms.uA.value = S.beam * 0.75
+    beam.rotation.y = -t * 1.8
+    boats.forEach((b) => {
+      const a = b.ph + t * b.sp
+      b.g.position.set(Math.cos(a) * b.r, 0.02 + Math.sin(t * 2 + b.ph) * 0.03, Math.sin(a) * b.r)
+      b.g.rotation.y = -a + (b.sp > 0 ? -Math.PI / 2 : Math.PI / 2)
+      b.g.rotation.z = Math.sin(t * 1.6 + b.ph) * 0.06
+      b.g.scale.setScalar(Math.max(0.001, S.boats))
+    })
+    renderer.render(scene, cam)
+    // 数据牌跟着锚点走
+    CARDS.forEach((c, i) => {
+      const [ax, ay] = toScreen(anchors[i])
+      const el = document.getElementById('cd' + i)
+      const cx = ax + OFF[i][0], cy = ay + OFF[i][1]
+      el.style.transform = `translate(${cx}px,${cy}px) scale(${0.85 + 0.15 * CS[i].a})`
+      el.style.opacity = CS[i].a
+      const bw = el.offsetWidth || 220, bh = el.offsetHeight || 110
+      const ex = OFF[i][0] < 0 ? cx + bw : cx, ey = cy + bh / 2
+      const k = CS[i].a
+      lines[i].setAttribute('points', `${ax},${ay} ${ax + (ex - ax) * k},${ay + (ey - ay) * k}`)
+      lines[i].setAttribute('opacity', k)
+      dots[i].setAttribute('cx', ax); dots[i].setAttribute('cy', ay); dots[i].setAttribute('opacity', k)
+      el.querySelector('.v span').textContent = Math.round(CS[i].v).toLocaleString('en-US')
+    })
+  })
+
+  // ── 时间线 ──
+  const tl = gsap.timeline({ paused: true })
+  // 0.1–1.5 地砖从海里升起（离中心近的先）
+  for (const t of tiles.values()) {
+    const at = 0.1 + t.d * 0.085 + rnd() * 0.05
+    tl.fromTo(t.g.position, { y: -2.2 }, { y: t.top, duration: 0.6, ease: 'back.out(1.6)', immediateRender: true }, at)
+  }
+  tl.to(S, { isl: 1, duration: 1.0 }, 0.6)
+    .to(pier.scale, { z: 1, duration: 0.6, ease: 'power3.out' }, 1.3)
+  // 1.2–3.0 树、房子、市政厅弹出来
+  props.filter((p) => p.kind === 'tree').forEach((p) => tl.to(p.obj.scale, { x: 1, y: 1, z: 1, duration: 0.5, ease: 'back.out(2.4)' }, 1.15 + p.d * 0.12 + rnd() * 0.25))
+  props.filter((p) => p.kind === 'house' || p.kind === 'hall').forEach((p, k) => {
+    const at = 1.5 + k * 0.08
+    tl.fromTo(p.obj.scale, { x: 0.6, y: 0.001, z: 0.6 }, { x: 1, y: 1, z: 1, duration: 0.65, ease: 'elastic.out(1, 0.5)', immediateRender: false }, at)
+  })
+  // 灯塔：一节节长高，灯亮，光束转
+  if (LH) {
+    tl.set(LH.obj.scale, { x: 1, y: 1, z: 1 }, 2.0)
+    LH.obj.children.forEach((c) => { c.userData.y = c.position.y; c.scale.set(0.001, 0.001, 0.001) })
+    LH.obj.children.forEach((c, k) => tl.to(c.scale, { x: 1, y: 1, z: 1, duration: 0.3, ease: 'back.out(2)' }, 2.0 + k * 0.09))
+    tl.to(S, { lamp: 1, duration: 0.2 }, 2.9).to(S, { beam: 1, duration: 0.4 }, 2.95)
+  }
+  tl.to(S, { boats: 1, duration: 0.6, ease: 'back.out(2)' }, 2.4)
+  // 3.3 起数据牌依次弹出，数字滚动
+  CARDS.forEach((c, i) => {
+    const at = 3.3 + i * 0.35
+    tl.to(CS[i], { a: 1, duration: 0.45, ease: 'back.out(1.8)' }, at).to(CS[i], { v: c.value, duration: 1.0, ease: 'power2.out' }, at + 0.1)
+  })
+  // 镜头：从近拉远、转一点、抬一点
+  tl.to(S, { zoom: 1.0, az: 40, camY: 0.2, duration: 6.4, ease: 'sine.inOut' }, 0.2)
+  // 4.6 标题
+  tl.from('#kick', { opacity: 0, x: -30, duration: 0.5, ease: 'power3.out' }, 4.5)
+    .from('#title span', { y: 80, opacity: 0, duration: 0.55, ease: 'back.out(2)', stagger: 0.06 }, 4.6)
+    .from('#sub', { opacity: 0, y: 20, duration: 0.5 }, 5.0)
+
+  // ── 声音 ──
+  for (let k = 0; k < 6; k++) MG.sfx('bubble', { at: 0.2 + k * 0.18, gain: -14 - k })
+  for (let k = 0; k < 5; k++) MG.sfx('pop', { at: 1.5 + k * 0.24, gain: -12, pan: k % 2 ? 0.3 : -0.3 })
+  MG.sfx('riser', { at: 2.9, dur: 0.9, gain: -14 })
+  MG.sfx('ding', { at: 2.92, gain: -8 })
+  CARDS.forEach((c, i) => MG.sfx('number-roll', { at: 3.4 + i * 0.35, gain: -14 }))
+  MG.sfx('reveal', { at: 4.6, gain: -10 })
+  if (P.music !== false) MG.music({ style: P.musicStyle || 'warm', gain: -4 })
+
+  MG.add(tl)
+</script>

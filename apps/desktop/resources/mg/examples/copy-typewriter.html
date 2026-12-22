@@ -1,0 +1,149 @@
+<!--
+  示例：口播文案 · 稿纸打字（1920×1080，4.5 秒）
+  技法：纸纹底上铺三行红格稿纸（首行空两格），一句话逐字「印」进格子里：每个字从放大、模糊、透明压到纸上，落字的格子闪一下淡红，
+        红色光标跟着跳格；右上角字数计数跟着走；打完后红笔在重点词下面画波浪线，上一行格子里手写批注「好开头！」+ 对勾；
+        全程镜头缓推，纸面有暗角。四个文案模板（copy-typewriter / copy-headline-slam / copy-strike-fix / copy-marker-quote）是同一套稿纸视觉。
+  改法：文案走 MG.params（text 一句话 / emphasis 画波浪线的词，不给就取冒号后面那段 / note 批注 / label 左上角标签 / draft 英文小字）；
+        字多时格子按宽度自动缩小。
+  声音：每个字 keyboard、打完 ding、红笔 swipe、批注 tap；配乐 warm（params.music = false 关掉）
+-->
+<style>
+  @font-face { font-family: 'CW Serif'; src: url('kb-mg://lib/mg/styles/_shared/fonts/noto-serif-sc-900.woff2') format('woff2'); font-weight: 900; }
+  @font-face { font-family: 'CW Sans'; src: url('kb-mg://lib/mg/styles/_shared/fonts/noto-sans-sc-700.woff2') format('woff2'); font-weight: 700; }
+  @font-face { font-family: 'CW Hand'; src: url('kb-mg://lib/mg/styles/_shared/fonts/long-cang-400.woff2') format('woff2'); }
+  @font-face { font-family: 'CW Mono'; src: url('kb-mg://lib/mg/styles/_shared/fonts/ibm-plex-mono-500.woff2') format('woff2'); }
+  :root { --ink: #1f1c1a; --red: #d6402b; --pencil: #8a837a; --grid: rgba(214, 64, 43, .46); }
+  #stage { position: absolute; inset: 0; overflow: hidden; background: #efe7d8; }
+  #cam { position: absolute; inset: 0; transform-origin: 50% 48%; }
+  #paper { position: absolute; inset: -60px; background: url('kb-mg://lib/mg/textures/paper.jpg') center / cover; filter: sepia(.18) saturate(.9) brightness(1.05); }
+  #wash { position: absolute; inset: 0; background: radial-gradient(ellipse 78% 70% at 50% 46%, rgba(255, 251, 242, .62), rgba(255, 251, 242, 0) 62%, rgba(110, 80, 50, .2) 100%); }
+  .hd { position: absolute; left: 144px; top: 112px; display: flex; align-items: center; gap: 18px; white-space: nowrap; }
+  .pill { font: 700 28px/1 'CW Sans'; color: #fff; background: var(--red); padding: 11px 18px 12px; border-radius: 8px; }
+  .hd span { font: 500 22px/1 'CW Mono'; letter-spacing: .22em; color: var(--pencil); }
+  #count { position: absolute; right: 144px; top: 116px; font: 500 30px/1 'CW Mono'; color: var(--pencil); white-space: nowrap; font-variant-numeric: tabular-nums; }
+  #count b { color: var(--red); font-weight: 500; }
+  .row { position: absolute; display: flex; border: 2.5px solid var(--grid); box-sizing: border-box; }
+  .row i { flex: none; box-sizing: border-box; border-right: 2px solid var(--grid); }
+  .row i:last-child { border-right: none; }
+  .fl { position: absolute; background: rgba(214, 64, 43, .16); opacity: 0; }
+  .ch { position: absolute; display: grid; place-items: center; font-family: 'CW Serif'; font-weight: 900; color: var(--ink); opacity: 0; text-shadow: 0 0 1.5px rgba(31, 28, 26, .45); }
+  #caret { position: absolute; width: 7px; background: var(--red); border-radius: 2px; }
+  #note { position: absolute; font: 400 92px/1 'CW Hand'; color: var(--red); white-space: nowrap; transform: rotate(-5deg); transform-origin: 0 50%; -webkit-text-stroke: 1.6px var(--red); }
+  svg { position: absolute; left: 0; top: 0; overflow: visible; }
+  .foot { position: absolute; left: 144px; right: 144px; bottom: 82px; display: flex; justify-content: space-between; align-items: center; }
+  .foot > span { font: 500 20px/1 'CW Mono'; letter-spacing: .2em; color: var(--pencil); }
+  .steps { display: flex; gap: 34px; }
+  .steps span { display: flex; align-items: center; gap: 10px; font: 700 22px/1 'CW Sans'; letter-spacing: .08em; color: rgba(31, 28, 26, .34); white-space: nowrap; }
+  .steps span::before { content: ''; width: 10px; height: 10px; border-radius: 50%; background: currentColor; }
+  .steps span.on { color: var(--red); }
+</style>
+
+<div id="stage">
+  <div id="cam">
+    <div id="paper"></div>
+    <div id="wash"></div>
+    <div class="hd"><div class="pill" id="label"></div><span id="draft"></span></div>
+    <div id="count"></div>
+    <div id="sheet"></div>
+    <svg id="ink" width="1920" height="1080" viewBox="0 0 1920 1080"><path id="wave" fill="none" stroke="#d6402b" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" /><path id="tick" fill="none" stroke="#d6402b" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" /></svg>
+    <div id="note"></div>
+    <div id="caret"></div>
+  </div>
+  <div class="foot"><span>口播文案 · COPY</span><div class="steps"><span class="on">写稿</span><span>钩子</span><span>润色</span><span>金句</span></div></div>
+</div>
+
+<script src="kb-mg://lib/gsap/dist/gsap.min.js"></script>
+<script>
+  const P = MG.params
+  const D = MG.config.duration
+  const $ = (s) => document.querySelector(s)
+  const rand = MG.random(7)
+  const TEXT = String(P.text || '开头三秒：先抛结论')
+  const chars = [...TEXT], N = chars.length
+  const INDENT = 2
+  const COLS = Math.max(10, N + INDENT + 1)
+  const C = Math.min(136, Math.floor(1632 / COLS))
+  const X0 = Math.round((1920 - C * COLS) / 2), GAP = 26
+  const ROWS = [540 - C * 1.5 - GAP, 540 - C / 2, 540 + C / 2 + GAP].map(Math.round)
+  $('#label').textContent = P.label || '写稿'
+  $('#draft').textContent = P.draft || 'DRAFT 01'
+  const sheet = $('#sheet')
+  ROWS.forEach((y, r) => {
+    const row = document.createElement('div')
+    row.className = 'row'
+    Object.assign(row.style, { left: X0 + 'px', top: y + 'px', width: C * COLS + 'px', height: C + 'px' })
+    row.innerHTML = Array.from({ length: COLS }, () => `<i style="width:${C}px;height:${C - 5}px"></i>`).join('')
+    sheet.appendChild(row)
+  })
+  const cellX = (i) => X0 + (INDENT + i) * C
+  const T0 = 0.55, STEP = Math.min(0.18, 1.6 / Math.max(1, N))
+  const chEls = chars.map((ch, i) => {
+    const fl = document.createElement('div')
+    fl.className = 'fl'
+    Object.assign(fl.style, { left: cellX(i) + 2 + 'px', top: ROWS[1] + 2 + 'px', width: C - 4 + 'px', height: C - 4 + 'px' })
+    sheet.appendChild(fl)
+    const d = document.createElement('div')
+    d.className = 'ch'
+    d.textContent = ch
+    Object.assign(d.style, { left: cellX(i) + 'px', top: ROWS[1] + 'px', width: C + 'px', height: C + 'px', fontSize: Math.round(C * 0.72) + 'px' })
+    sheet.appendChild(d)
+    return { d, fl, rot: (rand() - 0.5) * 5, at: T0 + i * STEP }
+  })
+  // 重点词：给了 emphasis 就找它，没给取冒号后面那段
+  let emp = P.emphasis
+  if (!emp) { const k = TEXT.search(/[：:]/); emp = k >= 0 ? TEXT.slice(k + 1) : '' }
+  let e0 = emp ? TEXT.indexOf(emp) : -1
+  if (e0 < 0) { e0 = Math.max(0, N - 4); emp = TEXT.slice(e0) }
+  const e1 = e0 + [...emp].length
+  const wx0 = cellX(e0) + 10, wx1 = cellX(e1) - 10, wy = ROWS[1] + C - 16
+  let d = `M${wx0},${wy}`
+  for (let x = wx0, k = 0; x < wx1; x += 17, k++) d += ` Q${x + 8.5},${wy + (k % 2 ? 9 : -9)} ${Math.min(wx1, x + 17)},${wy}`
+  const wave = $('#wave')
+  wave.setAttribute('d', d)
+  const wl = wave.getTotalLength()
+  wave.style.strokeDasharray = `${wl} ${wl}`; wave.style.strokeDashoffset = wl
+  // 批注写在上一行格子里，重点词正上方
+  const note = $('#note')
+  note.textContent = P.note || '好开头！'
+  Object.assign(note.style, { left: wx0 - 10 + 'px', top: ROWS[0] + Math.round(C * 0.1) + 'px', clipPath: 'inset(-20px 100% -20px 0)' })
+  const tick = $('#tick')
+  const tx = wx0 + 84 * [...(P.note || '好开头！')].length + 20, ty = ROWS[0] + C * 0.5
+  tick.setAttribute('d', `M${tx},${ty} L${tx + 18},${ty + 22} L${tx + 54},${ty - 26}`)
+  const tkl = tick.getTotalLength()
+  tick.style.strokeDasharray = `${tkl} ${tkl}`; tick.style.strokeDashoffset = tkl
+  const caret = $('#caret')
+  Object.assign(caret.style, { height: Math.round(C * 0.62) + 'px', top: ROWS[1] + Math.round(C * 0.19) + 'px' })
+  const countEl = $('#count')
+
+  const tl = gsap.timeline({ paused: true })
+  tl.from('.row', { opacity: 0, y: 26, duration: 0.5, stagger: 0.06, ease: 'power3.out' }, 0)
+    .from('.hd > *', { opacity: 0, x: -24, duration: 0.45, stagger: 0.06, ease: 'expo.out' }, 0.1)
+    .from('#count', { opacity: 0, x: 24, duration: 0.45, ease: 'expo.out' }, 0.16)
+    .from('.foot', { opacity: 0, duration: 0.5 }, 0.2)
+  chEls.forEach((c) => {
+    tl.fromTo(c.d, { opacity: 0, scale: 1.55, rotation: c.rot * 2, filter: 'blur(8px)' }, { opacity: 1, scale: 1, rotation: c.rot, filter: 'blur(0px)', duration: 0.2, ease: 'power3.out', immediateRender: false }, c.at)
+      .fromTo(c.fl, { opacity: 1 }, { opacity: 0, duration: 0.45, ease: 'power2.out', immediateRender: false }, c.at)
+  })
+  const tEnd = T0 + N * STEP
+  tl.to(wave, { strokeDashoffset: 0, duration: 0.5, ease: 'power2.inOut' }, tEnd + 0.25)
+    .to(note, { clipPath: 'inset(-20px -20px -20px 0)', duration: 0.55, ease: 'power1.inOut' }, tEnd + 0.62)
+    .to(tick, { strokeDashoffset: 0, duration: 0.25, ease: 'power2.out' }, tEnd + 1.15)
+    .fromTo('#cam', { scale: 1 }, { scale: 1.035, duration: D, ease: 'none' }, 0)
+  tl.to({}, { duration: 0.01 }, D - 0.01)
+  MG.add(tl)
+
+  MG.onFrame((t) => {
+    const typed = chEls.filter((c) => t >= c.at).length
+    countEl.innerHTML = `字数 <b>${String(typed).padStart(2, '0')}</b> / ${String(N).padStart(2, '0')}`
+    const k = Math.min(typed, N)
+    caret.style.left = cellX(k) + Math.round(C * 0.16) + 'px'
+    const typing = t > T0 - 0.2 && t < tEnd + 0.1
+    caret.style.opacity = t < 0.3 ? 0 : typing || Math.floor(t * 3.2) % 2 === 0 ? 1 : 0
+  })
+
+  chEls.forEach((c, i) => MG.sfx('keyboard', { at: c.at, gain: -14 - (i % 3), pan: ((i / Math.max(1, N - 1)) - 0.5) * 0.6 }))
+  MG.sfx('ding', { at: tEnd + 0.1, gain: -12 })
+  MG.sfx('swipe', { at: tEnd + 0.25, gain: -16 })
+  MG.sfx('tap', { at: tEnd + 1.15, gain: -12 })
+  if (P.music !== false) MG.music({ style: P.musicStyle || 'warm', gain: -10 })
+</script>

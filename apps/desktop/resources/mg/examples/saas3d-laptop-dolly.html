@@ -1,0 +1,118 @@
+<!--
+  示例：笔记本推轨 · 桌面软件发布片（1920×1080 横屏；竖屏 1080×1920 同一份自动适配，14 秒）
+  技法：MGKit.saas3d —— 程序建模的笔记本（深空黑铝壳 + 实例化键盘 + 黑玻璃屏）；
+        镜头 1 贴着键盘低机位往屏幕推，焦点从近处键帽「拉焦」到屏幕上的视频预览，预览从屏幕里浮出来；
+        镜头 2 从右侧贴着屏幕掠过时间线，焦点从近处片段拉到远处那条动效片段，片段浮起发光；
+        镜头 3 正面拉远，黑镜面台倒影，标题逐词浮现。浅景深 + 子帧运动模糊 + 辉光
+  参数：screen（屏幕截图，16:9 / 16:10 的桌面软件截图；换成 MG.asset 拿到的用户截图）/ preview、clip（截图里要浮起来的两块，截图坐标 0..1 [x, y, w, h]）
+        title / subtitle（收尾的标题、副标题）/ lines（前两个镜头角落的小字）/ finish（space 深空黑 / silver 银色）/ music
+-->
+<style>
+  body { background: #000; color: #f4f5f7; font-family: "HarmonyOS Sans SC", "Noto Sans SC", "Microsoft YaHei", sans-serif; margin: 0; overflow: hidden; }
+  #gl { position: absolute; inset: 0; }
+  .line { position: absolute; left: 96px; bottom: 88px; z-index: 10; font-size: 38px; font-weight: 500; letter-spacing: .06em; color: rgba(244, 245, 247, .88); text-shadow: 0 2px 20px rgba(0, 0, 0, .8); opacity: 0; }
+  .line small { display: block; font-size: 22px; letter-spacing: .28em; color: rgba(160, 180, 255, .78); margin-bottom: 12px; }
+  .head { position: absolute; left: 0; right: 0; top: 84px; z-index: 10; text-align: center; }
+  .head h1 { margin: 0; font-size: 76px; font-weight: 700; letter-spacing: .03em; }
+  .head p { margin: 22px 0 0; font-size: 34px; color: rgba(220, 225, 235, .72); letter-spacing: .08em; }
+  .portrait .line { left: 72px; bottom: 150px; font-size: 44px; }
+  .portrait .head { top: 330px; }
+  .portrait .head h1 { font-size: 92px; }
+  .portrait .head p { font-size: 40px; }
+</style>
+<canvas id="gl"></canvas>
+<div class="line" id="l0"></div>
+<div class="line" id="l1"></div>
+<div class="head"><h1 id="title"></h1><p id="sub"></p></div>
+<script src="kb-mg://lib/gsap/dist/gsap.min.js"></script>
+<script type="module">
+  import { createStudio, wordsIn } from 'kb-mg://lib/mg/kit/saas3d.js'
+
+  const P = MG.params
+  const A = 'kb-mg://lib/mg/assets/saas/'
+  const portrait = MG.config.height > MG.config.width
+  if (portrait) document.body.classList.add('portrait')
+  const F = (f) => (portrait ? f * 1.8 : f)
+  const lines = Array.isArray(P.lines) ? P.lines : []
+  lines.slice(0, 2).forEach((l, i) => {
+    if (!l) return
+    const el = document.getElementById('l' + i)
+    const [k, t] = typeof l === 'string' ? ['', l] : [l.kicker || '', l.text || '']
+    el.innerHTML = (k ? '<small></small>' : '') + '<span></span>'
+    if (k) el.querySelector('small').textContent = k
+    el.querySelector('span').textContent = t
+  })
+  document.getElementById('title').textContent = P.title || ''
+  document.getElementById('sub').textContent = P.subtitle || ''
+
+  const S = await createStudio('#gl', { base: 14, look: 'dark', dof: { aperture: 1.4 }, blur: 7, glow: 0.5, grain: 0.4, vignette: 0.6 })
+  const lap = await S.laptop({ screen: P.screen || A + 'app-ui.jpg', finish: P.finish || 'space' })
+  const pv = await S.layer(lap, { imageRect: P.preview || [0.368, 0.064, 0.405, 0.405], radius: 0.025, thickness: 0.014, hole: '#0c0d10' })
+  const clip = await S.layer(lap, { imageRect: P.clip || [0.169, 0.654, 0.125, 0.039], radius: 0.18, thickness: 0.01, hole: '#1b1d22' })
+  const keys = lap.anchor('keyboard')
+  // 时间线右边一点（拉焦的起点）：屏幕坐标换成 3D 点
+  const near = lap.anchor('right')
+  S.floor({ reflect: 0.35, radius: 2.4 })
+
+  const tl = S.timeline()
+  const T2 = 4.8
+  const T3 = 9.2
+  const END = 14
+
+  // ── 镜头 1：贴着键盘往屏幕推；焦点从键帽拉到视频预览，预览浮出来 ──
+  S.shot(tl, {
+    at: 0,
+    duration: T2,
+    from: { pos: [-0.4, 0.15, 0.5], target: [-0.05, 0.2, -0.55], fov: F(34), aperture: 2.3 },
+    to: { pos: [-0.25, 0.16, 0.3], target: [0.02, 0.24, -0.55], fov: F(32), aperture: 2.1 }
+  })
+  S.focusOn(tl, keys, { at: 0 })
+  S.focusOn(tl, clip.group, { at: 0.5, duration: 1.4 })
+  tl.fromTo(clip, { lift: 0 }, { lift: 0.05, duration: 1.0, ease: 'back.out(1.8)' }, 2.0)
+  tl.fromTo(clip.screen, { brightness: 1 }, { brightness: 2.2, duration: 0.6, ease: 'power2.out' }, 2.0)
+  tl.to(clip.screen, { brightness: 1.5, duration: 1.2, ease: 'sine.inOut' }, 2.6)
+  MG.sfx('whoosh-soft', { at: 0.3, gain: -14 })
+  MG.sfx('reveal', { at: 2.0, gain: -12 })
+
+  // ── 镜头 2：右侧贴着屏幕掠过时间线；焦点从近处拉到动效片段，片段浮起发光 ──
+  S.shot(tl, {
+    at: T2,
+    duration: T3 - T2,
+    from: { pos: [0.8, 0.6, 0.12], target: [-0.08, 0.62, -0.57], fov: F(26), aperture: 1.7 },
+    to: { pos: [0.62, 0.64, 0.22], target: [-0.16, 0.62, -0.57], fov: F(25), aperture: 1.6 }
+  })
+  S.focusOn(tl, near, { at: T2 })
+  S.focusOn(tl, pv.group, { at: T2 + 0.6, duration: 1.4 })
+  tl.fromTo(pv, { lift: 0 }, { lift: 0.07, duration: 1.6, ease: 'expo.out' }, T2 + 2.0)
+  tl.fromTo(pv.screen, { brightness: 1 }, { brightness: 1.2, duration: 1.6, ease: 'sine.out' }, T2 + 2.0)
+  MG.sfx('whoosh', { at: T2 - 0.08, gain: -14 })
+  MG.sfx('glass', { at: T2 + 2.2, gain: -10 })
+
+  // ── 镜头 3：正面拉远，倒影；标题逐词浮现 ──
+  S.shot(tl, {
+    at: T3,
+    duration: END - T3,
+    from: { pos: [0, 0.36, 1.1], target: [0, 0.42, -0.4], fov: F(28), aperture: 0.8 },
+    to: { pos: [0, 0.42, portrait ? 3.6 : 2.9], target: [0, portrait ? 0.66 : 0.6, -0.3], fov: F(26), aperture: 0.3 },
+    ease: 'power2.out'
+  })
+  S.focusOn(tl, lap.anchor('screen'), { at: T3 })
+  MG.sfx('whoosh', { at: T3 - 0.08, gain: -14 })
+
+  // ── 字 ──
+  ;[0, T2].forEach((t0, i) => {
+    if (!lines[i]) return
+    const el = '#l' + i
+    tl.fromTo(el, { opacity: 0, filter: 'blur(10px)', y: 14 }, { opacity: 1, filter: 'blur(0px)', y: 0, duration: 0.9, ease: 'expo.out' }, t0 + 0.9)
+    tl.to(el, { opacity: 0, filter: 'blur(8px)', duration: 0.4, ease: 'power2.in' }, [T2, T3][i] - 0.45)
+  })
+  if (P.title) {
+    const e = wordsIn(tl, '#title', { at: T3 + 2.0, stagger: 0.06, dur: 1.0, blur: 18 })
+    if (P.subtitle) tl.fromTo('#sub', { opacity: 0, filter: 'blur(10px)' }, { opacity: 1, filter: 'blur(0px)', duration: 1.0, ease: 'expo.out' }, e - 0.4)
+    MG.sfx('cinematic-hit', { at: T3 + 2.0, gain: -6 })
+  }
+  tl.set('#sub', { opacity: 0 }, 0)
+  tl.to('.head', { opacity: 0, duration: 0.6, ease: 'power2.in' }, END - 0.6)
+  tl.set({}, {}, END)
+  if (P.music) MG.music({ style: P.music, gain: -6 })
+</script>

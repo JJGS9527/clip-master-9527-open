@@ -1,0 +1,89 @@
+{
+  "说明": "由本次发布制作的合成参考音频。使用声音前请确认授权。详见 README.md。",
+  "voices": [
+    {
+      "id": "alaska-narrator",
+      "name": "合成示例 · 海岸",
+      "file": "voxcpm2-default.wav",
+      "text": "一片海，一场星落。把这两个镜头剪到一起。",
+      "model": "voxcpm2",
+      "tags": [
+        "合成示例",
+        "中文"
+      ],
+      "detail": "Kokoro v1.1-zh 本地生成的试听参考，音色编号 37。合成新台词需安装 VoxCPM2 或自行选择引擎。"
+    },
+    {
+      "id": "clear-female",
+      "name": "合成示例 · 晴空",
+      "file": "voxcpm2-clear-female.wav",
+      "text": "一片海，一场星落。把这两个镜头剪到一起。",
+      "model": "voxcpm2",
+      "tags": [
+        "合成示例",
+        "中文"
+      ],
+      "detail": "Kokoro v1.1-zh 本地生成的试听参考，音色编号 24。合成新台词需安装 VoxCPM2 或自行选择引擎。"
+    },
+    {
+      "id": "qunzhu",
+      "name": "合成示例 · 向导",
+      "file": "voxcpm2-qunzhu.wav",
+      "text": "一片海，一场星落。把这两个镜头剪到一起。",
+      "model": "voxcpm2",
+      "tags": [
+        "合成示例",
+        "中文"
+      ],
+      "detail": "Kokoro v1.1-zh 本地生成的试听参考，音色编号 65。合成新台词需安装 VoxCPM2 或自行选择引擎。"
+    },
+    {
+      "id": "class-teacher",
+      "name": "合成示例 · 讲师",
+      "file": "voxcpm2-class-teacher.wav",
+      "text": "一片海，一场星落。把这两个镜头剪到一起。",
+      "model": "voxcpm2",
+      "tags": [
+        "合成示例",
+        "中文"
+      ],
+      "detail": "Kokoro v1.1-zh 本地生成的试听参考，音色编号 56。合成新台词需安装 VoxCPM2 或自行选择引擎。"
+    },
+    {
+      "id": "class-xiaohuang",
+      "name": "合成示例 · 晨星",
+      "file": "voxcpm2-class-xiaohuang.wav",
+      "text": "一片海，一场星落。把这两个镜头剪到一起。",
+      "model": "voxcpm2",
+      "tags": [
+        "合成示例",
+        "中文"
+      ],
+      "detail": "Kokoro v1.1-zh 本地生成的试听参考，音色编号 15。合成新台词需安装 VoxCPM2 或自行选择引擎。"
+    },
+    {
+      "id": "class-xiaolan",
+      "name": "合成示例 · 蓝调",
+      "file": "voxcpm2-class-xiaolan.wav",
+      "text": "一片海，一场星落。把这两个镜头剪到一起。",
+      "model": "voxcpm2",
+      "tags": [
+        "合成示例",
+        "中文"
+      ],
+      "detail": "Kokoro v1.1-zh 本地生成的试听参考，音色编号 78。合成新台词需安装 VoxCPM2 或自行选择引擎。"
+    },
+    {
+      "id": "video4-natural",
+      "name": "合成示例 · 远山",
+      "file": "voxcpm2-video4-natural.wav",
+      "text": "一片海，一场星落。把这两个镜头剪到一起。",
+      "model": "voxcpm2",
+      "tags": [
+        "合成示例",
+        "中文"
+      ],
+      "detail": "Kokoro v1.1-zh 本地生成的试听参考，音色编号 93。合成新台词需安装 VoxCPM2 或自行选择引擎。"
+    }
+  ]
+}

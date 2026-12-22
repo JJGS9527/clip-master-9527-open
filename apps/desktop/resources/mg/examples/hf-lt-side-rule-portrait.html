@@ -1,0 +1,63 @@
+<!--
+  改编自 HyperFrames（Apache-2.0，HeyGen）registry/blocks/lt-side-rule/lt-side-rule.html，
+  已修改：改成 MG 场景片段（本地 GSAP、MG.add、MG.params 代替 variables），中文默认文案与中文字体（原 League Gothic 压缩体 → 中文粗黑体），
+  尺寸改 vw / vh / vmin（横竖屏通用，竖屏自动抬高），出场跟场景时长走，去掉 clip / data-start，名字按可用宽度自动缩字号，去掉英文大写转换。
+  模板：人名条 · 左侧竖条 + 名字 + 头衔（透明叠加层，1080×1920 竖屏版，和 hf-lt-side-rule 是同一份代码、改动两边同步，4.8 秒）
+  样子：强调色竖条从上往下生长 → 名字与头衔从左侧滑入淡入；停留；头衔淡出、名字上提淡出、竖条收回
+  参数：name 名字 / role 头衔（空串 = 不要）/ accent 强调色（竖条）/ nameColor 名字颜色
+-->
+<style>
+  :root { --accent: #46e5b7; --name: #ffffff;
+    --sans: "Noto Sans SC", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --mono: "JetBrains Mono", Consolas, "Noto Sans SC", "Microsoft YaHei", monospace; }
+  #lt { position: absolute; left: 6.8vw; bottom: 11.1vh; display: flex; align-items: stretch; gap: 2.4vmin; }
+  .bar { width: .8vmin; background: var(--accent); border-radius: .4vmin; transform-origin: 50% 0%; flex-shrink: 0; }
+  .text { display: flex; flex-direction: column; justify-content: center; gap: 1.2vmin; }
+  .name { font: 800 8.2vmin/0.9 var(--sans); color: var(--name); letter-spacing: .01em; white-space: nowrap;
+    text-shadow: 0 .2vmin 2vmin rgba(0, 0, 0, .5); }
+  .role { font: 400 2.5vmin/1.2 var(--mono); color: #e7eaf0; letter-spacing: .04em; white-space: nowrap;
+    text-shadow: 0 .18vmin 1.5vmin rgba(0, 0, 0, .5); }
+</style>
+<div id="lt">
+  <div class="bar" id="bar"></div>
+  <div class="text">
+    <div class="name" id="name"></div>
+    <div class="role" id="role"></div>
+  </div>
+</div>
+<script src="kb-mg://lib/gsap/dist/gsap.min.js"></script>
+<script>
+  const P = MG.params
+  const { width: W, height: H, duration: D } = MG.config
+  const $ = (s) => document.querySelector(s)
+  const role = P.role ?? '主持人 · 神经科学博士'
+  $('#name').textContent = P.name || '陈思雨'
+  $('#role').textContent = role
+  if (!role) $('#role').style.display = 'none'
+  const css = document.documentElement.style
+  if (P.accent) css.setProperty('--accent', P.accent)
+  if (P.nameColor) css.setProperty('--name', P.nameColor)
+  if (H > W) $('#lt').style.bottom = '24vh'
+  // 名字太长按可用宽度缩字号
+  const maxW = W * 0.6
+  const nameEl = $('#name')
+  if (nameEl.getBoundingClientRect().width > maxW) {
+    const fs = parseFloat(getComputedStyle(nameEl).fontSize) * maxW / nameEl.getBoundingClientRect().width
+    nameEl.style.fontSize = fs.toFixed(1) + 'px'
+  }
+  const OUT = Math.max(1.2, D - 0.55)
+  const tl = gsap.timeline({ paused: true })
+  gsap.set('#bar', { scaleY: 0 })
+  gsap.set('#name', { x: '-1.6vmin', opacity: 0 })
+  gsap.set('#role', { x: '-1.6vmin', opacity: 0 })
+  // 竖条从上往下生长，名字头衔从左滑入
+  tl.to('#bar', { scaleY: 1, duration: 0.5, ease: 'power3.out' }, 0.1)
+    .to('#name', { x: 0, opacity: 1, duration: 0.5, ease: 'power3.out' }, 0.26)
+    .to('#role', { x: 0, opacity: 1, duration: 0.5, ease: 'power3.out' }, 0.38)
+  // 出场：头衔淡出、名字上提淡出、竖条收回
+    .to('#role', { opacity: 0, duration: 0.3, ease: 'power2.in' }, OUT)
+    .to('#name', { y: '-1.2vmin', opacity: 0, duration: 0.32, ease: 'power2.in' }, OUT + 0.05)
+    .to('#bar', { scaleY: 0, duration: 0.32, ease: 'power2.in' }, OUT + 0.07)
+    .set('#lt', { visibility: 'hidden' }, Math.min(D - 0.02, OUT + 0.5))
+  MG.add(tl)
+</script>

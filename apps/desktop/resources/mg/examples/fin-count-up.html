@@ -1,0 +1,180 @@
+<!--
+  示例：财经解说 · 关键数字（1920×1080，5 秒）
+  技法：和 fin-combo-dual 同一套视觉（深石墨底、细点阵、颗粒暗角、亮黄绿强调、等宽数字）。
+        大数字是「里程表」：每一位是一条 0–9 的数字带，从右往左依次滚到位（越靠左的位转的圈越多、停得越晚，停下时轻微回弹，
+        转得快时加竖向动态模糊），
+        千分位逗号跟着位数出现；数字停稳后一道亮黄绿光扫过字面、下面一条细线拉出，涨跌胶囊弹出；
+        右边小柱图逐根长出历年数据，最后一根是亮黄绿并带数值；全程镜头缓推、背景光斑缓慢漂移。
+  改法：数据走 MG.params（value 数字 / unit 单位 / period 时间 / label 指标名 / delta 涨跌（以 - 开头显示为跌）/ deltaLabel /
+        history historyLabels 右边小柱图（不给就不画）/ kicker / source）；数字位数多时自动缩字号。
+  声音：标题 whoosh-soft、数字滚动 number-roll、落定 impact + light-sweep、胶囊 pop、小柱图 tick 串；配乐 tech（params.music = false 关掉）
+-->
+<style>
+  @font-face { font-family: 'FS'; src: url('kb-mg://lib/mg/styles/_shared/fonts/noto-sans-sc-900.woff2') format('woff2'); font-weight: 900; }
+  @font-face { font-family: 'FS'; src: url('kb-mg://lib/mg/styles/_shared/fonts/noto-sans-sc-700.woff2') format('woff2'); font-weight: 700; }
+  @font-face { font-family: 'FS'; src: url('kb-mg://lib/mg/styles/_shared/fonts/noto-sans-sc-500.woff2') format('woff2'); font-weight: 500; }
+  @font-face { font-family: 'FN'; src: url('kb-mg://lib/mg/styles/_shared/fonts/inter-800.woff2') format('woff2'); font-weight: 800; }
+  @font-face { font-family: 'FN'; src: url('kb-mg://lib/mg/styles/_shared/fonts/inter-700.woff2') format('woff2'); font-weight: 700; }
+  @font-face { font-family: 'FM'; src: url('kb-mg://lib/mg/styles/_shared/fonts/jetbrains-mono-500.woff2') format('woff2'); }
+  :root { --bg: #15171a; --lime: #c8f53c; --fg: #f1f2ee; --mut: #8b9099; }
+  #stage { position: absolute; inset: 0; overflow: hidden; background: var(--bg); color: var(--fg); font-family: 'FS', sans-serif; }
+  #bg { position: absolute; inset: 0; background: radial-gradient(circle, rgba(241, 242, 238, .05) 1.2px, transparent 1.6px) 0 0 / 28px 28px; }
+  #orb { position: absolute; left: 140px; top: 200px; width: 1100px; height: 700px; border-radius: 50%; background: radial-gradient(closest-side, rgba(200, 245, 60, .09), rgba(200, 245, 60, 0)); }
+  #grain { position: absolute; inset: 0; opacity: .08; pointer-events: none; mix-blend-mode: overlay;
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='220' height='220'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/></filter><rect width='220' height='220' filter='url(%23n)'/></svg>"); }
+  #vig { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0) 58%, rgba(0, 0, 0, .45) 100%); }
+  #cam { position: absolute; inset: 0; transform-origin: 35% 50%; }
+  .kick { position: absolute; left: 128px; top: 92px; display: flex; align-items: center; gap: 14px; font: 500 24px/1 'FM', 'FS'; letter-spacing: .14em; color: var(--mut); white-space: nowrap; }
+  .kick i { width: 28px; height: 6px; background: var(--lime); }
+  #lab { position: absolute; left: 128px; top: 340px; display: flex; align-items: center; gap: 18px; white-space: nowrap; }
+  #lab .p { font: 700 30px/1 'FN', 'FS'; color: #15171a; background: var(--lime); padding: 10px 16px; border-radius: 10px; }
+  #lab .n { font: 900 54px/1 'FS'; }
+  #num { position: absolute; left: 112px; top: 436px; display: flex; align-items: flex-end; white-space: nowrap; --sx: -400px; }
+  /* 每一位是一个 1em 高的窗口，上下边缘渐隐（滚动时半个数字不会硬切） */
+  .dg { position: relative; overflow: hidden; height: 1.1em; line-height: 1.1; font-family: 'FN'; font-weight: 800; letter-spacing: -.02em; font-variant-numeric: tabular-nums;
+    -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 24%, #000 76%, transparent 100%); }
+  .dg .st { display: flex; flex-direction: column; }
+  .dg .st span, .cm { height: 1.1em; display: block; text-align: center;
+    /* 落定后的扫光：整排数字共用一条渐变（按每一位的横向位置错开背景），文字裁出来 */
+    background-image: linear-gradient(100deg, #f1f2ee 0, #f1f2ee 48.4%, #f4ffc8 49.6%, #c8f53c 50%, #f4ffc8 50.4%, #f1f2ee 51.6%, #f1f2ee 100%);
+    background-size: 6000px 100%; background-repeat: no-repeat; background-position: calc(var(--sx) - var(--cx, 0px) - 3000px) 0;
+    -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .cm { font-family: 'FN'; font-weight: 800; line-height: 1.1; overflow: hidden; }
+  #unit { margin: 0 0 .22em 22px; font: 900 76px/1 'FS'; color: var(--lime); }
+  #rule { position: absolute; left: 128px; top: 714px; width: 940px; height: 3px; background: linear-gradient(90deg, var(--lime), rgba(200, 245, 60, 0)); transform-origin: 0 50%; }
+  #delta { position: absolute; left: 128px; top: 754px; display: flex; align-items: center; gap: 16px; white-space: nowrap; }
+  #delta .pill { display: flex; align-items: center; gap: 10px; padding: 12px 20px; border-radius: 999px; font: 800 40px/1 'FN'; background: rgba(200, 245, 60, .14); color: var(--lime); border: 2px solid rgba(200, 245, 60, .45); }
+  #delta .pill.dn { background: rgba(255, 106, 90, .14); color: #ff7a6b; border-color: rgba(255, 106, 90, .45); }
+  #delta .pill svg { width: 26px; height: 26px; }
+  #delta span { font: 700 30px/1 'FS'; color: var(--mut); }
+  #spark { position: absolute; left: 1300px; top: 380px; width: 492px; height: 470px; padding: 30px 32px; box-sizing: border-box; border-radius: 22px; background: rgba(255, 255, 255, .04); border: 1.5px solid rgba(255, 255, 255, .08); }
+  #spark h3 { margin: 0; font: 700 26px/1 'FS'; color: #c9ccd2; white-space: nowrap; }
+  #bars { position: absolute; left: 32px; right: 32px; bottom: 74px; height: 270px; display: flex; align-items: flex-end; justify-content: space-between; border-bottom: 2px solid rgba(241, 242, 238, .25); }
+  #bars div { position: relative; width: 44px; border-radius: 6px 6px 0 0; background: linear-gradient(#80868f, #3b4047); transform-origin: 50% 100%; }
+  #bars div.last { background: linear-gradient(#e2ff7a, #8fb51a); box-shadow: 0 0 24px rgba(200, 245, 60, .35); }
+  #bars div b { position: absolute; left: 50%; bottom: 100%; margin-bottom: 10px; transform: translateX(-50%); font: 800 26px/1 'FN'; color: var(--lime); white-space: nowrap; }
+  #bars div i { position: absolute; left: 50%; top: 100%; margin-top: 14px; transform: translateX(-50%); font: 700 20px/1 'FN'; font-style: normal; color: var(--mut); white-space: nowrap; }
+  .foot { position: absolute; left: 128px; right: 128px; bottom: 64px; display: flex; justify-content: space-between; font: 500 20px/1 'FM', 'FS'; letter-spacing: .08em; color: rgba(139, 144, 153, .8); white-space: nowrap; }
+</style>
+
+<div id="stage">
+  <div id="bg"></div>
+  <div id="orb"></div>
+  <div id="cam">
+    <div class="kick"><i></i><span id="kick"></span></div>
+    <div id="lab"><span class="p" id="period"></span><span class="n" id="label"></span></div>
+    <div id="num"></div>
+    <div id="rule"></div>
+    <div id="delta"><div class="pill" id="pill"></div><span id="dlab"></span></div>
+    <div id="spark"><h3 id="sparkT"></h3><div id="bars"></div></div>
+  </div>
+  <div class="foot"><span id="src"></span><span id="unitNote"></span></div>
+  <div id="grain"></div>
+  <div id="vig"></div>
+</div>
+
+<script src="kb-mg://lib/gsap/dist/gsap.min.js"></script>
+<script>
+  const P = MG.params
+  const D = MG.config.duration
+  const $ = (s) => document.querySelector(s)
+  const VALUE = Math.round(Math.abs(Number(P.value ?? 487895)))
+  const UNIT = P.unit || '亿元'
+  $('#kick').textContent = P.kicker || '财经解说 · 关键数字'
+  $('#period').textContent = P.period || '2024 年'
+  $('#label').textContent = P.label || '全国社会消费品零售总额'
+  $('#src').textContent = '数据来源：' + (P.source || '示意数据，仅作演示')
+  $('#unitNote').textContent = '单位：' + UNIT
+  const DELTA = String(P.delta ?? '+3.5%')
+  const down = /^[-−]/.test(DELTA)
+  const pill = $('#pill')
+  pill.classList.toggle('dn', down)
+  pill.innerHTML = `<svg viewBox="0 0 26 26"><path d="${down ? 'M3,8 L23,8 L13,22 Z' : 'M3,19 L23,19 L13,5 Z'}" fill="currentColor"/></svg>${DELTA.replace(/^[+\-−]/, '')}`
+  $('#dlab').textContent = P.deltaLabel || '同比'
+
+  // ── 里程表 ──
+  const str = VALUE.toLocaleString('en-US')
+  const nDig = str.replace(/,/g, '').length
+  const SIZE = Math.round(Math.min(250, 900 / (nDig * 0.62 + (str.length - nDig) * 0.3)))
+  const num = $('#num')
+  num.style.fontSize = SIZE + 'px'
+  const cols = []
+  let di = 0
+  for (const ch of str) {
+    if (ch === ',') { const c = document.createElement('div'); c.className = 'cm'; c.textContent = ','; num.appendChild(c); cols.push({ comma: c, idx: di }); continue }
+    const right = nDig - 1 - di
+    const loops = 1 + Math.min(3, right)
+    const target = Number(ch)
+    const d = document.createElement('div'); d.className = 'dg'
+    const st = document.createElement('div'); st.className = 'st'
+    const total = loops * 10 + target
+    for (let k = 0; k <= total + 1; k++) { const s = document.createElement('span'); s.textContent = k % 10; st.appendChild(s) }
+    d.appendChild(st); num.appendChild(d)
+    cols.push({ d, st, total, right, k: 0 })
+    di++
+  }
+  const u = document.createElement('div'); u.id = 'unit'; u.textContent = UNIT; num.appendChild(u)
+  // 每一位的横向位置量一次，扫光的渐变按它错开
+  MG.delay(document.fonts.load(`800 ${SIZE}px "FN"`).then(() => {
+    for (const c of cols) { const el = c.comma || c.d; el.style.setProperty('--cx', el.offsetLeft + 'px') }
+  }))
+
+  // ── 小柱图 ──
+  const H = (P.history || []).map(Number), HL = P.historyLabels || []
+  const bars = $('#bars')
+  if (H.length > 1) {
+    $('#sparkT').textContent = `${P.label || '全国社会消费品零售总额'}`.slice(0, 12) + ' · 历年'
+    const lo = Math.min(...H) * 0.82, hi = Math.max(...H)
+    bars.innerHTML = H.map((v, i) => `<div class="${i === H.length - 1 ? 'last' : ''}" style="height:${(((v - lo) / (hi - lo)) * 0.85 + 0.15) * 100}%">${i === H.length - 1 ? `<b>${(v / (v >= 1e4 ? 1e4 : 1)).toFixed(v >= 1e4 ? 1 : 0)}${v >= 1e4 ? '万' : ''}</b>` : ''}<i>${HL[i] ?? ''}</i></div>`).join('')
+  } else $('#spark').style.display = 'none'
+
+  const tl = gsap.timeline({ paused: true })
+  tl.from('.kick', { x: -24, opacity: 0, duration: 0.5, ease: 'expo.out' }, 0.05)
+    .from('#lab > *', { y: 24, opacity: 0, duration: 0.55, stagger: 0.08, ease: 'expo.out' }, 0.12)
+    .from('.foot', { opacity: 0, duration: 0.5 }, 0.3)
+    .fromTo('#cam', { scale: 1 }, { scale: 1.04, duration: D, ease: 'none' }, 0)
+    .fromTo('#orb', { x: -60, y: 20 }, { x: 80, y: -30, duration: D, ease: 'sine.inOut' }, 0)
+    .from('#num', { opacity: 0, y: 30, duration: 0.4, ease: 'power2.out' }, 0.3)
+  // 每一位从右往左依次停；越靠右转得越多
+  const T0 = 0.4, base = 1.15
+  // 竖向动态模糊：每一位一个 SVG 滤镜，标准差按当前转速算
+  const fx = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+  fx.setAttribute('width', 0); fx.setAttribute('height', 0); fx.style.position = 'absolute'
+  document.body.appendChild(fx)
+  const EASE = gsap.parseEase('back.out(0.9)')
+  cols.forEach((c, i) => {
+    if (c.comma) { tl.from(c.comma, { opacity: 0, duration: 0.2 }, T0 + 0.2); return }
+    const dur = base + c.right * 0.12
+    fx.insertAdjacentHTML('beforeend', `<filter id="vb${i}" x="0" y="-20%" width="100%" height="140%"><feGaussianBlur stdDeviation="0 0" /></filter>`)
+    const blur = fx.lastChild.firstChild
+    c.st.style.filter = `url(#vb${i})`
+    tl.to(c, { k: c.total, duration: dur, ease: 'back.out(0.9)', onUpdate: function () {
+      c.st.style.transform = `translateY(${(-c.k * 1.1).toFixed(4)}em)`
+      const u = this.progress(), v = ((EASE(Math.min(1, u + 0.01)) - EASE(u)) / 0.01) * (c.total / dur)
+      blur.setAttribute('stdDeviation', `0 ${Math.min(SIZE * 0.09, Math.abs(v) * SIZE * 0.0016).toFixed(2)}`)
+    } }, T0)
+  })
+  const tLand = T0 + base + (nDig - 1) * 0.12
+  tl.from('#unit', { x: -20, opacity: 0, duration: 0.45, ease: 'expo.out' }, tLand - 0.35)
+    .fromTo('#num', { scale: 1.035 }, { scale: 1, duration: 0.4, ease: 'power3.out', immediateRender: false, transformOrigin: '0% 100%' }, tLand)
+    .fromTo('#num', { '--sx': '-400px' }, { '--sx': SIZE * (nDig * 0.62 + 0.6) + 400 + 'px', duration: 0.8, ease: 'power2.inOut', immediateRender: false }, tLand + 0.05)
+    .from('#rule', { scaleX: 0, duration: 0.6, ease: 'expo.inOut' }, tLand)
+    .from('#pill', { scale: 0.5, opacity: 0, duration: 0.45, ease: 'back.out(2.6)', transformOrigin: '0% 50%' }, tLand + 0.2)
+    .from('#dlab', { x: -14, opacity: 0, duration: 0.4, ease: 'power3.out' }, tLand + 0.32)
+  if (H.length > 1) {
+    tl.from('#spark', { x: 50, opacity: 0, duration: 0.55, ease: 'expo.out' }, 0.7)
+      .from('#bars div', { scaleY: 0, duration: 0.6, stagger: 0.09, ease: 'power3.out' }, 0.95)
+      .from('#bars div b', { opacity: 0, y: 10, duration: 0.35, ease: 'power2.out' }, 1.6)
+  }
+  tl.to({}, { duration: 0.01 }, D - 0.01)
+  cols.forEach((c) => c.st && (c.st.style.transform = 'translateY(0em)'))
+  MG.add(tl)
+
+  MG.sfx('whoosh-soft', { at: 0.1, gain: -12 })
+  MG.sfx('number-roll', { at: T0, gain: -9 })
+  if (H.length > 1) H.forEach((_, i) => MG.sfx('tick', { at: 0.95 + i * 0.09, gain: -17 }))
+  MG.sfx('impact', { at: tLand, gain: -9 })
+  MG.sfx('light-sweep', { at: tLand + 0.05, gain: -13 })
+  MG.sfx('pop', { at: tLand + 0.2, gain: -11 })
+  if (P.music !== false) MG.music({ style: P.musicStyle || 'tech', gain: -10 })
+</script>

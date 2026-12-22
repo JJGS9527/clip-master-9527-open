@@ -1,0 +1,45 @@
+{
+  "name": "clip-master-9527-open",
+  "version": "0.1.3",
+  "private": true,
+  "description": "剪辑高手9527 开源版 · 多轨视频剪辑与动画创作",
+  "workspaces": [
+    "apps/desktop",
+    "packages/*"
+  ],
+  "scripts": {
+    "start": "node scripts/workspace.mjs start",
+    "dev": "node scripts/workspace.mjs dev",
+    "build": "npm run build -w @kb/desktop",
+    "dist": "npm run dist -w @kb/desktop",
+    "typecheck": "npm run typecheck -w @kb/desktop",
+    "build:mg-core": "node scripts/build-mg-core.mjs",
+    "build:open": "node scripts/workspace.mjs local",
+    "build:launcher": "node scripts/windows/build-launcher.mjs",
+    "verify:open": "node scripts/verify-open.mjs",
+    "verify:local": "node scripts/verify-open.mjs --assets --built",
+    "test": "node scripts/verify-open.mjs && node scripts/test-project-files.mjs && node scripts/test-comparison.mjs && node scripts/test-frame-time-index.mjs && node scripts/test-piano-video.mjs && node scripts/test-portable-sfx.mjs",
+    "smoke:open": "node scripts/smoke-open.cjs",
+    "prebuild": "node scripts/windows/build-shim.mjs",
+    "predev": "node scripts/windows/build-shim.mjs",
+    "models:clip": "node scripts/get-runtime.mjs clip",
+    "setup:ffmpeg": "node scripts/get-runtime.mjs ffmpeg",
+    "demo": "node scripts/examples.mjs portrait",
+    "demo:tides": "node scripts/examples.mjs tides",
+    "docs:catalog": "node scripts/build-catalog.cjs",
+    "demo:depth": "node scripts/examples.mjs depth",
+    "docs:check": "node scripts/check-docs.mjs"
+  },
+  "allowScripts": {
+    "electron@38.8.6": true,
+    "esbuild@0.25.12": true,
+    "esbuild@0.28.2": true,
+    "onnxruntime-node@1.29.0": true
+  },
+  "license": "GPL-3.0-only",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/JJGS9527/clip-master-9527-open.git"
+  },
+  "homepage": "https://jjgs9527.github.io/clip-master-9527-open/"
+}

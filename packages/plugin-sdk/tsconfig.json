@@ -1,0 +1,10 @@
+{
+  // 插件开发包自己的类型检查：tsc -p packages/plugin-sdk（只检查，不产出；命令行工具由 scripts/build.mjs 用 esbuild 打包）
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "types": ["node"],
+    "lib": ["ES2022"]
+  },
+  "include": ["src/**/*.ts"]
+}

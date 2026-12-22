@@ -1,0 +1,257 @@
+<!--
+  改编自 HyperFrames（Apache-2.0，HeyGen）registry/blocks/split-flap-board/split-flap-board.html
+  （字鼓顺序参考 scottbez1/splitflap，Apache-2.0），
+  已修改：改成 MG 场景片段（本地 GSAP、MG.add、MG.params 代替 getVariables），中文默认文案（年度盘点 / 日期翻牌）与中文字体；
+  关键扩展：拉丁字母 / 数字仍沿原字鼓从空白往前翻到自己；中文（CJK）目标字改为沿一段固定的常用汉字池确定性地翻过若干张后再落定
+  （每格独立字鼓，翻牌数 = 池长度，seek 到任意时刻都还原同样画面）；空格 / 箭头等不在池里的字符直接落定不翻。翻牌机制（等角加速下落、双叶交接）保持原样。
+  模板：翻牌信息板（1920×1080，3.6 秒）
+  样子：暗场机场 / 车站风格翻牌，每格从空白开始逐张翻动、错峰启动，中文格翻过一串汉字后停在目标字，数字 / 字母翻到目标，最终拼出整句
+  参数：title 上方小标题（空串 = 不要）/ boardText 板面文字（中英数混排）/ flipDuration 每张翻牌秒数 / cellStagger 每格启动错峰 /
+        cellCount 最少格子数（文字更长时自动加格）/ cjkPool 中文翻动池（确定性）/ flapAlphabet 拉丁 / 数字字鼓顺序 / note 角注（空串 = 不要）
+-->
+<style>
+  *,
+  *::before,
+  *::after {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+  }
+
+  body {
+    background: #0a0a0c;
+    overflow: hidden;
+  }
+
+  #stage {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+  }
+
+  #sf-bg {
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(120% 90% at 50% 42%, #2b2c33 0%, #141519 62%, #0a0a0c 100%), #0a0a0c;
+  }
+
+  #title {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 12%;
+    text-align: center;
+    font: 600 30px/1 "Noto Sans SC", "Microsoft YaHei", sans-serif;
+    letter-spacing: .3em;
+    color: #8f939e;
+  }
+
+  #title:empty {
+    display: none;
+  }
+
+  #note {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 12%;
+    text-align: center;
+    font: 400 24px/1 "Noto Sans SC", "Microsoft YaHei", sans-serif;
+    letter-spacing: .1em;
+    color: #626671;
+  }
+
+  #note:empty {
+    display: none;
+  }
+
+  #sf-board {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .sf-cell {
+    position: relative;
+    flex: 0 0 auto;
+    perspective: 900px;
+    border-radius: 9px;
+    background: #0c0c0e;
+    box-shadow: 0 18px 34px rgba(0, 0, 0, .55), 0 0 0 1px rgba(255, 255, 255, .07);
+  }
+
+  .sf-face {
+    position: absolute;
+    left: 0;
+    width: 100%;
+    height: 50%;
+    overflow: hidden;
+    background: linear-gradient(180deg, #34353c 0%, #232429 100%);
+  }
+
+  .sf-top,
+  .sf-leaf-a {
+    top: 0;
+    border-radius: 9px 9px 0 0;
+  }
+
+  .sf-bot,
+  .sf-leaf-b {
+    top: 50%;
+    border-radius: 0 0 9px 9px;
+    background: linear-gradient(180deg, #202127 0%, #2c2d34 100%);
+  }
+
+  .sf-leaf-a {
+    transform-origin: 50% 100%;
+    z-index: 3;
+    backface-visibility: hidden;
+  }
+
+  .sf-leaf-b {
+    transform-origin: 50% 0%;
+    z-index: 3;
+    backface-visibility: hidden;
+  }
+
+  .sf-glyph {
+    position: absolute;
+    left: 0;
+    width: 100%;
+    display: block;
+    text-align: center;
+    font-family: "Noto Sans SC", "Microsoft YaHei", ui-monospace, monospace;
+    font-weight: 700;
+    color: #f6f1e5;
+    white-space: pre;
+  }
+
+  .sf-seam {
+    position: absolute;
+    left: 0;
+    top: 50%;
+    width: 100%;
+    height: 3px;
+    margin-top: -1.5px;
+    background: #050506;
+    z-index: 4;
+  }
+
+  #grain {
+    position: absolute;
+    inset: 0;
+    opacity: .04;
+    mix-blend-mode: overlay;
+    pointer-events: none;
+  }
+</style>
+<div id="stage">
+  <div id="sf-bg"></div>
+  <div id="title"></div>
+  <div id="sf-board"></div>
+  <div id="note"></div>
+  <svg id="grain" width="100%" height="100%">
+    <filter id="gn">
+      <feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" seed="4" />
+      <feColorMatrix type="saturate" values="0" />
+    </filter>
+    <rect width="100%" height="100%" filter="url(#gn)" />
+  </svg>
+</div>
+<script src="kb-mg://lib/gsap/dist/gsap.min.js"></script>
+<script>
+  const P = MG.params
+  const { duration: D } = MG.config
+  const DEG = Math.PI / 180
+  const num = (v, min, max, d) => { const x = typeof v === 'number' ? v : parseFloat(v); return isFinite(x) ? Math.min(max, Math.max(min, x)) : d }
+  const ALPHA = String(P.flapAlphabet || " ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.,:'→")
+  const CJK_POOL = String(P.cjkPool || '年月日北上广京海度盘点站台航班到达出发')
+  const isCJK = (ch) => /[\u3400-\u9fff\uf900-\ufaff]/.test(ch)
+  document.getElementById('title').textContent = P.title ?? '年 度 揭 晓'
+  document.getElementById('note').textContent = P.note ?? '示例数据 · 仅作演示'
+  const flipDur = num(P.flipDuration, 0.03, 1.2, 0.09)
+  const stagger = num(P.cellStagger, 0, 0.5, 0.06)
+  const boardTextRaw = P.boardText == null ? '2025 年度盘点' : String(P.boardText)
+  const chars = Array.from(boardTextRaw).map((c) => (isCJK(c) ? c : c.toUpperCase()))
+  // cellCount 是「至少几格」：文字比它长时自动加格，不截断
+  const cellCount = Math.max(chars.length, 1, Math.round(num(P.cellCount, 1, 24, chars.length)))
+  const lead = Math.floor((cellCount - chars.length) / 2)
+  // 每格独立字鼓 drum，steps = drum.length-1（从第 0 张翻到最后一张 = 目标）
+  const cellsSpec = []
+  for (let i = 0; i < cellCount; i++) {
+    const ch = i >= lead && i < lead + chars.length ? chars[i - lead] : ' '
+    let drum, steps
+    if (ch === ' ') { drum = ' '; steps = 0 }
+    else if (isCJK(ch)) {
+      const pool = Array.from(CJK_POOL).filter((g) => g !== ch)
+      const walk = [' '].concat(pool.slice(0, 8)).concat([ch]) // 空白 → 池前 8 张 → 目标
+      drum = walk.join(''); steps = walk.length - 1
+    } else {
+      const idx = ALPHA.indexOf(ch)
+      if (idx < 0) { drum = ' ' + ch; steps = 1 }
+      else { drum = ALPHA.slice(0, idx + 1); steps = idx }
+    }
+    cellsSpec.push({ drum, steps })
+  }
+  const GAP = 10
+  const cw = Math.min(130, Math.floor((1920 - 240 - (cellCount - 1) * GAP) / cellCount))
+  const chh = Math.round(cw * 1.45)
+  const board = document.getElementById('sf-board')
+  board.style.gap = GAP + 'px'
+  const makeFace = (cls, glyphTop) => {
+    const face = document.createElement('div'); face.className = 'sf-face ' + cls
+    const glyph = document.createElement('span'); glyph.className = 'sf-glyph'
+    glyph.style.height = chh + 'px'; glyph.style.lineHeight = chh + 'px'
+    glyph.style.fontSize = Math.round(cw * 0.7) + 'px'; glyph.style.top = glyphTop + 'px'
+    face.appendChild(glyph); return face
+  }
+  const cells = []
+  for (let c = 0; c < cellCount; c++) {
+    const cell = document.createElement('div'); cell.className = 'sf-cell'
+    cell.style.width = cw + 'px'; cell.style.height = chh + 'px'
+    cell.setAttribute('data-layout-allow-overlap', ''); cell.setAttribute('data-layout-allow-occlusion', ''); cell.setAttribute('data-layout-allow-overflow', '')
+    const top = makeFace('sf-top', 0), bot = makeFace('sf-bot', -Math.round(chh / 2))
+    const leafA = makeFace('sf-leaf-a', 0), leafB = makeFace('sf-leaf-b', -Math.round(chh / 2))
+    const seam = document.createElement('div'); seam.className = 'sf-seam'
+    cell.append(top, bot, leafA, leafB, seam); board.appendChild(cell)
+    cells.push({ drum: cellsSpec[c].drum, steps: cellsSpec[c].steps, top: top.firstChild, bot: bot.firstChild, leafA, leafB, glyphA: leafA.firstChild, glyphB: leafB.firstChild })
+  }
+  const clearLeaf = (leaf, glyph) => { leaf.style.opacity = '0'; leaf.style.transform = ''; leaf.style.filter = ''; glyph.textContent = '' }
+  const showLeaf = (leaf, glyph, char, angle, shade) => { glyph.textContent = char; leaf.style.opacity = '1'; leaf.style.transform = 'rotateX(' + angle.toFixed(2) + 'deg)'; leaf.style.filter = 'brightness(' + shade + ')' }
+  // 纯时间函数：seek 到任意 t 都从 t 重建整块板（每格用自己的 drum）
+  const paint = (t) => {
+    for (let i = 0; i < cells.length; i++) {
+      const cell = cells[i], drum = cell.drum, N = drum.length
+      const tLocal = t - i * stagger
+      const raw = tLocal <= 0 ? 0 : tLocal / flipDur
+      let count = Math.floor(raw), p = raw - count
+      if (count >= cell.steps) { count = cell.steps; p = 0 }
+      const outgoing = drum.charAt(count % N)
+      const incoming = drum.charAt((count + 1) % N)
+      const flipping = count < cell.steps && p > 0
+      if (!flipping) { cell.top.textContent = outgoing; cell.bot.textContent = outgoing; clearLeaf(cell.leafA, cell.glyphA); clearLeaf(cell.leafB, cell.glyphB); continue }
+      cell.top.textContent = incoming; cell.bot.textContent = outgoing
+      const theta = 180 * p * p
+      const shade = (1 - 0.5 * Math.sin(theta * DEG)).toFixed(3)
+      if (theta < 90) { showLeaf(cell.leafA, cell.glyphA, outgoing, -theta, shade); clearLeaf(cell.leafB, cell.glyphB) }
+      else { clearLeaf(cell.leafA, cell.glyphA); showLeaf(cell.leafB, cell.glyphB, incoming, 180 - theta, shade) }
+    }
+  }
+  let driverTime = 0
+  const driver = {}
+  Object.defineProperty(driver, 't', { configurable: true, get: () => driverTime, set: (v) => { driverTime = v; paint(v) } })
+  // 整块板在场景约 85% 前翻完；标题 / 角注淡入维持画面活着
+  const settleAt = (cellCount - 1) * stagger + Math.max(...cells.map((c) => c.steps)) * flipDur
+  const driveDur = Math.min(D * 0.85, Math.max(settleAt, 0.1))
+  const tl = gsap.timeline({ paused: true })
+  gsap.set(['#title', '#note'], { opacity: 0 })
+  tl.to('#title', { opacity: 1, duration: 0.5, ease: 'power2.out' }, 0.1)
+  tl.to(driver, { t: Math.max(settleAt, 0.1), duration: driveDur, ease: 'none' }, 0.15)
+  tl.to('#note', { opacity: 1, duration: 0.5, ease: 'power2.out' }, Math.min(D - 0.6, driveDur + 0.15))
+  // 停留期：背景径向光呼吸（总时长 = D，一去一回），字母间距标题极轻微，保持不死
+  tl.to('#sf-bg', { filter: 'brightness(1.1)', duration: D / 2, ease: 'sine.inOut', yoyo: true, repeat: 1 }, 0)
+  paint(0)
+  MG.add(tl)
+</script>

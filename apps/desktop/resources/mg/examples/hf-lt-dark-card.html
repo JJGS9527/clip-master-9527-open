@@ -1,0 +1,63 @@
+<!--
+  改编自 HyperFrames（Apache-2.0，HeyGen）registry/blocks/lt-dark-card/lt-dark-card.html，
+  已修改：改成 MG 场景片段（本地 GSAP、MG.add、MG.params 代替 variables），中文默认文案与中文字体，
+  尺寸改 vw / vh / vmin（横竖屏通用，竖屏自动抬高），出场跟场景时长走，去掉 clip / data-start，名字/头衔按可用宽度自动缩字号。
+  模板：人名条 · 深色卡片 + 下划线（透明叠加层，1920×1080，4.8 秒）
+  样子：深色卡片从下方滑上淡入 → 名字淡入 → 强调色下划线从左画出 → 头衔淡入；停留；整体下滑淡出
+  参数：name 名字 / role 头衔（空串 = 不要）/ accent 强调色（下划线）/ card 卡片底色
+-->
+<style>
+  :root { --accent: #f5b942; --card: #16181d;
+    --sans: "Noto Sans SC", "Microsoft YaHei", "PingFang SC", sans-serif; }
+  #lt { position: absolute; left: 6.3vw; bottom: 10.2vh; }
+  .card { background: var(--card); border-radius: 1.3vmin; padding: 2.4vmin 3.6vmin 2.6vmin 3vmin;
+    box-shadow: 0 1.8vmin 5vmin rgba(0, 0, 0, .4); display: inline-flex; flex-direction: column; gap: 1.2vmin; }
+  .name { font: 700 4.6vmin/1.02 var(--sans); color: #fff; letter-spacing: .01em; white-space: nowrap; }
+  .underline { height: .4vmin; width: 100%; background: var(--accent); border-radius: .2vmin; transform-origin: 0% 50%; }
+  .role { font: 400 2.4vmin/1.2 var(--sans); color: #aeb6c2; letter-spacing: .02em; white-space: nowrap; }
+</style>
+<div id="lt">
+  <div class="card" id="card">
+    <div class="name" id="name"></div>
+    <div class="underline" id="underline"></div>
+    <div class="role" id="role"></div>
+  </div>
+</div>
+<script src="kb-mg://lib/gsap/dist/gsap.min.js"></script>
+<script>
+  const P = MG.params
+  const { width: W, height: H, duration: D } = MG.config
+  const $ = (s) => document.querySelector(s)
+  const role = P.role ?? '主持人 · 神经科学博士'
+  $('#name').textContent = P.name || '陈思雨'
+  $('#role').textContent = role
+  if (!role) $('#role').style.display = 'none'
+  const css = document.documentElement.style
+  if (P.accent) css.setProperty('--accent', P.accent)
+  if (P.card) css.setProperty('--card', P.card)
+  if (H > W) $('#lt').style.bottom = '24vh'
+  // 名字 / 头衔太长按可用宽度缩字号（卡片跟着变窄）
+  const maxW = W * 0.5
+  for (const sel of ['#name', '#role']) {
+    const el = $(sel)
+    if (el.getBoundingClientRect().width > maxW) {
+      const fs = parseFloat(getComputedStyle(el).fontSize) * maxW / el.getBoundingClientRect().width
+      el.style.fontSize = fs.toFixed(1) + 'px'
+    }
+  }
+  const OUT = Math.max(1.2, D - 0.5)
+  const tl = gsap.timeline({ paused: true })
+  gsap.set('#card', { y: '5.5vmin', opacity: 0 })
+  gsap.set('#name', { y: '1.3vmin', opacity: 0 })
+  gsap.set('#underline', { scaleX: 0 })
+  gsap.set('#role', { opacity: 0 })
+  // 卡片滑上，名字淡入，下划线画出，头衔淡入
+  tl.to('#card', { y: 0, opacity: 1, duration: 0.5, ease: 'power3.out' }, 0.1)
+    .to('#name', { y: 0, opacity: 1, duration: 0.45, ease: 'power3.out' }, 0.26)
+    .to('#underline', { scaleX: 1, duration: 0.5, ease: 'power4.out' }, 0.42)
+    .to('#role', { opacity: 1, duration: 0.45, ease: 'power2.out' }, 0.56)
+  // 出场：整体下滑淡出
+    .to('#card', { y: '2.2vmin', opacity: 0, duration: 0.35, ease: 'power2.in' }, OUT)
+    .set('#lt', { visibility: 'hidden' }, Math.min(D - 0.02, OUT + 0.4))
+  MG.add(tl)
+</script>

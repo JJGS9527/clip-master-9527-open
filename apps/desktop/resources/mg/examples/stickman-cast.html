@@ -1,0 +1,116 @@
+<!--
+  示例：卡通角色登场 · 十个现成角色（1920×1080，8.5 秒）
+  技法：MGKit.stickman 描边卡通人（role 一行一个现成角色：上班族 / 眼镜男 / 长发女生 / 短发女生 / 嘻哈 / 女学生 / 老爷爷 / 西装男 / 厨师 / 肌肉男），
+        依次从地面弹出来 + 名字牌；挥手、点头、欢呼、托腮、说话气泡（嘴一张一合，大胡子跟着动）、自动眨眼；
+        MGKit.draw 纸张点阵背景 + 两条地平线逐笔画出 + 标题手写擦出 + 线条轻微抖动
+  数据：MG.params = { title, cast: [{ role, name, act: 'wave' | 'nod' | 'cheer' | 'think' | 'say', text, 以及任意部件 }] }（最多 10 个，5 个一排）
+  改角色：role 换成别的，或者再给部件 { role: 'office', hair: 'side', glasses: 'round', colors: { top: '#4a7bd0' } }；
+         不给 role 自己搭：{ build: 'female', hair: 'ponytail', top: 'tee', bottom: 'pants', shoes: 'sneakers' }；清单见 mg_reference topic=stickman
+-->
+<style>
+  body {
+    color: #1d1a17;
+    font-family: "Noto Sans SC", "Microsoft YaHei", sans-serif
+  }
+
+  #stage {
+    position: absolute;
+    left: 0;
+    top: 0
+  }
+
+  .title {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 30px;
+    text-align: center;
+    font: 700 64px "Ma Shan Zheng", "KaiTi", "STKaiti", serif;
+    letter-spacing: .06em
+  }
+
+  .tag {
+    position: absolute;
+    width: 240px;
+    margin-left: -120px;
+    text-align: center;
+    font: 700 28px "Noto Sans SC", "Microsoft YaHei", sans-serif;
+    color: #3a3632;
+    letter-spacing: .04em
+  }
+</style>
+<svg id="stage" width="1920" height="1080"></svg>
+<div class="title" id="title"></div>
+
+<script src="kb-mg://lib/gsap/dist/gsap.min.js"></script>
+<script src="kb-mg://lib/rough/bundled/rough.js"></script>
+<script src="kb-mg://lib/mg/kit/draw.js"></script>
+<script src="kb-mg://lib/mg/kit/stickman.js"></script>
+<script>
+  const P = MG.params
+  const D = MGKit.draw
+  const S = MGKit.stickman
+  const cast = (P.cast || [
+    { role: 'office', name: '上班族', act: 'wave' },
+    { role: 'nerd', name: '眼镜男', act: 'think' },
+    { role: 'lady', name: '长发女生', act: 'wave' },
+    { role: 'bob', name: '短发女生', act: 'nod' },
+    { role: 'hiphop', name: '嘻哈', act: 'cheer' },
+    { role: 'student', name: '女学生', act: 'say', text: '大家好～' },
+    { role: 'grandpa', name: '老爷爷', act: 'say', text: '年轻人，加油！' },
+    { role: 'business', name: '西装男', act: 'nod' },
+    { role: 'chef', name: '厨师', act: 'cheer' },
+    { role: 'muscle', name: '肌肉男', act: 'say', text: '一起练起来！' }
+  ]).slice(0, 10)
+  document.getElementById('title').textContent = P.title || '认识一下这十位角色'
+  const tl = gsap.timeline({ paused: true, defaults: { ease: 'power3.out' } })
+  D.paper(document.body, { color: '#f4efe4', pattern: 'dots', size: 44 })
+
+  MG.delay((async () => {
+    const svg = document.getElementById('stage')
+    const R = D.rough(svg, { stroke: '#1d1a17', strokeWidth: 3, roughness: 1.2 })
+    D.writeText(tl, '#title', { at: 0.1, duration: 1 })
+    const grounds = [500, 1000]
+    grounds.forEach((y, r) => D.drawIn(tl, R.line(110, y, 1810, y + 2), { at: 0.15 + r * 0.2, duration: 0.7 }))
+    const META = ['name', 'act', 'text']
+    cast.forEach((c, k) => {
+      const row = Math.floor(k / 5)
+      const col = k % 5
+      const x = 250 + col * 355
+      const y = grounds[row]
+      const opt = { x, y, size: 360 }
+      for (const key of Object.keys(c)) if (!META.includes(key)) opt[key] = c[key]
+      const who = S.create(svg, opt)
+      // 从地面弹出来：整个人淡入 + 离地高度回落
+      const t = 0.5 + k * 0.2
+      tl.fromTo(who.root, { attr: { opacity: 0 } }, { attr: { opacity: 1 }, duration: 0.25, ease: 'none' }, t)
+      tl.fromTo(who.j, { lift: 40 }, { lift: 0, duration: 0.6, ease: 'bounce.out', immediateRender: true }, t)
+      const tag = document.createElement('div')
+      tag.className = 'tag'
+      tag.style.left = x + 'px'
+      tag.style.top = y + 10 + 'px'
+      tag.textContent = c.name || c.role || ''
+      document.body.appendChild(tag)
+      tl.from(tag, { opacity: 0, y: -10, duration: 0.35 }, t + 0.2)
+      // 每人一个小动作，错开出场
+      const a = 2.9 + k * 0.38
+      if (c.act === 'wave') who.wave(tl, { at: a, times: 2 })
+      else if (c.act === 'nod') who.nod(tl, { at: a, times: 2 })
+      else if (c.act === 'cheer') {
+        who.pose(tl, 'cheer', { at: a, duration: 0.35 })
+        who.face(tl, 'laugh', { at: a })
+        who.pose(tl, 'stand', { at: a + 1.3, duration: 0.4 })
+        who.face(tl, 'happy', { at: a + 1.3 })
+      } else if (c.act === 'think') {
+        who.pose(tl, 'think', { at: a, duration: 0.4 })
+        who.face(tl, 'think', { at: a })
+        who.pose(tl, 'stand', { at: a + 1.6, duration: 0.4 })
+        who.face(tl, 'happy', { at: a + 1.6 })
+      } else if (c.act === 'say' && c.text) who.say(tl, c.text, { at: a, duration: 2, size: 30, maxWidth: 300, side: col === 4 ? -1 : 1 })
+    })
+    // 手绘线条轻微抖动（和纸张背景一个味道）
+    D.boil(svg, { scale: 1.5 })
+    tl.to({}, { duration: 0.1 }, 8.4)
+    MG.add(tl)
+  })())
+</script>

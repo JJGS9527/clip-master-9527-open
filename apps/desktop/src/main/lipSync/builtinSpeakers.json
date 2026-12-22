@@ -1,0 +1,20 @@
+[
+  {
+    "id": "e7ae4c6419d7e2d314048b6051c8760e",
+    "name": "视频4 · 竖屏口播",
+    "personalized": true,
+    "pairedVoice": "视频4 · 自然女声",
+    "timing": { "delayMs": -130, "maxGap": 0.314 }
+  },
+  {
+    "id": "af14d71141b54ee19ec9738a8638010c",
+    "name": "视频33 · 横屏口播",
+    "personalized": false
+  },
+  {
+    "id": "9a63b70a6f1948fe876db42b9a755f3d",
+    "name": "发霉食物 · 竖屏数字人",
+    "depthHash": "2b827e255507ce22f83a7fee224db5e9dd550e2adc1a77bd602002d2299f929e",
+    "personalized": false
+  }
+]

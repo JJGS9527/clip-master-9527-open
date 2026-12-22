@@ -1,0 +1,717 @@
+<!--
+  示例：复古 80s 合成器浪潮 / VHS 风格片（1920×1080，7 秒）
+  技法：three.js 现场搭场景——自写着色器的流动霓虹网格地面（fwidth 抗锯齿 + 地平线雾 + 落日倒影）、
+        带切缝的渐变落日（切缝随时间下移）、低多边形线框山（重心坐标画线）、一排霓虹门框（镜头穿过）、
+        星空闪烁、电波圈从落日扩散；UnrealBloom 辉光 + 自写 VHS 后期（RGB 错位、跟踪噪声带、暗角）；
+        DOM 叠层：四层镀铬大字（厚度 / 金属面 / 扫光 / 高光边）、霓虹灯管手写体通电闪烁、CRT 开机线、颗粒、扫描线、播放时间码
+  改法：文案走 MG.params（title 主标题 / script 霓虹手写副标题 / kicker 顶部小字 / subtitle 底部一句）；配色改 :root 和 PAL
+  声音：开机故障声、穿门 flyby、标题砸下前的 riser + title-hit、扫光、灯管通电；配乐 tech（params.music = false 关掉）
+-->
+<style>
+  @font-face {
+    font-family: 'SW Sans';
+    src: url('kb-mg://lib/mg/styles/_shared/fonts/noto-sans-sc-900.woff2') format('woff2');
+    font-weight: 900;
+  }
+
+  @font-face {
+    font-family: 'SW Sans';
+    src: url('kb-mg://lib/mg/styles/_shared/fonts/noto-sans-sc-500.woff2') format('woff2');
+    font-weight: 500;
+  }
+
+  @font-face {
+    font-family: 'SW Script';
+    src: url('kb-mg://lib/mg/styles/_shared/fonts/mr-dafoe-400.woff') format('woff');
+  }
+
+  @font-face {
+    font-family: 'SW Wide';
+    src: url('kb-mg://lib/mg/styles/_shared/fonts/michroma-400.woff2') format('woff2');
+  }
+
+  @font-face {
+    font-family: 'SW Tape';
+    src: url('kb-mg://lib/mg/styles/_shared/fonts/vt323-400.woff2') format('woff2');
+  }
+
+  :root {
+    --pink: #ff3fd0;
+    --cyan: #5ff0ff;
+    --ink: #12031f;
+  }
+
+  #stage {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    background: #000;
+  }
+
+  #gl {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+
+  #shoot {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 260px;
+    height: 3px;
+    border-radius: 3px;
+    opacity: 0;
+    background: linear-gradient(90deg, rgba(255, 255, 255, 0), rgba(255, 200, 250, .9) 85%, #fff);
+    transform-origin: 100% 50%;
+  }
+
+  /* ── 标题组 ── */
+  #titleWrap {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 214px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+
+  #kicker {
+    display: flex;
+    align-items: center;
+    gap: 26px;
+    font: 400 29px/1 'SW Wide', 'SW Sans', sans-serif;
+    letter-spacing: .42em;
+    color: #bff8ff;
+    text-shadow: 0 0 10px rgba(95, 240, 255, .8);
+    margin-bottom: 26px;
+    white-space: nowrap;
+  }
+
+  #kicker i {
+    display: block;
+    width: 150px;
+    height: 2px;
+    background: linear-gradient(90deg, rgba(95, 240, 255, 0), var(--cyan));
+    box-shadow: 0 0 8px var(--cyan);
+  }
+
+  #kicker i:last-child {
+    transform: scaleX(-1);
+  }
+
+  #title {
+    position: relative;
+    transform: skewX(-9deg);
+  }
+
+  .t {
+    font: 900 var(--fs, 236px)/1.08 'SW Sans', sans-serif;
+    letter-spacing: .06em;
+    white-space: nowrap;
+    padding: 0 .1em;
+  }
+
+  .t+.t {
+    position: absolute;
+    left: 0;
+    top: 0;
+  }
+
+  .depth {
+    color: #2a0838;
+    text-shadow: 0 2px 0 #4a1260, 0 4px 0 #43105a, 0 6px 0 #3b0e52, 0 8px 0 #330c48, 0 10px 0 #2a0a3d, 0 12px 0 #220832, 0 14px 0 #1a0628,
+      0 18px 26px rgba(0, 0, 0, .65), 0 0 60px rgba(255, 63, 208, .55);
+  }
+
+  .face {
+    color: transparent;
+    -webkit-background-clip: text;
+    background-clip: text;
+    background-image: linear-gradient(180deg, #0f2a7a 0%, #3c8dff 14%, #9fe2ff 30%, #f4fdff 46%, #ffffff 49.5%, #250836 50.5%, #5a1d6e 56%, #c2416f 66%, #ff8a3d 78%, #ffd27e 90%, #fff3cf 100%);
+  }
+
+  .shine {
+    color: transparent;
+    -webkit-background-clip: text;
+    background-clip: text;
+    mix-blend-mode: screen;
+    background-image: linear-gradient(100deg, rgba(255, 255, 255, 0) 0 44%, rgba(255, 255, 255, .95) 49%, rgba(255, 255, 255, 0) 54%);
+    background-size: 280% 100%;
+    background-position: 120% 0;
+    background-repeat: no-repeat;
+  }
+
+  .edge {
+    color: transparent;
+    -webkit-text-stroke: 2.5px rgba(255, 255, 255, .85);
+    -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 42%, rgba(0, 0, 0, 0) 52%, rgba(0, 0, 0, 0) 80%, rgba(0, 0, 0, .9) 100%);
+  }
+
+  #flare {
+    position: absolute;
+    width: 220px;
+    height: 220px;
+    margin: -110px 0 0 -110px;
+    opacity: 0;
+    mix-blend-mode: screen;
+  }
+
+  #flare::before,
+  #flare::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    background: radial-gradient(closest-side, #fff, rgba(255, 220, 250, .6) 30%, rgba(255, 120, 230, 0));
+  }
+
+  #flare::before {
+    width: 220px;
+    height: 7px;
+    margin: -3.5px 0 0 -110px;
+  }
+
+  #flare::after {
+    width: 7px;
+    height: 220px;
+    margin: -110px 0 0 -3.5px;
+  }
+
+  #flare b {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 70px;
+    height: 70px;
+    margin: -35px;
+    border-radius: 50%;
+    background: radial-gradient(closest-side, #fff, rgba(255, 190, 245, .55) 40%, rgba(255, 90, 220, 0));
+  }
+
+  #script {
+    position: relative;
+    margin-top: -62px;
+    margin-left: 640px;
+    transform: rotate(-8deg);
+  }
+
+  .s {
+    font: 400 176px/1 'SW Script', cursive;
+    white-space: nowrap;
+    padding: 0 30px;
+  }
+
+  .s+.s {
+    position: absolute;
+    left: 0;
+    top: 0;
+  }
+
+  .s-off {
+    color: rgba(110, 20, 90, .55);
+    text-shadow: 0 0 2px rgba(0, 0, 0, .6);
+  }
+
+  .s-on {
+    color: #ffe9fb;
+    opacity: 0;
+    text-shadow: 0 0 4px #fff, 0 0 12px #ff8be6, 0 0 26px var(--pink), 0 0 52px var(--pink), 0 0 90px #b414ff;
+  }
+
+  #sub {
+    margin-top: 8px;
+    padding: 12px 34px;
+    font: 500 34px/1 'SW Sans', sans-serif;
+    letter-spacing: .2em;
+    color: #fff;
+    background: linear-gradient(90deg, rgba(20, 2, 30, 0), rgba(20, 2, 30, .62) 18%, rgba(20, 2, 30, .62) 82%, rgba(20, 2, 30, 0));
+    text-shadow: 0 0 12px rgba(255, 63, 208, .8), 0 2px 4px rgba(0, 0, 0, .8);
+    white-space: nowrap;
+  }
+
+  /* ── 叠层：闪白、开机线、颗粒、扫描线、录像带字 ── */
+  #flash {
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(ellipse at 50% 45%, #fff, #ffc6f2 45%, rgba(255, 120, 220, 0) 80%);
+    opacity: 0;
+    mix-blend-mode: screen;
+  }
+
+  #grain {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    mix-blend-mode: overlay;
+    opacity: .9;
+    image-rendering: auto;
+  }
+
+  #scan {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: repeating-linear-gradient(180deg, rgba(0, 0, 0, .22) 0 2px, rgba(0, 0, 0, 0) 2px 4px);
+    mix-blend-mode: multiply;
+  }
+
+  #power {
+    position: absolute;
+    inset: 0;
+    background: #000;
+  }
+
+  #powerLine {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 539px;
+    height: 3px;
+    background: #fff;
+    box-shadow: 0 0 30px #fff, 0 0 80px #ffb3f0;
+    transform: scaleX(0);
+  }
+
+  .tape {
+    position: absolute;
+    font: 400 54px/1 'SW Tape', monospace;
+    color: #f4f4f4;
+    letter-spacing: .06em;
+    text-shadow: 2px 0 0 rgba(255, 40, 80, .6), -2px 0 0 rgba(40, 200, 255, .6), 0 0 8px rgba(255, 255, 255, .35);
+  }
+</style>
+
+<div id="stage">
+  <canvas id="gl"></canvas>
+  <div id="shoot"></div>
+  <div id="titleWrap">
+    <div id="kicker"><i></i><span id="kickerText"></span><i></i></div>
+    <div id="title">
+      <div class="t depth"></div>
+      <div class="t face"></div>
+      <div class="t shine"></div>
+      <div class="t edge"></div>
+      <div id="flare"><b></b></div>
+    </div>
+    <div id="script">
+      <div class="s s-off"></div>
+      <div class="s s-on"></div>
+    </div>
+    <div id="sub"></div>
+  </div>
+  <div id="flash"></div>
+  <canvas id="grain" width="480" height="270"></canvas>
+  <div id="scan"></div>
+  <div class="tape" id="play" style="left:96px;top:76px">PLAY ▶</div>
+  <div class="tape" id="ch" style="right:96px;top:76px">CH 03</div>
+  <div class="tape" id="tc" style="right:96px;bottom:70px;font-size:44px">SP 0:00:00</div>
+  <div id="power">
+    <div id="powerLine"></div>
+  </div>
+</div>
+
+<script src="kb-mg://lib/gsap/dist/gsap.min.js"></script>
+<script type="module">
+  import * as THREE from 'three'
+  import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js'
+  import { RenderPass } from 'three/addons/postprocessing/RenderPass.js'
+  import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
+  import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js'
+  import { OutputPass } from 'three/addons/postprocessing/OutputPass.js'
+
+  const P = MG.params
+  const W = MG.config.width, H = MG.config.height, D = MG.config.duration, FPS = MG.config.fps
+  const $ = (s) => document.querySelector(s)
+  const rnd = MG.random(MG.config.seed || 7)
+
+  // ── 文案 ──
+  const title = P.title || '夜行电台'
+  document.querySelectorAll('.t').forEach((el) => (el.textContent = title))
+  // 主标题按字数缩字号：4 个字 236px，字多了按比例缩，最小 120px
+  const fs = Math.max(120, Math.min(252, Math.floor(1560 / Math.max(1, [...title].length) / 1.12)))
+  $('#title').style.setProperty('--fs', fs + 'px')
+  document.querySelectorAll('.s').forEach((el) => (el.textContent = P.script || 'Night FM'))
+  $('#kickerText').textContent = P.kicker || 'FM 88.6 · 午夜频道 · STEREO'
+  $('#sub').textContent = P.subtitle || '每晚 23:00，陪你开过整座城'
+
+  // ── three 场景 ──
+  const PAL = {
+    line: '#ff2bd6', line2: '#5ff0ff', base: '#0a0114', haze: '#5c0c4a', skyTop: '#030008', skyMid: '#1d0640', skyLow: '#4a0b5c', skyHor: '#d1307e',
+    mtnFill: '#140629', mtnLow: '#ff3cc7', mtnHigh: '#45e6ff'
+  }
+  const C = (h) => new THREE.Color(h)
+  const renderer = new THREE.WebGLRenderer({ canvas: $('#gl'), antialias: true })
+  renderer.setPixelRatio(1)
+  renderer.setSize(W, H, false)
+  renderer.toneMapping = THREE.NoToneMapping
+  renderer.outputColorSpace = THREE.SRGBColorSpace
+  const scene = new THREE.Scene()
+  const camera = new THREE.PerspectiveCamera(50, W / H, 0.1, 2000)
+
+  // 天空：跟着相机走的大球，按视线高度上色
+  const sky = new THREE.Mesh(
+    new THREE.SphereGeometry(900, 48, 24),
+    new THREE.ShaderMaterial({
+      side: THREE.BackSide, depthWrite: false,
+      uniforms: { uTop: { value: C(PAL.skyTop) }, uMid: { value: C(PAL.skyMid) }, uLow: { value: C(PAL.skyLow) }, uHor: { value: C(PAL.skyHor) } },
+      vertexShader: `varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
+      fragmentShader: `uniform vec3 uTop,uMid,uLow,uHor; varying vec3 vDir;
+        void main(){ float h = vDir.y;
+          vec3 c = mix(uLow, uMid, smoothstep(0.02, 0.16, h));
+          c = mix(c, uTop, smoothstep(0.14, 0.5, h));
+          c = mix(c, uHor, exp(-abs(h) * 46.0) * 0.6);
+          gl_FragColor = vec4(c, 1.0); }`
+    })
+  )
+  sky.renderOrder = -10
+  scene.add(sky)
+
+  // 星星：固定在天球上，各自闪
+  const starN = 520
+  const sp = new Float32Array(starN * 3), sa = new Float32Array(starN * 2)
+  for (let i = 0; i < starN; i++) {
+    const az = rnd() * Math.PI * 2, el = 0.09 + Math.pow(rnd(), 0.8) * 1.2
+    sp[i * 3] = Math.cos(az) * Math.cos(el) * 800
+    sp[i * 3 + 1] = Math.sin(el) * 800
+    sp[i * 3 + 2] = Math.sin(az) * Math.cos(el) * 800
+    sa[i * 2] = rnd() * 6.28
+    sa[i * 2 + 1] = 1 + rnd() * 2.6
+  }
+  const starGeo = new THREE.BufferGeometry()
+  starGeo.setAttribute('position', new THREE.BufferAttribute(sp, 3))
+  starGeo.setAttribute('aStar', new THREE.BufferAttribute(sa, 2))
+  const starMat = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    uniforms: { uTime: { value: 0 } },
+    vertexShader: `attribute vec2 aStar; uniform float uTime; varying float vA;
+      void main(){ vA = 0.45 + 0.55 * sin(uTime * (1.2 + aStar.y) + aStar.x); vA *= smoothstep(0.0, 160.0, position.y);
+        gl_PointSize = aStar.y * 1.6; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
+    fragmentShader: `varying float vA; void main(){ vec2 q = gl_PointCoord - 0.5; float d = length(q); gl_FragColor = vec4(vec3(1.0,0.9,1.0) * vA * smoothstep(0.5, 0.0, d), 1.0); }`
+  })
+  const stars = new THREE.Points(starGeo, starMat)
+  stars.renderOrder = -9
+  scene.add(stars)
+
+  // 落日（远在天边，跟着相机走）+ 背后的光晕和电波圈
+  const SUN_R = 84
+  const sunMat = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false,
+    uniforms: { uTime: { value: 0 } },
+    vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
+    fragmentShader: `uniform float uTime; varying vec2 vUv;
+      void main(){ vec2 p = vUv * 2.0 - 1.0; float r = length(p);
+        float fw = fwidth(r); float disc = 1.0 - smoothstep(1.0 - fw * 1.5, 1.0, r);
+        vec3 top = uTop, mid = uMid, bot = uBot;
+        vec3 c = mix(bot, mid, smoothstep(-0.85, 0.1, p.y)); c = mix(c, top, smoothstep(0.1, 0.9, p.y));
+        // 切缝：下半部分一条条横缝，越往下越宽，整体缓慢下移
+        float k = clamp((0.38 - p.y) / 1.3, 0.0, 1.0);
+        float ph = fract((p.y + uTime * 0.05) * 7.0);
+        float gap = mix(0.06, 0.72, k) * step(p.y, 0.38);
+        float f8 = fwidth(ph) * 1.2;
+        float cut = smoothstep(gap + f8, gap, ph) * step(0.001, gap);
+        float a = disc * (1.0 - cut);
+        gl_FragColor = vec4(c, a); }`
+  })
+  sunMat.uniforms.uTop = { value: C('#fff07a') }
+  sunMat.uniforms.uMid = { value: C('#ff9433') }
+  sunMat.uniforms.uBot = { value: C('#ff2477') }
+  sunMat.fragmentShader = 'uniform vec3 uTop, uMid, uBot;\n' + sunMat.fragmentShader
+  const sun = new THREE.Mesh(new THREE.PlaneGeometry(SUN_R * 2, SUN_R * 2), sunMat)
+  sun.renderOrder = -6
+  scene.add(sun)
+  const glowMat = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    uniforms: { uRings: { value: new THREE.Vector4(9, 9, 9, 9) }, uRingA: { value: new THREE.Vector4(0, 0, 0, 0) }, uGlow: { value: 1 } },
+    vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
+    fragmentShader: `uniform vec4 uRings, uRingA; uniform float uGlow; varying vec2 vUv;
+      void main(){ vec2 p = (vUv * 2.0 - 1.0) * 4.0; float r = length(p);
+        vec3 c = vec3(0.62, 0.02, 0.42) * exp(-max(r - 1.0, 0.0) * 2.2) * 0.26 * uGlow + vec3(0.9, 0.12, 0.3) * exp(-max(r - 0.97, 0.0) * 9.0) * 0.1 * uGlow;
+        for (int i = 0; i < 4; i++) { float d = abs(r - uRings[i]); c += vec3(0.3, 0.7, 1.0) * uRingA[i] * (smoothstep(0.03, 0.0, d) * 0.8 + exp(-d * 22.0) * 0.18); }
+        c *= smoothstep(4.0, 2.6, r);
+        gl_FragColor = vec4(c, 1.0); }`
+  })
+  const glow = new THREE.Mesh(new THREE.PlaneGeometry(SUN_R * 8, SUN_R * 8), glowMat)
+  glow.renderOrder = -7
+  scene.add(glow)
+
+  // 地面：自写网格着色器（按世界坐标画线，相机往前走线就往后流）
+  const floorMat = new THREE.ShaderMaterial({
+    uniforms: { uLine: { value: C(PAL.line) }, uBase: { value: C(PAL.base) }, uHaze: { value: C(PAL.haze) }, uCam: { value: new THREE.Vector3() }, uBoost: { value: 1 }, uSun: { value: 1 } },
+    vertexShader: `varying vec3 vW; void main(){ vec4 w = modelMatrix * vec4(position,1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
+    fragmentShader: `uniform vec3 uLine, uBase, uHaze, uCam; uniform float uBoost, uSun; varying vec3 vW;
+      void main(){ float cell = 4.0; vec2 p = vW.xz / cell; vec2 fw = fwidth(p);
+        vec2 d = abs(fract(p - 0.5) - 0.5);
+        vec2 px = d / max(fw, vec2(1e-5));
+        float core = 1.0 - clamp(min(px.x, px.y) - 0.6, 0.0, 1.0);
+        vec2 dw = d * cell; float g = exp(-min(dw.x, dw.y) * 2.6);
+        float dist = length(vW.xz - uCam.xz);
+        float aa = clamp(1.3 - max(fw.x, fw.y) * 2.8, 0.0, 1.0);
+        float near = smoothstep(260.0, 30.0, dist);
+        vec3 c = uBase + uLine * (core * (1.2 + near * 1.1) + g * 0.22) * aa * uBoost;
+        // 落日在地面上的倒影：正中一条竖向的粉光，越远越亮
+        float refl = exp(-pow(vW.x / (4.0 + dist * 0.05), 2.0)) * smoothstep(20.0, 300.0, dist);
+        c += vec3(0.9, 0.12, 0.42) * refl * 0.28 * uSun;
+        c = mix(c, uHaze, smoothstep(160.0, 440.0, dist) * 0.5);
+        gl_FragColor = vec4(c, 1.0); }`
+  })
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(900, 900), floorMat)
+  floor.rotation.x = -Math.PI / 2
+  scene.add(floor)
+
+  // 低多边形线框山：两侧各一片，中间留出山谷看落日。非索引几何 + 重心坐标，线在着色器里画（抗锯齿、带渐变）
+  function noise2(seed) {
+    const r = MG.random(seed), g = []
+    for (let i = 0; i < 256; i++) g.push(r())
+    const at = (x, y) => g[((x * 73856093) ^ (y * 19349663)) & 255]
+    return (x, y) => {
+      const xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi
+      const sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy)
+      const a = at(xi, yi), b = at(xi + 1, yi), c = at(xi, yi + 1), d = at(xi + 1, yi + 1)
+      return a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy
+    }
+  }
+  const nz = noise2(11)
+  function mountains(side) {
+    const cols = 26, rows = 12, x0 = side < 0 ? -230 : 16, x1 = side < 0 ? -16 : 230, z0 = -210, z1 = -330
+    const hgt = (i, j) => {
+      const x = x0 + ((x1 - x0) * i) / cols, z = z0 + ((z1 - z0) * j) / rows
+      const ax = Math.abs(x)
+      const ridge = Math.min(1, Math.max(0, (ax - 18) / 60)) * (0.75 + 0.5 * Math.min(1, ax / 160))
+      const back = 0.55 + 0.45 * Math.sin((j / rows) * Math.PI)
+      const n = nz(x * 0.035, z * 0.05) * 0.65 + nz(x * 0.09 + 5, z * 0.11) * 0.35
+      const edgeZ = j === 0 || j === rows ? 0 : 1
+      return { x, z, y: Math.max(0, ridge * back * (8 + n * 34) * edgeZ - (i === 0 || i === cols ? 6 : 0)) }
+    }
+    const V = []
+    for (let j = 0; j <= rows; j++) { const row = []; for (let i = 0; i <= cols; i++) row.push(hgt(i, j)); V.push(row) }
+    const pos = [], bar = [], hh = []
+    const tri = (a, b, c) => { for (const [v, bc] of [[a, [1, 0, 0]], [b, [0, 1, 0]], [c, [0, 0, 1]]]) { pos.push(v.x, v.y, v.z); bar.push(...bc); hh.push(v.y) } }
+    for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+      const a = V[j][i], b = V[j][i + 1], c = V[j + 1][i], d = V[j + 1][i + 1]
+      if ((i + j) % 2) { tri(a, b, d); tri(a, d, c) } else { tri(a, b, c); tri(b, d, c) }
+    }
+    const g = new THREE.BufferGeometry()
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+    g.setAttribute('aBar', new THREE.Float32BufferAttribute(bar, 3))
+    g.setAttribute('aH', new THREE.Float32BufferAttribute(hh, 1))
+    return g
+  }
+  const mtnMat = new THREE.ShaderMaterial({
+    uniforms: { uFill: { value: C(PAL.mtnFill) }, uLow: { value: C(PAL.mtnLow) }, uHigh: { value: C(PAL.mtnHigh) }, uHaze: { value: C(PAL.haze) }, uCam: { value: new THREE.Vector3() }, uWire: { value: 0 } },
+    vertexShader: `attribute vec3 aBar; attribute float aH; varying vec3 vBar; varying float vH; varying vec3 vW;
+      void main(){ vBar = aBar; vH = aH; vec4 w = modelMatrix * vec4(position,1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
+    fragmentShader: `uniform vec3 uFill, uLow, uHigh, uHaze, uCam; uniform float uWire; varying vec3 vBar; varying float vH; varying vec3 vW;
+      void main(){ vec3 fw = fwidth(vBar); vec3 e = smoothstep(vec3(0.0), fw * 1.3, vBar); float edge = 1.0 - min(min(e.x, e.y), e.z);
+        float k = clamp(vH / 30.0, 0.0, 1.0);
+        vec3 line = mix(uLow, uHigh, smoothstep(0.15, 0.75, k));
+        vec3 fill = uFill * (0.7 + k * 0.6);
+        vec3 c = mix(fill, line * 1.25, edge * uWire);
+        float dist = length(vW.xz - uCam.xz);
+        c = mix(c, uHaze * 0.55, smoothstep(140.0, 420.0, dist) * 0.55);
+        gl_FragColor = vec4(c, 1.0); }`
+  })
+  scene.add(new THREE.Mesh(mountains(-1), mtnMat), new THREE.Mesh(mountains(1), mtnMat))
+
+  // 霓虹门框：圆角拱门的管子，青粉交替，镜头一扇扇穿过去
+  function arch(w, h, r) {
+    const path = new THREE.CurvePath()
+    const v = (x, y) => new THREE.Vector3(x, y, 0)
+    path.add(new THREE.LineCurve3(v(-w / 2, -0.2), v(-w / 2, h - r)))
+    path.add(new THREE.QuadraticBezierCurve3(v(-w / 2, h - r), v(-w / 2, h), v(-w / 2 + r, h)))
+    path.add(new THREE.LineCurve3(v(-w / 2 + r, h), v(w / 2 - r, h)))
+    path.add(new THREE.QuadraticBezierCurve3(v(w / 2 - r, h), v(w / 2, h), v(w / 2, h - r)))
+    path.add(new THREE.LineCurve3(v(w / 2, h - r), v(w / 2, -0.2)))
+    return new THREE.TubeGeometry(path, 160, 0.11, 10, false)
+  }
+  const GATES = [-8, -20, -32, -44, -56]
+  const gateGeo = arch(10, 5.6, 1.4)
+  const gates = GATES.map((z, i) => {
+    const col = C(i % 2 ? PAL.line : PAL.line2).multiplyScalar(1.5)
+    const m = new THREE.Mesh(gateGeo, new THREE.MeshBasicMaterial({ color: col, transparent: true }))
+    m.position.set(0, 0, z)
+    scene.add(m)
+    return m
+  })
+
+  // 贴地的光尘：散在路两边，镜头往前走时从身边掠过
+  const dustN = 340, dp = new Float32Array(dustN * 3), dc = new Float32Array(dustN * 3)
+  for (let i = 0; i < dustN; i++) {
+    const sideX = (rnd() < 0.5 ? -1 : 1) * (6.5 + rnd() * 40)
+    dp.set([sideX, 0.15 + rnd() * 1.6, 6 - rnd() * 200], i * 3)
+    const c = C(rnd() < 0.55 ? PAL.line : PAL.line2)
+    dc.set([c.r, c.g, c.b], i * 3)
+  }
+  const dustGeo = new THREE.BufferGeometry()
+  dustGeo.setAttribute('position', new THREE.BufferAttribute(dp, 3))
+  dustGeo.setAttribute('color', new THREE.BufferAttribute(dc, 3))
+  const dust = new THREE.Points(dustGeo, new THREE.PointsMaterial({ size: 0.16, vertexColors: true, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }))
+  scene.add(dust)
+
+  // 后期：辉光 → 输出色彩空间 → 录像带（RGB 错位、跟踪噪声带、暗角）
+  const composer = new EffectComposer(renderer)
+  composer.setPixelRatio(1)
+  composer.setSize(W, H)
+  composer.addPass(new RenderPass(scene, camera))
+  const bloom = new UnrealBloomPass(new THREE.Vector2(W, H), 0.42, 0.32, 0.58)
+  composer.addPass(bloom)
+  composer.addPass(new OutputPass())
+  const vhs = new ShaderPass({
+    uniforms: { tDiffuse: { value: null }, uShift: { value: 0.0012 }, uBandY: { value: 0.8 }, uBand: { value: 0.3 }, uFrame: { value: 0 }, uVig: { value: 0.75 } },
+    vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
+    fragmentShader: `uniform sampler2D tDiffuse; uniform float uShift, uBandY, uBand, uFrame, uVig; varying vec2 vUv;
+      float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+      void main(){ vec2 uv = vUv; float band = exp(-pow((uv.y - uBandY) * 16.0, 2.0)) * uBand;
+        float row = floor(uv.y * 360.0);
+        uv.x += (hash(vec2(row, uFrame)) - 0.5) * 0.018 * band;
+        float s = uShift * (1.0 + band * 4.0);
+        vec3 c = vec3(texture2D(tDiffuse, uv + vec2(s, 0.0)).r, texture2D(tDiffuse, uv).g, texture2D(tDiffuse, uv - vec2(s, 0.0)).b);
+        c += band * 0.07 * hash(vec2(row * 1.7, uFrame + 3.0));
+        vec2 q = vUv - 0.5; c *= 1.0 - dot(q, q) * uVig;
+        gl_FragColor = vec4(c, 1.0); }`
+  })
+  composer.addPass(vhs)
+
+  // ── 镜头：低空高速穿门 → 减速、抬升、仰起看落日 → 定版缓推 ──
+  const sstep = (a, b, t) => { const u = Math.min(1, Math.max(0, (t - a) / (b - a))); return u * u * (3 - 2 * u) }
+  function travel(t) {
+    const t1 = 2.15, t2 = 3.8, v0 = 24, v1 = 1.1
+    if (t <= t1) return v0 * t
+    if (t <= t2) { const u = (t - t1) / (t2 - t1); return v0 * t1 + (t2 - t1) * (v0 * u + (v1 - v0) * (u ** 3 - u ** 4 / 2)) }
+    return v0 * t1 + (t2 - t1) * (v0 + (v1 - v0) * 0.5) + v1 * (t - t2)
+  }
+  const fx = { glitch: 0, boost: 1, wire: 0, ringT: [] }
+  for (let k = 0; k < 8; k++) fx.ringT.push(3.35 + k * 0.5)
+
+  MG.onRender((t, f) => {
+    const z = -travel(t)
+    const rise = sstep(1.9, 3.9, t)
+    const camY = 1.25 + rise * 2.4
+    const sway = Math.sin(t * 1.7) * 0.35 * (1 - rise)
+    camera.position.set(sway, camY, z)
+    camera.up.set(Math.sin(t * 1.3) * 0.025 * (1 - rise), 1, 0).normalize()
+    camera.lookAt(sway * 0.4, camY + 0.4 + rise * 5.6, z - 60)
+    camera.updateMatrixWorld()
+    sky.position.copy(camera.position)
+    stars.position.copy(camera.position)
+    starMat.uniforms.uTime.value = t
+    // 落日：从地平线下升起
+    const sunY = -14 + sstep(0.8, 4.0, t) * 52
+    sun.position.set(0, sunY, z - 380)
+    glow.position.set(0, sunY, z - 381)
+    sunMat.uniforms.uTime.value = t
+    // 电波圈：落日之后每半拍往外扩一圈
+    const rr = [9, 9, 9, 9], ra = [0, 0, 0, 0]
+    let n = 0
+    for (let k = fx.ringT.length - 1; k >= 0 && n < 4; k--) {
+      const age = t - fx.ringT[k]
+      if (age < 0 || age > 1.7) continue
+      rr[n] = 1.02 + age * 1.45
+      ra[n] = 0.55 * (1 - age / 1.7) * sstep(3.3, 3.6, t)
+      n++
+    }
+    glowMat.uniforms.uRings.value.set(...rr)
+    glowMat.uniforms.uRingA.value.set(...ra)
+    floor.position.set(camera.position.x, 0, z - 300)
+    floorMat.uniforms.uCam.value.copy(camera.position)
+    floorMat.uniforms.uBoost.value = fx.boost
+    floorMat.uniforms.uSun.value = sstep(1.2, 4, t)
+    mtnMat.uniforms.uCam.value.copy(camera.position)
+    mtnMat.uniforms.uWire.value = fx.wire
+    // 门框：快穿过时微微闪一下
+    gates.forEach((g, i) => { const dz = z - GATES[i]; g.material.opacity = dz < -1.5 ? 0 : 1; g.scale.y = 1 })
+    // 录像带
+    vhs.uniforms.uFrame.value = f
+    vhs.uniforms.uShift.value = 0.0011 + fx.glitch * 0.006
+    vhs.uniforms.uBand.value = 0.18 + fx.glitch * 0.9
+    vhs.uniforms.uBandY.value = 1.1 - ((t * 0.21) % 1.3)
+    composer.render()
+    drawGrain(f, t)
+    const sec = Math.floor(f / FPS)
+    $('#tc').textContent = `SP 0:00:${String(sec).padStart(2, '0')}`
+  })
+
+  // 颗粒：每帧一张新的噪点（按帧号播种，可复现）
+  const gctx = $('#grain').getContext('2d')
+  const gimg = gctx.createImageData(480, 270)
+  function drawGrain(f, t) {
+    const r = MG.random(1000 + f)
+    const a = gimg.data
+    const heavy = 1 - sstep(0.25, 1.1, t)
+    for (let i = 0; i < a.length; i += 4) {
+      const v = r() * 255
+      a[i] = a[i + 1] = a[i + 2] = v
+      a[i + 3] = 26 + heavy * 200
+    }
+    gctx.putImageData(gimg, 0, 0)
+  }
+
+  // ── 时间线 ──
+  const tl = gsap.timeline({ paused: true, defaults: { ease: 'power3.out' } })
+  // 0–0.5s CRT 开机：一道白线拉开 → 画面张开
+  tl.to('#powerLine', { scaleX: 1, duration: 0.14, ease: 'power2.out' }, 0.02)
+    .fromTo('#power', { clipPath: 'inset(0% 0% 0% 0%)' }, { clipPath: 'inset(50% 0% 50% 0%)', duration: 0.24, ease: 'expo.out', immediateRender: false }, 0.16)
+    .to('#powerLine', { opacity: 0, duration: 0.2 }, 0.22)
+    .fromTo(fx, { glitch: 1 }, { glitch: 0, duration: 0.9, ease: 'power2.out' }, 0.16)
+    .fromTo(fx, { wire: 0 }, { wire: 1, duration: 1.4, ease: 'power1.inOut' }, 0.5)
+  // 录像带角标
+  tl.fromTo('#play', { opacity: 0 }, { opacity: 1, duration: 0.05 }, 0.35)
+    .to('#play', { opacity: 0, duration: 0.3 }, 2.7)
+    .fromTo(['#ch', '#tc'], { opacity: 0 }, { opacity: 0.85, duration: 0.05 }, 0.35)
+    .to('#ch', { opacity: 0, duration: 0.3 }, 2.7)
+  // 1.2s 一颗流星划过左上
+  tl.set('#shoot', { x: 420, y: 150, rotate: 162, opacity: 0 }, 0)
+    .to('#shoot', { opacity: 1, duration: 0.08 }, 1.25)
+    .to('#shoot', { x: 180, y: 240, duration: 0.55, ease: 'power1.in' }, 1.25)
+    .to('#shoot', { opacity: 0, duration: 0.2 }, 1.6)
+
+  // 3.3s 标题：镀铬大字砸进来 + 闪白 + 故障 + 扫光 + 星芒
+  const T0 = 3.3
+  tl.fromTo('#title', { scale: 2.3, opacity: 0, filter: 'blur(18px)' }, { scale: 1, opacity: 1, filter: 'blur(0px)', duration: 0.42, ease: 'expo.out' }, T0 - 0.18)
+    .fromTo('#flash', { opacity: 0.85 }, { opacity: 0, duration: 0.5, ease: 'power2.out', immediateRender: false }, T0)
+    .to(fx, { glitch: 0.8, duration: 0.04 }, T0)
+    .to(fx, { glitch: 0, duration: 0.45, ease: 'power2.out' }, T0 + 0.05)
+    .fromTo(fx, { boost: 1 }, { boost: 1.9, duration: 0.06, yoyo: true, repeat: 1, ease: 'none', immediateRender: false }, T0)
+    .fromTo('#gl', { x: 0, y: 0 }, { keyframes: [{ x: -10, y: 6 }, { x: 8, y: -5 }, { x: -4, y: 3 }, { x: 0, y: 0 }], duration: 0.28, ease: 'none', immediateRender: false }, T0)
+    .fromTo('.shine', { backgroundPosition: '120% 0' }, { backgroundPosition: '-20% 0', duration: 0.9, ease: 'power2.inOut', immediateRender: false }, T0 + 0.3)
+    .fromTo('.shine', { backgroundPosition: '120% 0' }, { backgroundPosition: '-20% 0', duration: 0.9, ease: 'power2.inOut', immediateRender: false }, T0 + 2.6)
+  // 星芒挂在最后一个字的右上角
+  tl.set('#flare', { left: '93%', top: '16%' }, 0)
+    .fromTo('#flare', { opacity: 0, scale: 0.2, rotate: -30 }, { opacity: 1, scale: 1, rotate: 15, duration: 0.35, ease: 'back.out(2)' }, T0 + 0.75)
+    .to('#flare', { opacity: 0, scale: 0.4, rotate: 45, duration: 0.5, ease: 'power2.in' }, T0 + 1.25)
+    .set('#flare', { left: '9%', top: '78%' }, T0 + 1.8)
+    .fromTo('#flare', { opacity: 0, scale: 0.2, rotate: 0 }, { opacity: 0.9, scale: 0.8, rotate: 30, duration: 0.35, ease: 'back.out(2)', immediateRender: false }, T0 + 2.9)
+    .to('#flare', { opacity: 0, scale: 0.3, duration: 0.4, ease: 'power2.in' }, T0 + 3.3)
+  // 霓虹手写体：先露出没通电的灯管，再一闪一闪亮起来
+  tl.fromTo('#script', { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: 0.4 }, T0 + 0.3)
+  const S = T0 + 0.75
+    ;[[0, 1], [0.05, 0.1], [0.11, 0.85], [0.16, 0.2], [0.24, 1], [0.3, 0.55], [0.36, 1]].forEach(([dt, v]) => tl.set('.s-on', { opacity: v }, S + dt))
+  tl.to('.s-off', { opacity: 0.25, duration: 0.2 }, S + 0.3)
+  // 顶部小字 + 底部一句
+  tl.from('#kicker i', { scaleX: 0, duration: 0.6, ease: 'expo.out', stagger: 0 }, T0 + 1.1)
+    .from('#kickerText', { opacity: 0, letterSpacing: '.7em', duration: 0.7, ease: 'power3.out' }, T0 + 1.1)
+    .from('#sub', { opacity: 0, y: 24, duration: 0.6 }, T0 + 1.4)
+  // 定版：标题慢慢呼吸、整体缓推
+  tl.fromTo('#titleWrap', { scale: 1 }, { scale: 1.035, duration: D - T0, ease: 'sine.inOut' }, T0)
+  // 收尾前一次小故障
+  tl.to(fx, { glitch: 0.55, duration: 0.03 }, 5.95).to(fx, { glitch: 0, duration: 0.25 }, 5.99)
+    .fromTo('#title', { x: 0 }, { keyframes: [{ x: 14 }, { x: -9 }, { x: 0 }], duration: 0.12, ease: 'none', immediateRender: false }, 5.95)
+
+  // ── 声音 ──
+  MG.sfx('glitch', { at: 0.16, gain: -8 })
+  GATES.forEach((gz, i) => { const tt = -gz / 24; MG.sfx('flyby', { at: tt, gain: -11, pan: i % 2 ? 0.35 : -0.35 }) })
+  MG.sfx('riser', { at: T0, dur: 1.4, gain: -9 })
+  MG.sfx('title-hit', { at: T0, gain: -2 })
+  MG.sfx('light-sweep', { at: T0 + 0.75, gain: -10 })
+  MG.sfx('sparkle', { at: T0 + 0.8, gain: -12 })
+  MG.sfx('glitch', { at: S, gain: -15 })
+  MG.sfx('toggle', { at: S + 0.24, gain: -10 })
+  MG.sfx('reveal', { at: T0 + 1.4, gain: -12 })
+  MG.sfx('glitch-cut', { at: 5.95, gain: -14 })
+  if (P.music !== false) MG.music({ style: P.musicStyle || 'tech', gain: -4 })
+
+  MG.add(tl)
+</script>

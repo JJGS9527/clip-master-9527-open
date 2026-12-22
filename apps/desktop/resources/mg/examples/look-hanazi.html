@@ -1,0 +1,498 @@
+<!--
+  示例：综艺花字竖屏片 · 干饭日记（1080×1920，8 秒，三段）
+  技法：
+    吉祥物是现画的 SVG 柴犬（深棕粗描边 + 平涂 + 白色「麻吕眉」、腮红、红色小方巾），四套表情（眯眼笑 / 睁眼张嘴 / 豆豆眼波浪嘴 + 额头黑线 / 大白眼 O 嘴）按段切换，
+    全程呼吸、摇尾巴、眨眼、抖耳朵；
+    花字是 SVG 文字叠 4–5 层：最底一层深色往下错开当厚度，再一层深色粗描边、一层彩色描边、一层白色细描边，最上面渐变填充；描边都用圆角连接，
+    每个字单独旋转、错位、缩放，逐字弹出；
+    第一段 暖色圆点底 + 地面影子 + 狗碗贴纸，「（小声）正在营业」逐字打出，主花字「今日份开心」逐字弹跳 + 星星闪；
+    第二段 镜头推到脸上、整体压一层冷色暗角，表情变豆豆眼 + 黑线，三个彩色问号依次弹出、汗珠往下滑，竖排花字「空气突然安静」逐字落下；
+    第三段 白闪切到粉黄放射背景（慢慢转）+ 撕纸边相框，吉祥物震惊抖动，爆炸贴纸上砸下红色「震惊!!」并震屏，
+    右上角「干饭指数」仪表贴纸指针一路甩到爆表并抖，最后红色印章砸下；全程左上角骨头形节目标 + 期数。
+  改法：文案走 MG.params（见 scene.json：brand / ep / whisper / whisper2 / title / quiet / shock / gauge / gaugeLow / gaugeHigh / burst / stamp 两行）；
+        花字超宽时按宽度自动缩小。
+  声音：吉祥物 pop、节目标 whoosh-soft、小声 typewriter、狗碗 bubble、花字逐字 pop + sparkle、推镜 zoom、问号 bubble 串、汗珠 drop、
+        白闪 boom、震惊 punch + title-hit、仪表 swipe + number-roll + warning、印章 stamp、收尾 ta-da；配乐 playful（params.music = false 关掉）
+-->
+<style>
+  @font-face { font-family: 'HZ'; src: url('kb-mg://lib/mg/styles/_shared/fonts/douyin-sans-700.ttf') format('truetype'); font-weight: 700; }
+  @font-face { font-family: 'HZ Cute'; src: url('kb-mg://lib/mg/styles/_shared/fonts/zcool-kuaile-400.woff2') format('woff2'); }
+  @font-face { font-family: 'HZ Num'; src: url('kb-mg://lib/mg/styles/_shared/fonts/poppins-900.woff2') format('woff2'); font-weight: 900; }
+  :root { --ink: #3a2416; --pink: #ff4f8b; --yel: #ffd34d; --blue: #4f8dff; --cream: #fff4e4; }
+  #stage { position: absolute; inset: 0; overflow: hidden; background: #ffe2cc; }
+  #bgA { position: absolute; inset: 0;
+    background:
+      radial-gradient(ellipse 70% 42% at 50% 46%, rgba(255, 255, 255, .85), rgba(255, 255, 255, 0) 70%),
+      linear-gradient(180deg, #ffe9d4 0%, #ffd6c8 62%, #ffc7b8 100%); }
+  #dots { position: absolute; inset: -80px; background-image: radial-gradient(circle, rgba(255, 255, 255, .6) 7px, transparent 8px); background-size: 72px 72px; opacity: .75; }
+  #tint { position: absolute; inset: 0; opacity: 0; background: radial-gradient(ellipse 75% 60% at 52% 48%, rgba(70, 90, 150, .12), rgba(25, 32, 70, .62)); }
+  #grain { position: absolute; inset: 0; opacity: .06; pointer-events: none;
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='240' height='240'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0'/></filter><rect width='240' height='240' filter='url(%23n)'/></svg>"); }
+  #flash { position: absolute; inset: 0; background: #fff; opacity: 0; }
+  svg.l { position: absolute; left: 0; top: 0; overflow: visible; }
+  #bgC { opacity: 0; }
+</style>
+
+<div id="stage">
+  <div id="bgA"><div id="dots"></div></div>
+  <svg class="l" id="bgC" width="1080" height="1920" viewBox="0 0 1080 1920">
+    <defs>
+      <radialGradient id="glowC" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#fff" stop-opacity=".9" /><stop offset=".45" stop-color="#fff" stop-opacity=".35" /><stop offset="1" stop-color="#fff" stop-opacity="0" /></radialGradient>
+    </defs>
+    <rect width="1080" height="1920" fill="#ffd34d" />
+    <g id="rays"></g>
+    <circle cx="540" cy="900" r="620" fill="url(#glowC)" />
+  </svg>
+  <svg class="l" id="sc" width="1080" height="1920" viewBox="0 0 1080 1920">
+    <defs>
+      <clipPath id="headClip"><path d="M-270,20 C-270,-150 -150,-230 0,-230 C150,-230 270,-150 270,20 C270,170 150,232 0,232 C-150,232 -270,170 -270,20 Z" /></clipPath>
+      <clipPath id="bodyClip"><path d="M-190,160 C-240,320 -250,520 -170,600 C-100,650 100,650 170,600 C250,520 240,320 190,160 Z" /></clipPath>
+      <linearGradient id="gloomG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4b5fc8" stop-opacity=".75" /><stop offset="1" stop-color="#4b5fc8" stop-opacity="0" /></linearGradient>
+      <pattern id="halftone" width="26" height="26" patternUnits="userSpaceOnUse" patternTransform="rotate(30)"><circle cx="13" cy="13" r="4.5" fill="#ffb3cc" opacity=".55" /></pattern>
+      <filter id="soft" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="14" stdDeviation="10" flood-color="#3a2416" flood-opacity=".22" /></filter>
+    </defs>
+    <g id="cam">
+      <g id="frameC" opacity="0"></g>
+      <ellipse id="floor" cx="540" cy="1372" rx="290" ry="36" fill="#b8654a" opacity=".2" />
+      <g id="bowl" transform="translate(872,1318)"><g id="bowlPop">
+        <ellipse cx="0" cy="78" rx="120" ry="16" fill="#b8654a" opacity=".22" />
+        <circle cx="-52" cy="-18" r="20" fill="#b06a35" stroke="#3a2416" stroke-width="6" />
+        <circle cx="-12" cy="-30" r="22" fill="#c47a3f" stroke="#3a2416" stroke-width="6" />
+        <circle cx="32" cy="-22" r="20" fill="#b06a35" stroke="#3a2416" stroke-width="6" />
+        <circle cx="62" cy="-8" r="16" fill="#c47a3f" stroke="#3a2416" stroke-width="6" />
+        <circle cx="-76" cy="-4" r="15" fill="#c47a3f" stroke="#3a2416" stroke-width="6" />
+        <circle cx="6" cy="-6" r="18" fill="#b06a35" stroke="#3a2416" stroke-width="6" />
+        <path d="M-118,-4 L118,-4 L92,62 Q0,84 -92,62 Z" fill="#4f8dff" stroke="#3a2416" stroke-width="8" stroke-linejoin="round" />
+        <path d="M-118,-4 L118,-4" stroke="#3a2416" stroke-width="8" stroke-linecap="round" />
+        <path d="M-96,10 L-80,52" stroke="#fff" stroke-width="7" stroke-linecap="round" opacity=".55" />
+        <g transform="translate(6,30)"><path d="M-30,-6 L30,-6 M-30,6 L30,6" stroke="#fff" stroke-width="0" />
+          <circle cx="-30" cy="-6" r="9" fill="#fff" /><circle cx="-30" cy="6" r="9" fill="#fff" /><circle cx="30" cy="-6" r="9" fill="#fff" /><circle cx="30" cy="6" r="9" fill="#fff" />
+          <rect x="-30" y="-6" width="60" height="12" fill="#fff" /></g>
+      </g></g>
+      <g id="dog" transform="translate(540,880) scale(.76)"><g id="dogShake"><g id="dogIn"><g id="dogBreath">
+        <g id="tail" transform="translate(232,452)"><g id="tailIn">
+          <circle cx="0" cy="0" r="74" fill="#f2a65a" stroke="#3a2416" stroke-width="10" />
+          <circle cx="-8" cy="6" r="32" fill="#fff4e4" stroke="#3a2416" stroke-width="7" />
+        </g></g>
+        <path d="M-190,160 C-240,320 -250,520 -170,600 C-100,650 100,650 170,600 C250,520 240,320 190,160 Z" fill="#f2a65a" stroke="#3a2416" stroke-width="10" />
+        <ellipse cx="0" cy="455" rx="128" ry="196" fill="#fff4e4" clip-path="url(#bodyClip)" />
+        <path d="M-190,160 C-240,320 -250,520 -170,600 C-100,650 100,650 170,600 C250,520 240,320 190,160 Z" fill="none" stroke="#3a2416" stroke-width="10" />
+        <path d="M-150,330 C-160,420 -150,500 -120,560" fill="none" stroke="#3a2416" stroke-width="8" stroke-linecap="round" opacity=".7" />
+        <path d="M150,330 C160,420 150,500 120,560" fill="none" stroke="#3a2416" stroke-width="8" stroke-linecap="round" opacity=".7" />
+        <path d="M-136,592 C-136,550 -18,550 -18,592 C-18,630 -136,630 -136,592 Z" fill="#fff4e4" stroke="#3a2416" stroke-width="9" />
+        <path d="M18,592 C18,550 136,550 136,592 C136,630 18,630 18,592 Z" fill="#fff4e4" stroke="#3a2416" stroke-width="9" />
+        <path d="M-96,600 L-96,618 M-58,600 L-58,618 M58,600 L58,618 M96,600 L96,618" stroke="#3a2416" stroke-width="6" stroke-linecap="round" />
+        <path d="M-150,196 Q0,262 150,196 L26,338 Q0,356 -26,338 Z" fill="#ff5470" stroke="#3a2416" stroke-width="9" stroke-linejoin="round" />
+        <circle cx="-62" cy="236" r="9" fill="#fff" /><circle cx="40" cy="244" r="9" fill="#fff" /><circle cx="-8" cy="290" r="8" fill="#fff" /><circle cx="86" cy="220" r="7" fill="#fff" />
+        <g id="earL"><path d="M-250,-40 L-215,-318 Q-205,-345 -182,-328 L-55,-205 Z" fill="#f2a65a" stroke="#3a2416" stroke-width="10" stroke-linejoin="round" />
+          <path d="M-220,-100 L-200,-282 L-108,-202 Z" fill="#ffd2bf" /></g>
+        <g id="earR"><g transform="scale(-1,1)"><path d="M-250,-40 L-215,-318 Q-205,-345 -182,-328 L-55,-205 Z" fill="#f2a65a" stroke="#3a2416" stroke-width="10" stroke-linejoin="round" />
+          <path d="M-220,-100 L-200,-282 L-108,-202 Z" fill="#ffd2bf" /></g></g>
+        <path d="M-270,20 C-270,-150 -150,-230 0,-230 C150,-230 270,-150 270,20 C270,170 150,232 0,232 C-150,232 -270,170 -270,20 Z" fill="#f2a65a" />
+        <path d="M-290,48 C-215,-4 -125,-16 -55,34 C-25,8 25,8 55,34 C125,-16 215,-4 290,48 L290,260 L-290,260 Z" fill="#fff4e4" clip-path="url(#headClip)" />
+        <ellipse cx="-96" cy="-176" rx="62" ry="20" fill="#ffc98a" opacity=".75" transform="rotate(-14 -96 -176)" />
+        <g id="gloom" opacity="0" clip-path="url(#headClip)">
+          <rect x="-270" y="-232" width="540" height="150" fill="url(#gloomG)" />
+          <path d="M-66,-222 L-66,-150 M-22,-226 L-22,-140 M22,-226 L22,-140 M66,-222 L66,-150" stroke="#2f3f9a" stroke-width="8" stroke-linecap="round" />
+        </g>
+        <path d="M-270,20 C-270,-150 -150,-230 0,-230 C150,-230 270,-150 270,20 C270,170 150,232 0,232 C-150,232 -270,170 -270,20 Z" fill="none" stroke="#3a2416" stroke-width="10" />
+        <ellipse cx="-108" cy="-112" rx="28" ry="17" fill="#fff4e4" /><ellipse cx="108" cy="-112" rx="28" ry="17" fill="#fff4e4" />
+        <ellipse cx="-182" cy="62" rx="42" ry="23" fill="#ff9db5" opacity=".8" /><ellipse cx="182" cy="62" rx="42" ry="23" fill="#ff9db5" opacity=".8" />
+        <path d="M-204,54 l-9,15 M-186,54 l-9,15 M-168,54 l-9,15 M168,54 l-9,15 M186,54 l-9,15 M204,54 l-9,15" stroke="#ff6f8e" stroke-width="4" stroke-linecap="round" />
+        <g id="eyHappy"><path d="M-142,-28 Q-108,-70 -74,-28 M74,-28 Q108,-70 142,-28" fill="none" stroke="#3a2416" stroke-width="14" stroke-linecap="round" /></g>
+        <g id="eyOpen" style="display:none">
+          <ellipse cx="-108" cy="-35" rx="31" ry="37" fill="#3a2416" /><circle cx="-119" cy="-49" r="11" fill="#fff" /><circle cx="-96" cy="-20" r="5" fill="#fff" />
+          <ellipse cx="108" cy="-35" rx="31" ry="37" fill="#3a2416" /><circle cx="97" cy="-49" r="11" fill="#fff" /><circle cx="120" cy="-20" r="5" fill="#fff" />
+        </g>
+        <g id="eyBlank" style="display:none"><circle cx="-108" cy="-30" r="13" fill="#3a2416" /><circle cx="108" cy="-30" r="13" fill="#3a2416" /></g>
+        <g id="eyShock" style="display:none">
+          <circle cx="-108" cy="-42" r="52" fill="#fff" stroke="#3a2416" stroke-width="9" /><circle cx="-104" cy="-38" r="11" fill="#3a2416" />
+          <circle cx="108" cy="-42" r="52" fill="#fff" stroke="#3a2416" stroke-width="9" /><circle cx="104" cy="-38" r="11" fill="#3a2416" />
+        </g>
+        <path d="M-30,28 Q0,18 30,28 Q26,54 0,62 Q-26,54 -30,28 Z" fill="#3a2416" /><ellipse cx="-8" cy="32" rx="9" ry="5" fill="#fff" opacity=".6" />
+        <g id="mSmile"><path d="M0,60 L0,80 M-52,76 Q-26,108 0,80 Q26,108 52,76" fill="none" stroke="#3a2416" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" /></g>
+        <g id="mOpen" style="display:none">
+          <path d="M-46,84 Q0,176 46,84 Q22,98 0,80 Q-22,98 -46,84 Z" fill="#8a2b2b" stroke="#3a2416" stroke-width="8" stroke-linejoin="round" />
+          <path d="M-24,132 Q0,112 24,132 Q14,154 0,154 Q-14,154 -24,132 Z" fill="#ff7d96" />
+          <path d="M0,60 L0,80 M-54,76 Q-26,104 0,80 Q26,104 54,76" fill="none" stroke="#3a2416" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" />
+        </g>
+        <g id="mWavy" style="display:none"><path d="M0,60 L0,78 M-48,104 q12,-14 24,0 t24,0 t24,0 t24,0" fill="none" stroke="#3a2416" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" /></g>
+        <g id="mShock" style="display:none">
+          <path d="M0,60 L0,70" stroke="#3a2416" stroke-width="9" stroke-linecap="round" />
+          <ellipse cx="0" cy="122" rx="36" ry="48" fill="#8a2b2b" stroke="#3a2416" stroke-width="9" />
+          <ellipse cx="0" cy="150" rx="21" ry="12" fill="#ff7d96" />
+        </g>
+      </g></g></g></g>
+    </g>
+  </svg>
+  <div id="tint"></div>
+  <svg class="l" id="fx" width="1080" height="1920" viewBox="0 0 1080 1920">
+    <defs>
+      <filter id="rough" x="-10%" y="-10%" width="120%" height="120%"><feTurbulence type="fractalNoise" baseFrequency=".85" numOctaves="2" seed="4" /><feDisplacementMap in="SourceGraphic" scale="6" /></filter>
+      <filter id="drop" x="-20%" y="-20%" width="140%" height="160%"><feDropShadow dx="0" dy="12" stdDeviation="6" flood-color="#2b1030" flood-opacity=".28" /></filter>
+    </defs>
+    <g id="lines"></g>
+    <g id="sparks"></g>
+    <g id="sweat" opacity="0" transform="translate(940,760)"><g id="sweatIn">
+      <path d="M0,-58 C20,-28 36,-8 36,16 C36,40 20,54 0,54 C-20,54 -36,40 -36,16 C-36,-8 -20,-28 0,-58 Z" fill="#8fd3ff" stroke="#1d2a6b" stroke-width="8" stroke-linejoin="round" />
+      <ellipse cx="-12" cy="12" rx="8" ry="14" fill="#fff" opacity=".8" transform="rotate(16 -12 12)" />
+    </g></g>
+    <g id="star" transform="translate(540,1460)"><g id="starPop"><g id="starIn"></g></g></g>
+    <g id="gauge" transform="translate(806,436) rotate(6)"><g id="gaugePop">
+      <rect x="-170" y="-138" width="340" height="290" rx="34" fill="#2b1030" opacity=".22" transform="translate(0,14)" />
+      <rect x="-170" y="-138" width="340" height="290" rx="34" fill="#fff" stroke="#3a2416" stroke-width="8" />
+      <path id="garc1" fill="none" stroke="#5fd35f" stroke-width="32" />
+      <path id="garc2" fill="none" stroke="#ffd34d" stroke-width="32" />
+      <path id="garc3" fill="none" stroke="#ff4f5e" stroke-width="32" />
+      <path id="garcO" fill="none" stroke="#3a2416" stroke-width="6" />
+      <g id="gticks"></g>
+      <text id="gLow" x="-112" y="128" text-anchor="middle" font-family="HZ Cute" font-size="30" fill="#3a2416"></text>
+      <text id="gHigh" x="112" y="128" text-anchor="middle" font-family="HZ Cute" font-size="30" fill="#e8263f"></text>
+      <g id="needle" transform="translate(0,62)"><g id="needleIn">
+        <path d="M-10,0 L0,-104 L10,0 Z" fill="#3a2416" stroke="#3a2416" stroke-width="4" stroke-linejoin="round" />
+        <circle r="18" fill="#3a2416" /><circle r="7" fill="#fff" />
+      </g></g>
+      <rect x="-118" y="-170" width="236" height="66" rx="33" fill="#ff4f8b" stroke="#3a2416" stroke-width="7" />
+      <text id="gTitle" x="0" y="-124" text-anchor="middle" font-family="HZ Cute" font-size="40" fill="#fff"></text>
+      <g id="boom" transform="translate(-170,150) rotate(-14)"><g id="boomPop"></g></g>
+    </g></g>
+    <g id="stamp" transform="translate(836,1214) rotate(-12) scale(1.2)"><g id="stampPop"><g filter="url(#rough)" opacity=".95">
+      <circle r="104" fill="rgba(255,255,255,.72)" stroke="#e8263f" stroke-width="10" />
+      <circle r="80" fill="none" stroke="#e8263f" stroke-width="4" />
+      <path id="ringP" d="M-92,0 A92,92 0 1,1 92,0 A92,92 0 1,1 -92,0" fill="none" />
+      <text font-family="HZ Num" font-weight="900" font-size="16" letter-spacing="2" fill="#e8263f"><textPath href="#ringP" id="ringT" startOffset="2%"></textPath></text>
+      <text id="st1" x="0" y="-8" text-anchor="middle" font-family="HZ" font-size="58" fill="#e8263f"></text>
+      <text id="st2" x="0" y="54" text-anchor="middle" font-family="HZ" font-size="58" fill="#e8263f"></text>
+    </g></g></g>
+  </svg>
+  <svg class="l" id="hz" width="1080" height="1920" viewBox="0 0 1080 1920">
+    <defs>
+      <linearGradient id="gA" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fffbc2" /><stop offset=".5" stop-color="#ffd84a" /><stop offset="1" stop-color="#ff9a2e" /></linearGradient>
+      <linearGradient id="gB" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff" /><stop offset="1" stop-color="#d6e6ff" /></linearGradient>
+      <linearGradient id="gC" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff7a7a" /><stop offset=".5" stop-color="#ff2b45" /><stop offset="1" stop-color="#c40c2a" /></linearGradient>
+    </defs>
+    <g id="brand"><g id="brandPop"></g></g>
+    <g id="hzA"></g>
+    <g id="hzW"></g>
+    <g id="hzB"></g>
+    <g id="hzQ"></g>
+    <g id="hzC"></g>
+  </svg>
+  <div id="grain"></div>
+  <div id="flash"></div>
+</div>
+
+<script src="kb-mg://lib/gsap/dist/gsap.min.js"></script>
+<script>
+  const P = MG.params
+  const D = MG.config.duration
+  const $ = (s) => document.querySelector(s)
+  const NS = 'http://www.w3.org/2000/svg'
+  const mk = (tag, a, parent) => { const e = document.createElementNS(NS, tag); for (const k in a) e.setAttribute(k, a[k]); if (parent) parent.appendChild(e); return e }
+  const INK = '#3a2416', NAVY = '#1d2a6b', PLUM = '#4a1f5c', PINK = '#ff4f8b', YEL = '#ffd34d', BLUE = '#4f8dff'
+  const rnd = MG.random(12)
+  const S = { zk: 0, tint: 0, shake: 0, camShake: 0, flash: 0, needle: -88 }
+
+  // ── 花字：同一个字叠几层 <text>（最底层往下错开当厚度），描边全用圆角，最上面渐变填充 ──
+  let meas
+  const charW = (ch, fam) => { meas.setAttribute('font-family', fam); meas.textContent = ch; return meas.getComputedTextLength() / 100 }
+  function hz(parent, text, o) {
+    const chars = [...String(text)]
+    const fam = o.font || 'HZ'
+    const pick = (arr, i, d) => (arr ? arr[i % arr.length] : d)
+    const ws = chars.map((c, i) => charW(c, fam) * o.size * pick(o.sc, i, 1))
+    const gap = o.gap ?? -0.02 * o.size
+    const total = ws.reduce((a, b) => a + b, 0) + gap * (chars.length - 1)
+    const fit = !o.vertical && o.maxW && total > o.maxW ? o.maxW / total : 1
+    let cur = o.align === 'left' ? o.x : o.x - (total * fit) / 2
+    return chars.map((c, i) => {
+      let px, py
+      if (o.vertical) { px = o.x + pick(o.dx, i, 0); py = o.y + i * o.step }
+      else { px = cur + (ws[i] * fit) / 2; py = o.y + pick(o.dy, i, 0) * fit; cur += (ws[i] + gap) * fit }
+      const at = mk('g', { transform: `translate(${px.toFixed(1)},${py.toFixed(1)})` }, parent)
+      const pop = mk('g', {}, at)
+      const inner = mk('g', { transform: `rotate(${pick(o.rot, i, 0)}) scale(${(pick(o.sc, i, 1) * fit).toFixed(3)})` }, pop)
+      const base = { 'text-anchor': 'middle', 'font-family': fam, 'font-size': o.size, 'font-weight': 700 }
+      for (const L of o.layers) {
+        const e = mk('text', Object.assign({}, base, { y: L.dy || 0, fill: L.stroke, stroke: L.stroke, 'stroke-width': L.w, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }), inner)
+        e.textContent = c
+      }
+      mk('text', Object.assign({}, base, { fill: o.fill }), inner).textContent = c
+      gsap.set(pop, { svgOrigin: `0 ${(-0.36 * o.size).toFixed(1)}` })
+      return { at, pop, px, py }
+    })
+  }
+  const STYLE_A = { size: 178, gap: -10, layers: [{ stroke: PLUM, w: 46, dy: 14 }, { stroke: PLUM, w: 46 }, { stroke: PINK, w: 32 }, { stroke: '#fff', w: 14 }], fill: 'url(#gA)' }
+  const STYLE_B = { size: 112, layers: [{ stroke: NAVY, w: 34, dy: 10 }, { stroke: NAVY, w: 34 }, { stroke: BLUE, w: 22 }, { stroke: '#fff', w: 8 }], fill: 'url(#gB)' }
+  const STYLE_C = { size: 240, gap: -16, layers: [{ stroke: '#2b1030', w: 50, dy: 16 }, { stroke: '#2b1030', w: 50 }, { stroke: '#fff', w: 28 }], fill: 'url(#gC)' }
+  const qStyle = (fill) => ({ size: 200, layers: [{ stroke: NAVY, w: 34, dy: 10 }, { stroke: NAVY, w: 34 }, { stroke: '#fff', w: 16 }], fill })
+
+  // ── 贴纸小件 ──
+  const sparkD = 'M0,-30 C4,-7 7,-4 30,0 C7,4 4,7 0,30 C-4,7 -7,4 -30,0 C-7,-4 -4,-7 0,-30 Z'
+  function spark(parent, x, y, s, color = '#ffe14d') {
+    const at = mk('g', { transform: `translate(${x},${y})` }, parent)
+    const pop = mk('g', {}, at)
+    mk('path', { d: sparkD, fill: color, stroke: INK, 'stroke-width': 5, 'stroke-linejoin': 'round', transform: `scale(${s})` }, pop)
+    gsap.set(pop, { scale: 0, svgOrigin: '0 0' })
+    return { at, pop, s, ph: rnd() * 6 }
+  }
+  function starPath(n, R, r, jit = 0) {
+    let d = ''
+    for (let i = 0; i < n * 2; i++) {
+      const a = (i / (n * 2)) * Math.PI * 2 - Math.PI / 2
+      const rr = (i % 2 ? r : R) * (1 + (rnd() - 0.5) * jit)
+      d += (i ? 'L' : 'M') + (Math.cos(a) * rr * 1.18).toFixed(1) + ',' + (Math.sin(a) * rr).toFixed(1)
+    }
+    return d + 'Z'
+  }
+  const arc = (r, a0, a1) => { const p = (a) => [Math.cos((a * Math.PI) / 180) * r, Math.sin((a * Math.PI) / 180) * r]; const [x0, y0] = p(a0), [x1, y1] = p(a1); return `M${x0.toFixed(1)},${y0.toFixed(1)} A${r},${r} 0 ${a1 - a0 > 180 ? 1 : 0},1 ${x1.toFixed(1)},${y1.toFixed(1)}` }
+
+  // ── 放射背景 ──
+  const rays = $('#rays')
+  for (let i = 0; i < 16; i++) {
+    const a0 = (i / 16) * Math.PI * 2, a1 = a0 + Math.PI / 16
+    mk('path', { d: `M0,0 L${(Math.cos(a0) * 1900).toFixed(0)},${(Math.sin(a0) * 1900).toFixed(0)} L${(Math.cos(a1) * 1900).toFixed(0)},${(Math.sin(a1) * 1900).toFixed(0)} Z`, fill: '#ff73a8' }, rays)
+  }
+
+  // ── 撕纸边相框（第三段）──
+  const fr = $('#frameC')
+  function tornPts(cx, cy, rx, ry, n, amp) {
+    const pts = []
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2
+      const k = 1 + (i % 2 ? -amp : amp * 0.6) + (rnd() - 0.5) * amp * 1.6
+      pts.push([cx + Math.cos(a) * rx * k, cy + Math.sin(a) * ry * k])
+    }
+    return 'M' + pts.map((p) => p.map((v) => v.toFixed(1)).join(',')).join('L') + 'Z'
+  }
+  const tornD = tornPts(540, 900, 430, 500, 96, 0.028)
+  mk('path', { d: tornD, fill: '#2b1030', opacity: 0.3, transform: 'translate(12,18)' }, fr)
+  mk('path', { d: tornD, fill: '#fff', stroke: INK, 'stroke-width': 8, 'stroke-linejoin': 'round' }, fr)
+  const innerD = tornPts(540, 900, 396, 464, 80, 0.018)
+  mk('path', { d: innerD, fill: '#fff3c4' }, fr)
+  mk('path', { d: innerD, fill: 'url(#halftone)' }, fr)
+  mk('path', { d: innerD, fill: 'none', stroke: INK, 'stroke-width': 3, opacity: 0.5 }, fr)
+  gsap.set(fr, { scale: 0.4, svgOrigin: '540 900' })
+
+  // 震惊的「惊」线：相框四周一簇簇短黑线
+  const lineG = $('#lines'), lineSets = []
+  ;[[-150, 470], [-118, 450], [-62, 470], [-28, 486], [28, 486], [62, 470], [118, 450], [150, 470], [-178, 520], [178, 520]].forEach(([deg, rad], i) => {
+    const a = ((deg - 90) * Math.PI) / 180
+    const cx = 540 + Math.cos(a) * rad * 0.95, cy = 880 + Math.sin(a) * rad * 1.08
+    const g = mk('g', { transform: `translate(${cx.toFixed(1)},${cy.toFixed(1)}) rotate(${deg})`, opacity: 0 }, lineG)
+    for (const dx of [-18, 0, 18]) mk('path', { d: `M${dx},-14 L${dx * 1.4},-60`, stroke: INK, 'stroke-width': 9, 'stroke-linecap': 'round' }, g)
+    lineSets.push({ g, ph: i * 0.7 })
+  })
+
+  // ── 爆炸贴纸 ──
+  const starIn = $('#starIn')
+  const starD = starPath(14, 300, 222, 0.12)
+  mk('path', { d: starD, fill: '#ff4f8b', stroke: INK, 'stroke-width': 9, 'stroke-linejoin': 'round', transform: 'translate(14,18)' }, starIn)
+  mk('path', { d: starD, fill: YEL, stroke: INK, 'stroke-width': 9, 'stroke-linejoin': 'round' }, starIn)
+  mk('path', { d: starPath(14, 256, 194, 0.1), fill: 'none', stroke: '#fff', 'stroke-width': 6, opacity: 0.7, 'stroke-dasharray': '30 22' }, starIn)
+  gsap.set('#starPop', { scale: 0, rotation: -30, svgOrigin: '0 0' })
+
+  // ── 仪表贴纸 ──
+  $('#garc1').setAttribute('d', arc(104, 180, 240)); $('#garc1').setAttribute('transform', 'translate(0,62)')
+  $('#garc2').setAttribute('d', arc(104, 240, 300)); $('#garc2').setAttribute('transform', 'translate(0,62)')
+  $('#garc3').setAttribute('d', arc(104, 300, 360)); $('#garc3').setAttribute('transform', 'translate(0,62)')
+  $('#garcO').setAttribute('d', arc(124, 180, 360)); $('#garcO').setAttribute('transform', 'translate(0,62)')
+  for (let i = 0; i <= 8; i++) {
+    const a = ((180 + i * 22.5) * Math.PI) / 180
+    mk('path', { d: `M${(Math.cos(a) * 70).toFixed(1)},${(62 + Math.sin(a) * 70).toFixed(1)} L${(Math.cos(a) * 82).toFixed(1)},${(62 + Math.sin(a) * 82).toFixed(1)}`, stroke: INK, 'stroke-width': 5, 'stroke-linecap': 'round' }, $('#gticks'))
+  }
+  $('#gTitle').textContent = P.gauge || '干饭指数'
+  $('#gLow').textContent = P.gaugeLow || '正常'
+  $('#gHigh').textContent = P.gaugeHigh || '爆表'
+  const boomPop = $('#boomPop')
+  mk('path', { d: starPath(10, 74, 52, 0.15), fill: '#ff2b45', stroke: INK, 'stroke-width': 7, 'stroke-linejoin': 'round' }, boomPop)
+  gsap.set('#gaugePop', { x: 520, rotation: 30, svgOrigin: '0 0' })
+  gsap.set(boomPop, { scale: 0, svgOrigin: '0 0' })
+
+  // ── 印章 ──
+  const STAMP = Array.isArray(P.stamp) ? P.stamp : String(P.stamp || '认证|吃货').split(/\n|\|/)
+  $('#st1').textContent = STAMP[0] || ''
+  $('#st2').textContent = STAMP[1] || ''
+  $('#ringT').textContent = '★ OFFICIAL · ' + String(P.ringText || 'GANFAN DIARY') + ' · OFFICIAL ★'
+  gsap.set('#stampPop', { scale: 0, svgOrigin: '0 0' })
+
+  // ── 星星 ──
+  const sparksA = [[150, 1500, 1], [940, 1560, 0.8], [880, 1420, 0.55], [210, 1660, 0.6], [470, 1420, 0.5]].map(([x, y, s]) => spark($('#sparks'), x, y, s))
+  const sparksC = [[150, 560, 0.9], [960, 760, 0.7], [110, 1080, 0.6], [980, 1320, 0.85], [300, 330, 0.55], [700, 1720, 0.6]].map(([x, y, s]) => spark($('#sparks'), x, y, s, '#fff'))
+
+  // ── 吉祥物的几个部件 ──
+  gsap.set('#dogIn', { svgOrigin: '0 640' })
+  gsap.set('#bowlPop', { scale: 0, svgOrigin: '0 70' })
+  const EXPR = { eyHappy: $('#eyHappy'), eyOpen: $('#eyOpen'), eyBlank: $('#eyBlank'), eyShock: $('#eyShock'), mSmile: $('#mSmile'), mOpen: $('#mOpen'), mWavy: $('#mWavy'), mShock: $('#mShock') }
+  const show = (...ids) => { for (const k in EXPR) EXPR[k].style.display = ids.includes(k) ? '' : 'none' }
+
+  // ── 字体到了再排花字 ──
+  let built = false
+  const parts = {}
+  MG.delay(Promise.all([document.fonts.load('700 100px "HZ"'), document.fonts.load('100px "HZ Cute"'), document.fonts.load('900 30px "HZ Num"')]).then(build))
+  function build() {
+    meas = mk('text', { x: -9999, y: -9999, 'font-size': 100, 'font-weight': 700 }, $('#hz'))
+    // 节目标：骨头形底 + 期数
+    const bp = $('#brandPop')
+    const bone = [['rect', { x: 104, y: 178, width: 270, height: 74, rx: 20 }], ['circle', { cx: 100, cy: 188, r: 28 }], ['circle', { cx: 100, cy: 242, r: 28 }], ['circle', { cx: 378, cy: 188, r: 28 }], ['circle', { cx: 378, cy: 242, r: 28 }]]
+    for (const [tag, a] of bone) mk(tag, Object.assign({ fill: INK, stroke: INK, 'stroke-width': 14 }, a), bp)
+    mk('rect', { x: 104, y: 192, width: 270, height: 74, rx: 20, fill: INK, opacity: 0.25 }, bp)
+    for (const [tag, a] of bone) mk(tag, Object.assign({ fill: YEL }, a), bp)
+    mk('rect', { x: 120, y: 186, width: 120, height: 10, rx: 5, fill: '#fff', opacity: 0.55 }, bp)
+    const bt = mk('text', { x: 239, y: 232, 'text-anchor': 'middle', 'font-family': 'HZ Cute', 'font-size': 48, fill: INK }, bp)
+    bt.textContent = P.brand || '干饭日记'
+    const bw = bt.getComputedTextLength()
+    if (bw > 250) bt.setAttribute('font-size', (48 * 250) / bw)
+    const ep = mk('g', { transform: 'translate(470,232) rotate(-8)' }, bp)
+    mk('rect', { x: -64, y: -26, width: 128, height: 52, rx: 16, fill: PINK, stroke: INK, 'stroke-width': 6 }, ep)
+    const et = mk('text', { x: 0, y: 11, 'text-anchor': 'middle', 'font-family': 'HZ Num', 'font-weight': 900, 'font-size': 30, fill: '#fff' }, ep)
+    et.textContent = P.ep || 'EP.12'
+    gsap.set(bp, { svgOrigin: '100 215' })
+
+    // 第一段花字
+    parts.A = hz($('#hzA'), P.title || '今日份开心', Object.assign({}, STYLE_A, { x: 540, y: 1650, maxW: 930, rot: [-8, 5, -3, 7, -5, 4], dy: [0, -22, 8, -18, 4, -10], sc: [1, 0.9, 1.08, 0.94, 1.12, 0.96] }))
+    const W = { layers: [{ stroke: INK, w: 16, dy: 6 }, { stroke: INK, w: 16 }], fill: '#fff' }
+    parts.W1 = hz($('#hzW'), P.whisper || '（小声）', Object.assign({}, W, { font: 'HZ Cute', size: 46, x: 92, y: 440, align: 'left', gap: 0 }))
+    parts.W2 = hz($('#hzW'), P.whisper2 || '正在营业', Object.assign({}, W, { size: 80, x: 92, y: 540, align: 'left', gap: 2, rot: [-3, 2, -2, 3] }))
+    // 第二段：竖排花字 + 问号
+    const Q = [...String(P.quiet || '空气突然安静')]
+    const step = Math.min(124, 760 / Math.max(1, Q.length))
+    parts.B = hz($('#hzB'), Q.join(''), Object.assign({}, STYLE_B, { size: Math.min(112, step * 0.94), x: 160, y: 700, vertical: true, step, dx: [0, 10, -6, 8, -4, 6], rot: [-5, 4, -3, 5, -4, 3] }))
+    parts.Q = [['?', 800, 560, '#ff73a8', -12], ['?', 640, 450, YEL, 8], ['?', 930, 410, '#5cc8ff', 16]].map(([c, x, y, col, r]) => hz($('#hzQ'), c, Object.assign(qStyle(col), { x, y, rot: [r] }))[0])
+    // 第三段：震惊
+    parts.C = hz($('#hzC'), P.shock || '震惊!!', Object.assign({}, STYLE_C, { x: 540, y: 1548, maxW: 820, rot: [-9, 6, -4, 8], dy: [0, -16, -6, 4], sc: [1.06, 1, 0.82, 0.82] }))
+    // 爆表小贴纸上的字
+    hz(boomPop, P.burst || '爆表!', { size: 40, x: 0, y: 14, gap: -2, maxW: 120, layers: [{ stroke: INK, w: 10 }], fill: '#fff' })
+    for (const k of ['A', 'W1', 'W2', 'B', 'C']) parts[k].forEach((c) => gsap.set(c.pop, { scale: 0 }))
+    parts.Q.forEach((c) => gsap.set(c.pop, { scale: 0 }))
+    meas.remove()
+    built = true
+    buildTimeline()
+  }
+
+  // ── 每帧 ──
+  const camEl = $('#cam'), dogBreath = $('#dogBreath'), tailIn = $('#tailIn'), earL = $('#earL'), earR = $('#earR'), eyOpen = $('#eyOpen')
+  MG.onFrame((t) => {
+    if (!built) return
+    // 表情
+    if (t < 0.95) show('eyHappy', 'mSmile')
+    else if (t < 2.55) show('eyOpen', t > 1.05 && t < 2.3 ? 'mOpen' : 'mSmile')
+    else if (t < 3.97) show('eyBlank', 'mWavy')
+    else show('eyShock', 'mShock')
+    $('#gloom').setAttribute('opacity', t >= 2.6 && t < 3.97 ? Math.min(1, (t - 2.6) / 0.3).toFixed(3) : 0)
+    // 眨眼
+    const bl = [1.95, 6.9].some((b) => t > b && t < b + 0.12)
+    eyOpen.setAttribute('transform', bl ? 'translate(0,-35) scale(1,0.12) translate(0,35)' : '')
+    // 呼吸 / 摇尾巴 / 抖耳朵
+    const br = Math.sin(t * 3.4) * 0.012
+    dogBreath.setAttribute('transform', `translate(0,640) scale(${(1 - br).toFixed(4)},${(1 + br).toFixed(4)}) translate(0,-640)`)
+    const wag = t < 2.55 || t > 3.97 ? Math.sin(t * 11) * 14 : Math.sin(t * 2) * 3
+    tailIn.setAttribute('transform', `rotate(${wag.toFixed(2)} -50 40)`)
+    const tw = (u) => (u > 0 && u < 0.3 ? Math.sin((u / 0.3) * Math.PI * 3) * 9 : 0)
+    earL.setAttribute('transform', `rotate(${tw(t - 1.4).toFixed(2)} -150 -110)`)
+    earR.setAttribute('transform', `rotate(${(-tw(t - 6.1) - (t >= 3.97 ? 6 : 0)).toFixed(2)} 150 -110)`)
+    // 震惊抖动
+    const sh = S.shake
+    $('#dogShake').setAttribute('transform', sh > 0.001 ? `translate(${(Math.sin(t * 90) * 14 * sh).toFixed(2)},${(Math.cos(t * 73) * 6 * sh).toFixed(2)})` : '')
+    // 镜头：第二段推到脸上
+    const z = S.zk
+    const fx = 540, fy = 960 - 120 * z, sx = 540 + 20 * z, sy = 960 - 80 * z, s = 1 + 0.85 * z
+    const cs = S.camShake, jx = Math.sin(t * 83) * 18 * cs, jy = Math.cos(t * 67) * 14 * cs
+    camEl.setAttribute('transform', `translate(${(sx + jx).toFixed(2)},${(sy + jy).toFixed(2)}) scale(${s.toFixed(4)}) translate(${-fx},${-fy.toFixed(2)})`)
+    $('#hzC').setAttribute('transform', cs > 0.001 ? `translate(${(jx * 0.6).toFixed(2)},${(jy * 0.6).toFixed(2)})` : '')
+    $('#tint').style.opacity = S.tint.toFixed(3)
+    $('#flash').style.opacity = S.flash.toFixed(3)
+    // 背景次级运动
+    $('#dots').style.transform = `translate(${((t * 18) % 72).toFixed(2)}px,${((t * 10) % 72).toFixed(2)}px)`
+    rays.setAttribute('transform', `translate(540,900) rotate(${(t * 7).toFixed(2)})`)
+    // 星星闪
+    for (const sp of [...sparksA, ...sparksC]) {
+      const k = 0.75 + 0.25 * Math.sin(t * 6 + sp.ph)
+      sp.at.firstChild.firstChild.setAttribute('transform', `scale(${(sp.s * k).toFixed(3)}) rotate(${((t * 40 + sp.ph * 30) % 360).toFixed(1)})`)
+    }
+    // 「惊」线一闪一闪
+    lineSets.forEach((l) => l.g.setAttribute('opacity', t < 4.05 ? 0 : (0.55 + 0.45 * Math.sin(t * 14 + l.ph) > 0.3 ? 1 : 0.15)))
+    // 问号上下浮
+    parts.Q.forEach((q, i) => q.at.setAttribute('transform', `translate(${q.px},${(q.py + Math.sin(t * 4 + i * 1.7) * 10).toFixed(2)})`))
+    // 仪表指针（到顶后抖）
+    const nd = S.needle + (t > 5.9 ? Math.sin(t * 46) * 3.5 : 0)
+    $('#needleIn').setAttribute('transform', `rotate(${nd.toFixed(2)})`)
+  })
+
+  // ── 时间线 ──
+  const tl = gsap.timeline({ paused: true })
+  function buildTimeline() {
+    const pops = (arr) => arr.map((c) => c.pop)
+    // 第一段：吉祥物弹上来、节目标、小声、狗碗、主花字
+    tl.fromTo('#dogIn', { y: 300, scaleX: 0.78, scaleY: 1.22, opacity: 0 }, { y: 0, scaleX: 1, scaleY: 1, opacity: 1, duration: 0.75, ease: 'back.out(1.7)' }, 0.08)
+      .fromTo('#brandPop', { x: -420 }, { x: 0, duration: 0.6, ease: 'expo.out' }, 0.2)
+      .to('#bowlPop', { scale: 1, duration: 0.5, ease: 'back.out(2.4)' }, 0.85)
+    parts.W1.forEach((c, i) => tl.to(c.pop, { scale: 1, duration: 0.18, ease: 'back.out(3)' }, 0.55 + i * 0.05))
+    parts.W2.forEach((c, i) => tl.to(c.pop, { scale: 1, duration: 0.22, ease: 'back.out(3)' }, 0.8 + i * 0.09))
+    parts.A.forEach((c, i) => {
+      tl.fromTo(c.pop, { scale: 0, y: 80 }, { scale: 1, y: 0, duration: 0.55, ease: 'back.out(2.8)', immediateRender: false }, 1.05 + i * 0.09)
+        .to(c.pop, { y: -14, duration: 0.32, yoyo: true, repeat: 1, ease: 'sine.inOut' }, 1.75 + i * 0.06)
+    })
+    sparksA.forEach((sp, i) => tl.to(sp.pop, { scale: 1, duration: 0.35, ease: 'back.out(3)' }, 1.35 + i * 0.07))
+    // 第一段退场 → 第二段：推镜 + 冷色暗角
+    tl.to(pops(parts.A), { scale: 0, y: 60, duration: 0.25, stagger: 0.03, ease: 'back.in(2)' }, 2.28)
+      .to([...pops(parts.W1), ...pops(parts.W2)], { scale: 0, duration: 0.2, stagger: 0.02, ease: 'power2.in' }, 2.28)
+      .to(sparksA.map((s) => s.pop), { scale: 0, duration: 0.2, stagger: 0.02 }, 2.28)
+      .to(S, { zk: 1, duration: 0.7, ease: 'power3.inOut' }, 2.3)
+      .to(S, { tint: 1, duration: 0.6, ease: 'power2.out' }, 2.45)
+    parts.Q.forEach((q, i) => tl.fromTo(q.pop, { scale: 0, rotation: -40 }, { scale: 1, rotation: 0, duration: 0.45, ease: 'back.out(3)', immediateRender: false }, 2.85 + i * 0.16))
+    parts.B.forEach((c, i) => tl.fromTo(c.pop, { scale: 0, y: -90 }, { scale: 1, y: 0, duration: 0.42, ease: 'back.out(2.2)', immediateRender: false }, 3.0 + i * 0.08))
+    tl.set('#sweat', { opacity: 1 }, 2.95)
+      .fromTo('#sweatIn', { y: 0, scale: 0.2, svgOrigin: '0 0' }, { y: 0, scale: 1, duration: 0.3, ease: 'back.out(3)', immediateRender: false }, 2.95)
+      .to('#sweatIn', { y: 120, duration: 0.85, ease: 'power2.in' }, 3.1)
+    // 第三段：白闪切放射背景 + 撕纸相框 + 震惊
+    tl.to(S, { flash: 1, duration: 0.06, ease: 'none' }, 3.92)
+      .set('#bgC', { opacity: 1 }, 3.98)
+      .set(['#bowl', '#floor', '#sweat', '#hzB', '#hzQ'], { opacity: 0 }, 3.98)
+      .set(S, { zk: 0, tint: 0 }, 3.98)
+      .to(S, { flash: 0, duration: 0.42, ease: 'power2.out' }, 3.98)
+      .set(fr, { opacity: 1 }, 3.98)
+      .to(fr, { scale: 1, duration: 0.6, ease: 'back.out(1.6)' }, 3.98)
+      .fromTo('#dogIn', { scale: 0.82 }, { scale: 1, duration: 0.5, ease: 'back.out(2.4)', immediateRender: false }, 3.98)
+      .to(S, { shake: 1, duration: 0.05 }, 4.0)
+      .to(S, { shake: 0, duration: 0.6, ease: 'power2.out' }, 4.4)
+      .to('#starPop', { scale: 1, rotation: -6, duration: 0.5, ease: 'back.out(2.2)' }, 4.25)
+    parts.C.forEach((c, i) => tl.fromTo(c.pop, { scale: 2.6, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.26, ease: 'power4.in', immediateRender: false }, 4.36 + i * 0.07))
+    tl.to(S, { camShake: 1, duration: 0.04 }, 4.62)
+      .to(S, { camShake: 0, duration: 0.5, ease: 'power2.out' }, 4.66)
+    sparksC.forEach((sp, i) => tl.to(sp.pop, { scale: 1, duration: 0.35, ease: 'back.out(3)' }, 4.7 + i * 0.08))
+    // 仪表：滑进来 → 指针甩到爆表
+    tl.to('#gaugePop', { x: 0, rotation: 0, duration: 0.6, ease: 'expo.out' }, 4.9)
+      .to(S, { needle: -40, duration: 0.25, ease: 'power2.out' }, 5.25)
+      .to(S, { needle: -58, duration: 0.18, ease: 'power2.inOut' }, 5.5)
+      .to(S, { needle: 86, duration: 0.4, ease: 'back.out(2.5)' }, 5.68)
+      .to(boomPop, { scale: 1, duration: 0.4, ease: 'back.out(3)' }, 5.95)
+    // 印章砸下
+    tl.fromTo('#stampPop', { scale: 2.4, rotation: 18, opacity: 0 }, { scale: 1, rotation: 0, opacity: 1, duration: 0.22, ease: 'power4.in', immediateRender: false }, 6.3)
+      .to(S, { camShake: 0.5, duration: 0.03 }, 6.52)
+      .to(S, { camShake: 0, duration: 0.35, ease: 'power2.out' }, 6.55)
+    // 收尾：震惊花字轻轻呼吸
+    parts.C.forEach((c, i) => tl.to(c.pop, { y: -12, duration: 0.45, yoyo: true, repeat: 1, ease: 'sine.inOut' }, 6.7 + i * 0.08))
+    tl.to({}, { duration: 0.01 }, D - 0.01)
+
+    MG.sfx('pop', { at: 0.12, gain: -6 })
+    MG.sfx('whoosh-soft', { at: 0.2, gain: -12 })
+    MG.sfx('typewriter', { at: 0.55, gain: -14 })
+    MG.sfx('bubble', { at: 0.86, gain: -10 })
+    parts.A.forEach((_, i) => MG.sfx('pop', { at: 1.06 + i * 0.09, gain: -9 - i, pan: (i - 2) * 0.15 }))
+    MG.sfx('sparkle', { at: 1.4, gain: -12 })
+    MG.sfx('zoom', { at: 2.3, gain: -10 })
+    parts.Q.forEach((_, i) => MG.sfx('bubble', { at: 2.86 + i * 0.16, gain: -11 - i }))
+    MG.sfx('drop', { at: 3.1, gain: -12 })
+    MG.sfx('boom', { at: 3.94, gain: -6 })
+    MG.sfx('punch', { at: 4.6, gain: -6 })
+    MG.sfx('title-hit', { at: 4.62, gain: -8 })
+    MG.sfx('swipe', { at: 4.9, gain: -12 })
+    MG.sfx('number-roll', { at: 5.25, gain: -12 })
+    MG.sfx('warning', { at: 5.95, gain: -12 })
+    MG.sfx('stamp', { at: 6.5, gain: -6 })
+    MG.sfx('ta-da', { at: 6.7, gain: -12 })
+    if (P.music !== false) MG.music({ style: P.musicStyle || 'playful', gain: -6 })
+  }
+  MG.add(tl)
+</script>

@@ -1,0 +1,202 @@
+<!--
+  改编自 HyperFrames（Apache-2.0，HeyGen）registry/components/marker-highlight/marker-highlight.html，
+  已修改：本地 GSAP、MG.add、MG.params 代替 data-composition-variables、中文默认文案、
+  cqw/cqh 改 vw/vh、accent 主题令牌改十六进制参数、字体改中文无衬线、
+  加了「boil」让马克笔停留期保持手绘微抖（不再静止）、时间线补齐到整段时长。
+  模板：马克笔划重点（1920×1080，3.5 秒，深色舞台）
+  样子：一句口播文案缓缓升入 → 在关键词上一笔画出手绘马克笔痕（高亮/圈选/下划线/涂画四选一），词轻轻一弹 → 笔痕持续手绘微抖
+  参数：text 整句 / emphasis 关键词（首个匹配上笔痕；空 = 不画）/ style highlight|circle|underline|scribble /
+        accent 笔痕颜色 / drawAt 画出时刻 / exit none|fade|up / bg 背景色 / fg 文字色
+-->
+<style>
+  :root {
+    --bg: #0b0c0e;
+    --fg: #f8fafc;
+    --sans: "Noto Sans SC", "Microsoft YaHei", "PingFang SC", sans-serif;
+  }
+
+  body {
+    background: var(--bg);
+  }
+
+  #root {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    background: var(--bg);
+    color: var(--fg);
+    font-family: var(--sans);
+  }
+
+  .mh-clip {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    overflow: hidden;
+  }
+
+  .mh-stage {
+    max-width: 86vw;
+    text-align: center;
+  }
+
+  .mh-text {
+    margin: 0;
+    font-size: var(--mh-font-size, 8vw);
+    font-weight: 700;
+    line-height: 1.2;
+    letter-spacing: 0.01em;
+    text-wrap: balance;
+  }
+
+  .mh-em {
+    position: relative;
+    display: inline-block;
+    white-space: nowrap;
+  }
+
+  .mh-em-text {
+    position: relative;
+    z-index: 1;
+  }
+
+  .mh-mark {
+    position: absolute;
+    z-index: 0;
+    overflow: visible;
+  }
+
+  .mh-em[data-marker-style="highlight"] .mh-mark {
+    left: -3%;
+    top: 14%;
+    width: 106%;
+    height: 76%;
+  }
+
+  .mh-em[data-marker-style="underline"] .mh-mark {
+    left: -2%;
+    bottom: -16%;
+    width: 105%;
+    height: 26%;
+    z-index: 2;
+  }
+
+  .mh-em[data-marker-style="circle"] .mh-mark {
+    left: -13%;
+    top: -26%;
+    width: 126%;
+    height: 152%;
+    z-index: 2;
+  }
+
+  .mh-em[data-marker-style="scribble"] .mh-mark {
+    left: -2%;
+    top: 12%;
+    width: 104%;
+    height: 76%;
+    z-index: 2;
+  }
+</style>
+<div id="root">
+  <div class="mh-clip">
+    <div class="mh-stage">
+      <p class="mh-text"></p>
+    </div>
+  </div>
+</div>
+<script src="kb-mg://lib/gsap/dist/gsap.min.js"></script>
+<script>
+  (function () {
+    'use strict'
+    var P = MG.params
+    var cfg = MG.config, D = cfg.duration, FPS = cfg.fps
+    var root = document.getElementById('root')
+    var stage = root.querySelector('.mh-stage')
+    var textEl = root.querySelector('.mh-text')
+    if (P.bg) document.documentElement.style.setProperty('--bg', P.bg)
+    if (P.fg) document.documentElement.style.setProperty('--fg', P.fg)
+    var text = (P.text == null ? '把复杂的事讲简单才是真本事' : String(P.text)).trim().replace(/\s+/g, ' ')
+    var emphasis = (P.emphasis == null ? '讲简单' : String(P.emphasis)).trim().replace(/\s+/g, ' ')
+    var accent = P.accent || '#71f5a7'
+    var exit = P.exit === 'fade' || P.exit === 'up' ? P.exit : 'none'
+    // 手绘笔痕库：定死 viewBox + 拉伸到词框，wobble 烘进控制点（不随机）
+    var markerStyles = {
+      highlight: { viewBox: '0 0 100 40', d: 'M 3 24 C 22 20.5, 47 25.5, 68 22.5 C 79 21, 90 23, 97 21.5', strokeWidth: 26, opacity: 0.5 },
+      circle: { viewBox: '0 0 100 40', d: 'M 22 7 C 58 1, 95 8, 97 20 C 99 31, 74 38, 44 37 C 16 36, 2 29, 3 19 C 4 10, 22 4, 52 4.5', strokeWidth: 2.8, opacity: 1 },
+      underline: { viewBox: '0 0 100 12', d: 'M 2 7 C 20 4.5, 46 8.5, 66 6 C 80 4.5, 92 7.5, 98 5.5', strokeWidth: 4.5, opacity: 1 },
+      scribble: { viewBox: '0 0 100 40', d: 'M 6 13 C 34 9.5, 66 11, 94 9 C 60 15, 26 16, 7 20 C 36 18, 68 21, 93 18 C 62 25, 28 27, 8 29', strokeWidth: 5, opacity: 0.65 },
+    }
+    var styleName = Object.prototype.hasOwnProperty.call(markerStyles, P.style) ? P.style : 'highlight'
+    var marker = markerStyles[styleName]
+    // 首个不区分大小写的匹配拆分（中文无大小写，等价直接 indexOf）
+    var matchIndex = emphasis.length > 0 ? text.toLowerCase().indexOf(emphasis.toLowerCase()) : -1
+    var emEl = null, pathEl = null
+    var svgNS = 'http://www.w3.org/2000/svg'
+    if (matchIndex >= 0) {
+      var before = text.slice(0, matchIndex)
+      var matched = text.slice(matchIndex, matchIndex + emphasis.length)
+      var after = text.slice(matchIndex + emphasis.length)
+      if (before) textEl.appendChild(document.createTextNode(before))
+      emEl = document.createElement('span')
+      emEl.className = 'mh-em'
+      emEl.setAttribute('data-marker-style', styleName)
+      var svg = document.createElementNS(svgNS, 'svg')
+      svg.setAttribute('class', 'mh-mark'); svg.setAttribute('viewBox', marker.viewBox); svg.setAttribute('preserveAspectRatio', 'none')
+      pathEl = document.createElementNS(svgNS, 'path')
+      pathEl.setAttribute('d', marker.d); pathEl.setAttribute('fill', 'none')
+      pathEl.setAttribute('stroke-width', String(marker.strokeWidth))
+      pathEl.setAttribute('stroke-linecap', 'round'); pathEl.setAttribute('stroke-linejoin', 'round')
+      pathEl.style.stroke = accent
+      svg.appendChild(pathEl)
+      var emText = document.createElement('span'); emText.className = 'mh-em-text'; emText.textContent = matched
+      emEl.appendChild(svg); emEl.appendChild(emText)
+      textEl.appendChild(emEl)
+      if (after) textEl.appendChild(document.createTextNode(after))
+    } else {
+      textEl.textContent = text
+    }
+    // 按字宽定字号（中文 ≈ 1em、拉丁 ≈ 0.58em），能一行放下就一行；太长才换行（text-wrap: balance 两行均分，不留单字孤行）；关键词不内部换行
+    var characters = Math.max(1, Array.from(text).reduce(function (sum, c) { return sum + (/[\u2e80-\u9fff\uf900-\ufaff\u3000-\u303f\uff00-\uffef]/.test(c) ? 1.02 : 0.58) }, 0))
+    var fitted = Math.max(3.4, Math.min(8.5, 82 / characters))
+    root.style.setProperty('--mh-font-size', 'min(' + fitted.toFixed(3) + 'vw, 16vh)')
+    // 时间包络：固定 IN / DRAW / OUT，HOLD 弹性
+    var IN_BASE = 0.55, DRAW_BASE = 0.6, POP_BASE = 0.32, OUT_BASE = exit === 'none' ? 0 : 0.45
+    var totalBase = IN_BASE + DRAW_BASE + OUT_BASE
+    var scale = D < totalBase ? D / totalBase : 1
+    var IN = IN_BASE * scale, DRAW = DRAW_BASE * scale, POP = POP_BASE * scale, OUT = OUT_BASE * scale
+    var OUT_START = D - OUT
+    var drawAtRaw = Number(P.drawAt)
+    var drawAt = Number.isFinite(drawAtRaw) ? Math.max(0, drawAtRaw) : 0.9
+    drawAt = Math.min(drawAt, Math.max(0, OUT_START - (DRAW + POP)))
+    gsap.set(stage, { opacity: 0, y: '6vh' })
+    var tl = gsap.timeline({ paused: true })
+    tl.fromTo(stage, { opacity: 0, y: '6vh' }, { opacity: 1, y: '0vh', duration: IN, ease: 'power3.out' }, 0)
+    if (pathEl) {
+      var length = pathEl.getTotalLength()
+      pathEl.style.strokeDasharray = String(length)
+      gsap.set(pathEl, { strokeDashoffset: length, opacity: 0 })
+      tl.set(pathEl, { opacity: marker.opacity }, drawAt)
+      tl.fromTo(pathEl, { strokeDashoffset: length }, { strokeDashoffset: 0, duration: DRAW, ease: 'power2.inOut' }, drawAt)
+      tl.fromTo(emEl, { scale: 1 }, { scale: 1.045, duration: POP / 2, ease: 'power1.out', yoyo: true, repeat: 1 }, drawAt + DRAW * 0.7)
+      // 手绘微抖 boil：笔痕画完后持续轻微位移（按 MG 虚拟时钟重取，确定）
+      function hwHash(n, seed) { var x = Math.sin(n * 127.1 + (seed || 1) * 311.7) * 43758.5453; return (x - Math.floor(x)) * 2 - 1 }
+      var boilStart = drawAt + DRAW
+      var svgEl = emEl.querySelector('.mh-mark')
+      tl.eventCallback('onUpdate', function () {
+        var t = tl.time()
+        if (t < boilStart) { gsap.set(svgEl, { x: 0, y: 0, rotation: 0 }); return }
+        var step = Math.floor((t * FPS) / 3)
+        gsap.set(svgEl, { x: hwHash(step * 3, 5) * 1.4, y: hwHash(step * 3 + 1, 5) * 1.4, rotation: hwHash(step * 3 + 2, 5) * 0.4 })
+      })
+    }
+    if (exit === 'fade') {
+      tl.to(stage, { opacity: 0, duration: OUT, ease: 'power2.in' }, OUT_START)
+    } else if (exit === 'up') {
+      tl.to(stage, { opacity: 0, y: '-7vh', duration: OUT, ease: 'power2.in' }, OUT_START)
+    }
+    // 补齐到整段时长，让 boil 抖动持续到底
+    if (tl.duration() < D) tl.to({}, { duration: D - tl.duration() }, tl.duration())
+    MG.add(tl)
+  })()
+</script>

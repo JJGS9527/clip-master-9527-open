@@ -1,0 +1,30 @@
+{
+  "presenter.png": {
+    "sha256": "bf7873049cdb5f670a7899d742e0d0143c115954cf2471995786572d1a6b495d",
+    "bundled": true
+  },
+  "7587022.mp4": {
+    "sha256": "edfd69daa0ea6c99c6b8fbf5ff0cc823ff8a0484fec6844acd14c038f2e3343c",
+    "bundled": false
+  },
+  "6255800.mp4": {
+    "sha256": "c4c2ac5e262630a77eb380a437aad7e3d003ee73218fe49b1868469930cc79af",
+    "bundled": false
+  },
+  "5837931.mp4": {
+    "sha256": "69ca6beccc696969f4539b8f2d01c7626c9b45ed06f5be1ed9f6d25787020c6a",
+    "bundled": false
+  },
+  "13384219.mp4": {
+    "sha256": "422eb720ef3948d950ac11b21c7affc8ca1df5a59ee41f2ded80e1808cf6744d",
+    "bundled": false
+  },
+  "Horizons.mp3": {
+    "sha256": "e61b3588333d284fab24411f3f7dcc495890235c49e465e33ceb072012df45c6",
+    "bundled": false
+  },
+  "line.wav": {
+    "sha256": "9e6c10abd971837375fe44f65be958241899903012fb9ea385c2bad7680ac8a9",
+    "bundled": true
+  }
+}

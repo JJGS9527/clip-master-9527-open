@@ -1,0 +1,4 @@
+/* line-art（mg-styles-15 02-line-art）用到的字体：OFL 1.1 / Apache 2.0，见 ../_shared/fonts/README.md。
+   HarmonyOS Sans SC / Alibaba PuHuiTi / Alimama ShuHeiTi / Resource Han Rounded 按原名字映射到思源黑体（Noto Sans SC） */
+@font-face{font-family:'Cormorant Garamond';src:url('kb-mg://lib/mg/styles/_shared/fonts/cormorant-garamond-500.woff2') format('woff2');font-weight:500;font-style:normal;font-display:block}
+@font-face{font-family:'Noto Serif SC';src:url('kb-mg://lib/mg/styles/_shared/fonts/noto-serif-sc-300.woff2') format('woff2');font-weight:300;font-style:normal;font-display:block}

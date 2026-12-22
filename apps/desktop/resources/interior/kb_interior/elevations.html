@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>空间立面与构件标高</title>
+<style>
+:root{--ink:#193b34;--paper:#fffefb;--sub:#51635b;--line:#bccac2;--accent:#9f4f33}
+*{box-sizing:border-box}body{margin:0;font:15px/1.5 "Microsoft YaHei UI","PingFang SC",sans-serif;color:var(--ink);background:#eeeee8}
+main{max-width:1540px;padding:22px 3.4vw;margin:0 auto}a{color:var(--ink);text-underline-offset:4px}
+h1{font-size:clamp(21px,2.2vw,31px);letter-spacing:.03em;font-weight:650;margin:0}
+h2{font-size:17px}header,.links,.tools,nav,.stage,footer{display:flex;align-items:center;flex-wrap:wrap;gap:8px 17px}
+header,footer{justify-content:space-between}header{padding:4px 0 20px;border-bottom:1px solid var(--line)}
+header div{display:flex;gap:16px;flex-wrap:wrap}p,footer{color:var(--sub);font-size:14px}footer{padding-top:13px}
+.stage{align-items:stretch;flex-wrap:nowrap;gap:clamp(20px,2.4vw,45px);padding-top:18px}
+.sidebar{flex:0 0 178px}nav{display:grid;grid-template-columns:1fr;align-content:start;gap:3px}
+button{font:inherit;cursor:pointer;background:transparent;color:var(--ink);border:1px solid var(--line);min-height:39px;padding:6px 12px;border-radius:6px}
+button:hover{background:#fff9}button:focus-visible,a:focus-visible{outline:3px solid #b26841;outline-offset:2px}
+.pick{text-align:left;border:0;border-radius:4px;white-space:nowrap;padding:12px 10px}
+button[aria-pressed=true]{background:var(--ink);color:#fff}.sheet{min-width:0}.viewer{min-width:0;flex:1}
+.links{font-size:14px;min-height:40px;align-content:center;padding-bottom:10px}
+.links strong{margin-right:auto;color:var(--ink);font-size:16px}
+.tools{margin-top:20px;gap:6px}.tools button{font-size:14px;flex:1;min-width:64px;padding-inline:8px}
+.scroller{max-width:100%;overflow:auto;background:var(--paper);box-shadow:0 4px 20px #203d3210}
+.scroller img{display:block;width:100%;height:auto}.zoom .scroller img{width:max(144%,1230px)}
+#previous,#next{width:44px}.pager{margin:16px 0;color:var(--accent);font-variant-numeric:tabular-nums;text-align:center;display:flex;justify-content:space-between;align-items:center}
+.measure{padding-top:16px}dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(205px,1fr));gap:0 26px}dl div{display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
+dd{margin:0;font-weight:600;font-variant-numeric:tabular-nums}
+@media(max-width:930px){
+main{padding:15px}header{padding-bottom:12px;gap:7px}header div{font-size:13px;gap:7px 14px}
+.stage{display:block;padding-top:12px}.sidebar{display:grid;grid-template-columns:auto 1fr;gap:12px;align-items:center;margin-bottom:12px;min-width:0}
+nav{display:flex;flex-wrap:nowrap;overflow:auto;grid-column:1/-1;gap:4px;scrollbar-width:thin;padding:2px 0 5px}
+.pick{font-size:14px;padding:9px}.sidebar p{display:none}.pager,.tools{margin:0;gap:7px}.tools{justify-content:flex-end}
+.tools button{flex:none}.links{font-size:13px;gap:8px}.links strong{font-size:14px}.scroller{box-shadow:none}
+}
+@media(max-width:490px){main{padding:12px}.sidebar{gap:8px}#previous,#next{width:34px;padding:0}.pager{gap:6px;font-size:14px}
+.tools{gap:4px}.tools button{font-size:13px;min-width:0;padding-inline:7px}.links{gap:4px 8px}
+}
+@page{size:A3 landscape;margin:0}
+@media print{
+body,main,.stage,.viewer,.sheet,.scroller{margin:0;padding:0;width:420mm;max-width:none;height:297mm;box-shadow:none;background:#fff;overflow:visible}
+header,.sidebar,.links,.measure,footer,[hidden]{display:none!important}.stage,.viewer{display:block}
+.scroller img,.zoom .scroller img{width:420mm;height:297mm}
+}
+</style>
+</head>
+<body>
+<main>
+<header><h1>空间立面与构件标高</h1><div>__EXTRA__<a href="立面实测.csv" download>实测表</a><a href="立面实测.json" download>测点记录</a></div></header>
+<div class="stage">
+<aside class="sidebar">
+<nav aria-label="选择图纸">__NAV__</nav>
+<div class="pager"><button id="previous" aria-label="上一张">←</button><span id="progress" aria-live="polite"></span><button id="next" aria-label="下一张">→</button></div>
+<div class="tools"><button id="zoom" aria-pressed="false">放大图纸</button><button id="print">打印本张</button></div>
+<p>按左右方向键切换。打印时请选 A3 横向、原尺寸、无页边距，核对下方比例尺。</p>
+</aside>
+<div class="viewer">__SHEETS__</div>
+</div>
+<footer>图纸取自当前三维模型。柜体顶面间距按指定网格采样，安装空间需要结合现场和产品另行复核。</footer>
+</main>
+<script>
+const $=s=>document.querySelector(s), sheets=[...document.querySelectorAll('.sheet')], picks=[...document.querySelectorAll('.pick')];
+let current=0,zoom=false;
+function show(num,set=true){
+ current=(num+sheets.length)%sheets.length;
+ sheets.forEach((s,i)=>{s.hidden=i!==current;picks[i].setAttribute('aria-pressed',String(i===current))});
+ const sheet=sheets[current]; sheet.querySelector('img').loading='eager';
+ $('#progress').textContent=(current+1)+' / '+sheets.length;
+ sheet.querySelector('.scroller').scrollLeft=0;
+ if(set&&location.hash!=='#'+sheet.dataset.key)location.hash=sheet.dataset.key;
+ if(window.innerWidth<=930){const n=$('nav'),el=picks[current];n.scrollLeft=el.offsetLeft-n.offsetLeft-(n.clientWidth-el.clientWidth)/2}
+}
+function read(){show(Math.max(0,sheets.findIndex(s=>s.dataset.key===location.hash.slice(1))),false)}
+window.addEventListener('resize',()=>{if(window.innerWidth<=930){const n=$('nav'),el=picks[current];n.scrollLeft=el.offsetLeft-n.offsetLeft-(n.clientWidth-el.clientWidth)/2}})
+picks.forEach((btn,i)=>btn.onclick=()=>show(i));
+$('#previous').onclick=()=>show(current-1);$('#next').onclick=()=>show(current+1);
+$('#zoom').onclick=()=>{zoom=!zoom;$('.viewer').classList.toggle('zoom',zoom);$('#zoom').setAttribute('aria-pressed',String(zoom));$('#zoom').textContent=zoom?'适合宽度':'放大图纸'};
+$('#print').onclick=async()=>{await sheets[current].querySelector('img').decode();window.print()};
+window.addEventListener('hashchange',read);window.addEventListener('keydown',e=>{
+ if(e.ctrlKey||e.altKey||e.metaKey)return;
+ if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();show(current+(e.key==='ArrowLeft'?-1:1))}
+});read()
+</script></body></html>

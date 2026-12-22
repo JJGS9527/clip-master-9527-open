@@ -1,0 +1,4 @@
+/* pixel（mg-styles-15 20-pixel）用到的字体：OFL 1.1 / Apache 2.0，见 ../_shared/fonts/README.md。
+   HarmonyOS Sans SC / Alibaba PuHuiTi / Alimama ShuHeiTi / Resource Han Rounded 按原名字映射到思源黑体（Noto Sans SC） */
+@font-face{font-family:'Fusion Pixel 12';src:url('kb-mg://lib/mg/styles/_shared/fonts/fusion-pixel-12.woff2') format('woff2');font-weight:1 1000;font-style:normal;font-display:block}
+@font-face{font-family:'Press Start 2P';src:url('kb-mg://lib/mg/styles/_shared/fonts/press-start-2p-400.woff2') format('woff2');font-weight:1 1000;font-style:normal;font-display:block}

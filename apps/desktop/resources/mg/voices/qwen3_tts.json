@@ -1,0 +1,383 @@
+{
+  "sources": [
+    {
+      "tensors": {
+        "speech_tokenizer_weights": {
+          "prefix": "speech_tokenizer_weights",
+          "source": "weights:"
+        },
+        "model_weights": {
+          "prefix": "model_weights",
+          "source": "weights:"
+        }
+      },
+      "files": {
+        "speech_tokenizer_config": "model:speech_tokenizer/config.json",
+        "vocab": "model:vocab.json",
+        "tokenizer_config": "model:tokenizer_config.json",
+        "generation_config": "model:generation_config.json",
+        "merges": "model:merges.txt",
+        "config": "model:config.json"
+      },
+      "roots": {
+        "weights": "$gguf",
+        "model": "."
+      },
+      "format": "gguf"
+    },
+    {
+      "tensors": {
+        "speech_tokenizer_weights": "model:speech_tokenizer/model.safetensors",
+        "model_weights": "model:model.safetensors"
+      },
+      "files": {
+        "speech_tokenizer_config": "model:speech_tokenizer/config.json",
+        "vocab": "model:vocab.json",
+        "tokenizer_config": "model:tokenizer_config.json",
+        "generation_config": "model:generation_config.json",
+        "merges": "model:merges.txt",
+        "config": "model:config.json"
+      },
+      "roots": {
+        "model": "."
+      },
+      "format": "safetensors"
+    }
+  ],
+  "family": "qwen3_tts",
+  "display_name": "Qwen3-TTS",
+  "description": "Qwen3-TTS for controllable 10-language synthesis, 3-second voice cloning, CustomVoice, and VoiceDesign.",
+  "status": "supported",
+  "modes": [
+    "offline",
+    "streaming"
+  ],
+  "category": "tts",
+  "tasks": [
+    "tts",
+    "clone",
+    "design"
+  ],
+  "capabilities": {
+    "design": [
+      "voice_design"
+    ],
+    "clone": [
+      "speaker_reference"
+    ]
+  },
+  "languages": [
+    "zh",
+    "en",
+    "ja",
+    "ko",
+    "de",
+    "fr",
+    "ru",
+    "pt",
+    "es",
+    "it"
+  ],
+  "options": {
+    "load": [],
+    "session": [
+      {
+        "default": false,
+        "required": false,
+        "description": "Release the talker cached-step graph after each request; default false.",
+        "type": "bool",
+        "name": "mem_saver"
+      },
+      {
+        "default": false,
+        "required": false,
+        "description": "Voice the concatenated speech codes of all text chunks in one decoder pass instead of voicing each chunk separately; default false. Per-chunk voicing re-voices the voice-clone reference once per chunk and restarts the stateful vocoder cache at every chunk boundary; the stitched pass costs device memory proportional to the utterance.",
+        "type": "bool",
+        "name": "stitch_decode"
+      },
+      {
+        "required": false,
+        "default": "off",
+        "preset": "perf_mode_flash_attention",
+        "description": "Q8_0-only attention performance mode; default off keeps the exact-safe path.",
+        "type": "enum",
+        "name": "perf_mode"
+      },
+      {
+        "default": 1,
+        "min": 0,
+        "required": false,
+        "description": "Voice prompt cache slots; default 1.",
+        "type": "int",
+        "name": "voice_prompt_cache_slots"
+      },
+      {
+        "preset": "weight_type_full",
+        "default": "native",
+        "required": false,
+        "description": "Shared talker matmul weight storage type; default native.",
+        "type": "enum",
+        "name": "weight_type"
+      },
+      {
+        "preset": "weight_type_full",
+        "required": false,
+        "description": "Talker weight storage type; defaults to weight_type when set, otherwise native.",
+        "type": "enum",
+        "name": "talker_weight_type"
+      },
+      {
+        "preset": "weight_type_full",
+        "default": "native",
+        "required": false,
+        "description": "Reference speech encoder matmul weight storage type; default native.",
+        "type": "enum",
+        "name": "speech_encoder_weight_type"
+      },
+      {
+        "preset": "weight_type_full",
+        "default": "native",
+        "required": false,
+        "description": "Speech decoder matmul weight storage type; default native.",
+        "type": "enum",
+        "name": "speech_decoder_weight_type"
+      },
+      {
+        "preset": "weight_type_conv",
+        "default": "f32",
+        "required": false,
+        "description": "Speech tokenizer and speaker-encoder convolution weight storage type; default f32.",
+        "type": "enum",
+        "name": "conv_weight_type"
+      },
+      {
+        "description": "JSON object of component execution plans. Component: speech_decoder. Each plan accepts impl, backend, artifacts, and params. impl is default/ggml/rknn. GGML supports the session backend. RKNN requires artifacts.main, optionally artifacts.first for the first streaming group, and ENGINE_ENABLE_RKNN; omit backend. RKNN skips GGML decoder weights. Neither implementation takes params.",
+        "default": "{}",
+        "required": false,
+        "type": "string",
+        "name": "exec_plan"
+      },
+      {
+        "default": 32,
+        "min": 1,
+        "required": false,
+        "description": "Talker graph arena size in MiB; default 32.",
+        "type": "int",
+        "name": "talker_graph_arena_mb"
+      },
+      {
+        "default": 32,
+        "min": 1,
+        "required": false,
+        "description": "Reference speech encoder graph arena size in MiB; default 32.",
+        "type": "int",
+        "name": "speech_encoder_graph_arena_mb"
+      },
+      {
+        "default": 32,
+        "min": 1,
+        "required": false,
+        "description": "Speech decoder graph arena size in MiB; default 32.",
+        "type": "int",
+        "name": "speech_decoder_graph_arena_mb"
+      },
+      {
+        "default": 32,
+        "min": 1,
+        "required": false,
+        "description": "Speaker encoder graph arena size in MiB; default 32.",
+        "type": "int",
+        "name": "speaker_encoder_graph_arena_mb"
+      },
+      {
+        "default": 4,
+        "min": 1,
+        "required": false,
+        "description": "Talker constant tensor context size in MiB; default 4.",
+        "type": "int",
+        "name": "talker_constant_context_mb"
+      },
+      {
+        "default": 4,
+        "min": 1,
+        "required": false,
+        "description": "Code predictor constant tensor context size in MiB; default 4.",
+        "type": "int",
+        "name": "code_predictor_constant_context_mb"
+      },
+      {
+        "default": 4,
+        "min": 1,
+        "required": false,
+        "description": "Speech decoder constant tensor context size in MiB; default 4.",
+        "type": "int",
+        "name": "speech_decoder_constant_context_mb"
+      }
+    ],
+    "request": [
+      {
+        "default": "grow",
+        "required": false,
+        "values": [
+          "grow",
+          "fixed"
+        ],
+        "description": "Streaming codec chunk schedule: grow starts with one frame and doubles to stream_frames_per_event; fixed uses that size throughout.",
+        "type": "enum",
+        "name": "stream_chunk_policy"
+      },
+      {
+        "min": 1,
+        "default": 12,
+        "required": false,
+        "description": "Codec frames per fixed streaming event, or the maximum for growing events. Smaller values reduce chunk latency but increase decoding overhead.",
+        "type": "int",
+        "name": "stream_frames_per_event"
+      },
+      {
+        "default": "auto",
+        "required": false,
+        "description": "Target synthesis language code or label; default auto lets the model infer from text and voice settings.",
+        "type": "string",
+        "name": "language"
+      },
+      {
+        "min": 1,
+        "required": false,
+        "description": "Maximum generated codec frames per text chunk; omitted uses the checkpoint generation_config.json (2048 when absent).",
+        "type": "int",
+        "name": "max_tokens"
+      },
+      {
+        "default": true,
+        "required": false,
+        "description": "Sample the main codec stream instead of greedy decoding; default true.",
+        "type": "bool",
+        "name": "do_sample"
+      },
+      {
+        "default": 0.9,
+        "min": 0,
+        "required": false,
+        "description": "Main codec sampling temperature; must be > 0 when do_sample=true. Ignored when do_sample=false; default 0.9.",
+        "type": "float",
+        "name": "temperature"
+      },
+      {
+        "default": 50,
+        "min": 0,
+        "required": false,
+        "description": "Main codec top-k sampling limit; default 50, 0 disables top-k filtering.",
+        "type": "int",
+        "name": "top_k"
+      },
+      {
+        "default": 1,
+        "max": 1,
+        "min": 0,
+        "required": false,
+        "description": "Main codec nucleus sampling limit; default 1.0.",
+        "type": "float",
+        "name": "top_p"
+      },
+      {
+        "default": 1.05,
+        "min": 0,
+        "required": false,
+        "description": "Main codec repetition penalty; must be > 0, default 1.05.",
+        "type": "float",
+        "name": "repetition_penalty"
+      },
+      {
+        "default": true,
+        "required": false,
+        "description": "Enable subtalker sampling for the remaining audio codebooks instead of greedy decoding; default true.",
+        "type": "bool",
+        "name": "subtalker_do_sample"
+      },
+      {
+        "default": 0.9,
+        "min": 0,
+        "required": false,
+        "description": "Subtalker sampling temperature; must be > 0 when subtalker_do_sample=true. Ignored when subtalker_do_sample=false; default 0.9.",
+        "type": "float",
+        "name": "subtalker_temperature"
+      },
+      {
+        "default": 50,
+        "min": 0,
+        "required": false,
+        "description": "Subtalker top-k sampling limit; default 50, 0 disables top-k filtering.",
+        "type": "int",
+        "name": "subtalker_top_k"
+      },
+      {
+        "default": 1,
+        "max": 1,
+        "min": 0,
+        "required": false,
+        "description": "Subtalker nucleus sampling limit; default 1.0.",
+        "type": "float",
+        "name": "subtalker_top_p"
+      },
+      {
+        "max": 4294967295,
+        "min": 0,
+        "required": false,
+        "description": "Codec sampling seed; omitted requests choose a random seed.",
+        "type": "int",
+        "name": "seed"
+      },
+      {
+        "required": false,
+        "description": "Transcript matching the reference audio for voice cloning; required unless x_vector_only_mode=true.",
+        "type": "string",
+        "name": "reference_text"
+      },
+      {
+        "default": false,
+        "required": false,
+        "description": "Use only the speaker embedding for voice cloning instead of ICL reference codec prompting; default false.",
+        "type": "bool",
+        "name": "x_vector_only_mode"
+      },
+      {
+        "required": false,
+        "description": "Optional natural-language voice or style instruction for VoiceDesign and CustomVoice variants; empty instructions are accepted.",
+        "type": "string",
+        "name": "instruct"
+      },
+      {
+        "required": false,
+        "values": [
+          "aiden",
+          "dylan",
+          "eric",
+          "ono_anna",
+          "ryan",
+          "serena",
+          "sohee",
+          "uncle_fu",
+          "vivian"
+        ],
+        "description": "Named preset speaker from the CustomVoice checkpoint. Legacy speaker remains accepted.",
+        "type": "enum",
+        "name": "voice_id"
+      },
+      {
+        "default": 8192,
+        "min": 1,
+        "required": false,
+        "description": "Maximum UTF-8 codepoints per long-form text chunk; default 8192.",
+        "type": "int",
+        "name": "text_chunk_size"
+      }
+    ]
+  },
+  "runtime": {
+    "tags": [
+      "gguf"
+    ]
+  },
+  "packages": []
+}

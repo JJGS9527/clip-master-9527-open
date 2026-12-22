@@ -1,0 +1,332 @@
+{
+  "version": 2,
+  "name": "潮汐与星河",
+  "fps": 30,
+  "width": 1920,
+  "height": 1080,
+  "assets": [
+    {
+      "id": "asset_d5591538",
+      "path": "7587022.mp4",
+      "name": "7587022.mp4",
+      "kind": "video",
+      "durationSec": 13.166667,
+      "durationFrames": 395,
+      "width": 1920,
+      "height": 1080,
+      "nativeFps": 30,
+      "hasAudio": false
+    },
+    {
+      "id": "asset_07db4d5a",
+      "path": "6255800.mp4",
+      "name": "6255800.mp4",
+      "kind": "video",
+      "durationSec": 37.958333,
+      "durationFrames": 1139,
+      "width": 1920,
+      "height": 1080,
+      "nativeFps": 24,
+      "hasAudio": true
+    },
+    {
+      "id": "asset_3f2fc430",
+      "path": "5837931.mp4",
+      "name": "5837931.mp4",
+      "kind": "video",
+      "durationSec": 14,
+      "durationFrames": 420,
+      "width": 1280,
+      "height": 720,
+      "nativeFps": 30,
+      "hasAudio": false
+    },
+    {
+      "id": "asset_5547fe42",
+      "path": "13384219.mp4",
+      "name": "13384219.mp4",
+      "kind": "video",
+      "durationSec": 15.16,
+      "durationFrames": 455,
+      "width": 1920,
+      "height": 1080,
+      "nativeFps": 25,
+      "hasAudio": false
+    },
+    {
+      "id": "asset_a55d11ab",
+      "path": "Horizons.mp3",
+      "name": "Horizons.mp3",
+      "kind": "audio",
+      "durationSec": 293.369705,
+      "durationFrames": 8801,
+      "hasAudio": true
+    },
+    {
+      "id": "asset_35872003",
+      "path": "line.wav",
+      "name": "line.wav",
+      "kind": "audio",
+      "durationSec": 4.113416666666667,
+      "durationFrames": 123,
+      "hasAudio": true
+    },
+    {
+      "id": "asset_53bb6a1c",
+      "path": "kb-caption:cap_6fefcba4",
+      "name": "当最后一朵浪花落下",
+      "kind": "subtitle",
+      "durationSec": 2.433333333333333,
+      "durationFrames": 73,
+      "hasAudio": false
+    },
+    {
+      "id": "asset_42393b69",
+      "path": "kb-caption:cap_f531bf29",
+      "name": "星星就亮了",
+      "kind": "subtitle",
+      "durationSec": 1.8666666666666667,
+      "durationFrames": 56,
+      "hasAudio": false
+    },
+    {
+      "id": "asset_59fe6303",
+      "path": "kb-motion:kb-hook-title",
+      "name": "开场大字",
+      "kind": "motion",
+      "durationSec": 3.5,
+      "durationFrames": 105,
+      "hasAudio": false
+    }
+  ],
+  "timelines": [
+    {
+      "id": "tl_8c739e17",
+      "name": "潮汐与星河",
+      "tracks": [
+        {
+          "id": "track_35631bc2",
+          "kind": "subtitle",
+          "name": "S1",
+          "muted": false,
+          "solo": false,
+          "locked": false,
+          "audioFolded": false,
+          "fxHidden": false
+        },
+        {
+          "id": "track_172c8b9b",
+          "kind": "video",
+          "name": "V2",
+          "muted": false,
+          "solo": false,
+          "locked": false,
+          "audioFolded": false,
+          "fxHidden": false
+        },
+        {
+          "id": "track_5442ccaa",
+          "kind": "mixed",
+          "name": "V1",
+          "muted": false,
+          "solo": false,
+          "locked": false,
+          "audioFolded": true,
+          "fxHidden": false
+        },
+        {
+          "id": "track_f0c5ca19",
+          "kind": "audio",
+          "name": "A1",
+          "muted": false,
+          "solo": false,
+          "locked": false,
+          "audioFolded": false,
+          "fxHidden": false,
+          "role": "voice"
+        },
+        {
+          "id": "track_fa5492a5",
+          "kind": "audio",
+          "name": "A2",
+          "muted": false,
+          "solo": false,
+          "locked": false,
+          "audioFolded": false,
+          "fxHidden": false,
+          "role": "music"
+        }
+      ],
+      "clips": [
+        {
+          "id": "clip_0704ad51",
+          "assetId": "asset_d5591538",
+          "trackId": "track_5442ccaa",
+          "startFrame": 0,
+          "inFrame": 0,
+          "outFrame": 126,
+          "volume": 1,
+          "opacity": 1,
+          "hasVideo": true,
+          "hasAudio": false
+        },
+        {
+          "id": "clip_eb7a5c4b",
+          "assetId": "asset_07db4d5a",
+          "trackId": "track_5442ccaa",
+          "startFrame": 126,
+          "inFrame": 0,
+          "outFrame": 111,
+          "volume": 0,
+          "opacity": 1,
+          "hasVideo": true,
+          "hasAudio": true,
+          "transitionOut": {
+            "id": "tr-dissolve",
+            "durationFrames": 18,
+            "align": "center",
+            "paired": true,
+            "params": {}
+          }
+        },
+        {
+          "id": "clip_73547c31",
+          "assetId": "asset_3f2fc430",
+          "trackId": "track_5442ccaa",
+          "startFrame": 237,
+          "inFrame": 0,
+          "outFrame": 87,
+          "volume": 1,
+          "opacity": 1,
+          "hasVideo": true,
+          "hasAudio": false,
+          "transitionOut": {
+            "id": "tr-glow-x",
+            "durationFrames": 18,
+            "align": "center",
+            "paired": true,
+            "params": {}
+          }
+        },
+        {
+          "id": "clip_9e6cdbe6",
+          "assetId": "asset_5547fe42",
+          "trackId": "track_5442ccaa",
+          "startFrame": 324,
+          "inFrame": 0,
+          "outFrame": 141,
+          "volume": 1,
+          "opacity": 1,
+          "hasVideo": true,
+          "hasAudio": false
+        },
+        {
+          "id": "clip_ac9b2c15",
+          "assetId": "asset_a55d11ab",
+          "trackId": "track_fa5492a5",
+          "startFrame": 0,
+          "inFrame": 0,
+          "outFrame": 465,
+          "volume": 0.25,
+          "opacity": 1,
+          "hasVideo": false,
+          "hasAudio": true,
+          "audio": {
+            "speed": 1,
+            "pitch": 0,
+            "pan": 0,
+            "fadeInFrames": 20,
+            "fadeOutFrames": 41
+          }
+        },
+        {
+          "id": "clip_82cf3c61",
+          "assetId": "asset_35872003",
+          "trackId": "track_f0c5ca19",
+          "startFrame": 86,
+          "inFrame": 0,
+          "outFrame": 123,
+          "volume": 0.97,
+          "opacity": 1,
+          "hasVideo": false,
+          "hasAudio": true
+        },
+        {
+          "id": "clip_5c1c47a8",
+          "assetId": "asset_53bb6a1c",
+          "trackId": "track_35631bc2",
+          "startFrame": 85,
+          "inFrame": 0,
+          "outFrame": 73,
+          "volume": 1,
+          "opacity": 1,
+          "hasVideo": true,
+          "hasAudio": false,
+          "subtitle": {
+            "id": "caption",
+            "params": {
+              "style": "minimal",
+              "anim": "fade"
+            }
+          }
+        },
+        {
+          "id": "clip_9d0d8119",
+          "assetId": "asset_42393b69",
+          "trackId": "track_35631bc2",
+          "startFrame": 158,
+          "inFrame": 0,
+          "outFrame": 56,
+          "volume": 1,
+          "opacity": 1,
+          "hasVideo": true,
+          "hasAudio": false,
+          "subtitle": {
+            "id": "caption",
+            "params": {
+              "style": "minimal",
+              "anim": "fade"
+            }
+          }
+        },
+        {
+          "id": "clip_66e99f85",
+          "assetId": "asset_59fe6303",
+          "trackId": "track_172c8b9b",
+          "startFrame": 0,
+          "inFrame": 0,
+          "outFrame": 80,
+          "volume": 1,
+          "opacity": 1,
+          "hasVideo": true,
+          "hasAudio": false,
+          "motion": {
+            "id": "kb-hook-title",
+            "durationFrames": 105,
+            "params": {
+              "text": "潮汐与**星河**",
+              "text2": "TIDES AND STARS",
+              "y": 0.295,
+              "accent": "#FFB567"
+            }
+          },
+          "paramTracks": {
+            "scale": [
+              {
+                "frame": 0,
+                "value": 0.82,
+                "ease": "easeOut"
+              },
+              {
+                "frame": 62,
+                "value": 1.47,
+                "ease": "easeIn"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "activeTimelineId": "tl_8c739e17"
+}

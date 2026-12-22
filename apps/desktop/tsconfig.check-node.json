@@ -1,0 +1,39 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "types": [
+      "node"
+    ],
+    "lib": [
+      "ES2022"
+    ],
+    "baseUrl": ".",
+    "paths": {
+      "@kb/project-schema": [
+        "../../packages/project-schema/src/index.ts"
+      ],
+      "@kb/composition-graph": [
+        "../../packages/composition-graph/src/index.ts"
+      ],
+      "@kb/preview-engine": [
+        "../../packages/preview-engine/src/index.ts"
+      ],
+      "@kb/export-ffmpeg": [
+        "../../packages/export-ffmpeg/src/index.ts"
+      ],
+      "@kb/export-frames": [
+        "../../packages/export-frames/src/index.ts"
+      ],
+      "@kb/plugin-sdk": [
+        "../../packages/plugin-sdk/src/index.ts"
+      ]
+    }
+  },
+  "include": [
+    "src/main/**/*.ts",
+    "src/preload/**/*.ts",
+    "src/shared/**/*.ts",
+    "electron.vite.config.ts"
+  ]
+}

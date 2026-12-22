@@ -1,0 +1,128 @@
+<!--
+  改编自 HyperFrames（Apache-2.0，HeyGen）registry/blocks/organic-light-leak-overlay/organic-light-leak-overlay.html，
+  已修改：改成 MG 透明叠加层（transparent: true，不画 html/body/stage 背景，也不用它自带的 demo-backdrop.jpg），
+  本地 GSAP + MG.add，data-duration 改 MG.config.duration，把出现时刻 / 强度 / 三层漏光颜色暴露成参数；vmin 单位保留；
+  漏光淡入后一直停留到接近结尾才淡出（原版是中段就压暗、后段全灭 → 会被判空），让光在大部分时长里都可见；
+  叠一层跟着漏光明灭的细胶片颗粒（screen 混合、可用 grain 关掉），让漏光带上胶片质感；光以外的地方不加东西。
+  模板：有机漏光叠加层（1920×1080，4 秒，透明叠加层）
+  样子：暖橙、红粉、金色三层柔焦光斑用 screen 叠加模式扫过画面、缓缓错位漂移，像老胶片的漏光，带一层随之明灭的颗粒；叠在素材 / 口播上
+  参数：at 峰值时刻（0–1 为占时长比例，>1 为秒）/ intensity 峰值强度 0–1 / hold 停留期强度 0–1 / grain 胶片颗粒强度 0–1（0 = 关）/
+        amber 暖橙色 / red 红粉色 / gold 金色
+-->
+<style>
+  #leak {
+    position: absolute;
+    inset: -16%;
+    opacity: 0;
+    overflow: hidden;
+    pointer-events: none;
+    mix-blend-mode: screen;
+  }
+
+  .layer {
+    position: absolute;
+    inset: -20%;
+    will-change: opacity, transform;
+  }
+
+  .amber {
+    background:
+      radial-gradient(ellipse 52% 110% at 10% 58%, color-mix(in srgb, var(--amber) 92%, transparent), transparent 45%),
+      radial-gradient(ellipse 72% 120% at 24% 54%, color-mix(in srgb, var(--amber2) 78%, transparent), transparent 66%);
+    filter: blur(2.8vmin);
+  }
+
+  .red {
+    background: radial-gradient(ellipse 58% 105% at 78% 34%, color-mix(in srgb, var(--red) 72%, transparent),
+        color-mix(in srgb, var(--red2) 28%, transparent) 48%, transparent 76%);
+    filter: blur(4vmin);
+  }
+
+  .gold {
+    background: linear-gradient(104deg, transparent 24%, color-mix(in srgb, var(--gold) 30%, transparent) 40%,
+        color-mix(in srgb, var(--goldHi) 72%, transparent) 51%, color-mix(in srgb, var(--gold) 22%, transparent) 62%, transparent 78%);
+    filter: blur(2vmin);
+  }
+
+  /* 胶片颗粒 / 灰尘：随漏光一起明灭、缓缓漂移，给漏光真实纹理并保证画面有细节 */
+  #leak-grain {
+    position: absolute;
+    /* svg 带了 width / height 属性：只写 inset 不会拉伸，要显式给宽高，否则右下角露出硬边 */
+    left: -20%;
+    top: -20%;
+    width: 140%;
+    height: 140%;
+    opacity: 0;
+    mix-blend-mode: screen;
+    pointer-events: none;
+    will-change: opacity, transform;
+  }
+</style>
+<div id="leak" aria-hidden="true">
+  <div class="layer amber"></div>
+  <div class="layer red"></div>
+  <div class="layer gold"></div>
+</div>
+<svg id="leak-grain" width="1920" height="1080" preserveAspectRatio="none" viewBox="0 0 1920 1080">
+  <filter id="ll-gn" x="0" y="0" width="100%" height="100%">
+    <feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="2" seed="6" stitchTiles="stitch" />
+    <feColorMatrix type="matrix" values="0 0 0 0 1  0 0 0 0 0.86  0 0 0 0 0.6  0 0 0 0.9 0" />
+  </filter>
+  <rect x="0" y="0" width="1920" height="1080" filter="url(#ll-gn)" />
+</svg>
+<script src="kb-mg://lib/gsap/dist/gsap.min.js"></script>
+<script>
+  const P = MG.params
+  const D = MG.config.duration
+  const num = (v, d) => (Number.isFinite(Number(v)) && v !== '' && v !== null ? Number(v) : d)
+  const css = document.documentElement.style
+  const amber = P.amber || '#fff1c5'
+  const red = P.red || '#ff4f3d'
+  const gold = P.gold || '#ff903e'
+  css.setProperty('--amber', amber)
+  css.setProperty('--amber2', '#ff7e39')
+  css.setProperty('--red', red)
+  css.setProperty('--red2', '#ff2c5c')
+  css.setProperty('--gold', gold)
+  css.setProperty('--goldHi', '#fff7cd')
+  const intensity = Math.max(0, Math.min(1, num(P.intensity, 0.9)))
+  const holdI = Math.max(0, Math.min(1, num(P.hold, 0.62)))
+  const grainI = Math.max(0, Math.min(1, num(P.grain, 0.5)))
+  // at：0–1 视为占时长比例，>1 视为秒；漏光峰值大致落在这一刻
+  let at = num(P.at, 0.4)
+  if (at > 1) at = at / D
+  at = Math.max(0.08, Math.min(0.85, at))
+  const peakT = at * D
+  const IN = Math.min(peakT, Math.max(0.4, D * 0.24))
+  const OUT_LEN = Math.max(0.5, D * 0.2)
+  const OUT_AT = Math.max(peakT + 0.2, D - OUT_LEN)
+  const grainEl = document.querySelector('#leak-grain')
+  const tl = gsap.timeline({ paused: true })
+  tl.to({}, { duration: D, ease: 'none' }, 0)
+  // 淡入 → 峰值 → 长时间停留（漏光继续飘）→ 接近结尾才淡出到透明
+  tl.fromTo('#leak', { opacity: 0 }, { opacity: intensity, duration: IN, ease: 'sine.out' }, Math.max(0, peakT - IN))
+  tl.to('#leak', { opacity: Math.max(intensity * holdI, 0.35), duration: Math.max(0.2, OUT_AT - peakT), ease: 'sine.inOut' }, peakT)
+  tl.to('#leak', { opacity: 0, duration: D - OUT_AT, ease: 'sine.in' }, OUT_AT)
+  // 三层各自缓缓错位漂移（全程），给停留期留活动
+  tl.fromTo('.amber', { xPercent: -20, scale: 0.92, rotation: -4 }, { xPercent: 18, scale: 1.1, rotation: 2, duration: D, ease: 'sine.inOut' }, 0)
+  tl.fromTo('.red', { xPercent: 20, yPercent: -8, scale: 1.08 }, { xPercent: -16, yPercent: 8, scale: 0.94, duration: D, ease: 'sine.inOut' }, 0)
+  tl.fromTo('.gold', { xPercent: -28, rotation: -6 }, { xPercent: 24, rotation: 4, duration: D, ease: 'sine.inOut' }, 0)
+  // 颗粒：跟着漏光的不透明度走（f(t) 最稳），并缓缓漂移一点，避免逐帧一模一样
+  const smooth = (e0, e1, x) => { const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t) }
+  const leakAt = (t) => {
+    const inA = Math.max(0, peakT - IN)
+    if (t < inA) return 0
+    if (t < peakT) return intensity * smooth(inA, peakT, t)
+    const hi = Math.max(intensity * holdI, 0.35)
+    if (t < OUT_AT) return intensity + (hi - intensity) * smooth(peakT, OUT_AT, t)
+    return hi * (1 - smooth(OUT_AT, D, t))
+  }
+  const grainAt = (t) => (grainI <= 0 ? 0 : Math.max(0, Math.min(0.6, grainI * 0.8 * leakAt(t))))
+  const paintGrain = (t) => {
+    grainEl.style.opacity = String(grainAt(t))
+    grainEl.style.transform = 'translate(' + (Math.sin(t * 0.9) * 2.4) + 'vw,' + (Math.cos(t * 0.7) * 1.8) + 'vh) scale(' + (1.02 + 0.04 * Math.sin(t * 0.6)) + ')'
+  }
+  paintGrain(0)
+  tl.eventCallback('onUpdate', () => paintGrain(tl.time()))
+  MG.add(tl)
+</script>

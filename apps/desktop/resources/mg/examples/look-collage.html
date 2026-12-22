@@ -1,0 +1,176 @@
+<!--
+  示例：拼贴剪贴风格片 · 脑子里的小宇宙（1920×1080，7 秒）
+  技法：MGKit.collage（本程序的纸拼贴工具包）做纸底、撕边纸、剪报标题、勒索信字、模切贴纸、胶带、图钉、印章、手绘箭头和批注、镜头推拉；
+        插图全部现场程序化画：网点（halftone）星球——按球面光照算每个网点的大小，加一条红色星环；网点大眼睛；
+        假报纸版面（色块标题 + 密排灰条正文）；牛皮纸材质底；停留期纸片按 12 fps 定格抖动
+  改法：文案走 MG.params（title 勒索信大标题 / banner 斜条幅 / note 手写批注 / stamp 印章 / badge 爆炸贴纸）；配色改 C.use 的主题
+  声音：拍纸 stamp / thud、撕纸 swipe、胶带 tap、字母一个个拍上 pop、镜头推 whoosh-soft、印章 punch；配乐 playful（params.music = false 关掉）
+-->
+<style>
+  body { margin: 0; overflow: hidden; background: #e9dcc3; }
+  #root { position: absolute; inset: 0; }
+  .kraft { position: absolute; left: -200px; top: -200px; width: 2320px; height: 1480px; background: url('kb-mg://lib/mg/textures/kraft.jpg') center / 900px; opacity: .55; mix-blend-mode: multiply; }
+  .news { position: absolute; inset: 0; padding: 34px 38px; box-sizing: border-box; }
+  .news .mast { height: 54px; background: #161513; margin-bottom: 16px; }
+  .news .cols { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 22px; }
+  .news .col i { display: block; height: 9px; margin: 0 0 9px; background: rgba(22, 21, 19, .32); }
+  .news .col b { display: block; height: 22px; margin: 4px 0 14px; background: rgba(22, 21, 19, .78); }
+  canvas.ill { position: absolute; left: 0; top: 0; }
+</style>
+<div id="root"></div>
+<script src="kb-mg://lib/gsap/dist/gsap.min.js"></script>
+<script src="kb-mg://lib/mg/kit/collage.js"></script>
+<script>
+  const P = MG.params
+  const C = MGKit.collage
+  const th = C.use('punk-zine')
+  const S = C.stage('#root', { grain: 0.55, vignette: true })
+  const tl = gsap.timeline({ paused: true })
+  const cam = C.camera(S)
+  const L = S.layer
+  const kraft = document.createElement('div'); kraft.className = 'kraft'; L.appendChild(kraft)
+  const RED = th.red, YEL = th.yellow, BLUE = th.blue, INK = th.ink
+
+  // ── 程序化插图 ──
+  const r = MG.random(17)
+  function canvasOf(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; c.className = 'ill'; c.style.width = w + 'px'; c.style.height = h + 'px'; return c }
+  // 网点星球：底色圆 + 按球面光照算网点大小（暗处网点大）+ 星环
+  function planet(w, h) {
+    const c = canvasOf(w, h), x = c.getContext('2d')
+    const cx = w / 2, cy = h / 2 + 10, R = Math.min(w, h) * 0.34
+    const ring = (front) => {
+      x.save(); x.translate(cx, cy); x.rotate(-0.32)
+      x.beginPath(); x.ellipse(0, 0, R * 1.62, R * 0.42, 0, front ? 0 : Math.PI, front ? Math.PI : Math.PI * 2)
+      x.lineWidth = R * 0.16; x.strokeStyle = RED; x.stroke()
+      x.lineWidth = 4; x.strokeStyle = INK; x.beginPath(); x.ellipse(0, 0, R * 1.62 + R * 0.08, R * 0.42 + R * 0.08, 0, front ? 0 : Math.PI, front ? Math.PI : Math.PI * 2); x.stroke()
+      x.restore()
+    }
+    ring(false)
+    x.beginPath(); x.arc(cx, cy, R, 0, Math.PI * 2); x.fillStyle = YEL; x.fill()
+    x.save(); x.beginPath(); x.arc(cx, cy, R, 0, Math.PI * 2); x.clip()
+    const cell = 13, Lx = -0.55, Ly = -0.62, Lz = 0.56
+    x.fillStyle = INK
+    for (let gy = -R; gy <= R; gy += cell) for (let gx = -R; gx <= R; gx += cell) {
+      const ox = (Math.round(gy / cell) % 2) * cell / 2
+      const px = gx + ox, py = gy
+      const d2 = (px * px + py * py) / (R * R)
+      if (d2 > 1.08) continue
+      const nz = Math.sqrt(Math.max(0, 1 - Math.min(1, d2)))
+      const lam = Math.max(0, (px / R) * Lx + (py / R) * Ly + nz * Lz)
+      const dark = 1 - lam
+      const rad = cell * 0.62 * Math.pow(dark, 1.4)
+      if (rad < 0.6) continue
+      x.beginPath(); x.arc(cx + px, cy + py, rad, 0, Math.PI * 2); x.fill()
+    }
+    // 几条纬度带
+    x.globalAlpha = 0.22; x.strokeStyle = RED; x.lineWidth = 14
+    for (const k of [-0.3, 0.15, 0.5]) { x.beginPath(); x.ellipse(cx, cy + k * R, R, R * 0.12, 0, 0, Math.PI * 2); x.stroke() }
+    x.restore()
+    x.globalAlpha = 1; x.lineWidth = 5; x.strokeStyle = INK; x.beginPath(); x.arc(cx, cy, R, 0, Math.PI * 2); x.stroke()
+    ring(true)
+    return c
+  }
+  // 网点大眼睛
+  function eye(w, h) {
+    const c = canvasOf(w, h), x = c.getContext('2d')
+    const cx = w / 2, cy = h / 2
+    x.save()
+    x.beginPath(); x.moveTo(cx - w * 0.44, cy); x.quadraticCurveTo(cx, cy - h * 0.62, cx + w * 0.44, cy); x.quadraticCurveTo(cx, cy + h * 0.62, cx - w * 0.44, cy); x.closePath()
+    x.fillStyle = '#fffaf0'; x.fill(); x.lineWidth = 7; x.strokeStyle = INK; x.stroke(); x.clip()
+    const R = h * 0.3
+    x.beginPath(); x.arc(cx, cy, R, 0, Math.PI * 2); x.fillStyle = BLUE; x.fill()
+    x.fillStyle = INK
+    for (let gy = -R; gy <= R; gy += 10) for (let gx = -R; gx <= R; gx += 10) {
+      const d = Math.hypot(gx, gy) / R
+      if (d > 1) continue
+      const rad = 5.6 * Math.pow(d, 1.6)
+      x.beginPath(); x.arc(cx + gx, cy + gy, rad, 0, Math.PI * 2); x.fill()
+    }
+    x.beginPath(); x.arc(cx, cy, R * 0.38, 0, Math.PI * 2); x.fill()
+    x.fillStyle = '#fff'; x.beginPath(); x.arc(cx - R * 0.35, cy - R * 0.38, R * 0.18, 0, Math.PI * 2); x.fill()
+    x.restore()
+    // 睫毛
+    x.lineWidth = 7; x.strokeStyle = INK; x.lineCap = 'round'
+    for (let k = -3; k <= 3; k++) {
+      const u = 0.5 + k * 0.12, px = cx - w * 0.44 + w * 0.88 * u
+      const py = cy - h * 0.62 * 4 * u * (1 - u) * 0.5 - 2
+      x.beginPath(); x.moveTo(px, py); x.lineTo(px + k * 6, py - 26 - (3 - Math.abs(k)) * 4); x.stroke()
+    }
+    return c
+  }
+  // 假报纸
+  function newsHtml() {
+    let col = ''
+    for (let k = 0; k < 3; k++) {
+      let s = ''
+      for (let i = 0; i < 26; i++) s += i % 9 === 0 ? '<b style="width:' + (60 + r() * 40) + '%"></b>' : '<i style="width:' + (70 + r() * 30) + '%"></i>'
+      col += '<div class="col">' + s + '</div>'
+    }
+    return '<div class="news"><div class="mast"></div><div class="cols">' + col + '</div></div>'
+  }
+
+  // ── 摆放 ──
+  const news = C.paper(L, { x: 1410, y: 600, w: 820, h: 1000, rotate: 3.5, color: '#efe8d8', edge: 'torn', html: newsHtml(), shadow: true })
+  const redP = C.torn(L, { x: 500, y: 590, w: 820, h: 800, rotate: -4, color: RED, shadow: true })
+  const halftoneBg = C.halftone(L, { x: 1500, y: 300, w: 760, h: 520, color: INK, cell: 18, fade: 'radial', opacity: 0.14 })
+  const pl = C.paper(L, { x: 1300, y: 420, w: 640, h: 560, rotate: 2, color: '#fbf6ea', edge: 'cut', shadow: true })
+  pl.face.appendChild(planet(640, 560))
+  const ey = C.torn(L, { x: 470, y: 330, w: 560, h: 330, rotate: -7, color: '#f7f1e3', shadow: true })
+  ey.face.appendChild(eye(560, 330))
+  const t1 = C.tape(L, { x: 1300, y: 150, w: 210, h: 54, rotate: -6 })
+  const t2 = C.tape(L, { x: 260, y: 200, w: 170, h: 48, rotate: 24 })
+  const pin = C.pin(L, { x: 1590, y: 190, color: BLUE, size: 44 })
+  // 标题：勒索信
+  const title = C.ransom(L, P.title || '脑子里的小宇宙', { x: 790, y: 770, size: 140, rotate: -3 })
+  // 斜条幅
+  const banner = C.headline(L, P.banner || '灵感拼贴 · 第七期', { x: 1010, y: 968, size: 70, rotate: -4, invert: [0], edge: 'torn' })
+  // 贴纸、印章、手写
+  const burst = C.sticker(L, { x: 1730, y: 700, text: P.badge || 'NEW!', shape: 'burst', size: 320, color: YEL, rotate: 14, fontSize: 84 })
+  const st = C.stamp(L, { x: 1580, y: 900, text: P.stamp || '已收集', sub: 'NO.07 · 2026', size: 290, rotate: -12, shape: 'circle' })
+  const note = C.scrawl(L, P.note || '想太多也是一种天赋', { x: 1130, y: 120, size: 74, rotate: -3 })
+  // 纸星星
+  const starHtml = (c) => `<svg width="90" height="90" viewBox="-50 -50 100 100"><path d="M0,-46 L13,-14 L46,-12 L20,9 L29,42 L0,23 L-29,42 L-20,9 L-46,-12 L-13,-14 Z" fill="${c}" stroke="${INK}" stroke-width="5" stroke-linejoin="round"/></svg>`
+  const stars = [[200, 860, YEL], [1060, 300, '#fff'], [1830, 420, RED], [840, 180, BLUE]].map(([x, y, c], i) => C.paper(L, { x, y, w: 96, h: 96, color: 'transparent', edge: 'clean', html: starHtml(c), rotate: i * 17 - 20 }))
+
+  // 先都藏好（工具包的入场动作会从隐藏状态开始）
+  // ── 时间线 ──
+  tl.from(kraft, { opacity: 0, duration: 0.3, ease: C.stepped(0.3) }, 0)
+  C.slam(tl, news.el, { at: 0.08, level: 'calm' })
+  C.slide(tl, redP.el, { at: 0.3, from: 'left' })
+  tl.from(halftoneBg.el, { opacity: 0, duration: 0.4, ease: C.stepped(0.4) }, 0.5)
+  C.drop(tl, pl.el, { at: 0.6 })
+  C.stick(tl, ey.el, { at: 1.0 })
+  C.slam(tl, [t1.el || t1, t2.el || t2], { at: 1.25, stagger: 0.12 })
+  C.slam(tl, pin.el || pin, { at: 1.4 })
+  C.slam(tl, title.chars, { at: 1.55, stagger: 0.07, level: 'max' })
+  // 镜头：推到星球上，手写批注 + 箭头，再回全景
+  cam.focus(tl, pl.el, { at: 2.4, zoom: 1.32, dur: 0.7 })
+  note.write(tl, { at: 2.75 })
+  C.arrow(tl, note.el, pl.el, { at: 3.05, bend: 0.3 })
+  C.circle(tl, ey.el, { at: 3.2 })
+  cam.reset(tl, { at: 3.55, dur: 0.7 })
+  C.slide(tl, banner.lines, { at: 3.9, from: 'right' })
+  C.slam(tl, burst.el, { at: 4.4, level: 'max' })
+  st.slam(tl, { at: 4.85 })
+  cam.shake(tl, { at: 4.95, amp: 12, dur: 0.3 })
+  C.flutter(tl, stars.map((s) => s.el), { at: 5.1, duration: 1.2, sway: 50 })
+  cam.push(tl, { at: 5.3, to: 1.05, dur: 1.7 })
+  C.boil([news.el, redP.el, pl.el, ey.el, title.el, burst.el, ...banner.lines], { px: 1, deg: 0.35 })
+
+  // ── 声音 ──
+  MG.sfx('thud', { at: 0.1, gain: -10 })
+  MG.sfx('swipe', { at: 0.35, gain: -8 })
+  MG.sfx('stamp', { at: 0.7, gain: -8 })
+  MG.sfx('pop', { at: 1.05, gain: -10 })
+  MG.sfx('tap', { at: 1.3, gain: -12 }); MG.sfx('tap', { at: 1.42, gain: -12 })
+  ;[...(P.title || '脑子里的小宇宙')].forEach((c, i) => MG.sfx('pop', { at: 1.58 + i * 0.07, gain: -14 }))
+  MG.sfx('whoosh-soft', { at: 2.6, gain: -12 })
+  MG.sfx('swipe-text', { at: 2.8, gain: -14 })
+  MG.sfx('whoosh-soft', { at: 3.8, gain: -14 })
+  MG.sfx('swipe', { at: 4.0, gain: -10 })
+  MG.sfx('pop', { at: 4.45, gain: -6 })
+  MG.sfx('punch', { at: 4.95, gain: -4 })
+  if (P.music !== false) MG.music({ style: P.musicStyle || 'playful', gain: -5 })
+
+  MG.add(tl)
+</script>

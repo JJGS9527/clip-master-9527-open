@@ -1,0 +1,187 @@
+<!--
+  示例：口播文案 · 钩子大字砸下（1920×1080，4.5 秒）
+  技法：和 copy-typewriter 同一套稿纸视觉（纸纹 + 淡红方格 + 朱砂红 + 宋体黑）；一句钩子按空格拆成两到三段，
+        每段从放大、模糊砸到纸上（power4.in），落地时镜头震一下、四周甩出墨点（墨点落定后一直留在纸上），重点那段是朱砂红，
+        砸完一笔粗红刷在它下面扫过；右上角秒表三秒走满一圈；最后手写批注 + 弯箭头指向重点段。
+  改法：文案走 MG.params（text 用空格分段 / accentWordIndex 第几段是重点（从 0 数）/ note 批注 / label 左上角标签 / kicker 英文小字）；
+        字多时按最长一段的宽度自动缩字号。
+  声音：每段落地 impact + whoosh-heavy、红刷 swipe、批注 tap、三秒到 ding；配乐 tension（params.music = false 关掉）
+-->
+<style>
+  @font-face { font-family: 'CW Serif'; src: url('kb-mg://lib/mg/styles/_shared/fonts/noto-serif-sc-900.woff2') format('woff2'); font-weight: 900; }
+  @font-face { font-family: 'CW Sans'; src: url('kb-mg://lib/mg/styles/_shared/fonts/noto-sans-sc-700.woff2') format('woff2'); font-weight: 700; }
+  @font-face { font-family: 'CW Hand'; src: url('kb-mg://lib/mg/styles/_shared/fonts/long-cang-400.woff2') format('woff2'); }
+  @font-face { font-family: 'CW Mono'; src: url('kb-mg://lib/mg/styles/_shared/fonts/ibm-plex-mono-500.woff2') format('woff2'); }
+  :root { --ink: #1f1c1a; --red: #d6402b; --pencil: #8a837a; }
+  #stage { position: absolute; inset: 0; overflow: hidden; background: #efe7d8; }
+  #cam { position: absolute; inset: -30px; }
+  #paper { position: absolute; inset: -40px; background: url('kb-mg://lib/mg/textures/paper.jpg') center / cover; filter: sepia(.18) saturate(.9) brightness(1.05); }
+  #grid { position: absolute; inset: 0; background-image: linear-gradient(rgba(214, 64, 43, .09) 2px, transparent 2px), linear-gradient(90deg, rgba(214, 64, 43, .09) 2px, transparent 2px); background-size: 68px 68px; background-position: 30px 30px; }
+  #wash { position: absolute; inset: 0; background: radial-gradient(ellipse 78% 70% at 50% 46%, rgba(255, 251, 242, .6), rgba(255, 251, 242, 0) 62%, rgba(110, 80, 50, .2) 100%); }
+  #inner { position: absolute; left: 30px; top: 30px; width: 1920px; height: 1080px; }
+  .hd { position: absolute; left: 144px; top: 112px; display: flex; align-items: center; gap: 18px; white-space: nowrap; }
+  .pill { font: 700 28px/1 'CW Sans'; color: #fff; background: var(--red); padding: 11px 18px 12px; border-radius: 8px; }
+  .hd span { font: 500 22px/1 'CW Mono'; letter-spacing: .22em; color: var(--pencil); }
+  #watch { position: absolute; right: 144px; top: 88px; display: flex; align-items: center; gap: 16px; font: 500 30px/1 'CW Mono'; color: var(--pencil); font-variant-numeric: tabular-nums; }
+  #watch.done { color: var(--red); }
+  .w { position: absolute; white-space: nowrap; font-family: 'CW Serif'; font-weight: 900; color: var(--ink); line-height: 1; letter-spacing: .02em; transform-origin: 50% 60%; text-shadow: 0 0 2px rgba(31, 28, 26, .35); }
+  .w.acc { color: var(--red); text-shadow: 0 0 2px rgba(214, 64, 43, .4); }
+  canvas, svg { position: absolute; left: 0; top: 0; overflow: visible; }
+  #note { position: absolute; font: 400 88px/1 'CW Hand'; color: var(--red); white-space: nowrap; -webkit-text-stroke: 1.6px var(--red); transform: rotate(-4deg); }
+  .foot { position: absolute; left: 144px; right: 144px; bottom: 82px; display: flex; justify-content: space-between; align-items: center; }
+  .foot > span { font: 500 20px/1 'CW Mono'; letter-spacing: .2em; color: var(--pencil); }
+  .steps { display: flex; gap: 34px; }
+  .steps span { display: flex; align-items: center; gap: 10px; font: 700 22px/1 'CW Sans'; letter-spacing: .08em; color: rgba(31, 28, 26, .34); white-space: nowrap; }
+  .steps span::before { content: ''; width: 10px; height: 10px; border-radius: 50%; background: currentColor; }
+  .steps span.on { color: var(--red); }
+</style>
+
+<div id="stage">
+  <div id="cam">
+    <div id="paper"></div>
+    <div id="grid"></div>
+    <div id="wash"></div>
+    <div id="inner">
+      <canvas id="ink" width="1920" height="1080"></canvas>
+      <svg id="sv" width="1920" height="1080" viewBox="0 0 1920 1080">
+        <defs><clipPath id="bclip"><rect id="bclipR" x="0" y="0" width="0" height="1080" /></clipPath></defs>
+        <g id="brush" clip-path="url(#bclip)"></g>
+        <path id="arrow" fill="none" stroke="#d6402b" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" />
+      </svg>
+      <div id="words"></div>
+      <div id="note"></div>
+      <div class="hd"><div class="pill" id="label"></div><span id="kicker"></span></div>
+      <div id="watch"><svg width="64" height="64" viewBox="0 0 64 64" style="position:static"><circle cx="32" cy="32" r="26" fill="none" stroke="rgba(31,28,26,.18)" stroke-width="6" /><circle id="ring" cx="32" cy="32" r="26" fill="none" stroke="#d6402b" stroke-width="6" stroke-linecap="round" transform="rotate(-90 32 32)" stroke-dasharray="163.4 163.4" stroke-dashoffset="163.4" /><path d="M32,32 L32,14" stroke="#1f1c1a" stroke-width="4" stroke-linecap="round" id="hand" /></svg><span id="sec"></span></div>
+    </div>
+  </div>
+  <div class="foot"><span>口播文案 · COPY</span><div class="steps"><span>写稿</span><span class="on">钩子</span><span>润色</span><span>金句</span></div></div>
+</div>
+
+<script src="kb-mg://lib/gsap/dist/gsap.min.js"></script>
+<script>
+  const P = MG.params
+  const D = MG.config.duration
+  const $ = (s) => document.querySelector(s)
+  const rand = MG.random(11)
+  $('#label').textContent = P.label || '钩子'
+  $('#kicker').textContent = P.kicker || 'HOOK · 0–3s'
+  const WORDS = String(P.text || '九成的人 都剪错了').trim().split(/\s+/).slice(0, 3)
+  const ACC = Math.min(WORDS.length - 1, Math.max(0, Number(P.accentWordIndex ?? WORDS.length - 1)))
+  const maxLen = Math.max(...WORDS.map((w) => [...w].length))
+  const SIZE = Math.round(Math.min(230, 1400 / maxLen, 640 / WORDS.length))
+  const LH = Math.round(SIZE * 1.08)
+  const top0 = Math.round(540 - (LH * WORDS.length) / 2 + 10)
+  // 错落排版：每一段往右错开一点
+  const shift = Math.min(200, (1632 - maxLen * SIZE) / Math.max(1, WORDS.length - 1))
+  const blockW = maxLen * SIZE + shift * (WORDS.length - 1)
+  const left0 = Math.round((1920 - blockW) / 2)
+  const W = WORDS.map((w, i) => {
+    const el = document.createElement('div')
+    el.className = 'w' + (i === ACC ? ' acc' : '')
+    el.textContent = w
+    const n = [...w].length
+    const x = left0 + i * shift, y = top0 + i * LH
+    Object.assign(el.style, { left: x + 'px', top: y + 'px', fontSize: SIZE + 'px' })
+    $('#words').appendChild(el)
+    return { el, x, y, w: n * SIZE * 1.02, at: 0.42 + i * 0.62, acc: i === ACC }
+  })
+  // 红刷：重点段下面一笔粗刷——上下两条毛边、起笔重收笔轻，里面几道飞白；用裁切矩形从左往右扫出来
+  const A = W[ACC]
+  const by = A.y + SIZE * 1.08, bx0 = A.x - 18, bx1 = A.x + A.w + 12
+  const brushG = $('#brush')
+  const NS = 'http://www.w3.org/2000/svg'
+  const TH = SIZE * 0.17, edgeT = [], edgeB = []
+  for (let x = bx0; x <= bx1 + 0.1; x += 10) {
+    const u = (x - bx0) / (bx1 - bx0)
+    const k = Math.min(1, u * 9) * (1 - 0.45 * u) * Math.min(1, (1 - u) * 14 + 0.25)
+    const cy = by - 10 * u + Math.sin(u * 5.3) * 3
+    edgeT.push([x, cy - (TH / 2) * k + (rand() - 0.5) * 4])
+    edgeB.push([x, cy + (TH / 2) * k + (rand() - 0.5) * 5])
+  }
+  const poly = 'M' + edgeT.concat(edgeB.reverse()).map((p) => p.map((v) => v.toFixed(1)).join(',')).join('L') + 'Z'
+  const brush = document.createElementNS(NS, 'path')
+  brush.setAttribute('d', poly)
+  Object.assign(brush.style, { fill: '#d6402b', opacity: 0.94 })
+  brushG.appendChild(brush)
+  for (let i = 0; i < 4; i++) {
+    const s = document.createElementNS(NS, 'path'), yy = by - TH * 0.28 + i * TH * 0.18, xa = bx0 + (bx1 - bx0) * (0.35 + rand() * 0.2)
+    s.setAttribute('d', `M${xa},${yy - 10 * ((xa - bx0) / (bx1 - bx0))} L${bx1 - 6},${yy - 10 + 2}`)
+    Object.assign(s.style, { stroke: '#efe4d2', strokeWidth: 1.6 + rand() * 1.8, opacity: 0.55, strokeLinecap: 'round' })
+    brushG.appendChild(s)
+  }
+  const bclip = $('#bclipR')
+  bclip.setAttribute('x', bx0 - 4)
+  A.el.style.zIndex = 2
+  // 批注 + 弯箭头：放在重点段左下方
+  const note = $('#note')
+  note.textContent = P.note || '停住划走的手'
+  const nx = Math.max(150, A.x - 120), ny = Math.min(860, by + 48)
+  Object.assign(note.style, { left: nx + 'px', top: ny + 'px', clipPath: 'inset(-20px 100% -20px 0)' })
+  const arrow = $('#arrow')
+  const ax0 = nx + [...note.textContent].length * 84 + 30, ay0 = ny + 40, ax1 = A.x + A.w * 0.55, ay1 = by + 26
+  arrow.setAttribute('d', `M${ax0},${ay0} Q${ax0 + 120},${ay0 + 10} ${ax1},${ay1 + 8} M${ax1 - 28},${ay1 + 8} L${ax1},${ay1 + 8} L${ax1 - 10},${ay1 + 34}`)
+  const al = arrow.getTotalLength()
+  arrow.style.strokeDasharray = `${al} ${al}`; arrow.style.strokeDashoffset = al
+
+  // 墨点：每段落地时从字的底边、两侧甩出去，落定后留在纸上
+  const SPLAT = W.map((w) => Array.from({ length: 52 }, () => {
+    const side = rand()
+    const ox = side < 0.7 ? w.x + rand() * w.w : side < 0.85 ? w.x - 10 : w.x + w.w + 10
+    const oy = side < 0.7 ? w.y + SIZE * (0.75 + rand() * 0.25) : w.y + SIZE * (0.2 + rand() * 0.7)
+    const ang = side < 0.7 ? Math.PI * (0.15 + rand() * 0.7) * (rand() < 0.5 ? 1 : -1) : side < 0.85 ? Math.PI * (0.8 + rand() * 0.4) : Math.PI * (rand() * 0.4 - 0.2)
+    const sp = 120 + rand() * 520, r = 1.5 + Math.pow(rand(), 3) * 9
+    return { ox, oy, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp * 0.6, r, color: w.acc ? '#d6402b' : '#1f1c1a', at: w.at + 0.2 }
+  }))
+  const ink = $('#ink').getContext('2d')
+
+  W.forEach((w) => gsap.set(w.el, { opacity: 0 }))
+  const tl = gsap.timeline({ paused: true })
+  tl.from('.hd > *', { opacity: 0, x: -24, duration: 0.45, stagger: 0.06, ease: 'expo.out' }, 0.05)
+    .from('#watch', { opacity: 0, x: 24, duration: 0.45, ease: 'expo.out' }, 0.1)
+    .from('.foot', { opacity: 0, duration: 0.5 }, 0.15)
+  const CAM = { s: 0 }
+  W.forEach((w, i) => {
+    tl.fromTo(w.el, { opacity: 0, scale: 2.5, filter: 'blur(16px)', rotation: w.acc ? -6 : 3 }, { opacity: 1, scale: 1, filter: 'blur(0px)', rotation: w.acc ? -2 : 0, duration: 0.22, ease: 'power4.in', immediateRender: false }, w.at)
+      .fromTo(w.el, { scaleY: 0.86, scaleX: 1.06 }, { scaleY: 1, scaleX: 1, duration: 0.35, ease: 'elastic.out(1, 0.4)', immediateRender: false }, w.at + 0.22)
+      .fromTo(CAM, { s: w.acc ? 1.3 : 0.8 }, { s: 0, duration: 0.45, ease: 'power2.out', immediateRender: false }, w.at + 0.2)
+  })
+  const tLast = W[W.length - 1].at + 0.22
+  tl.to(bclip, { attr: { width: bx1 - bx0 + 12 }, duration: 0.34, ease: 'power3.out' }, tLast + 0.3)
+    .to(note, { clipPath: 'inset(-20px -20px -20px 0)', duration: 0.6, ease: 'power1.inOut' }, tLast + 0.75)
+    .to(arrow, { strokeDashoffset: 0, duration: 0.4, ease: 'power2.inOut' }, tLast + 1.2)
+    .fromTo('#cam', { scale: 1 }, { scale: 1.03, duration: D, ease: 'none' }, 0)
+  tl.to({}, { duration: 0.01 }, D - 0.01)
+  MG.add(tl)
+
+  const ring = $('#ring'), hand = $('#hand'), sec = $('#sec'), watch = $('#watch')
+  MG.onFrame((t) => {
+    // 震屏
+    const s = CAM.s
+    $('#inner').style.transform = s > 0.001 ? `translate(${(Math.sin(t * 97) * 16 * s).toFixed(2)}px,${(Math.cos(t * 83) * 12 * s).toFixed(2)}px)` : ''
+    // 墨点
+    ink.clearRect(0, 0, 1920, 1080)
+    for (const arr of SPLAT) for (const p of arr) {
+      const a = t - p.at
+      if (a < 0) continue
+      const k = (1 - Math.exp(-9 * a)) / 9
+      const x = p.ox + p.vx * k, y = p.oy + p.vy * k + 40 * k * k
+      const r = p.r * (a < 0.08 ? 0.6 + a * 5 : 1)
+      ink.fillStyle = p.color
+      ink.globalAlpha = 0.88
+      ink.beginPath(); ink.ellipse(x, y, r * 1.15, r, (p.vx * 0.001) % Math.PI, 0, Math.PI * 2); ink.fill()
+    }
+    ink.globalAlpha = 1
+    // 秒表：三秒走满
+    const u = Math.min(1, t / 3)
+    ring.setAttribute('stroke-dashoffset', (163.4 * (1 - u)).toFixed(2))
+    hand.setAttribute('transform', `rotate(${(u * 360).toFixed(1)} 32 32)`)
+    sec.textContent = t >= 3 ? '3.0s ✓' : t.toFixed(1) + 's'
+    watch.classList.toggle('done', t >= 3)
+  })
+
+  W.forEach((w) => { MG.sfx('whoosh-heavy', { at: w.at - 0.12, gain: -14 }); MG.sfx('impact', { at: w.at + 0.2, gain: w.acc ? -5 : -8 }) })
+  MG.sfx('swipe', { at: tLast + 0.3, gain: -14 })
+  MG.sfx('tap', { at: tLast + 1.2, gain: -14 })
+  MG.sfx('ding', { at: 3, gain: -12 })
+  if (P.music !== false) MG.music({ style: P.musicStyle || 'tension', gain: -10 })
+</script>

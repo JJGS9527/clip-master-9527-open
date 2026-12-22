@@ -1,0 +1,232 @@
+/* 效果预览窗口（preedit.html）：独立页面，不吃编辑器的 styles.css，配色照编辑器的深色（同 publish.css） */
+:root {
+  --bg: #17181b;
+  --panel: #1f2125;
+  --panel-2: #26292e;
+  --border: #34373d;
+  --text: #e6e7e9;
+  --muted: #9aa0a8;
+  --accent: #4f8cff;
+  --danger: #e5534b;
+  color-scheme: dark;
+}
+* {
+  box-sizing: border-box;
+}
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+body {
+  background: var(--bg);
+  color: var(--text);
+  font: 13px/1.5 'Microsoft YaHei', 'PingFang SC', system-ui, sans-serif;
+}
+textarea,
+button {
+  font: inherit;
+  color: inherit;
+}
+textarea {
+  width: 100%;
+  resize: vertical;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 6px 8px;
+}
+textarea:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+textarea:disabled {
+  opacity: 0.6;
+}
+button {
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 6px 14px;
+  cursor: pointer;
+}
+button.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+button.danger {
+  color: var(--danger);
+}
+button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.preedit {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+.preedit-top {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 10px 16px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+}
+.preedit-top__round {
+  font-weight: 600;
+}
+.preedit-top__progress,
+.preedit-top__message {
+  color: var(--muted);
+}
+.preedit-status[data-status='rendering'],
+.preedit-status[data-status='revising'] {
+  color: #e3b341;
+}
+.preedit-status[data-status='ready'] {
+  color: #57ab5a;
+}
+.preedit-status[data-status='cancelled'] {
+  color: var(--muted);
+}
+.preedit-main {
+  flex: 1;
+  overflow: auto;
+  padding: 16px;
+}
+.preedit-empty {
+  margin: auto;
+  padding: 48px 16px;
+  text-align: center;
+  color: var(--muted);
+}
+.preedit-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 14px;
+  align-items: start;
+}
+.preedit-grid--portrait {
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+}
+.preedit-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  min-width: 0;
+}
+.preedit-card__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.preedit-card__index {
+  flex: none;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 11px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 12px;
+  line-height: 22px;
+  text-align: center;
+}
+.preedit-card__time {
+  flex: none;
+  font-family: Consolas, monospace;
+  color: var(--muted);
+}
+.preedit-card__effects {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+.preedit-card__frame {
+  width: 100%;
+  background: #000;
+  border-radius: 4px;
+  overflow: hidden;
+}
+.preedit-card__frame img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.preedit-card__placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  padding: 8px;
+  color: var(--muted);
+  text-align: center;
+}
+.preedit-card__placeholder--error {
+  color: var(--danger);
+}
+.preedit-card__steps {
+  color: var(--muted);
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.preedit-card__quote {
+  font-size: 12px;
+}
+.preedit-card textarea {
+  min-height: 52px;
+}
+.preedit-edits {
+  margin-top: 20px;
+  padding: 10px 14px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.preedit-edits h3 {
+  margin: 0 0 6px;
+  font-size: 13px;
+}
+.preedit-edits ul {
+  margin: 0;
+  padding-left: 18px;
+  color: var(--muted);
+}
+.preedit-bottom {
+  display: flex;
+  gap: 12px;
+  align-items: flex-end;
+  padding: 10px 16px;
+  background: var(--panel);
+  border-top: 1px solid var(--border);
+}
+.preedit-bottom__general {
+  flex: 1;
+  min-height: 40px;
+  max-height: 140px;
+}
+.preedit-bottom__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+.preedit-bottom__error {
+  color: var(--danger);
+  max-width: 280px;
+}

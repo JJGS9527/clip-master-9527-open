@@ -1,0 +1,27 @@
+<!doctype html>
+<!--
+  改编自 mg-styles-15（MIT，Copyright (c) 2026 Vincentwei1021）demos/12-aurora-glass：弥散渐变 / 玻璃拟态 · Aurora「思考，自有光」。
+  已修改：资源路径换成本地库（kb-mg://lib/mg/styles/aurora-glass/）、去掉 importmap、内联脚本挪到同目录 inline-*.js、
+         字体换成随程序分发的 OFL / Apache 字体（HarmonyOS Sans / 阿里巴巴普惠体 / 阿里妈妈数黑体 / 资源圆体 → 思源黑体），主要文字改成参数。
+  模板：弥散渐变 / 玻璃拟态（1920×1080，10 秒，原片 30 fps）。每一帧都是原片的 renderAt(t)：排版、节奏、镜头、声音都是调好的成品，只换文字。
+  样子：极光弥散渐变上漂着三张毛玻璃卡片（AI 对话、语音波形、专注开关），开关的旋钮变成一颗液态玻璃透镜，掠过文字、卡片像帘子一样分开，透镜落成字标 Aurora 的 o
+  改不了：Aurora 字标（透镜落成字母 o）、卡片上的 Listening / Glow 小字
+  参数：tagline 字标下面的英文标语（最多 30 个字） / taglineCn 英文标语右边的中文（最多 12 个字） / assistant 对话卡片的助手名（最多 12 个字） / ask 用户气泡（中英文都行，最多 34 个字） / reply 助手回复（正好 4 行，逐词 / 逐字浮出） / chips 回复下面的两个按钮（正好 2 项） / caption 语音卡片的字幕（要短，最多 24 个字） / focus 专注卡片标题（最多 12 个字） / focusSub 专注卡片副标题（最多 28 个字） / audio 原片声音：true 要（默认）/ false 不要 / 数字 = 音量 dB（如 -10，垫在旁白下面）
+  桥接：kb-mg://lib/mg/styles/_shared/bridge.js 把 window.renderAt(t) 接到 MG 运行时（MG.onRender + MG.delay），window.__ready 当准备完成。
+-->
+<html>
+<head>
+<script src="kb-mg://lib/mg/styles/_shared/bridge.js" data-style="aurora-glass" data-size="1920x1080" data-seconds="10"></script>
+<meta charset="utf-8">
+<title>Aurora — think in light</title>
+<link rel="stylesheet" href="kb-mg://lib/mg/styles/aurora-glass/fonts.css">
+<style>
+  html, body { margin: 0; padding: 0; background: #05041a; overflow: hidden; }
+  canvas#gl { display: block; width: 1920px; height: 1080px; }
+</style>
+</head>
+<body>
+<canvas id="gl" width="1920" height="1080"></canvas>
+<script type="module" src="kb-mg://lib/mg/styles/aurora-glass/main.js"></script>
+</body>
+</html>

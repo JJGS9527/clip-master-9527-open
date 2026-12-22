@@ -1,0 +1,228 @@
+<!--
+  示例：几何构成风格片 · 十四拍构成海报（1920×1080，7 秒）
+  技法：墨黑纸面 + 米白细网格（8 × 4，一格 216px），方 / 圆 / 三角 / 四分之一圆只用红黄蓝米白四色；
+        120 BPM、每拍 0.5 秒一变：放大弹入 → 缩回成 2×2 → 整组转 90° → 四色轮换 → 32 块四分之一圆瓷砖从中心炸开铺满 → 整片转向 → 换色 → 斜向收起，
+        露出定版海报（山丘上的红日、米白三角、蓝方块、细线和红点），左边竖排大字标题砸入；
+        SVG 位移滤镜让边缘带一点印刷毛边，纸纹 + 颗粒，页眉页脚的拍号逐拍跳
+  改法：文案走 MG.params（title 主标题 1–3 字 / subtitle / issue 期号 / note 页脚说明）；配色改 :root 的 --r --y --b --c
+  声音：每拍一下（snap / tap 交替），瓷砖炸开 whoosh + stamp，定版 title-hit；配乐 tech 120 BPM 正好对拍（params.music = false 关掉）
+-->
+<style>
+  @font-face { font-family: 'BH Sans'; src: url('kb-mg://lib/mg/styles/_shared/fonts/noto-sans-sc-900.woff2') format('woff2'); font-weight: 900; }
+  @font-face { font-family: 'BH Sans'; src: url('kb-mg://lib/mg/styles/_shared/fonts/noto-sans-sc-500.woff2') format('woff2'); font-weight: 500; }
+  @font-face { font-family: 'BH Wide'; src: url('kb-mg://lib/mg/styles/_shared/fonts/outfit-600.woff2') format('woff2'); }
+  :root { --ink: #161513; --c: #efe7d6; --r: #e5402f; --y: #f2b705; --b: #2152c4; }
+  #stage { position: absolute; inset: 0; overflow: hidden; background: var(--ink); font-family: 'BH Sans', sans-serif; color: var(--c); }
+  svg { position: absolute; left: 0; top: 0; }
+  #paper { position: absolute; inset: 0; background: url('kb-mg://lib/mg/textures/paper.jpg') center / 1200px; mix-blend-mode: overlay; opacity: .22; }
+  #grain { position: absolute; inset: 0; opacity: .1; mix-blend-mode: screen; background-size: 256px 256px; }
+  .meta { position: absolute; font: 500 20px/1 'BH Sans'; letter-spacing: .18em; color: rgba(239, 231, 214, .78); white-space: nowrap; }
+  .meta b { font: 600 20px/1 'BH Wide'; letter-spacing: .12em; color: var(--c); }
+  #title { position: absolute; left: 96px; top: 108px; width: 432px; }
+  .ch { display: block; overflow: hidden; height: 300px; }
+  .ch span { display: block; font: 900 300px/300px 'BH Sans'; color: var(--c); letter-spacing: 0; }
+  #ul { position: absolute; left: 96px; top: 738px; width: 216px; height: 18px; background: var(--r); transform-origin: 0 50%; }
+  #sub { position: absolute; left: 96px; top: 790px; font: 500 46px/1 'BH Sans'; letter-spacing: .14em; white-space: nowrap; }
+  #fine { position: absolute; left: 96px; top: 866px; font: 600 22px/1.7 'BH Wide'; letter-spacing: .2em; color: rgba(239, 231, 214, .7); white-space: nowrap; }
+</style>
+
+<div id="stage">
+  <svg id="sv" width="1920" height="1080" viewBox="0 0 1920 1080">
+    <defs>
+      <filter id="rough" x="-5%" y="-5%" width="110%" height="110%">
+        <feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="2" seed="4" result="n" />
+        <feDisplacementMap in="SourceGraphic" in2="n" scale="3.2" xChannelSelector="R" yChannelSelector="G" />
+      </filter>
+      <clipPath id="gridClip"><rect x="96" y="108" width="1728" height="864" /></clipPath>
+    </defs>
+    <g id="grid" stroke="#efe7d6" stroke-opacity=".2" stroke-width="1.5"></g>
+    <g id="marks" stroke="#efe7d6" stroke-opacity=".6" stroke-width="1.5" fill="none"></g>
+    <g filter="url(#rough)">
+      <!-- 定版海报的元素 -->
+      <g id="fin">
+        <path id="dome" d="M960,972 A324,324 0 0 1 1608,972 Z" fill="#f2b705" />
+        <path id="quarter" d="M744,972 A216,216 0 0 1 960,756 L960,972 Z" fill="#efe7d6" />
+        <line id="hl" x1="744" y1="540" x2="1824" y2="540" stroke="#efe7d6" stroke-width="3" />
+        <line id="vl" x1="1284" y1="108" x2="1284" y2="432" stroke="#efe7d6" stroke-width="3" />
+        <circle id="dot" cx="1284" cy="216" r="20" fill="#e5402f" />
+      </g>
+      <!-- 开场的四个形状（整组可以转），最后各自落到海报上的位置 -->
+      <g id="quad">
+        <g id="sq"><rect x="-108" y="-108" width="216" height="216" fill="#2152c4" /></g>
+        <g id="ci"><circle r="108" fill="#e5402f" /></g>
+        <g id="tr"><path d="M0,-108 L108,108 L-108,108 Z" fill="#f2b705" /></g>
+        <g id="qd"><path d="M-108,108 A216,216 0 0 1 108,-108 L108,108 Z" fill="#efe7d6" /></g>
+      </g>
+      <g id="tiles" clip-path="url(#gridClip)"></g>
+    </g>
+  </svg>
+  <div id="paper"></div>
+  <div id="grain"></div>
+  <div class="meta" id="mTL" style="left:96px;top:46px"></div>
+  <div class="meta" style="left:50%;top:46px;transform:translateX(-50%)"><b>120 BPM</b> · 8 × 4 · 216 PX</div>
+  <div class="meta" id="mTR" style="right:96px;top:46px"></div>
+  <div class="meta" id="mBL" style="left:96px;bottom:44px"></div>
+  <div class="meta" style="right:96px;bottom:40px;display:flex;gap:10px;align-items:center">
+    <i style="width:30px;height:18px;background:var(--r)"></i><i style="width:30px;height:18px;background:var(--y)"></i><i style="width:30px;height:18px;background:var(--b)"></i><i style="width:30px;height:18px;background:var(--c)"></i>
+  </div>
+  <div id="title"></div>
+  <div id="ul"></div>
+  <div id="sub"></div>
+  <div id="fine"></div>
+</div>
+
+<script src="kb-mg://lib/gsap/dist/gsap.min.js"></script>
+<script>
+  const P = MG.params
+  const D = MG.config.duration
+  const $ = (s) => document.querySelector(s)
+  const NS = 'http://www.w3.org/2000/svg'
+  const mk = (tag, attrs, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); parent.appendChild(e); return e }
+  const COL = { r: '#e5402f', y: '#f2b705', b: '#2152c4', c: '#efe7d6', k: '#161513' }
+  const X0 = 96, Y0 = 108, C = 216
+  const BEAT = 0.5
+
+  // ── 文案 ──
+  const title = [...(P.title || '构成')].slice(0, 3)
+  const big = title.length > 2 ? 220 : 300
+  $('#title').innerHTML = title.map((ch) => `<div class="ch" style="height:${big}px"><span style="font-size:${big}px;line-height:${big}px">${ch}</span></div>`).join('')
+  const titleBottom = 108 + big * title.length
+  $('#ul').style.top = titleBottom + 30 + 'px'
+  $('#sub').style.top = titleBottom + 82 + 'px'
+  $('#fine').style.top = titleBottom + 158 + 'px'
+  $('#sub').textContent = P.subtitle || '形与色的十四拍'
+  $('#fine').innerHTML = 'FORM · COLOR · RHYTHM<br>' + (P.issue || '第 07 号').replace(/\s/g, ' ') + ' / 2026'
+  $('#mTL').textContent = '构成练习 · ' + (P.issue || '第 07 号')
+  $('#mBL').textContent = P.note || '方 · 圆 · 角 —— 一拍一变'
+
+  // ── 网格线（画出来）+ 四角套准标记 ──
+  const grid = $('#grid'), lines = []
+  for (let c = 0; c <= 8; c++) lines.push(mk('line', { x1: X0 + c * C, y1: Y0, x2: X0 + c * C, y2: Y0 + 4 * C }, grid))
+  for (let r = 0; r <= 4; r++) lines.push(mk('line', { x1: X0, y1: Y0 + r * C, x2: X0 + 8 * C, y2: Y0 + r * C }, grid))
+  const marks = $('#marks')
+  for (const [x, y] of [[960, 46], [960, 1034]]) {
+    mk('circle', { cx: x, cy: y + 10, r: 12 }, marks)
+    mk('line', { x1: x - 20, y1: y + 10, x2: x + 20, y2: y + 10 }, marks)
+    mk('line', { x1: x, y1: y - 10, x2: x, y2: y + 30 }, marks)
+  }
+  // 中间那个套准标记只在页眉 / 页脚之外的地方用：页眉中间放了 BPM，挪开
+  marks.style.display = 'none'
+
+  // ── 32 块四分之一圆瓷砖 ──
+  const tilesG = $('#tiles'), tiles = []
+  const rT = MG.random(11)
+  const PAIRS = [['r', 'c'], ['y', 'k'], ['b', 'c'], ['c', 'r'], ['k', 'y'], ['r', 'b'], ['y', 'r'], ['b', 'y']]
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 8; c++) {
+    const cx = X0 + c * C + C / 2, cy = Y0 + r * C + C / 2
+    const g = mk('g', { transform: `translate(${cx},${cy})` }, tilesG)
+    const inner = mk('g', {}, g)
+    const pair = PAIRS[Math.floor(rT() * PAIRS.length)]
+    const bg = mk('rect', { x: -108, y: -108, width: 216, height: 216, fill: COL[pair[0]] }, inner)
+    const fg = mk('path', { d: rT() < 0.75 ? 'M-108,108 A216,216 0 0 1 108,-108 L108,108 Z' : 'M-108,0 A108,108 0 0 1 108,0 Z', fill: COL[pair[1]] }, inner)
+    const rot = Math.floor(rT() * 4) * 90
+    gsap.set(inner, { rotation: rot, svgOrigin: '0 0', scale: 0 })
+    tiles.push({ inner, bg, fg, c, r, pair, d: Math.hypot(c - 3.5, r - 1.5) })
+  }
+
+  // ── 开场四个形状 ──
+  const at = (c, r) => ({ x: X0 + c * C + C / 2, y: Y0 + r * C + C / 2 })
+  gsap.set('#quad', { svgOrigin: '960 540' })
+  gsap.set(['#sq', '#ci', '#tr', '#qd'], { transformOrigin: '50% 50%' })
+  gsap.set('#sq', { x: 960, y: 540, scale: 0 })
+  gsap.set('#ci', { x: 2200, y: at(4, 1).y })
+  gsap.set('#tr', { x: at(4, 2).x, y: -300 })
+  gsap.set('#qd', { x: at(3, 2).x, y: at(3, 2).y, scale: 0, rotation: -90 })
+  // 定版元素先藏好
+  gsap.set('#dome', { scaleY: 0, svgOrigin: '1284 972' })
+  gsap.set('#quarter', { scale: 0, svgOrigin: '960 972' })
+  gsap.set(['#hl', '#vl'], { attr: { 'stroke-dasharray': 1200, 'stroke-dashoffset': 1200 } })
+  gsap.set('#dot', { scale: 0, svgOrigin: '1284 216' })
+
+  // 颗粒
+  {
+    const c = document.createElement('canvas'); c.width = c.height = 256
+    const x = c.getContext('2d'), img = x.createImageData(256, 256), r = MG.random(3)
+    for (let i = 0; i < img.data.length; i += 4) { const v = r() * 255; img.data[i] = img.data[i + 1] = img.data[i + 2] = v; img.data[i + 3] = 255 }
+    x.putImageData(img, 0, 0); $('#grain').style.backgroundImage = `url(${c.toDataURL()})`
+  }
+
+  // 拍号：页眉右上逐拍跳
+  MG.onFrame((t) => {
+    const b = Math.min(14, Math.floor(t / BEAT) + 1)
+    $('#mTR').innerHTML = `第 <b>${String(b).padStart(2, '0')}</b> 拍 / 14`
+  })
+
+  // ── 时间线（拍 k 的起点 = k × 0.5 秒）──
+  const B = (k) => k * BEAT
+  const tl = gsap.timeline({ paused: true, defaults: { ease: 'expo.out', duration: 0.38 } })
+  // 拍 0：网格画出来、页眉页脚出来
+  lines.forEach((l, i) => { const L = i < 9 ? 864 : 1728; l.setAttribute('stroke-dasharray', L); l.setAttribute('stroke-dashoffset', L) })
+  tl.to(lines, { attr: { 'stroke-dashoffset': 0 }, duration: 0.55, stagger: 0.025, ease: 'power3.inOut' }, 0)
+    .from('.meta', { opacity: 0, y: 10, duration: 0.4, stagger: 0.04, ease: 'power2.out' }, 0.05)
+  // 拍 1：蓝方块放大弹入，占 2×2
+  tl.to('#sq', { scale: 2, duration: 0.42, ease: 'back.out(1.7)' }, B(1))
+  // 拍 2：方块缩回一格，红圆从右边冲进来
+    .to('#sq', { scale: 1, x: at(3, 1).x, y: at(3, 1).y }, B(2))
+    .to('#ci', { x: at(4, 1).x, duration: 0.42, ease: 'power4.out' }, B(2))
+  // 拍 3：黄三角从上面砸下，米白四分之一圆转进来 → 拼成 2×2
+    .to('#tr', { y: at(4, 2).y, duration: 0.34, ease: 'power4.in' }, B(3) - 0.2)
+    .fromTo('#tr', { scaleY: 1 }, { scaleY: 0.82, duration: 0.06, yoyo: true, repeat: 1, ease: 'power2.out', immediateRender: false }, B(3) + 0.14)
+    .to('#qd', { scale: 1, rotation: 0 }, B(3))
+  // 拍 4：整组转 90°
+    .to('#quad', { rotation: 90, duration: 0.4, ease: 'back.out(1.4)' }, B(4))
+  // 拍 5：四色轮换
+    .to('#sq rect', { attr: { fill: COL.r }, duration: 0.12, ease: 'none' }, B(5))
+    .to('#ci circle', { attr: { fill: COL.y }, duration: 0.12, ease: 'none' }, B(5))
+    .to('#tr path', { attr: { fill: COL.b }, duration: 0.12, ease: 'none' }, B(5))
+    .to('#quad', { rotation: 180, duration: 0.4, ease: 'back.out(1.4)' }, B(5))
+  // 拍 6：瓷砖从中心炸开铺满
+  tiles.forEach((T) => tl.to(T.inner, { scale: 1, duration: 0.32, ease: 'back.out(1.6)' }, B(6) + T.d * 0.035))
+  // 拍 7：整片转 90°（一半顺、一半逆）
+  tiles.forEach((T) => tl.to(T.inner, { rotation: `+=${(T.c + T.r) % 2 ? 90 : -90}`, duration: 0.3, ease: 'power4.out' }, B(7) + T.c * 0.012))
+  // 拍 8：换色（前后景对调）+ 再转
+  tiles.forEach((T) => {
+    tl.set(T.bg, { attr: { fill: COL[T.pair[1]] } }, B(8)).set(T.fg, { attr: { fill: COL[T.pair[0]] } }, B(8))
+      .to(T.inner, { rotation: '+=90', duration: 0.3, ease: 'power4.out' }, B(8) + T.r * 0.02)
+  })
+  // 瓷砖盖住的时候，开场形状换到海报上的位置
+  tl.set('#quad', { rotation: 0 }, B(8) + 0.3)
+    .set('#sq', { x: at(6, 0).x, y: at(6, 0).y, scale: 1 }, B(8) + 0.3)
+    .set('#sq rect', { attr: { fill: COL.b } }, B(8) + 0.3)
+    .set('#ci', { x: 1284, y: 160, scale: 1, opacity: 0 }, B(8) + 0.3)
+    .set('#ci', { opacity: 1 }, B(10))
+    .set('#ci circle', { attr: { fill: COL.r } }, B(8) + 0.3)
+    .set('#tr', { x: at(7, 2).x, y: 756, scaleY: 2, scale: 0, opacity: 1 }, B(8) + 0.3)
+    .set('#tr path', { attr: { fill: COL.c } }, B(8) + 0.3)
+    .set('#qd', { scale: 0 }, B(8) + 0.3)
+  // 拍 9：瓷砖斜向收起（左上 → 右下），露出海报
+  tiles.forEach((T) => tl.to(T.inner, { scale: 0, rotation: '+=45', duration: 0.3, ease: 'power3.in' }, B(9) + (T.c + T.r) * 0.022))
+  // 海报：山丘升起 → 红日落到山顶回弹 → 三角、方块、四分之一圆就位 → 细线画出、红点
+  tl.to('#dome', { scaleY: 1, duration: 0.5, ease: 'expo.out' }, B(9) + 0.2)
+    .to('#ci', { y: 540, duration: 0.42, ease: 'bounce.out' }, B(10))
+    .to('#tr', { scaleX: 1, scaleY: 2, duration: 0.4, ease: 'back.out(1.6)' }, B(10) + 0.1)
+    .fromTo('#sq', { scale: 0, rotation: -90 }, { scale: 1, rotation: 0, duration: 0.4, immediateRender: false }, B(10) + 0.15)
+    .to('#quarter', { scale: 1, duration: 0.4, ease: 'back.out(1.6)' }, B(10) + 0.2)
+    .to(['#hl', '#vl'], { attr: { 'stroke-dashoffset': 0 }, duration: 0.6, ease: 'power3.inOut', stagger: 0.1 }, B(10) + 0.2)
+    .to('#dot', { scale: 1, duration: 0.3, ease: 'back.out(3)' }, B(11))
+  // 拍 10：标题逐字从下面顶上来；拍 11 起副标题
+  tl.from('#title .ch span', { yPercent: 105, duration: 0.42, stagger: 0.1, ease: 'expo.out' }, B(10))
+    .from('#ul', { scaleX: 0, duration: 0.4, ease: 'expo.out' }, B(11))
+    .from('#sub', { opacity: 0, x: -30, duration: 0.4 }, B(11) + 0.05)
+    .from('#fine', { opacity: 0, duration: 0.4 }, B(11) + 0.25)
+  // 拍 12–13：定版里也一拍一动——三角翻面、方块转 90°、红点跳
+    .to('#tr', { scaleX: -1, duration: 0.3, ease: 'power4.out' }, B(12))
+    .to('#sq', { rotation: 90, duration: 0.34, ease: 'back.out(1.6)' }, B(13))
+    .to('#dot', { y: -24, duration: 0.14, yoyo: true, repeat: 1, ease: 'power2.out' }, B(12))
+    .to('#dot', { y: -24, duration: 0.14, yoyo: true, repeat: 1, ease: 'power2.out' }, B(13))
+
+  // ── 声音：每拍一下 ──
+  for (let k = 1; k <= 13; k++) {
+    if (k === 6) { MG.sfx('whoosh', { at: B(6) + 0.1, gain: -8 }); MG.sfx('stamp', { at: B(6) + 0.12, gain: -6 }); continue }
+    if (k === 10) { MG.sfx('title-hit', { at: B(10) + 0.05, gain: -4 }); continue }
+    MG.sfx(k % 2 ? 'snap' : 'tap', { at: B(k) + 0.04, gain: k > 10 ? -12 : -8 })
+  }
+  MG.sfx('swipe', { at: B(9) + 0.2, gain: -12 })
+  if (P.music !== false) MG.music({ style: P.musicStyle || 'tech', gain: -6 })
+
+  MG.add(tl)
+</script>

@@ -1,0 +1,109 @@
+<!--
+  改编自 HyperFrames（Apache-2.0，HeyGen）registry/components/grain-field/grain-field.html，
+  已修改：改成 MG 场景片段（本地 GSAP、MG.add、MG.params 代替 data-composition-variables），cqmin/cqw/cqh 改 vmin/vw/vh，
+  枚举 accent/density 改成颜色 + 数字参数（点色、格距），加了可选的居中中文标题 / 副标题（空串 = 只当纯背景），
+  底色带压一层 SVG 细颗粒防色带；保留「一整个正弦周期」精确循环（t=0 与 t=时长 姿态一致）。
+  模板：网点场背景（1920×1080，5 秒，循环）
+  样子：深色带强调色的底子上，一整片规则圆点缓缓横竖漂移，像被设计过的印刷网点；可当纯背景，也可叠居中中文标题
+  参数：title 标题（空串 = 不要）/ subtitle 副标题（空串 = 不要）/ base 底色 / dot 点色 / cell 格距 vmin / dotSize 点半径 vmin /
+        opacity 点层不透明度 0–1 / titleColor 文字色
+-->
+<style>
+  :root {
+    --base: #080a10;
+    --dot: #34d399;
+    --cell: 3.2vmin;
+    --dotr: 0.48vmin;
+    --dotop: 0.82;
+    --title: #f8fafc;
+    --sans: "Noto Sans SC", "Microsoft YaHei", "PingFang SC", sans-serif;
+  }
+  #stage {
+    position: absolute; inset: 0; overflow: hidden; background: var(--base); isolation: isolate;
+  }
+  .gf-base {
+    position: absolute; inset: 0;
+    background:
+      radial-gradient(ellipse at 28% 20%, color-mix(in srgb, var(--dot) 18%, transparent) 0%, transparent 56%),
+      linear-gradient(145deg, color-mix(in srgb, var(--base) 90%, var(--dot)) 0%, var(--base) 72%);
+  }
+  .gf-field {
+    position: absolute; inset: -8vw;
+    background-image: radial-gradient(circle, color-mix(in srgb, var(--dot) 70%, white) 0 var(--dotr), transparent calc(var(--dotr) + 0.12vmin));
+    background-position: 0 0;
+    background-size: var(--cell) var(--cell);
+    opacity: var(--dotop);
+    will-change: transform;
+  }
+  #title-wrap {
+    position: absolute; inset: 0;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 2.4vh; text-align: center; padding: 0 8vw;
+  }
+  #title {
+    font: 800 8vmin/1.15 var(--sans); color: var(--title); letter-spacing: .02em; white-space: nowrap;
+    text-shadow: 0 .4vmin 4vmin rgba(0,0,0,.5);
+  }
+  #subtitle {
+    font: 500 3.2vmin/1.4 var(--sans); color: color-mix(in srgb, var(--title) 78%, transparent);
+    letter-spacing: .1em; white-space: nowrap;
+  }
+  #title:empty, #subtitle:empty { display: none; }
+  #grain { position: absolute; inset: 0; opacity: .045; mix-blend-mode: overlay; pointer-events: none; }
+</style>
+<div id="stage">
+  <div class="gf-base"></div>
+  <div class="gf-field" id="field"></div>
+  <div id="title-wrap">
+    <div id="title"></div>
+    <div id="subtitle"></div>
+  </div>
+  <svg id="grain" width="100%" height="100%">
+    <filter id="gn"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" seed="7" /><feColorMatrix type="saturate" values="0" /></filter>
+    <rect width="100%" height="100%" filter="url(#gn)" />
+  </svg>
+</div>
+<script src="kb-mg://lib/gsap/dist/gsap.min.js"></script>
+<script>
+  const P = MG.params
+  const { width: W, height: H, duration: D } = MG.config
+  const $ = (s) => document.querySelector(s)
+  const css = document.documentElement.style
+  const num = (v, d) => (Number.isFinite(Number(v)) && v !== '' && v !== null ? Number(v) : d)
+  if (P.base) css.setProperty('--base', P.base)
+  if (P.dot) css.setProperty('--dot', P.dot)
+  css.setProperty('--cell', num(P.cell, 3.2) + 'vmin')
+  css.setProperty('--dotr', num(P.dotSize, 0.48) + 'vmin')
+  css.setProperty('--dotop', String(num(P.opacity, 0.82)))
+  if (P.titleColor) css.setProperty('--title', P.titleColor)
+  const title = P.title ?? '细节·成就质感'
+  const subtitle = P.subtitle ?? '像印刷网点一样规整'
+  $('#title').textContent = title
+  $('#subtitle').textContent = subtitle
+  const fit = (el, maxVmin) => {
+    if (!el.textContent) return
+    const min = Math.min(W, H)
+    let px = (maxVmin / 100) * min
+    el.style.fontSize = px + 'px'
+    const limit = W * 0.84
+    for (let i = 0; i < 40 && el.scrollWidth > limit; i++) { px *= 0.96; el.style.fontSize = px + 'px' }
+  }
+  fit($('#title'), 8)
+  fit($('#subtitle'), 3.2)
+  const TAU = Math.PI * 2
+  const pose = (phase) => {
+    const ph = phase >= TAU ? 0 : phase
+    const drift = Math.sin(ph)
+    gsap.set('#field', { x: drift * 2.8 + 'vw', y: drift * 2.2 + 'vh' })
+  }
+  pose(0)
+  const state = { phase: 0 }
+  const tl = gsap.timeline({ paused: true })
+  tl.to(state, { phase: TAU, duration: D, ease: 'none', onUpdate: () => pose(state.phase) }, 0)
+  if (title || subtitle) {
+    gsap.set(['#title', '#subtitle'], { opacity: 0, y: '1.4vh' })
+    tl.to('#title', { opacity: 1, y: 0, duration: Math.min(0.9, D * 0.25), ease: 'power2.out' }, 0.2)
+    tl.to('#subtitle', { opacity: 1, y: 0, duration: Math.min(1, D * 0.3), ease: 'power2.out' }, 0.4)
+  }
+  MG.add(tl)
+</script>

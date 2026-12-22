@@ -1,0 +1,268 @@
+{
+ "source": "@lobehub/icons-static-svg 1.106.0 (MIT License, LobeHub)",
+ "note": "各家标志的商标归各自公司所有，这里只用来指代该公司 / 产品",
+ "logos": [
+  {
+   "id": "alibabacloud-color",
+   "name": "阿里云",
+   "file": "alibabacloud-color.svg"
+  },
+  {
+   "id": "anthropic",
+   "name": "Anthropic",
+   "file": "anthropic.svg",
+   "white": "anthropic-white.svg",
+   "mono": true
+  },
+  {
+   "id": "apple",
+   "name": "Apple",
+   "file": "apple.svg",
+   "white": "apple-white.svg",
+   "mono": true
+  },
+  {
+   "id": "aws-color",
+   "name": "AWS",
+   "file": "aws-color.svg",
+   "white": "aws-color-white.svg",
+   "mono": true
+  },
+  {
+   "id": "azure-color",
+   "name": "Azure",
+   "file": "azure-color.svg"
+  },
+  {
+   "id": "baichuan-color",
+   "name": "百川",
+   "file": "baichuan-color.svg"
+  },
+  {
+   "id": "bytedance-color",
+   "name": "字节跳动",
+   "file": "bytedance-color.svg"
+  },
+  {
+   "id": "claude-color",
+   "name": "Claude",
+   "file": "claude-color.svg"
+  },
+  {
+   "id": "codex-color",
+   "name": "Codex",
+   "file": "codex-color.svg"
+  },
+  {
+   "id": "cohere-color",
+   "name": "Cohere",
+   "file": "cohere-color.svg"
+  },
+  {
+   "id": "copilot-color",
+   "name": "Copilot",
+   "file": "copilot-color.svg"
+  },
+  {
+   "id": "cursor",
+   "name": "Cursor",
+   "file": "cursor.svg",
+   "white": "cursor-white.svg",
+   "mono": true
+  },
+  {
+   "id": "deepseek-color",
+   "name": "DeepSeek",
+   "file": "deepseek-color.svg"
+  },
+  {
+   "id": "doubao-color",
+   "name": "豆包",
+   "file": "doubao-color.svg"
+  },
+  {
+   "id": "gemini-color",
+   "name": "Gemini",
+   "file": "gemini-color.svg"
+  },
+  {
+   "id": "github",
+   "name": "GitHub",
+   "file": "github.svg",
+   "white": "github-white.svg",
+   "mono": true
+  },
+  {
+   "id": "google-color",
+   "name": "Google",
+   "file": "google-color.svg"
+  },
+  {
+   "id": "grok",
+   "name": "Grok",
+   "file": "grok.svg",
+   "white": "grok-white.svg",
+   "mono": true
+  },
+  {
+   "id": "groq",
+   "name": "Groq",
+   "file": "groq.svg",
+   "white": "groq-white.svg",
+   "mono": true
+  },
+  {
+   "id": "huggingface-color",
+   "name": "Hugging Face",
+   "file": "huggingface-color.svg"
+  },
+  {
+   "id": "hunyuan-color",
+   "name": "腾讯混元",
+   "file": "hunyuan-color.svg"
+  },
+  {
+   "id": "kimi-color",
+   "name": "Kimi",
+   "file": "kimi-color.svg",
+   "white": "kimi-color-white.svg",
+   "mono": true
+  },
+  {
+   "id": "kling-color",
+   "name": "可灵",
+   "file": "kling-color.svg"
+  },
+  {
+   "id": "langchain-color",
+   "name": "LangChain",
+   "file": "langchain-color.svg"
+  },
+  {
+   "id": "meta-color",
+   "name": "Meta",
+   "file": "meta-color.svg"
+  },
+  {
+   "id": "microsoft-color",
+   "name": "Microsoft",
+   "file": "microsoft-color.svg"
+  },
+  {
+   "id": "midjourney",
+   "name": "Midjourney",
+   "file": "midjourney.svg",
+   "white": "midjourney-white.svg",
+   "mono": true
+  },
+  {
+   "id": "minimax-color",
+   "name": "MiniMax",
+   "file": "minimax-color.svg"
+  },
+  {
+   "id": "mistral-color",
+   "name": "Mistral",
+   "file": "mistral-color.svg"
+  },
+  {
+   "id": "nvidia-color",
+   "name": "NVIDIA",
+   "file": "nvidia-color.svg"
+  },
+  {
+   "id": "ollama",
+   "name": "Ollama",
+   "file": "ollama.svg",
+   "white": "ollama-white.svg",
+   "mono": true
+  },
+  {
+   "id": "openai",
+   "name": "OpenAI",
+   "file": "openai.svg",
+   "white": "openai-white.svg",
+   "mono": true
+  },
+  {
+   "id": "perplexity-color",
+   "name": "Perplexity",
+   "file": "perplexity-color.svg"
+  },
+  {
+   "id": "qwen-color",
+   "name": "Qwen",
+   "file": "qwen-color.svg"
+  },
+  {
+   "id": "runway",
+   "name": "Runway",
+   "file": "runway.svg",
+   "white": "runway-white.svg",
+   "mono": true
+  },
+  {
+   "id": "sensenova-color",
+   "name": "商汤日日新",
+   "file": "sensenova-color.svg"
+  },
+  {
+   "id": "spark-color",
+   "name": "讯飞星火",
+   "file": "spark-color.svg"
+  },
+  {
+   "id": "stability-color",
+   "name": "Stability AI",
+   "file": "stability-color.svg"
+  },
+  {
+   "id": "stepfun-color",
+   "name": "阶跃星辰",
+   "file": "stepfun-color.svg"
+  },
+  {
+   "id": "suno",
+   "name": "Suno",
+   "file": "suno.svg",
+   "white": "suno-white.svg",
+   "mono": true
+  },
+  {
+   "id": "trae-color",
+   "name": "Trae",
+   "file": "trae-color.svg"
+  },
+  {
+   "id": "wenxin-color",
+   "name": "文心",
+   "file": "wenxin-color.svg"
+  },
+  {
+   "id": "xai",
+   "name": "xAI",
+   "file": "xai.svg",
+   "white": "xai-white.svg",
+   "mono": true
+  },
+  {
+   "id": "xiaomimimo",
+   "name": "Xiaomi MiMo",
+   "file": "xiaomimimo.svg",
+   "white": "xiaomimimo-white.svg",
+   "mono": true
+  },
+  {
+   "id": "yi-color",
+   "name": "零一万物",
+   "file": "yi-color.svg",
+   "white": "yi-color-white.svg",
+   "mono": true
+  },
+  {
+   "id": "zhipu-color",
+   "name": "智谱 GLM",
+   "file": "zhipu-color.svg"
+  }
+ ]
+}

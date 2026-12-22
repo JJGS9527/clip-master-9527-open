@@ -1,0 +1,271 @@
+<!--
+  改编自 HyperFrames（Apache-2.0，HeyGen）registry/blocks/data-chart/data-chart.html，
+  已修改：改成 MG 场景片段（本地 GSAP、MG.add、MG.params 代替内置数据），去掉 Google Fonts 改本地衬线 / 无衬线字体，
+  数据改 JSON（bars / line 两组 {label,value} 数组 + 各自单位），标题 / 副标题 / 图例 / 来源全中文，双轴刻度随任意数据自适应；
+  报社图表风：米白纸面 + 衬线大标题，柱子（左轴）从底部长出、折线（右轴）从左描出 + 光点跟随、数值同步计数；停留期光点脉冲光晕保持画面不死。
+  模板：报社双轴组合图（1920×1080，12 秒）
+  样子：米白纸面上衬线标题擦入 → 网格线淡入 → 深灰柱子逐根长出（左轴：金额）→ 蓝色折线从左画到右、圆点跟着走、百分比逐点计数（右轴）→ 来源出现；末端光点持续脉冲
+  参数：title 标题 / subtitle 副标题 / bars [{label,value}] 柱数据 / line [{value}] 折线数据（与柱同长）/
+        barName 柱图例 / lineName 线图例 / barUnit 柱单位（如「万元」）/ lineUnit 线单位（如「%」）/ barMax 柱轴上限（0=自动）/ lineMax 线轴上限 / source 来源 / accent 折线色
+-->
+<style>
+  :root {
+    --paper: #faf9f6;
+    --ink: #24252a;
+    --ink-dim: #6b6d75;
+    --grid: #e6e5e0;
+    --bar: #5c5c5c;
+    --accent: #326fa8;
+    --serif: "Noto Serif SC", "Source Han Serif SC", "SimSun", serif;
+    --sans: "Noto Sans SC", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --num: "Bahnschrift", "DIN Alternate", "Segoe UI", "Noto Sans SC", sans-serif;
+  }
+
+  body {
+    background: var(--paper);
+  }
+
+  #stage {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    background: var(--paper);
+    font-family: var(--sans);
+    color: var(--ink);
+  }
+
+  .headline {
+    position: absolute;
+    left: 150px;
+    top: 92px;
+    font: 700 62px/1.1 var(--serif);
+    white-space: nowrap;
+    clip-path: inset(0 100% 0 0);
+  }
+
+  .subtitle {
+    position: absolute;
+    left: 154px;
+    top: 176px;
+    font: 400 28px/1.3 var(--sans);
+    color: var(--ink-dim);
+    white-space: nowrap;
+    clip-path: inset(0 100% 0 0);
+  }
+
+  .key {
+    position: absolute;
+    left: 154px;
+    top: 226px;
+    display: flex;
+    gap: 40px;
+    opacity: 0;
+  }
+
+  .key-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font: 500 24px/1 var(--sans);
+    color: var(--ink-dim);
+  }
+
+  .key-box {
+    width: 18px;
+    height: 18px;
+    background: var(--bar);
+  }
+
+  .key-line {
+    width: 28px;
+    height: 3px;
+    background: var(--accent);
+  }
+
+  #svg {
+    position: absolute;
+    left: 100px;
+    top: 300px;
+    width: 1720px;
+    height: 700px;
+    overflow: visible;
+  }
+
+  #svg text {
+    font-family: var(--num);
+  }
+
+  .grid-line {
+    stroke: var(--grid);
+    stroke-width: 1.5px;
+    opacity: 0;
+  }
+
+  .axis-label {
+    font-size: 26px;
+    fill: var(--ink-dim);
+    text-anchor: middle;
+  }
+
+  .y-label {
+    font-size: 24px;
+    fill: var(--ink-dim);
+  }
+
+  .bar {
+    fill: var(--bar);
+  }
+
+  .bar-label {
+    font-size: 28px;
+    fill: var(--ink);
+    text-anchor: middle;
+    opacity: 0;
+    font-weight: 600;
+  }
+
+  .line-label {
+    font-size: 26px;
+    fill: var(--accent);
+    font-weight: 700;
+    text-anchor: middle;
+    opacity: 0;
+  }
+
+  .source {
+    position: absolute;
+    left: 154px;
+    bottom: 54px;
+    font: 400 22px/1 var(--sans);
+    color: #9a9ba1;
+    opacity: 0;
+    letter-spacing: .04em;
+  }
+</style>
+<div id="stage">
+  <div class="headline" id="headline"></div>
+  <div class="subtitle" id="subtitle"></div>
+  <div class="key">
+    <div class="key-item"><span class="key-box"></span><span id="keyBar"></span></div>
+    <div class="key-item"><span class="key-line"></span><span id="keyLine"></span></div>
+  </div>
+  <svg id="svg" viewBox="0 0 1720 700" preserveAspectRatio="xMidYMid meet">
+    <g class="gridlines"></g>
+    <g class="y-left"></g>
+    <g class="y-right"></g>
+    <g class="x-axis"></g>
+    <g class="bars"></g>
+    <g class="bar-labels"></g>
+    <g class="line-group">
+      <path class="line-path" fill="none" stroke="var(--accent)" stroke-width="4" />
+      <circle class="line-halo" r="8" fill="var(--accent)" style="opacity:0" />
+      <circle class="line-dot" r="8" fill="var(--accent)" style="opacity:0" />
+    </g>
+    <g class="line-labels"></g>
+    <line class="baseline" x1="120" y1="600" x2="1620" y2="600" stroke="var(--ink)" stroke-width="1.5" />
+  </svg>
+  <div class="source" id="source"></div>
+</div>
+<script src="kb-mg://lib/gsap/dist/gsap.min.js"></script>
+<script>
+  const P = MG.params
+  const { duration: D } = MG.config
+  const NS = 'http://www.w3.org/2000/svg'
+  const $ = (s) => document.querySelector(s)
+  if (P.accent) document.documentElement.style.setProperty('--accent', P.accent)
+  const el = (t, a, p) => { const e = document.createElementNS(NS, t); for (const k in a) e.setAttribute(k, a[k]); (p).appendChild(e); return e }
+  const svg = $('#svg')
+  // 数据：bars / line 各为数组；line 可为 [{value}] 或纯数字数组
+  let bars = Array.isArray(P.bars) && P.bars.length ? P.bars : [
+    { label: '1 月', value: 80 }, { label: '2 月', value: 120 }, { label: '3 月', value: 150 },
+    { label: '4 月', value: 110 }, { label: '5 月', value: 180 }, { label: '6 月', value: 220 }
+  ]
+  bars = bars.map((b) => ({ label: String(b.label ?? ''), value: Number(b.value) || 0 }))
+  const rawLine = Array.isArray(P.line) && P.line.length ? P.line : [2.1, 2.8, 3.2, 2.9, 3.8, 4.2]
+  const line = rawLine.map((v) => (typeof v === 'object' ? Number(v.value) : Number(v)) || 0)
+  const n = bars.length
+  while (line.length < n) line.push(0)
+  const barUnit = P.barUnit ?? '万元'
+  const lineUnit = P.lineUnit ?? '%'
+  $('#headline').textContent = P.title ?? '月度营收 vs. 转化率'
+  $('#subtitle').textContent = P.subtitle ?? '2024 年上半年（示例数据）'
+  $('#keyBar').textContent = P.barName ?? '营收'
+  $('#keyLine').textContent = P.lineName ?? '转化率'
+  $('#source').textContent = P.source ?? '数据来源：示例数据，仅作演示'
+  // 坐标系
+  const startX = 120, startY = 600, plotW = 1400, plotH = 480
+  const nice = (m) => { const p = 10 ** Math.floor(Math.log10(m || 1)); return [1, 1.2, 1.6, 2, 2.5, 3, 4, 5, 6, 8, 10].map((k) => k * p).find((v) => v >= m) || m }
+  const barMax = Number(P.barMax) > 0 ? Number(P.barMax) : nice(Math.max(...bars.map((b) => b.value)) * 1.1)
+  const lineMax = Number(P.lineMax) > 0 ? Number(P.lineMax) : nice(Math.max(...line) * 1.15)
+  const band = plotW / n, bw = Math.min(90, band * 0.5)
+  const getX = (i) => startX + band * (i + 0.5)
+  const getBarY = (v) => startY - (v / barMax) * plotH
+  const getLineY = (v) => startY - (v / lineMax) * plotH
+  const fmtNum = (v) => (Number.isInteger(v) ? v.toLocaleString('zh-CN') : v.toFixed(1))
+  // 网格 + 左右轴刻度（5 等分）
+  const grid = $('.gridlines'), yl = $('.y-left'), yr = $('.y-right'), xa = $('.x-axis')
+  for (let i = 0; i <= 5; i++) {
+    const y = startY - (i / 5) * plotH
+    if (i > 0) el('line', { x1: startX, y1: y, x2: startX + plotW, y2: y, class: 'grid-line' }, grid)
+    const lt = el('text', { x: startX - 22, y: y + 8, class: 'y-label', 'text-anchor': 'end' }, yl); lt.textContent = fmtNum(barMax * i / 5)
+    const rt = el('text', { x: startX + plotW + 22, y: y + 8, class: 'y-label', 'text-anchor': 'start' }, yr); rt.style.fill = 'var(--accent)'; rt.textContent = fmtNum(lineMax * i / 5) + lineUnit
+  }
+  bars.forEach((b, i) => { const t = el('text', { x: getX(i), y: startY + 40, class: 'axis-label' }, xa); t.textContent = b.label })
+  $('.baseline').setAttribute('x1', startX); $('.baseline').setAttribute('x2', startX + plotW)
+  // 柱 + 柱标签
+  const barsG = $('.bars'), barLblG = $('.bar-labels'), lineLblG = $('.line-labels')
+  const barEls = [], pts = []
+  bars.forEach((b, i) => {
+    const h = (b.value / barMax) * plotH, x = getX(i)
+    const rect = el('rect', { x: x - bw / 2, y: startY, width: bw, height: 0, class: 'bar' }, barsG); barEls.push({ rect, h })
+    const lbl = el('text', { x, y: getBarY(b.value) - 14, class: 'bar-label' }, barLblG); lbl.textContent = fmtNum(b.value) + barUnit
+    pts.push(x + ',' + getLineY(line[i]))
+  })
+  $('.line-path').setAttribute('d', 'M ' + pts.join(' L '))
+  const path = $('.line-path'), pathLen = path.getTotalLength()
+  path.style.strokeDasharray = pathLen; path.style.strokeDashoffset = pathLen
+  const dot = $('.line-dot'), halo = $('.line-halo')
+  const lineLbls = line.map((v, i) => { const t = el('text', { x: getX(i), y: getLineY(v) - 18, class: 'line-label' }, lineLblG); t.textContent = '0' + lineUnit; return t })
+  // 时间线（原版节拍随场景时长缩放：原设计 15s，这里按比例）
+  const k = D / 15
+  const tl = gsap.timeline({ paused: true })
+  tl.to('#headline', { clipPath: 'inset(0 0% 0 0)', duration: 1.2 * k, ease: 'power1.inOut' }, 0)
+  tl.to('#subtitle', { clipPath: 'inset(0 0% 0 0)', duration: 1.2 * k, ease: 'power1.inOut' }, 0.2 * k)
+  tl.to('.key', { opacity: 1, duration: 0.4 * k, ease: 'power2.out' }, 1.0 * k)
+  tl.to('.grid-line', { opacity: 1, duration: 0.5 * k, stagger: 0.2 * k, ease: 'power2.out' }, 0.5 * k)
+  tl.to([$('.y-left'), $('.y-right')], { opacity: 1, duration: 0.5 * k }, 0.6 * k)
+  barEls.forEach((b, i) => {
+    const at = 1.5 * k + i * (0.5 * k)
+    tl.to(b.rect, { attr: { height: b.h, y: startY - b.h }, duration: 0.8 * k, ease: 'power2.out' }, at)
+    tl.to(barLblG.children[i], { opacity: 1, duration: 0.3 * k, ease: 'power2.out' }, at + 0.8 * k)
+  })
+  const lineStart = 1.5 * k + (n - 1) * (0.5 * k) + 0.5 * k
+  const lineDrawDur = Math.max(1.5, D * 0.28)
+  tl.to(path, { strokeDashoffset: 0, duration: lineDrawDur, ease: 'none' }, lineStart)
+  tl.set(dot, { opacity: 1, attr: { cx: getX(0), cy: getLineY(line[0]) } }, lineStart)
+  line.forEach((v, i) => {
+    if (i > 0) tl.to(dot, { attr: { cx: getX(i), cy: getLineY(v) }, duration: lineDrawDur / (n - 1), ease: 'none' }, lineStart + ((i - 1) / (n - 1)) * lineDrawDur)
+    const labelTime = lineStart + (i / Math.max(1, n - 1)) * lineDrawDur + 0.2
+    tl.to(lineLbls[i], { opacity: 1, duration: 0.1, ease: 'power2.out' }, labelTime)
+    const o = { v: 0 }
+    tl.to(o, { v, duration: 0.8 * k, ease: 'power2.out', onUpdate: () => (lineLbls[i].textContent = o.v.toFixed(1) + lineUnit) }, labelTime)
+  })
+  const doneAt = lineStart + lineDrawDur + 0.4
+  tl.to('#source', { opacity: 1, duration: 0.5, ease: 'power2.out' }, doneAt)
+  // 停留期：折线末端光点持续脉冲光晕 —— 一直动到结尾，画面不死
+  const lastX = getX(n - 1), lastY = getLineY(line[n - 1])
+  const holdStart = doneAt + 0.2, hold = Math.max(0, D - holdStart - 0.05)
+  gsap.set(halo, { attr: { cx: lastX, cy: lastY }, transformOrigin: '50% 50%' })
+  gsap.set(dot, { attr: { cx: lastX, cy: lastY } })
+  if (hold > 0.4) {
+    const beats = Math.max(2, Math.round(hold / 1.1))
+    const beat = hold / beats
+    tl.set(halo, { opacity: 0.35 }, holdStart)
+    for (let b = 0; b < beats; b++) {
+      tl.fromTo(halo, { attr: { r: 8 }, opacity: 0.4 }, { attr: { r: 30 }, opacity: 0, duration: beat, ease: 'sine.out' }, holdStart + b * beat)
+    }
+    // 折线整体极轻微上下漂移，保持全局呼吸感
+    tl.to('.line-group', { y: -6, duration: hold / 2, ease: 'sine.inOut', yoyo: true, repeat: 1 }, holdStart)
+  }
+  MG.add(tl)
+</script>

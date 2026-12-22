@@ -1,0 +1,93 @@
+{
+  "schema": 1,
+  "id": "mg-d37f9d6f",
+  "name": "潮汐与星河 · 下三分之一标题",
+  "kind": "motion",
+  "durationFrames": 120,
+  "note": "下三分之一标题条：底板擦出、强调条落下、标题上浮，整体淡出",
+  "params": [
+    {
+      "key": "title",
+      "label": "标题",
+      "type": "text",
+      "group": "text",
+      "default": "潮汐与星河"
+    },
+    {
+      "key": "mainColor",
+      "label": "强调色",
+      "type": "color",
+      "group": "look",
+      "default": "#ff9044"
+    }
+  ],
+  "layers": [
+    {
+      "id": "card",
+      "type": "group",
+      "props": {
+        "x": 0.5,
+        "y": 0.8
+      },
+      "enter": {
+        "preset": "fadeUp"
+      },
+      "exit": {
+        "preset": "fade"
+      },
+      "stagger": 0.06,
+      "children": [
+        {
+          "id": "plate",
+          "type": "rect",
+          "props": {
+            "w": 0.5,
+            "h": 0.11,
+            "radius": 0.02,
+            "fill": "rgba(18,20,28,0.92)",
+            "fill2": "rgba(8,9,14,0.92)",
+            "shadowColor": "rgba(0,0,0,0.4)",
+            "shadowBlur": 0.035,
+            "shadowY": 0.01
+          },
+          "enter": {
+            "preset": "wipeRight",
+            "dur": 0.22
+          }
+        },
+        {
+          "id": "bar",
+          "type": "rect",
+          "props": {
+            "x": -0.245,
+            "w": 0.008,
+            "h": 0.11,
+            "fill": {
+              "param": "mainColor"
+            }
+          },
+          "enter": {
+            "preset": "wipeDown",
+            "dur": 0.15
+          }
+        },
+        {
+          "id": "title",
+          "type": "text",
+          "props": {
+            "text": {
+              "param": "title"
+            },
+            "size": 0.058,
+            "weight": 800,
+            "fill": "#ffffff",
+            "letterSpacing": 0.03
+          },
+          "enter": {
+            "preset": "fadeUp"
+          }
+        }
+      ]
+    }
+  ]
+}

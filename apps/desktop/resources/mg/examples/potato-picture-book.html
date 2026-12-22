@@ -1,0 +1,114 @@
+<canvas id="book" style="display:block;width:100vw;height:100vh"></canvas>
+<script>
+const p=MG.params, page=p.page || 'curtain'
+const pages=['curtain','field','sea','market','soil','table']
+const chapter=Math.max(0,pages.indexOf(page))
+const canvas=document.getElementById('book'), ctx=canvas.getContext('2d')
+const {width,height,duration}=MG.config
+canvas.width=width;canvas.height=height
+const W=1280,H=W*height/width, tall=H>W
+const ink=p.ink||'#102C51', paper=p.paper||'#FAF0DF', seal=p.seal||'#D75536'
+const font='"'+String(p.font||'Microsoft YaHei').replace(/"/g,'')+'","Microsoft YaHei",sans-serif'
+const speed=Number(p.motion??1), depth=Number(p.parallax??1), zoom=Number(p.artScale??1)
+const root='kb-mg://lib/mg/assets/potato-book/'
+function asset(key,name){
+  const im=new Image();im.src=p.__assets?.[key]||root+name+'.webp';MG.delay(im.decode());return im
+}
+const art=asset('illustration',['shop','andes','ship','market','plant','table'][chapter])
+const boat=page==='sea'&&(p.__assets?.boat||!p.__assets?.illustration)?asset('boat','sailboat'):null
+const running=['curtain','field','market'].includes(page)
+const poses=running?[asset('traveler','runner'),asset('passing','runner-pass'),asset('pushing','runner-push')]:[]
+const clamp=x=>Math.max(0,Math.min(1,x)),ease=x=>1-(1-clamp(x))**3
+function type(str,x,y,size,weight,color,outlined=false){
+  ctx.font=weight+' '+size+'px '+font;ctx.lineJoin='round'
+  if(outlined){ctx.strokeStyle=paper;ctx.lineWidth=7;ctx.strokeText(str,x,y)}
+  ctx.fillStyle=color;ctx.fillText(str,x,y)
+}
+function curtain(t){
+  const k=ease((t-.15)/1.45)
+  if(k===1)return
+  for(let i=0;i<5;i++){
+    const x=i*W/5,w=W/5-3, tip=(1-k)*(H*.91+i%2*11)-20
+    const curl=Math.sin(Math.PI*k)*(i-2)*15
+    ctx.fillStyle=ink;ctx.beginPath();ctx.moveTo(x,-60);ctx.lineTo(x+w,-60)
+    ctx.quadraticCurveTo(x+w,tip*.65,x+w+curl,tip)
+    ctx.quadraticCurveTo(x+w*.52,tip+18,x+curl,tip-4);ctx.closePath();ctx.fill()
+    ctx.beginPath();ctx.moveTo(x+6+curl,tip-15);ctx.quadraticCurveTo(x+w*.52,tip+4,x+w+curl-7,tip-12)
+    ctx.strokeStyle=paper;ctx.lineWidth=3;ctx.stroke()
+  }
+}
+function wrap(str,max){
+  const lines=[];let line=''
+  for(const c of str){if(c==='|'||(line&&ctx.measureText(line+c).width>max)){lines.push(line);line=''}if(c!=='|')line+=c}
+  if(line)lines.push(line);return lines
+}
+function foreground(x,y,scale){
+  ctx.save();ctx.translate(x,y);ctx.scale(scale,scale);ctx.fillStyle='#80AF55';ctx.strokeStyle=ink;ctx.lineWidth=3
+  for(const [dx,dy] of [[-18,-18],[2,-26],[20,-13]]){
+    ctx.beginPath();ctx.moveTo(0,1);ctx.quadraticCurveTo(dx*.45,dy*.95,dx,dy)
+    ctx.quadraticCurveTo(dx*.9,dy*.2,0,1);ctx.fill();ctx.stroke()
+  }
+  ctx.restore()
+}
+MG.onFrame(t=>{
+  ctx.setTransform(width/W,0,0,width/W,0,0);ctx.fillStyle=paper;ctx.fillRect(0,0,W,H)
+  const f=clamp(t/duration), phase=t*speed, skyTop=tall?H*.22:0
+  const ground=tall?H*.76:H*.797, road=tall?H*.83:H*.855, topText=tall?H*.08:115
+  ctx.save();ctx.beginPath();ctx.rect(0,skyTop,W,ground-skyTop);ctx.clip()
+  const scale=Math.max(W/art.naturalWidth,(ground-skyTop)/art.naturalHeight)*Math.max(.8,zoom)*(1.05+.025*(page==='soil'?f:0))
+  const aw=art.naturalWidth*scale, ah=art.naturalHeight*scale
+  const camera=clamp(.48+(f-.5)*depth*.85), x=(W-aw)*(tall?.84:camera), y=ground-ah
+  ctx.drawImage(art,x,y,aw,ah)
+  if(boat){
+    const bx=x+aw*.73,by=y+ah*.87
+    ctx.save();ctx.translate(bx+Math.sin(phase*.6)*12,by+Math.sin(phase*2.2)*6)
+    ctx.rotate(Math.sin(phase*1.7)*.035);ctx.drawImage(boat,-aw*.73,-ah*.87,aw,ah);ctx.restore()
+  }
+  if(page==='soil'){
+    const k=ease((f-.22)/.50)
+    ctx.strokeStyle=seal;ctx.lineWidth=5;ctx.beginPath()
+    ctx.ellipse(x+aw*(.73-.1*k),y+ah*(.37+.45*k),aw*.047,ah*.073,-.3,0,Math.PI*2*ease(t/.8));ctx.stroke()
+  }
+  if(page==='table'){
+    for(let i=0;i<3;i++){
+      const puff=(phase*.5+i/3)%1, sx=x+aw*.61+i*11,sy=y+ah*.54-puff*62
+      ctx.save();ctx.globalAlpha=.68*Math.sin(puff*Math.PI);ctx.strokeStyle=ink;ctx.lineWidth=3
+      ctx.beginPath();ctx.moveTo(sx,sy);ctx.bezierCurveTo(sx-12,sy-11,sx+11,sy-21,sx,sy-35);ctx.stroke();ctx.restore()
+    }
+  }
+  ctx.restore()
+  ctx.fillStyle=page==='sea'?'#BDDAD8':'#E9C879';ctx.fillRect(0,ground,W,road-ground)
+  ctx.strokeStyle=ink;ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(0,road);ctx.lineTo(W,road);ctx.stroke()
+  if(running){
+    const cycle=phase*1.65,step=Math.floor(cycle*4)%4,pose=poses[[0,1,2,1][step]]
+    const bounce=Math.abs(Math.sin(cycle*Math.PI*2)), ph=tall?W*.35:H*(page==='curtain'?.39:.33)
+    const px=W*((tall?.2:.20)+.30*f), py=road-9-bounce*12
+    ctx.save();ctx.fillStyle='rgba(24,44,72,.18)';ctx.beginPath();ctx.ellipse(px,road-7,ph*.28*(1-bounce*.12),ph*.027,0,0,Math.PI*2);ctx.fill()
+    ctx.translate(px,py);ctx.rotate(.024*Math.sin(cycle*6.28));ctx.scale(1.02-.023*bounce,.98+.029*bounce)
+    const pw=ph*pose.naturalWidth/pose.naturalHeight
+    ctx.drawImage(pose,-pw/2,-ph,pw,ph);ctx.restore()
+    for(let i=0;i<5;i++) foreground(((i*341-t*72*depth)%1705+1705)%1705-160,road-2,.7+i%2*.24)
+  }
+  const left=64
+  if(p.folio){
+    const tag=tall?30:22
+    ctx.font='700 '+tag+'px '+font
+    ctx.fillStyle=paper;ctx.beginPath();ctx.roundRect(left-9,topText-42-tag,ctx.measureText(p.folio).width+18,tag+11,8);ctx.fill()
+    type(p.folio,left,topText-40,tag,700,ink)
+  }
+  String(p.heading??'').split('|').forEach((line,i)=>{
+    ctx.font='900 63px '+font
+    const size=Math.min(63,63*(tall?W*.88:W*.50)/Math.max(1,ctx.measureText(line).width))
+    type(line,left,topText+20+i*(size+6)-(1-ease(t/.55))*12,size,900,ink,true)
+  })
+  const caption=String(p.caption??'')
+  const chunks=caption.match(/[^。！？；]+[。！？；]?/gu)||[caption]
+  let chars=0
+  const active=chunks.find(sentence=>{chars+=sentence.length;return f<chars/Math.max(1,caption.length)})||chunks[chunks.length-1]
+  const fontSize=tall?39:30
+  ctx.font='600 '+fontSize+'px '+font
+  wrap(active,W-2*left-106).forEach((line,i)=>type(line,left,road+47+i*(fontSize+6),fontSize,600,ink))
+  for(let i=0;i<6;i++){ctx.beginPath();ctx.fillStyle=i===chapter?seal:'#BEBAAC';ctx.arc(W-124+i*13,road+38,i===chapter?5:3,0,Math.PI*2);ctx.fill()}
+  if(page==='curtain')curtain(t)
+})
+</script>

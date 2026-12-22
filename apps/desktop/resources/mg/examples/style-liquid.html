@@ -1,0 +1,28 @@
+<!doctype html>
+<!--
+  改编自 mg-styles-15（MIT，Copyright (c) 2026 Vincentwei1021）demos/07-liquid：液态流动 · drop.「万物始于一滴」。
+  已修改：资源路径换成本地库（kb-mg://lib/mg/styles/liquid/）、去掉 importmap、内联脚本挪到同目录 inline-*.js、
+         字体换成随程序分发的 OFL / Apache 字体（HarmonyOS Sans / 阿里巴巴普惠体 / 阿里妈妈数黑体 / 资源圆体 → 思源黑体），主要文字改成参数。
+  模板：液态流动（1920×1080，10 秒，原片 30 fps）。每一帧都是原片的 renderAt(t)：排版、节奏、镜头、声音都是调好的成品，只换文字。
+  样子：黑底上的高光液体（WebGL 元球 + 折射）：一滴水落下溅起皇冠，四滴汇合、紫色液面涨潮退去，留下的液团挤成 drop 液态字标，最后一滴从 p 的下沿滴落，波纹里浮出中英文标语
+  改不了：drop 液态字标（字形是做死的）
+  参数：tagline 字标下面的中文标语（右对齐到 p 的下沿，最多 12 个字） / taglineEn 中文标语下面的英文小字（最多 40 个字） / audio 原片声音：true 要（默认）/ false 不要 / 数字 = 音量 dB（如 -10，垫在旁白下面）
+  桥接：kb-mg://lib/mg/styles/_shared/bridge.js 把 window.renderAt(t) 接到 MG 运行时（MG.onRender + MG.delay），window.__ready 当准备完成。
+-->
+<html lang="zh-CN">
+<head>
+<script src="kb-mg://lib/mg/styles/_shared/bridge.js" data-style="liquid" data-size="1920x1080" data-seconds="10"></script>
+<meta charset="utf-8">
+<title>07 · 液态流动 Liquid Motion — drop</title>
+<link rel="stylesheet" href="kb-mg://lib/mg/styles/liquid/fonts.css">
+<style>
+@font-face { font-family: 'Fraunces Liquid'; src: url('kb-mg://lib/mg/styles/_shared/fonts/fraunces-liquid.woff2') format('woff2'); font-weight: 1 1000; font-display: block; }
+html, body { margin: 0; background: #000; overflow: hidden; width: 1920px; height: 1080px; }
+canvas#c { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; }
+</style>
+</head>
+<body>
+<canvas id="c" width="1920" height="1080"></canvas>
+<script type="module" src="kb-mg://lib/mg/styles/liquid/inline-0.js"></script>
+</body>
+</html>

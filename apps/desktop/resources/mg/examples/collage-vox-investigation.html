@@ -1,0 +1,247 @@
+<!--
+  示例：Vox 式调查板（1920×1080，14 秒）—— collage.js 第二版的镜头、转场、手绘注释、物件动画都用上
+  技法：
+    第 1 拍 调查板：C.layout('pinboard') 摆照片 → C.deal 发牌发上墙 → C.stick 按图钉 → C.string 拉红线；
+           镜头 cam.push 缓推 → cam.focus 推到关键照片 → C.circle 手画圈 + C.scrawl 手写批注 + C.arrow 箭头
+    转场 1：cam.through 推进照片里，照片变成下一拍
+    第 2 拍 证据档案：三张照片 C.stick 拍上 → C.develop 显影 → C.fan 扇开；档案 C.cutIn 剪出来 → C.typeOn 打字 →
+           C.redact 黑条涂掉 → C.underline 划线；便签 C.flutter 飘下来
+    转场 2：C.tearOpen 撕开
+    第 3 拍 数字：大数字纸片 C.unfold 展开 + C.counter 滚动 + cam.punch 怼一下；三条横条 C.cutIn 剪出来，C.circle 圈住最长那条
+    转场 3：C.strips 纸条扫过
+    第 4 拍 结论：勒索信标题 + 剪报标题 C.slam；吊牌 C.swing 摆进来、C.wobble 抖一下；印章砸下 + cam.shake
+  数据：MG.params = { theme, title, clues: ['线索 A', …]（2–6 张）, key: 关键照片序号, photos: ['素材名', …], clue, doc: [[键, 值], …],
+        redact: 涂掉第几行, underline: 划第几行, note, stat: { to, suffix, label }, bars: [{ label, pct }], verdict, tag, stamp,
+        trans: [转场1, 转场2, 转场3] }
+        转场可选 through / tearOpen / strips / scribble / iris / slideOver / pageFlip / sweep；photos 填 write_mg_scene 的 assets 里声明的素材名，不给画占位图
+-->
+<style>
+  body {
+    margin: 0;
+    overflow: hidden;
+    background: #f2ecdf
+  }
+
+  .beat {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 1920px;
+    height: 1080px
+  }
+
+  .doc {
+    text-align: left;
+    line-height: 1.6
+  }
+
+  .doc .ln {
+    white-space: nowrap
+  }
+
+  .doc .k {
+    display: inline-block;
+    min-width: 3.2em;
+    color: #8a8172;
+    font-weight: 700
+  }
+
+  .doc .v {
+    display: inline-block
+  }
+
+  .doc .no {
+    font-family: "Bahnschrift", "Oswald", "Impact", "Microsoft YaHei", sans-serif;
+    letter-spacing: .04em;
+    color: #e5483f
+  }
+
+  .num .c-text {
+    font-family: "Bahnschrift", "Oswald", "Impact", "Microsoft YaHei", sans-serif;
+    font-weight: 700;
+    letter-spacing: -.02em
+  }
+</style>
+<div id="root"></div>
+
+<script src="kb-mg://lib/gsap/dist/gsap.min.js"></script>
+<script src="kb-mg://lib/mg/kit/collage.js"></script>
+<script>
+  const P = MG.params
+  const C = MGKit.collage
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
+  const th = C.use(P.theme || 'vox-paper')
+  const S = C.stage('#root')
+  const cam = C.camera(S)
+  const tl = gsap.timeline({ paused: true })
+  const beats = [0, 1, 2, 3].map((i) => {
+    const b = document.createElement('div')
+    b.className = 'beat'
+    S.layer.appendChild(b)
+    if (i) gsap.set(b, { opacity: 0 })
+    return b
+  })
+  const [b1, b2, b3, b4] = beats
+  const trans = Object.assign(['through', 'tearOpen', 'strips'], P.trans || [])
+
+  /** 换拍：按名字选一种转场，返回新一拍开始的时间点（hint = 推进穿越冲着的那个元素） */
+  function cut(name, at, from, to, hint) {
+    let c
+    if (name === 'through') return cam.through(tl, hint, { at, from, to })
+    if (name === 'iris' || name === 'slideOver' || name === 'pageFlip') {
+      // 这三种在画面里直接换，镜头先退回全景
+      cam.reset(tl, { at: at - 0.5, dur: 0.5 })
+      if (name === 'iris') return C.irisReveal(tl, to, { at, from })
+      if (name === 'slideOver') return C.slideOver(tl, to, { at, from, dir: 'right' })
+      return C.pageFlip(tl, from, to, { at })
+    }
+    if (name === 'tearOpen') c = C.tearOpen(tl, { at, from, to })
+    else if (name === 'strips') c = C.strips(tl, { at, from, to, dir: 'left' })
+    else if (name === 'scribble') c = C.scribble(tl, { at, from, to })
+    else {
+      c = C.pageSweep(tl, { at, dir: 'left' })
+      tl.set(from, { opacity: 0 }, c).set(to, { opacity: 1 }, c)
+    }
+    // 盖满画面的那一刻镜头直接回全景（被盖住，看不到跳）
+    cam.reset(tl, { at: c, dur: 0 })
+    return c
+  }
+
+  // ── 第 1 拍：调查板（0–3.95 s）──
+  const head = C.headline(b1, P.title || '谁动了==这张照片==？', { x: 960, y: 150, size: 84 })
+  C.slam(tl, head.lines, { at: 0.15 })
+  C.highlight(tl, head.el.querySelectorAll('.c-mark'), { at: 0.75 })
+  const clues = (P.clues || ['线索 A', '线索 B', '线索 C', '线索 D']).slice(0, 6)
+  const key = Math.max(0, Math.min(clues.length - 1, Number.isInteger(P.key) ? P.key : 2))
+  const spots = C.layout('pinboard', clues.length, { area: { x: 240, y: 250, w: 1440, h: 760 }, seed: 11, tilt: 5 })
+  const shot = clues.length > 4 ? 0.72 : 1
+  const photos = clues.map((cap, i) =>
+    C.photo(b1, { x: spots[i].x, y: spots[i].y, w: 370 * shot, h: 250 * shot, rotate: spots[i].rotate, tape: 'none', caption: cap, src: P.photos && P.photos[i] ? MG.asset(P.photos[i]) : '' })
+  )
+  C.deal(tl, photos, { at: 0.4, stagger: 0.13 })
+  // 图钉按在每张照片的上沿正中（照片是歪的：把上沿中点按它的角度转过去）
+  const pins = photos.map((p, i) => {
+    const r = (spots[i].rotate * Math.PI) / 180
+    const dy = -p.el.offsetHeight / 2 + 16
+    return C.pin(b1, { x: spots[i].x - dy * Math.sin(r), y: spots[i].y + dy * Math.cos(r), color: i === key ? th.red : th.blue, size: 40 })
+  })
+  C.stick(tl, pins, { at: 1.1, stagger: 0.07 })
+  pins.forEach((pn, i) => {
+    if (i !== key) C.string(tl, pins[key], pn, { at: 1.45 + i * 0.1, duration: 0.5 })
+  })
+  cam.push(tl, { at: 0, to: 1.04, dur: 2.0 })
+  cam.focus(tl, photos[key], { at: 2.0, zoom: 1.55, dur: 0.85 })
+  C.circle(tl, photos[key], { at: 2.75, duration: 0.5 })
+  const kx = spots[key].x
+  const ky = spots[key].y
+  // 批注写在照片靠画面中间那一侧、略偏下（红线从图钉往上牵，下面是空的）
+  const side = kx < 960 ? 1 : -1
+  const note = C.scrawl(b1, P.clue || '就是它！', { x: kx + side * (photos[key].el.offsetWidth / 2 + 270), y: ky + 150, size: 58 })
+  note.write(tl, { at: 3.0, duration: 0.45 })
+  C.arrow(tl, note.el, photos[key], { at: 3.3, duration: 0.45, bend: side * -0.25 })
+  C.boil([...photos.map((p) => p.el), ...head.lines], { px: 0.9, deg: 0.3 })
+
+  // ── 转场 1 ──
+  const c1 = cut(trans[0], 3.95, b1, b2, photos[key])
+
+  // ── 第 2 拍：证据档案 ──
+  const stack = [-5, 4, -1].map((r, i) =>
+    C.photo(b2, { x: 520, y: 560, w: 420, h: 320, rotate: r, tape: i === 2 ? 'corners' : 'none', src: P.photos && P.photos[key] ? MG.asset(P.photos[key]) : '' })
+  )
+  C.stick(tl, stack, { at: c1, stagger: 0.1 })
+  C.develop(tl, stack[2].pic, { at: c1 + 0.2, duration: 1.3 })
+  C.fan(tl, stack, { at: c1 + 1.25, spread: 34, close: false, pivot: 0.9 })
+  const rows = P.doc || [
+    ['时间', '2019 年 3 月'],
+    ['地点', '城东旧仓库'],
+    ['目击', '3 人，说法不一'],
+    ['结论', '照片被剪过']
+  ]
+  const doc = C.paper(b2, {
+    x: 1330,
+    y: 540,
+    w: 760,
+    h: 520,
+    rotate: 1.5,
+    edge: 'cut',
+    align: 'left',
+    size: 52,
+    padding: 64,
+    html:
+      `<div class="doc"><div class="ln"><span class="k">档案</span><span class="no">No.27</span></div>` +
+      rows.map(([k, v]) => `<div class="ln"><span class="k">${esc(k)}</span><span class="v">${esc(v)}</span></div>`).join('') +
+      `</div>`
+  })
+  doc.el.classList.add('doc-paper')
+  C.cutIn(tl, doc.el, { at: c1 + 0.45, from: 'left', duration: 0.55 })
+  const vals = [...doc.face.querySelectorAll('.v')]
+  const typed = C.typeOn(tl, vals, { at: c1 + 1.0, cps: 20 })
+  const ri = Math.min(vals.length - 1, Number.isInteger(P.redact) ? P.redact : 1)
+  const ui = Math.min(vals.length - 1, Number.isInteger(P.underline) ? P.underline : vals.length - 1)
+  C.redact(tl, vals[ri], { at: typed + 0.1 })
+  C.underline(tl, vals[ui], { at: typed + 0.4, double: true })
+  const memo = C.paper(b2, { x: 1560, y: 910, w: 380, h: 130, rotate: 5, color: th.yellow, edge: 'cut', size: 44, font: th.font.hand, text: P.note || '别信第一眼' })
+  C.flutter(tl, memo.el, { at: c1 + 2.0, duration: 1.1 })
+  C.boil([...stack.map((p) => p.el), doc.el, memo.el], { px: 0.8, deg: 0.3 })
+
+  // ── 转场 2 ──
+  const c2 = cut(trans[1], Math.max(c1 + 3.35, typed + 0.9), b2, b3, doc.el)
+
+  // ── 第 3 拍：数字 ──
+  const stat = Object.assign({ to: 87, suffix: '%', label: '第一眼就看错的人' }, P.stat)
+  const num = C.paper(b3, { x: 560, y: 460, w: 720, h: 400, color: th.yellow, edge: 'torn', size: 250, text: `0${stat.suffix}` })
+  num.el.classList.add('num')
+  C.unfold(tl, num.el, { at: c2 + 0.1, from: 'top', duration: 0.5 })
+  const done = C.counter(tl, num.face.querySelector('.c-text'), { at: c2 + 0.35, from: 0, to: Number(stat.to) || 0, suffix: stat.suffix, duration: 1.1 })
+  cam.punch(tl, { at: done - 0.05, amount: 0.05 })
+  const cap = C.headline(b3, stat.label, { x: 560, y: 790, size: 60 })
+  C.slam(tl, cap.lines, { at: c2 + 0.7 })
+  const bars = (P.bars || [
+    { label: '看错', pct: 87 },
+    { label: '犹豫', pct: 9 },
+    { label: '看对', pct: 4 }
+  ]).slice(0, 4)
+  const best = bars.reduce((m, b, i) => (Number(b.pct) > Number(bars[m].pct) ? i : m), 0)
+  const barEls = bars.map((b, i) => {
+    const w = 280 + 440 * Math.max(0, Math.min(100, Number(b.pct) || 0)) / 100
+    const p = C.paper(b3, {
+      x: 1120 + w / 2,
+      y: 330 + i * 150,
+      w,
+      h: 108,
+      rotate: i % 2 ? 0.8 : -0.8,
+      edge: 'cut',
+      align: 'left',
+      size: 46,
+      padding: 34,
+      color: i === best ? th.red : th.paper2,
+      textColor: i === best ? th.paper2 : th.ink,
+      text: `${b.label}  ${b.pct}%`
+    })
+    return p
+  })
+  C.cutIn(tl, barEls, { at: c2 + 0.9, from: 'left', duration: 0.45, stagger: 0.15 })
+  C.circle(tl, barEls[best], { at: c2 + 1.75, duration: 0.5, color: th.ink })
+  C.boil([num.el, ...cap.lines, ...barEls.map((p) => p.el)], { px: 0.8, deg: 0.3 })
+
+  // ── 转场 3 ──
+  const c3 = cut(trans[2], c2 + 2.5, b3, b4, num.el)
+
+  // ── 第 4 拍：结论 ──
+  const title = C.ransom(b4, '结论', { x: 960, y: 190, size: 100 })
+  C.slam(tl, title.chars, { at: c3 + 0.15, stagger: 0.07 })
+  const verdict = C.headline(b4, P.verdict || '照片没有说谎\n是**我们**只看了一半', { x: 960, y: 520, size: 96, invert: [1] })
+  C.slam(tl, verdict.lines, { at: c3 + 0.45 })
+  const tag = C.paper(b4, { x: 1590, y: 800, w: 360, h: 150, color: th.ink, textColor: th.paper2, edge: 'cut', size: 52, text: P.tag || 'CASE CLOSED' })
+  const tagPin = C.pin(b4, { x: 1590, y: 738, color: th.yellow, size: 40 })
+  C.stick(tl, tagPin.el, { at: c3 + 0.75 })
+  C.swing(tl, tag.el, { at: c3 + 0.85, amp: 18, duration: 1.1 })
+  const st = C.stamp(b4, { x: 600, y: 850, text: P.stamp || '结案', sub: 'CASE FILE 27', rotate: -12, size: 340 })
+  const landed = st.slam(tl, { at: c3 + 1.5 })
+  cam.shake(tl, { at: c3 + 1.72, amp: 9 })
+  C.wobble(tl, tag.el, { at: landed + 0.1, amp: 5 })
+  C.boil([title.el, ...verdict.lines, st.el], { px: 0.8, deg: 0.3 })
+
+  tl.to({}, { duration: 0.01 }, 13.99)
+  MG.add(tl)
+</script>

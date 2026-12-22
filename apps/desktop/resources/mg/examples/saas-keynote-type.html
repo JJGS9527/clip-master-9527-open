@@ -1,0 +1,455 @@
+<!--
+  示例：发布会大字 · 浅色（1920×1080 横屏；竖屏 1080×1920 同一份自动适配，13 秒）
+  技法：发布会那种「留白 + 大字 + 克制」：小字眉题 → 产品名逐词从模糊里浮出 → 一句话逐词浮现 / 逐词散去 →
+        滚轮词（固定前半句，后半句像老虎机一样上下滚，上下两个词虚着）→ 一个词换成带图标的胶囊 →
+        图片卡片从中间长成满屏、白字压在图上 → 一圈缩略图带纵深飞进来围住一行字 → 收尾「现已上线」+ 小字
+        全部 DOM + GSAP（模糊 / 位移 / 缩放 / 透视），图片是真素材，音效对在每个字落下那一下
+  参数：theme（light 浅色 / dark 深色）/ kicker（眉题）/ name（产品名）/ lines（逐词浮现的几句）/ roller（{ lead 前半句, words 滚动的词 }）/
+        chip（{ before, icon: scissors|sparkles|wand|music|bolt, label, after }）/ photo（{ src, text }）/ grid（{ text, images }）/ end（{ title, sub }）/ music
+  图片：photo.src、grid.images 换成 MG.asset('名字') 拿到的用户素材
+-->
+<style>
+  :root {
+    --bg: #f5f5f7;
+    --fg: #1d1d1f;
+    --mute: #86868b;
+    --chip: #1d1d1f;
+    --chipfg: #fff;
+  }
+
+  body.dark {
+    --bg: #000;
+    --fg: #f5f5f7;
+    --mute: #86868b;
+    --chip: #f5f5f7;
+    --chipfg: #000;
+  }
+
+  body {
+    margin: 0;
+    overflow: hidden;
+    background: var(--bg);
+    color: var(--fg);
+    font-family: "HarmonyOS Sans SC", "Noto Sans SC", "Microsoft YaHei", sans-serif;
+  }
+
+  .sc {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+  }
+
+  .kicker {
+    font-size: 32px;
+    font-weight: 500;
+    letter-spacing: .5em;
+    color: var(--mute);
+    margin-bottom: 28px;
+    padding-left: .5em;
+  }
+
+  .name {
+    font-size: 132px;
+    font-weight: 700;
+    letter-spacing: -.01em;
+    line-height: 1.1;
+  }
+
+  .big {
+    font-size: 112px;
+    font-weight: 700;
+    letter-spacing: -.005em;
+    line-height: 1.15;
+  }
+
+  .roller {
+    display: flex;
+    align-items: center;
+    font-size: 104px;
+    font-weight: 700;
+  }
+
+  .roller .lead {
+    margin-right: .28em;
+  }
+
+  .slot {
+    position: relative;
+    height: 1.2em;
+    width: 4.4em;
+    text-align: left;
+  }
+
+  .slot span {
+    position: absolute;
+    left: 0;
+    top: 0;
+    line-height: 1.2em;
+    white-space: nowrap;
+  }
+
+  .chipline {
+    display: flex;
+    align-items: center;
+    gap: .26em;
+    font-size: 104px;
+    font-weight: 700;
+  }
+
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: .18em;
+    height: 1.08em;
+    padding: 0 .36em;
+    border-radius: .3em;
+    background: var(--chip);
+    color: var(--chipfg);
+    font-size: 1em;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+
+  .chip svg {
+    width: .62em;
+    height: .62em;
+  }
+
+  .chip b {
+    font-size: .56em;
+    font-weight: 600;
+    letter-spacing: .02em;
+  }
+
+  .photo {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 1920px;
+    height: 1080px;
+    margin: -540px 0 0 -960px;
+    overflow: hidden;
+    background: #000 center/cover;
+    will-change: transform;
+  }
+
+  .photo .im {
+    position: absolute;
+    inset: 0;
+    background: center/cover no-repeat;
+  }
+
+  .photo .t {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 132px;
+    font-weight: 700;
+    color: #fff;
+    text-shadow: 0 6px 60px rgba(0, 0, 0, .45);
+  }
+
+  .grid {
+    position: absolute;
+    inset: 0;
+    perspective: 1600px;
+  }
+
+  .grid .g {
+    position: absolute;
+    border-radius: 22px;
+    background: #ccc center/cover;
+    box-shadow: 0 30px 60px rgba(0, 0, 0, .18);
+  }
+
+  .grid .t {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 96px;
+    font-weight: 700;
+  }
+
+  .grid .t span {
+    padding: .1em .5em;
+    border-radius: .4em;
+    background: var(--bg);
+  }
+
+  .end .sub {
+    margin-top: 30px;
+    font-size: 32px;
+    color: var(--mute);
+    letter-spacing: .04em;
+  }
+
+  .portrait .name {
+    font-size: 120px;
+  }
+
+  .portrait .big {
+    font-size: 104px;
+    padding: 0 70px;
+  }
+
+  .portrait .roller,
+  .portrait .chipline {
+    font-size: 92px;
+    flex-direction: column;
+    gap: .2em;
+  }
+
+  .portrait .roller .lead {
+    margin: 0;
+  }
+
+  .portrait .slot {
+    text-align: center;
+    width: 6em;
+  }
+
+  .portrait .slot span {
+    left: 0;
+    right: 0;
+  }
+
+  .portrait .photo {
+    width: 1080px;
+    height: 1920px;
+    margin: -960px 0 0 -540px;
+  }
+
+  .portrait .photo .t {
+    font-size: 120px;
+  }
+
+  .portrait .grid .t {
+    font-size: 84px;
+  }
+</style>
+<div class="sc" id="s1">
+  <div class="kicker" id="kicker"></div>
+  <div class="name" id="name"></div>
+</div>
+<div class="sc" id="s2"></div>
+<div class="sc" id="s3">
+  <div class="roller"><span class="lead" id="lead"></span><span class="slot" id="slot"></span></div>
+</div>
+<div class="sc" id="s4">
+  <div class="chipline" id="chipline"></div>
+</div>
+<div class="photo" id="photo">
+  <div class="im" id="photoimg"></div>
+  <div class="t" id="phototext"></div>
+</div>
+<div class="grid" id="grid">
+  <div class="t"><span id="gridtext"></span></div>
+</div>
+<div class="sc end" id="s7">
+  <div class="big" id="endTitle"></div>
+  <div class="sub" id="endSub"></div>
+</div>
+<script src="kb-mg://lib/gsap/dist/gsap.min.js"></script>
+<script type="module">
+  import { wordsIn, wordsOut, stretch, stretchRate } from 'kb-mg://lib/mg/kit/saas3d.js'
+
+  const P = MG.params
+  // 音效先攒着：整条时间线排完才知道原始时长，stretch 之后按变速后的时间发出去
+  const SFX = []
+  const sfx = (id, opt) => SFX.push([id, opt])
+  const W = MG.config.width
+  const H = MG.config.height
+  const portrait = H > W
+  const M = 'kb-mg://lib/mg/assets/saas/media/'
+  if (portrait) document.body.classList.add('portrait')
+  if (P.theme === 'dark') document.body.classList.add('dark')
+  const $ = (s) => document.querySelector(s)
+  const ICONS = {
+    scissors: '<path d="M6 7m-3 0a3 3 0 1 0 6 0a3 3 0 1 0 -6 0"/><path d="M6 17m-3 0a3 3 0 1 0 6 0a3 3 0 1 0 -6 0"/><path d="M8.6 8.6l10.4 10.4"/><path d="M8.6 15.4l10.4 -10.4"/>',
+    sparkles: '<path d="M16 18a2 2 0 0 1 2 2a2 2 0 0 1 2 -2a2 2 0 0 1 -2 -2a2 2 0 0 1 -2 2zm0 -12a2 2 0 0 1 2 2a2 2 0 0 1 2 -2a2 2 0 0 1 -2 -2a2 2 0 0 1 -2 2zm-7 12a6 6 0 0 1 6 -6a6 6 0 0 1 -6 -6a6 6 0 0 1 -6 6a6 6 0 0 1 6 6z"/>',
+    wand: '<path d="M6 21l15 -15l-3 -3l-15 15l3 3"/><path d="M15 6l3 3"/><path d="M9 3a2 2 0 0 0 2 2a2 2 0 0 0 -2 2a2 2 0 0 0 -2 -2a2 2 0 0 0 2 -2"/><path d="M19 13a2 2 0 0 0 2 2a2 2 0 0 0 -2 2a2 2 0 0 0 -2 -2a2 2 0 0 0 2 -2"/>',
+    music: '<path d="M3 17a3 3 0 1 0 6 0a3 3 0 0 0 -6 0"/><path d="M13 17a3 3 0 1 0 6 0a3 3 0 0 0 -6 0"/><path d="M9 17v-13h10v13"/><path d="M9 8h10"/>',
+    bolt: '<path d="M13 3l0 7l6 0l-8 11l0 -7l-6 0l8 -11"/>'
+  }
+  const svg = (k) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${ICONS[k] || ICONS.sparkles}</svg>`
+
+  // ── 内容 ──
+  $('#kicker').textContent = P.kicker || ''
+  $('#name').textContent = P.name || ''
+  const lines = (Array.isArray(P.lines) ? P.lines : []).slice(0, 3)
+  $('#s2').innerHTML = lines.map((_, i) => `<div class="big" id="ln${i}" style="position:absolute"></div>`).join('')
+  // 长句：左右留 8%，字号跟着字数收
+  lines.forEach((t, i) => {
+    const el = $('#ln' + i)
+    el.textContent = t
+    const len = [...String(t)].length
+    // 一行放得下（横屏 ≤ 18 字、竖屏 ≤ 9 字）就缩字号放一行；放不下按两三行均分（text-wrap: balance 不留孤字）
+    const one = portrait ? 9 : 18
+    const perLine = len <= one ? len : Math.ceil(len / Math.ceil(len / one))
+    Object.assign(el.style, { left: '8%', right: '8%', textWrap: 'balance', fontSize: Math.min(portrait ? 104 : 112, Math.floor((W * 0.84) / Math.max(4, perLine))) + 'px' })
+  })
+  const R = P.roller || {}
+  const words = (Array.isArray(R.words) ? R.words : []).slice(0, 6)
+  $('#lead').textContent = R.lead || ''
+  $('#slot').innerHTML = words.map((w) => `<span></span>`).join('')
+    ;[...$('#slot').children].forEach((el, i) => (el.textContent = words[i]))
+  // 滚轮宽度 = 最长那个词（整句居中）：先量一遍
+  {
+    const slot = $('#slot')
+    let wmax = 0
+    for (const el of slot.children) wmax = Math.max(wmax, el.getBoundingClientRect().width)
+    if (!portrait) slot.style.width = Math.ceil(wmax + 4) + 'px'
+  }
+  const C = P.chip || null
+  if (C) $('#chipline').innerHTML = `<span id="cb"></span><span class="chip" id="chip">${svg(C.icon)}${C.label ? '<b id="cl"></b>' : ''}</span><span id="ca"></span>`
+  if (C) {
+    $('#cb').textContent = C.before || ''
+    $('#ca').textContent = C.after || ''
+    if (C.label) $('#cl').textContent = C.label
+  }
+  const PH = P.photo || {}
+  $('#photoimg').style.backgroundImage = `url("${PH.src || M + 'b21.jpg'}")`
+  $('#phototext').textContent = PH.text || ''
+  const G = P.grid || {}
+  const imgs = (Array.isArray(G.images) && G.images.length ? G.images : [3, 4, 5, 6, 7, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 22, 23, 24].map((n) => M + `b${String(n).padStart(2, '0')}.jpg`))
+  $('#gridtext').textContent = G.text || ''
+  if (!G.text) $('#gridtext').style.display = 'none'
+  const E = P.end || {}
+  $('#endTitle').textContent = E.title || ''
+  $('#endSub').textContent = E.sub || ''
+
+  // 缩略图的位置：围着中间那行字摆一圈（横屏 6×4、竖屏 4×6，中间留空），每张带一点深度差
+  const grid = $('#grid')
+  const cols = portrait ? 4 : 6
+  const rows = portrait ? 7 : 4
+  const cw = portrait ? 230 : 280
+  const ch = Math.round(cw * (portrait ? 1.3 : 0.64))
+  const gap = portrait ? 26 : 30
+  const x0 = (W - cols * cw - (cols - 1) * gap) / 2
+  const y0 = (H - rows * ch - (rows - 1) * gap) / 2
+  const cells = []
+  for (let r = 0; r < rows; r++)
+    for (let c = 0; c < cols; c++) {
+      const cx = x0 + c * (cw + gap) + cw / 2
+      const cy = y0 + r * (ch + gap) + ch / 2
+      // 中间那行字的位置空出来
+      const midR = portrait ? r === 3 : r === 1 || r === 2
+      const midC = portrait ? true : c >= 1 && c <= 4
+      if (midR && midC) continue
+      cells.push({ cx, cy, d: Math.hypot((cx - W / 2) / W, (cy - H / 2) / H) })
+    }
+  cells.sort((a, b) => a.d - b.d)
+  const tiles = cells.map((p, i) => {
+    const el = document.createElement('div')
+    el.className = 'g'
+    Object.assign(el.style, { left: `${p.cx - cw / 2}px`, top: `${p.cy - ch / 2}px`, width: `${cw}px`, height: `${ch}px`, backgroundImage: `url("${imgs[i % imgs.length]}")` })
+    grid.insertBefore(el, grid.firstChild)
+    return { el, ...p, z: ((i * 37) % 7) * 40 - 120 }
+  })
+
+  // ── 时间线 ──
+  const tl = gsap.timeline({ paused: true })
+  for (const id of ['#s2', '#s3', '#s4', '#photo', '#grid', '#s7']) tl.set(id, { autoAlpha: 0 }, 0)
+  let t = 0.3
+  // 1. 眉题 + 产品名
+  tl.fromTo('#kicker', { opacity: 0, letterSpacing: '.9em', filter: 'blur(6px)' }, { opacity: 1, letterSpacing: '.5em', filter: 'blur(0px)', duration: 1.2, ease: 'expo.out' }, t)
+  let e = wordsIn(tl, '#name', { at: t + 0.35, stagger: 0.08, dur: 1.0, blur: 22, y: '0.12em' })
+  sfx('whoosh-soft', { at: t + 0.3, gain: -14 })
+  t = e + 0.9
+  wordsOut(tl, '#name', { at: t, stagger: 0.02, dur: 0.45 })
+  tl.to('#kicker', { opacity: 0, filter: 'blur(6px)', duration: 0.4 }, t)
+  t += 0.6
+  // 2. 一句一句：逐词浮现，停一下，逐词散去
+  if (lines.length) tl.set('#s2', { autoAlpha: 1 }, t)
+  lines.forEach((_, i) => {
+    e = wordsIn(tl, '#ln' + i, { at: t, stagger: 0.07, dur: 0.85, blur: 20, y: '0.14em' })
+    sfx('swipe-text', { at: t, gain: -16 })
+    t = e + 0.55
+    wordsOut(tl, '#ln' + i, { at: t, stagger: 0.02, dur: 0.4 })
+    t += 0.5
+  })
+  // 3. 滚轮词：前半句固定，后半句一格一格往上滚，旁边的词虚着
+  if (words.length) {
+    tl.set('#s3', { autoAlpha: 1 }, t)
+    e = wordsIn(tl, '#lead', { at: t, stagger: 0.06, dur: 0.8, blur: 18 })
+    const spans = [...$('#slot').children]
+    const step = 0.62
+    const k0 = t + 0.35
+    spans.forEach((el, i) => {
+      // 每个词的位置 = (i - 当前格) × 行高；当前格那一个清楚，上下的虚、淡、缩一点
+      const pos = (k) => ({ y: `${(i - k) * 1.2}em`, opacity: Math.abs(i - k) > 1.01 ? 0 : i === k ? 1 : 0.18, filter: `blur(${i === k ? 0 : 6}px)`, scale: i === k ? 1 : 0.86 })
+      tl.set(el, { ...pos(-1), transformOrigin: portrait ? '50% 50%' : '0% 50%' }, 0)
+      for (let k = 0; k < spans.length; k++) tl.to(el, { ...pos(k), duration: 0.5, ease: 'power3.inOut' }, k0 + k * step)
+    })
+    for (let k = 0; k < spans.length; k++) sfx('tick', { at: k0 + k * step + 0.25, gain: -16 })
+    t = k0 + spans.length * step + 0.5
+    tl.to('#s3', { autoAlpha: 0, filter: 'blur(12px)', duration: 0.45, ease: 'power2.in' }, t)
+    t += 0.5
+  }
+  // 4. 胶囊：一个词换成带图标的黑色胶囊
+  if (C) {
+    tl.set('#s4', { autoAlpha: 1 }, t)
+    tl.fromTo('#cb', { opacity: 0, filter: 'blur(16px)', y: 20 }, { opacity: 1, filter: 'blur(0px)', y: 0, duration: 0.8, ease: 'expo.out' }, t)
+    tl.fromTo('#chip', { opacity: 0, scale: 0.4, width: 0 }, { opacity: 1, scale: 1, width: 'auto', duration: 0.7, ease: 'back.out(1.8)' }, t + 0.3)
+    tl.fromTo('#chip svg', { rotate: -90, scale: 0.4 }, { rotate: 0, scale: 1, duration: 0.6, ease: 'back.out(2.4)' }, t + 0.45)
+    tl.fromTo('#ca', { opacity: 0, filter: 'blur(16px)', y: 20 }, { opacity: 1, filter: 'blur(0px)', y: 0, duration: 0.8, ease: 'expo.out' }, t + 0.55)
+    sfx('pop', { at: t + 0.35, gain: -10 })
+    t += 2.0
+    tl.to('#s4', { autoAlpha: 0, filter: 'blur(12px)', duration: 0.45, ease: 'power2.in' }, t)
+    t += 0.4
+  }
+  // 5. 图片卡片从中间长成满屏，白字压上去
+  {
+    const s0 = portrait ? 0.34 : 0.3
+    tl.set('#photo', { autoAlpha: 1 }, t)
+    tl.fromTo('#photo', { scale: s0, borderRadius: 60 / s0, filter: 'blur(14px)', opacity: 0 }, { filter: 'blur(0px)', opacity: 1, duration: 0.5, ease: 'power2.out' }, t)
+    tl.to('#photo', { scale: 1, borderRadius: 0, duration: 1.1, ease: 'expo.inOut' }, t + 0.35)
+    tl.fromTo('#photoimg', { scale: 1.18 }, { scale: 1, duration: 3.2, ease: 'sine.out' }, t)
+    sfx('whoosh', { at: t + 0.4, gain: -12 })
+    if (PH.text) {
+      e = wordsIn(tl, '#phototext', { at: t + 1.1, stagger: 0.08, dur: 0.9, blur: 20 })
+      sfx('reveal', { at: t + 1.1, gain: -12 })
+    }
+    t += 2.9
+    tl.to('#photo', { scale: 0.92, opacity: 0, filter: 'blur(10px)', duration: 0.5, ease: 'power2.in' }, t)
+    t += 0.35
+  }
+  // 6. 一圈缩略图带纵深飞进来，围住中间一行字
+  {
+    tl.set('#grid', { autoAlpha: 1 }, t)
+    tiles.forEach((p, i) => {
+      const dx = (p.cx - W / 2) * 0.5
+      const dy = (p.cy - H / 2) * 0.5
+      tl.fromTo(p.el, { x: dx, y: dy, z: -900, rotateY: (dx / W) * -40, opacity: 0, filter: 'blur(10px)' }, { x: 0, y: 0, z: p.z, rotateY: 0, opacity: 1, filter: 'blur(0px)', duration: 1.0, ease: 'expo.out' }, t + i * 0.035)
+      tl.to(p.el, { z: p.z + 160, duration: 2.6, ease: 'sine.inOut' }, t + 1.0 + i * 0.035)
+    })
+    tl.fromTo('#gridtext', { opacity: 0, scale: 0.9, filter: 'blur(14px)' }, { opacity: 1, scale: 1, filter: 'blur(0px)', duration: 0.9, ease: 'expo.out' }, t + 0.5)
+    sfx('whoosh-soft', { at: t, gain: -12 })
+    sfx('pop', { at: t + 0.55, gain: -14 })
+    t += 3.0
+    tl.to('#grid', { autoAlpha: 0, scale: 1.08, filter: 'blur(12px)', duration: 0.5, ease: 'power2.in' }, t)
+    t += 0.45
+  }
+  // 7. 收尾
+  tl.set('#s7', { autoAlpha: 1 }, t)
+  e = wordsIn(tl, '#endTitle', { at: t, stagger: 0.08, dur: 1.0, blur: 22 })
+  tl.fromTo('#endSub', { opacity: 0, filter: 'blur(8px)' }, { opacity: 1, filter: 'blur(0px)', duration: 0.9, ease: 'expo.out' }, e - 0.3)
+  sfx('cinematic-hit', { at: t, gain: -8 })
+  const END = e + 1.8
+  tl.to('#s7', { opacity: 0, filter: 'blur(10px)', duration: 0.5, ease: 'power2.in' }, END - 0.5)
+  tl.set({}, {}, END)
+  // 场景时长和原始时长不一样（编排工具 按口播长度给）时整体变速
+  if (stretchRate(END) === 1) MG.add(tl)
+  else stretch(tl, END)
+  for (const [id, opt] of SFX) MG.sfx(id, opt)
+  if (P.music) MG.music({ style: P.music, gain: -6 })
+</script>

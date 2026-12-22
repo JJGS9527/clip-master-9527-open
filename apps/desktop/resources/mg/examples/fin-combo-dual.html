@@ -1,0 +1,263 @@
+<!--
+  示例：财经解说 · 双轴组合图（1920×1080，8 秒）
+  技法：深石墨底（中心微亮 + 细点阵 + 颗粒 + 暗角）、亮黄绿强调色、等宽数字；左边图表、右边结论栏。
+        网格线从左往右拉出，柱子逐根长出（数值跟着滚），最后一根是亮白；亮黄绿折线沿右轴画过去，每个点弹出带光晕的圆点和百分比；
+        然后其余柱子压暗、最后一年亮起一条竖向高光带 + 提示卡，右栏两张结论卡依次滑入（涨幅 / 降幅数字滚动），
+        柱子上有一道光扫过，折线端点一直呼吸；全程镜头缓推。
+  改法：数据走 MG.params（labels 横轴 / bars 柱子数值 / line 折线数值 / barName lineName 图例 / barUnit lineUnit 单位 /
+        title subtitle kicker 标题 / source 数据来源；左右刻度按数据自动取整）
+  声音：网格 whoosh-soft、柱子 tick 串、折线 riser + pop 串、高光 light-sweep、结论卡 swipe + number-roll；配乐 tech（params.music = false 关掉）
+-->
+<style>
+  @font-face { font-family: 'FS'; src: url('kb-mg://lib/mg/styles/_shared/fonts/noto-sans-sc-900.woff2') format('woff2'); font-weight: 900; }
+  @font-face { font-family: 'FS'; src: url('kb-mg://lib/mg/styles/_shared/fonts/noto-sans-sc-700.woff2') format('woff2'); font-weight: 700; }
+  @font-face { font-family: 'FS'; src: url('kb-mg://lib/mg/styles/_shared/fonts/noto-sans-sc-500.woff2') format('woff2'); font-weight: 500; }
+  @font-face { font-family: 'FN'; src: url('kb-mg://lib/mg/styles/_shared/fonts/inter-700.woff2') format('woff2'); font-weight: 700; }
+  @font-face { font-family: 'FN'; src: url('kb-mg://lib/mg/styles/_shared/fonts/inter-500.woff2') format('woff2'); font-weight: 500; }
+  @font-face { font-family: 'FM'; src: url('kb-mg://lib/mg/styles/_shared/fonts/jetbrains-mono-500.woff2') format('woff2'); }
+  :root { --bg: #15171a; --lime: #c8f53c; --fg: #f1f2ee; --mut: #8b9099; --line: rgba(241, 242, 238, .08); }
+  #stage { position: absolute; inset: 0; overflow: hidden; background: var(--bg); color: var(--fg); font-family: 'FS', sans-serif; }
+  #bg { position: absolute; inset: 0; background: radial-gradient(ellipse 70% 60% at 42% 50%, #20242a 0%, rgba(21, 23, 26, 0) 70%),
+    radial-gradient(circle, rgba(241, 242, 238, .05) 1.2px, transparent 1.6px) 0 0 / 28px 28px; }
+  #grain { position: absolute; inset: 0; opacity: .08; pointer-events: none; mix-blend-mode: overlay;
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='220' height='220'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/></filter><rect width='220' height='220' filter='url(%23n)'/></svg>"); }
+  #vig { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0) 58%, rgba(0, 0, 0, .45) 100%); }
+  #cam { position: absolute; inset: 0; transform-origin: 40% 55%; }
+  .hd { position: absolute; left: 128px; top: 92px; }
+  .kick { display: flex; align-items: center; gap: 14px; font: 500 24px/1 'FM', 'FS'; letter-spacing: .14em; color: var(--mut); white-space: nowrap; }
+  .kick i { width: 28px; height: 6px; background: var(--lime); }
+  h1 { margin: 22px 0 0; font: 900 84px/1.1 'FS'; letter-spacing: .01em; white-space: nowrap; }
+  .sub { margin-top: 16px; font: 500 28px/1 'FS'; color: var(--mut); white-space: nowrap; }
+  #legend { position: absolute; left: 128px; top: 322px; display: flex; gap: 36px; font: 700 24px/1 'FS'; color: #c9ccd2; white-space: nowrap; }
+  #legend span { display: flex; align-items: center; gap: 12px; }
+  #legend .b::before { content: ''; width: 22px; height: 22px; border-radius: 4px; background: linear-gradient(#e9ebe6, #7c828c); }
+  #legend .l::before { content: ''; width: 34px; height: 6px; border-radius: 3px; background: var(--lime); box-shadow: 0 0 10px rgba(200, 245, 60, .6); }
+  svg { position: absolute; left: 0; top: 0; overflow: visible; }
+  .ax { font: 500 22px/1 'FN'; fill: var(--mut); font-variant-numeric: tabular-nums; }
+  .xl { font: 700 24px/1 'FN'; fill: #b9bdc4; }
+  .vl { font: 700 26px/1 'FN'; fill: var(--fg); font-variant-numeric: tabular-nums; }
+  .pl { font: 700 24px/1 'FN'; fill: var(--lime); font-variant-numeric: tabular-nums; }
+  #side { position: absolute; left: 1372px; top: 400px; width: 420px; }
+  .card { position: relative; padding: 28px 30px 30px; border-radius: 18px; background: rgba(255, 255, 255, .045); border: 1.5px solid rgba(255, 255, 255, .08); margin-bottom: 24px; overflow: hidden; }
+  .card::before { content: ''; position: absolute; left: 0; top: 24px; bottom: 24px; width: 5px; border-radius: 0 3px 3px 0; background: #e9ebe6; }
+  .card.lime::before { background: var(--lime); box-shadow: 0 0 14px rgba(200, 245, 60, .7); }
+  .card .t { font: 700 26px/1 'FS'; color: #c9ccd2; white-space: nowrap; }
+  .card .v { margin-top: 18px; display: flex; align-items: baseline; gap: 10px; white-space: nowrap; }
+  .card .v b { font: 700 88px/1 'FN'; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+  .card .v small { font: 700 28px/1 'FS'; color: #c9ccd2; }
+  .plb { fill: #15171a; stroke: rgba(200, 245, 60, .55); stroke-width: 1.5; }
+  .card.lime .v b { color: var(--lime); text-shadow: 0 0 24px rgba(200, 245, 60, .35); }
+  .card .d { margin-top: 16px; font: 500 24px/1.3 'FS'; color: var(--mut); white-space: nowrap; }
+  .card .d em { font-style: normal; font: 700 26px/1 'FN'; color: var(--fg); }
+  .card.lime .d em { color: var(--lime); }
+  .foot { position: absolute; left: 128px; right: 128px; bottom: 64px; display: flex; justify-content: space-between; font: 500 20px/1 'FM', 'FS'; letter-spacing: .08em; color: rgba(139, 144, 153, .8); white-space: nowrap; }
+  #tip { position: absolute; padding: 16px 20px; border-radius: 12px; background: #f1f2ee; color: #15171a; white-space: nowrap; box-shadow: 0 16px 40px rgba(0, 0, 0, .45); }
+  #tip .y { font: 700 22px/1 'FN'; color: #5a5f68; }
+  #tip .r { margin-top: 10px; display: flex; align-items: center; gap: 10px; font: 700 24px/1 'FS'; }
+  #tip .r b { font: 700 26px/1 'FN'; font-variant-numeric: tabular-nums; }
+  #tip .r i { width: 12px; height: 12px; border-radius: 3px; background: #5a5f68; }
+  #tip .r.l i { background: #8fb51a; border-radius: 50%; }
+  #tip::after { content: ''; position: absolute; left: var(--ax, 50%); bottom: -10px; margin-left: -10px; border: 10px solid transparent; border-bottom: 0; border-top-color: #f1f2ee; }
+</style>
+
+<div id="stage">
+  <div id="bg"></div>
+  <div id="cam">
+    <div class="hd"><div class="kick"><i></i><span id="kick"></span></div><h1 id="title"></h1><div class="sub" id="sub"></div></div>
+    <div id="legend"><span class="b" id="lgB"></span><span class="l" id="lgL"></span></div>
+    <svg id="ch" width="1920" height="1080" viewBox="0 0 1920 1080">
+      <defs>
+        <linearGradient id="barG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9aa0a9" /><stop offset="1" stop-color="#3b4047" /></linearGradient>
+        <linearGradient id="barW" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff" /><stop offset="1" stop-color="#9ea4ad" /></linearGradient>
+        <linearGradient id="band" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c8f53c" stop-opacity=".16" /><stop offset="1" stop-color="#c8f53c" stop-opacity="0" /></linearGradient>
+        <linearGradient id="sweepG" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0" /><stop offset=".5" stop-color="#fff" stop-opacity=".35" /><stop offset="1" stop-color="#fff" stop-opacity="0" /></linearGradient>
+        <filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="6" result="b" /><feMerge><feMergeNode in="b" /><feMergeNode in="SourceGraphic" /></feMerge></filter>
+        <clipPath id="barsClip"><rect id="barsClipR" x="0" y="0" width="1920" height="1080" /></clipPath>
+      </defs>
+      <g id="grid"></g>
+      <rect id="hband" fill="url(#band)" opacity="0" />
+      <g id="bars"></g>
+      <g id="sweep" clip-path="url(#barsClip)"><rect id="sweepR" y="0" width="120" height="1080" fill="url(#sweepG)" x="-200" /></g>
+      <g id="lineG"></g>
+      <g id="labels"></g>
+    </svg>
+    <div id="tip"><div class="y" id="tipY"></div><div class="r"><i></i><span id="tipB"></span></div><div class="r l"><i></i><span id="tipL"></span></div></div>
+    <div id="side">
+      <div class="card" id="c1"><div class="t" id="c1t"></div><div class="v"><b id="c1v">0</b><small id="c1u"></small></div><div class="d" id="c1d"></div></div>
+      <div class="card lime" id="c2"><div class="t" id="c2t"></div><div class="v"><b id="c2v">0</b><small id="c2u"></small></div><div class="d" id="c2d"></div></div>
+    </div>
+  </div>
+  <div class="foot"><span id="src"></span><span id="unitNote"></span></div>
+  <div id="grain"></div>
+  <div id="vig"></div>
+</div>
+
+<script src="kb-mg://lib/gsap/dist/gsap.min.js"></script>
+<script>
+  const P = MG.params
+  const D = MG.config.duration
+  const $ = (s) => document.querySelector(s)
+  const NS = 'http://www.w3.org/2000/svg'
+  const mk = (tag, a, parent) => { const e = document.createElementNS(NS, tag); for (const k in a) e.setAttribute(k, a[k]); if (parent) parent.appendChild(e); return e }
+  const LABELS = P.labels || ['2019', '2020', '2021', '2022', '2023', '2024']
+  const BARS = (P.bars || [82, 93, 103, 121, 137, 151]).map(Number)
+  const LINE = (P.line || [1.5, 1.5, 1.5, 1.65, 1.45, 1.1]).map(Number)
+  const N = Math.min(LABELS.length, BARS.length, LINE.length)
+  const BU = P.barUnit || '万亿元', LU = P.lineUnit ?? '%'
+  $('#kick').textContent = P.kicker || '财经解说 · 数据'
+  $('#title').textContent = P.title || '存款越存越多，利息越来越少'
+  $('#sub').textContent = P.subtitle || '居民存款余额 vs. 一年期存款利率'
+  $('#lgB').textContent = `${P.barName || '存款余额'}（${BU}，左轴）`
+  $('#lgL').textContent = `${P.lineName || '一年期利率'}（${LU}，右轴）`
+  $('#src').textContent = '数据来源：' + (P.source || '示意数据，仅作演示')
+  $('#unitNote').textContent = `${LABELS[0]}–${LABELS[N - 1]}`
+  // 标题太长按宽度缩
+  const tEl = $('#title')
+  MG.delay(document.fonts.load('900 84px "FS"').then(() => { const w = tEl.scrollWidth; if (w > 1250) tEl.style.fontSize = Math.floor((84 * 1250) / w) + 'px' }))
+
+  // ── 刻度：取「好看」的步长 ──
+  const nice = (max, n) => { const raw = max / n, p = Math.pow(10, Math.floor(Math.log10(raw))), m = raw / p; const s = (m <= 1 ? 1 : m <= 2 ? 2 : m <= 2.5 ? 2.5 : m <= 5 ? 5 : 10) * p; return { step: s, max: s * n } }
+  const TK = 4, LA = nice(Math.max(...BARS) * 1.06, TK), RA = nice(Math.max(...LINE) * 1.12, TK)
+  const X0 = 210, X1 = 1250, Y0 = 880, Y1 = 410
+  const slot = (X1 - X0) / N, bw = Math.min(110, slot * 0.5)
+  const cx = (i) => X0 + slot * (i + 0.5)
+  const yL = (v) => Y0 - (v / LA.max) * (Y0 - Y1)
+  const yR = (v) => Y0 - (v / RA.max) * (Y0 - Y1)
+  const fmtR = (v) => (RA.step < 1 ? v.toFixed(RA.step < 0.1 ? 2 : 1) : String(Math.round(v)))
+  const fmtL = (v) => (LA.step < 1 ? v.toFixed(1) : Math.round(v).toLocaleString('en-US'))
+  const grid = $('#grid'), gridLines = []
+  for (let k = 0; k <= TK; k++) {
+    const y = Y0 - (k / TK) * (Y0 - Y1)
+    gridLines.push(mk('line', { x1: X0 - 20, x2: X1 + 20, y1: y, y2: y, stroke: k ? 'rgba(241,242,238,.09)' : 'rgba(241,242,238,.32)', 'stroke-width': k ? 1.5 : 2.5, 'stroke-dasharray': k ? '4 8' : '' }, grid))
+    mk('text', { x: X0 - 36, y: y + 8, 'text-anchor': 'end', class: 'ax' }, grid).textContent = fmtL(LA.step * k)
+    mk('text', { x: X1 + 36, y: y + 8, 'text-anchor': 'start', class: 'ax', fill: '#9fbf3a', style: 'fill:#9fbf3a' }, grid).textContent = fmtR(RA.step * k)
+  }
+  const xls = []
+  for (let i = 0; i < N; i++) { const t = mk('text', { x: cx(i), y: Y0 + 44, 'text-anchor': 'middle', class: 'xl' }, grid); t.textContent = LABELS[i]; xls.push(t) }
+
+  // ── 柱子（底部圆角只在顶上）──
+  const barsG = $('#bars'), labelsG = $('#labels')
+  const bars = BARS.slice(0, N).map((v, i) => {
+    const last = i === N - 1
+    const g = mk('g', {}, barsG)
+    const r = mk('path', { fill: last ? 'url(#barW)' : 'url(#barG)' }, g)
+    const lab = mk('text', { x: cx(i), y: Y0, 'text-anchor': 'middle', class: 'vl', opacity: 0 }, labelsG)
+    return { g, r, lab, v, k: 0, last }
+  })
+  const barPath = (i, h) => { const x = cx(i) - bw / 2, y = Y0 - h, rr = Math.min(8, h / 2); return `M${x},${Y0} L${x},${y + rr} Q${x},${y} ${x + rr},${y} L${x + bw - rr},${y} Q${x + bw},${y} ${x + bw},${y + rr} L${x + bw},${Y0} Z` }
+  // ── 折线 ──
+  const lineG = $('#lineG')
+  const pts = LINE.slice(0, N).map((v, i) => [cx(i), yR(v)])
+  const d = 'M' + pts.map((p) => p.map((v) => v.toFixed(1)).join(',')).join('L')
+  const lineGlow = mk('path', { d, fill: 'none', stroke: '#c8f53c', 'stroke-width': 14, opacity: 0.18, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }, lineG)
+  const line = mk('path', { d, fill: 'none', stroke: '#c8f53c', 'stroke-width': 5, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }, lineG)
+  const LL = line.getTotalLength()
+  for (const e of [line, lineGlow]) { e.style.strokeDasharray = `${LL} ${LL}`; e.style.strokeDashoffset = LL }
+  const dots = pts.map(([x, y], i) => {
+    const halo = mk('circle', { cx: x, cy: y, r: 18, fill: '#c8f53c', opacity: 0 }, lineG)
+    const dot = mk('circle', { cx: x, cy: y, r: 0, fill: '#15171a', stroke: '#c8f53c', 'stroke-width': 5 }, lineG)
+    // 百分比标签放在深色小胶囊里，压在柱子上也看得清
+    const txt = LINE[i].toFixed(2).replace(/0$/, '') + LU
+    const lab = mk('g', { opacity: 0 }, labelsG)
+    const w = txt.length * 14.5 + 22
+    // 和柱顶里的数值撞上时改放到圆点下面
+    const top = yL(BARS[i])
+    const dy = y - 64 < top + 46 && y - 28 > top + 10 ? 24 : -64
+    mk('rect', { x: x - w / 2, y: y + dy, width: w, height: 36, rx: 18, class: 'plb' }, lab)
+    mk('text', { x, y: y + dy + 27, 'text-anchor': 'middle', class: 'pl' }, lab).textContent = txt
+    return { halo, dot, lab }
+  })
+  // ── 高光带 + 提示卡（最后一年）──
+  const L = N - 1
+  const hb = $('#hband')
+  Object.assign(hb, {})
+  hb.setAttribute('x', cx(L) - slot / 2 + 6); hb.setAttribute('width', slot - 12); hb.setAttribute('y', Y1 - 40); hb.setAttribute('height', Y0 - Y1 + 40)
+  const tip = $('#tip')
+  $('#tipY').textContent = LABELS[L]
+  $('#tipB').innerHTML = `${P.barName || '存款余额'} <b>${fmtL(BARS[L])}</b> ${BU}`
+  $('#tipL').innerHTML = `${P.lineName || '一年期利率'} <b>${LINE[L]}</b>${LU}`
+  // ── 右栏结论 ──
+  const chB = ((BARS[L] - BARS[0]) / BARS[0]) * 100
+  const chL = LINE[L] - Math.max(...LINE.slice(0, N))
+  $('#c1t').textContent = `${P.barName || '存款余额'} · ${LABELS[0]}→${LABELS[L]}`
+  $('#c1u').textContent = '%'
+  $('#c1d').innerHTML = `${fmtL(BARS[0])} → <em>${fmtL(BARS[L])}</em> ${BU}`
+  $('#c2t').textContent = `${P.lineName || '一年期利率'} · 较高点`
+  $('#c2u').textContent = LU === '%' ? '个百分点' : LU
+  $('#c2d').innerHTML = `最高 ${Math.max(...LINE.slice(0, N))}${LU} → <em>${LINE[L]}${LU}</em>`
+
+  const tl = gsap.timeline({ paused: true })
+  MG.delay(document.fonts.ready.then(() => {
+    // 提示卡位置（量一次）
+    const tw = tip.offsetWidth, th = tip.offsetHeight
+    const tl0 = Math.min(cx(L) - tw / 2, X1 - tw)
+    tip.style.left = tl0 + 'px'
+    tip.style.setProperty('--ax', cx(L) - tl0 + 'px')
+    // 扫光只扫在柱子上：裁切区 = 每根柱子的最终形状
+    const clip = $('#barsClip'); clip.innerHTML = ''
+    bars.forEach((b, i) => mk('path', { d: barPath(i, (b.v / LA.max) * (Y0 - Y1)) }, clip))
+    tip.style.top = Math.min(yL(BARS[L]), yR(LINE[L])) - th - 70 + 'px'
+    build()
+  }))
+  function build() {
+    tl.from('.hd > *', { y: 30, opacity: 0, duration: 0.6, stagger: 0.08, ease: 'expo.out' }, 0.05)
+      .from('#legend span', { opacity: 0, x: -20, duration: 0.45, stagger: 0.08, ease: 'power3.out' }, 0.4)
+      .from(gridLines, { attr: { x2: X0 - 20 }, duration: 0.7, stagger: 0.05, ease: 'power3.inOut' }, 0.3)
+      .from('#grid text', { opacity: 0, duration: 0.4, stagger: 0.02 }, 0.5)
+      .from('.foot', { opacity: 0, duration: 0.5 }, 0.5)
+      .fromTo('#cam', { scale: 1 }, { scale: 1.035, duration: D, ease: 'none' }, 0)
+    bars.forEach((b, i) => {
+      const at = 0.85 + i * 0.16
+      tl.to(b, { k: 1, duration: 0.75, ease: 'power3.out', onUpdate: () => {
+        const h = Math.max(0.01, (b.v * b.k / LA.max) * (Y0 - Y1))
+        b.r.setAttribute('d', barPath(i, h))
+        // 数值写在柱子顶端里面（不和折线标签抢位置）；柱子太矮时放到上面
+        const inside = h > 70
+        b.lab.setAttribute('y', inside ? Y0 - h + 38 : Y0 - h - 16); b.lab.textContent = fmtL(b.v * b.k)
+        b.lab.style.fill = inside && b.last ? '#15171a' : '#f1f2ee'
+      } }, at).to(b.lab, { opacity: 1, duration: 0.25 }, at + 0.1)
+    })
+    tl.to([line, lineGlow], { strokeDashoffset: 0, duration: 1.3, ease: 'power2.inOut' }, 2.35)
+    dots.forEach((o, i) => {
+      const at = 2.35 + (i / Math.max(1, N - 1)) * 1.25
+      tl.to(o.dot, { attr: { r: 9 }, duration: 0.35, ease: 'back.out(3)' }, at)
+        .fromTo(o.halo, { attr: { r: 9 }, opacity: 0.5 }, { attr: { r: 30 }, opacity: 0, duration: 0.6, ease: 'expo.out', immediateRender: false }, at)
+        .fromTo(o.lab, { opacity: 0, y: 10 }, { opacity: 1, y: 0, duration: 0.3, ease: 'power2.out', immediateRender: false }, at + 0.05)
+    })
+    // 聚焦最后一年
+    tl.to(bars.filter((b) => !b.last).map((b) => b.g), { opacity: 0.45, duration: 0.5 }, 3.9)
+      .to(bars.filter((b) => !b.last).map((b) => b.lab), { opacity: 0.4, duration: 0.5 }, 3.9)
+      .to(dots.slice(0, L).map((o) => o.lab), { opacity: 0.35, duration: 0.5 }, 3.9)
+      .to(xls.slice(0, L), { opacity: 0.45, duration: 0.5 }, 3.9)
+      .to(hb, { opacity: 1, duration: 0.5 }, 3.9)
+      .fromTo(tip, { opacity: 0, y: 16, scale: 0.92 }, { opacity: 1, y: 0, scale: 1, duration: 0.45, ease: 'back.out(2)', immediateRender: false }, 4.05)
+      .fromTo('#sweepR', { attr: { x: X0 - 200 } }, { attr: { x: X1 + 60 }, duration: 1.2, ease: 'power2.inOut', immediateRender: false }, 4.0)
+    gsap.set(tip, { opacity: 0 })
+    // 右栏
+    const c1 = { v: 0 }, c2 = { v: 0 }
+    tl.from('#c1', { x: 60, opacity: 0, duration: 0.55, ease: 'expo.out' }, 4.45)
+      .to(c1, { v: chB, duration: 1.0, ease: 'power3.out', onUpdate: () => ($('#c1v').textContent = (chB >= 0 ? '+' : '') + Math.round(c1.v)) }, 4.5)
+      .from('#c2', { x: 60, opacity: 0, duration: 0.55, ease: 'expo.out' }, 4.75)
+      .to(c2, { v: chL, duration: 1.0, ease: 'power3.out', onUpdate: () => ($('#c2v').textContent = (chL >= 0 ? '+' : '−') + Math.abs(c2.v).toFixed(2)) }, 4.8)
+    tl.to({}, { duration: 0.01 }, D - 0.01)
+    $('#c1v').textContent = '+0'; $('#c2v').textContent = '−0.00'
+    bars.forEach((b, i) => b.r.setAttribute('d', barPath(i, 0.01)))
+
+    MG.sfx('whoosh-soft', { at: 0.3, gain: -12 })
+    bars.forEach((_, i) => MG.sfx('tick', { at: 0.85 + i * 0.16, gain: -14 }))
+    MG.sfx('riser', { at: 2.3, gain: -16 })
+    dots.forEach((_, i) => MG.sfx('pop', { at: 2.35 + (i / Math.max(1, N - 1)) * 1.25, gain: -15 }))
+    MG.sfx('light-sweep', { at: 3.95, gain: -12 })
+    MG.sfx('swipe', { at: 4.45, gain: -13 })
+    MG.sfx('number-roll', { at: 4.5, gain: -13 })
+    MG.sfx('swipe', { at: 4.75, gain: -15 })
+    if (P.music !== false) MG.music({ style: P.musicStyle || 'tech', gain: -10 })
+  }
+  MG.add(tl)
+  // 次级运动：最后一个点呼吸
+  MG.onFrame((t) => {
+    if (t < 3.8) return
+    const o = dots[L], u = (t * 0.9) % 1
+    o.halo.setAttribute('r', (9 + u * 26).toFixed(2)); o.halo.setAttribute('opacity', (0.45 * (1 - u)).toFixed(3))
+  })
+</script>

@@ -1,0 +1,148 @@
+<!--
+  改编自 HyperFrames（Apache-2.0，HeyGen）registry/components/iris-reveal/iris-reveal.html，
+  已修改：改成 MG 场景片段（本地 GSAP、MG.add、MG.params 代替 variables），两个 slot 换成我们自己设计的 A/B 全屏面板
+  （中文大标题 + 副标题 + 强调竖条），cqw/cqh/cqmin 改 px/vmin，clip-path 圆形光圈 + 同半径描边环保留，
+  register 灰度压暗 A 层保留，出现时刻 open_at / 圆心 iris_x,iris_y / 强调色 / 出场都做成参数；
+  可选 imageA / imageB：非空时才 MG.asset(名字) 当面板背景图（空则用纯色面板）。
+  模板：圆形光圈揭示（1920×1080，3.5 秒，A→B 转场）
+  样子：A 面板（灰度压暗）上，一圈从指定圆心张开的圆形窗口把 B 面板（满色）揭出来，圆边一道强调色细环随之扩散又淡出，最后定在 B
+  参数：kickerA/titleA/subA 与 kickerB/titleB/subB 文案（空串 = 不要）/ bgA bgB 面板底色 / accent 强调色 / textColor 文字色 /
+        irisX irisY 圆心（0–100%）/ openAt 张开时刻（秒）/ register color|plain（A 是否灰度压暗）/ exit none|fade|up /
+        imageA imageB 面板背景图素材名（空 = 用纯色）
+-->
+<style>
+  :root {
+    --accent: #22c55e; --text: #f8fafc;
+    --bgA: #172033; --bgB: #0f2a1e;
+    --sans: "Noto Sans SC", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --mono: "JetBrains Mono", Consolas, "Noto Sans SC", monospace;
+  }
+  #stage { position: absolute; inset: 0; overflow: hidden; background: var(--bgA); isolation: isolate; }
+  .panel { position: absolute; inset: 0; overflow: hidden; display: grid; place-items: center; }
+  .panel .bgimg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .panel .tint { position: absolute; inset: 0; }
+  .pA { background: var(--bgA); }
+  .pA .tint { background: linear-gradient(135deg, rgba(0,0,0,.15), rgba(0,0,0,.5)); }
+  .pB { z-index: 2; background: var(--bgB);
+    clip-path: circle(calc(var(--ir-r, 0) * 1px) at var(--ir-cx, 50%) var(--ir-cy, 50%)); }
+  .pB .tint { background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 22%, transparent), rgba(0,0,0,.45)); }
+  #stage[data-register="color"] .pA .content { filter: grayscale(1) brightness(0.72); }
+  .content { position: relative; z-index: 1; text-align: center; padding: 0 10vw; max-width: 84vw; }
+  .kicker { font: 700 2.4vmin/1 var(--mono); letter-spacing: .28em; margin-bottom: 3vh; }
+  .pA .kicker { color: color-mix(in srgb, var(--text) 62%, transparent); }
+  .pB .kicker { color: var(--accent); }
+  .title { font: 800 8.4vmin/1.16 var(--sans); color: var(--text); letter-spacing: .01em; white-space: pre-line; }
+  .sub { margin-top: 3vh; font: 500 3.2vmin/1.5 var(--sans); color: color-mix(in srgb, var(--text) 80%, transparent); letter-spacing: .06em; white-space: pre-line; }
+  .kicker:empty, .title:empty, .sub:empty { display: none; }
+  .rim { position: absolute; inset: 0; z-index: 3; overflow: visible; pointer-events: none; }
+  .rim circle { fill: none; stroke: var(--accent); }
+  #grain { position: absolute; inset: 0; z-index: 4; opacity: .05; mix-blend-mode: overlay; pointer-events: none; }
+</style>
+<div id="stage">
+  <section class="panel pA" id="panelA">
+    <div class="tint"></div>
+    <div class="content">
+      <div class="kicker" id="kA"></div>
+      <div class="title" id="tA"></div>
+      <div class="sub" id="sA"></div>
+    </div>
+  </section>
+  <section class="panel pB" id="panelB">
+    <div class="tint"></div>
+    <div class="content">
+      <div class="kicker" id="kB"></div>
+      <div class="title" id="tB"></div>
+      <div class="sub" id="sB"></div>
+    </div>
+  </section>
+  <svg class="rim" id="rim"><circle id="rimC" cx="0" cy="0" r="0"></circle></svg>
+  <svg id="grain" width="100%" height="100%">
+    <filter id="gn"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" seed="5" /><feColorMatrix type="saturate" values="0" /></filter>
+    <rect width="100%" height="100%" filter="url(#gn)" />
+  </svg>
+</div>
+<script src="kb-mg://lib/gsap/dist/gsap.min.js"></script>
+<script>
+  const P = MG.params
+  const { width: W, height: H, duration: D } = MG.config
+  const $ = (s) => document.querySelector(s)
+  const css = document.documentElement.style
+  const num = (v, d) => (Number.isFinite(Number(v)) && v !== '' && v !== null ? Number(v) : d)
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v))
+  if (P.accent) css.setProperty('--accent', P.accent)
+  if (P.textColor) css.setProperty('--text', P.textColor)
+  if (P.bgA) css.setProperty('--bgA', P.bgA)
+  if (P.bgB) css.setProperty('--bgB', P.bgB)
+  // 文案
+  $('#kA').textContent = P.kickerA ?? '过去'
+  $('#tA').textContent = P.titleA ?? '手动剪一条视频\n要 3 小时'
+  $('#sA').textContent = P.subA ?? '一帧一帧对，一句一句删'
+  $('#kB').textContent = P.kickerB ?? '现在'
+  $('#tB').textContent = P.titleB ?? '自动粗剪\n只要 3 分钟'
+  $('#sB').textContent = P.subB ?? '把时间留给创意本身'
+  // 可选背景图：非空才取
+  const setImg = (panelSel, name) => {
+    if (name && String(name).trim()) {
+      const url = MG.asset(String(name).trim())
+      if (url) {
+        const img = document.createElement('img'); img.className = 'bgimg'; img.src = url
+        $(panelSel).insertBefore(img, $(panelSel).firstChild)
+      }
+    }
+  }
+  setImg('#panelA', P.imageA)
+  setImg('#panelB', P.imageB)
+  // 中文标题自适应
+  const fit = (el, maxVmin, widthFrac) => {
+    if (!el.textContent) return
+    const min = Math.min(W, H); let px = (maxVmin/100)*min; el.style.fontSize = px+'px'
+    const limit = W * (widthFrac || 0.8)
+    for (let i=0;i<48&&el.scrollWidth>limit;i++){px*=0.96;el.style.fontSize=px+'px'}
+  }
+  ;['#tA','#tB'].forEach((s)=>fit($(s),8.4,0.8))
+  ;['#sA','#sB'].forEach((s)=>fit($(s),3.2,0.8))
+  // register
+  const register = P.register === 'plain' ? 'plain' : 'color'
+  $('#stage').dataset.register = register
+  // 圆心 + 几何
+  const irisX = clamp(num(P.irisX, 50), 0, 100)
+  const irisY = clamp(num(P.irisY, 50), 0, 100)
+  css.setProperty('--ir-cx', irisX + '%')
+  css.setProperty('--ir-cy', irisY + '%')
+  const cx = (irisX/100)*W, cy = (irisY/100)*H
+  const fullR = Math.hypot(Math.max(cx, W-cx), Math.max(cy, H-cy)) * 1.02 + 2
+  const rim = $('#rim'), rimC = $('#rimC')
+  rim.setAttribute('viewBox', `0 0 ${W} ${H}`)
+  rimC.setAttribute('cx', String(cx)); rimC.setAttribute('cy', String(cy))
+  rimC.setAttribute('stroke-width', String(Math.max(2, W*0.0021)))
+  // 时间包络：固定 IN（openAt + 张开）+ 弹性 HOLD + 固定 OUT
+  const openAt = clamp(num(P.openAt, 0.35), 0, 8)
+  const exit = (P.exit === 'fade' || P.exit === 'up') ? P.exit : 'none'
+  const OPEN_DUR_BASE = 1.1, IN_BASE = openAt + OPEN_DUR_BASE
+  const OUT_BASE = exit === 'none' ? 0 : 0.5
+  const totalBase = IN_BASE + OUT_BASE
+  const k = D < totalBase ? D / totalBase : 1
+  const OPEN_AT = openAt * k, OPEN_DUR = OPEN_DUR_BASE * k
+  const IN = IN_BASE * k, OUT = OUT_BASE * k
+  const HOLD = Math.max(0, D - (IN + OUT))
+  const OUT_START = IN + HOLD
+  const radius = { value: 0 }
+  const writeIris = () => { css.setProperty('--ir-r', String(radius.value)); rimC.setAttribute('r', String(Math.max(0, radius.value))) }
+  writeIris()
+  gsap.set('#rim', { autoAlpha: 0 })
+  const tl = gsap.timeline({ paused: true })
+  // 全程锚定，保证 HOLD 期也有一次极缓的 B 面板微推，避免 45% 后静止
+  tl.to({}, { duration: D, ease: 'none' }, 0)
+  tl.fromTo(radius, { value: 0 }, { value: fullR, duration: OPEN_DUR, ease: 'power2.inOut', onUpdate: writeIris }, OPEN_AT)
+  tl.fromTo('#rim', { autoAlpha: 0 }, { autoAlpha: 1, duration: Math.min(0.18*k, OPEN_DUR), ease: 'power1.out', immediateRender: false }, OPEN_AT)
+  tl.to('#rim', { autoAlpha: 0, duration: 0.24*k, ease: 'power1.in' }, Math.max(OPEN_AT, IN - 0.24*k))
+  // B 内容轻微入场 + 停留期极缓上浮，保持到结尾有微动
+  gsap.set('#panelB .content', { y: '1.5vh', opacity: 0.001 })
+  tl.to('#panelB .content', { y: 0, opacity: 1, duration: 0.5*k, ease: 'power2.out' }, IN - 0.35*k)
+  if (HOLD > 0.3) tl.to('#panelB .content', { y: '-0.8vh', duration: Math.max(0.3, HOLD - 0.1), ease: 'sine.inOut' }, IN)
+  if (exit !== 'none') {
+    tl.to('#stage', { opacity: 0, duration: OUT, ease: 'power2.in' }, OUT_START)
+    if (exit === 'up') tl.to('#stage', { y: '-6vh', duration: OUT, ease: 'power2.in' }, OUT_START)
+  }
+  MG.add(tl)
+</script>

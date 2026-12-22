@@ -1,0 +1,13 @@
+{
+  "name": "@kb/frame-source",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "mediabunny": "1.58.1"
+  },
+  "license": "GPL-3.0-only"
+}

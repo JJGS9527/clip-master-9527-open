@@ -1,0 +1,105 @@
+<!--
+  示例：流程图 · 自动布局 + 按连接顺序长出来 + 走一遍路径（1920×1080，8 秒）
+  技法：MGKit.diagram.flow（dagre 自动布局，节点形状：pill 开始 / 结束、diamond 判断、parallelogram 输入输出、cylinder 数据库、rect 处理）；
+        reveal 按连接顺序：源头先弹出，连线画过去，下一个节点接着弹出；pulse 光点沿连线跑；
+        highlight 点亮一条路径（其余变暗）；右侧说明卡片随步骤切换
+  数据：MG.params = { title, direction: 'TB' | 'LR', nodes: [{ id, label, shape, color }], edges: [{ from, to, label, dashed }], path: [节点 id…], steps: [文字…] }
+-->
+<style>
+  body {
+    background: radial-gradient(120% 90% at 30% 40%, #182238, #0b0f19 70%);
+    color: #eef2f8;
+    font-family: "Noto Sans SC", "Microsoft YaHei", sans-serif
+  }
+
+  #s {
+    position: absolute;
+    left: 0;
+    top: 0
+  }
+
+  .title {
+    position: absolute;
+    left: 1180px;
+    top: 120px;
+    font-size: 64px;
+    font-weight: 900;
+    line-height: 1.2;
+    width: 640px
+  }
+
+  .card {
+    position: absolute;
+    left: 1180px;
+    top: 330px;
+    width: 600px;
+    padding: 34px 40px;
+    border-radius: 22px;
+    background: rgba(255, 255, 255, .05);
+    border: 1.5px solid rgba(79, 195, 247, .35)
+  }
+
+  .card .k {
+    font: 700 24px "Bahnschrift", "Segoe UI", sans-serif;
+    letter-spacing: .3em;
+    color: #4fc3f7
+  }
+
+  .card .t {
+    margin-top: 16px;
+    font-size: 38px;
+    font-weight: 700;
+    line-height: 1.5;
+    min-height: 114px
+  }
+</style>
+<svg id="s" width="1920" height="1080"></svg>
+<div class="title" id="title"></div>
+<div class="card">
+  <div class="k" id="k">STEP 01</div>
+  <div class="t" id="t"></div>
+</div>
+
+<script src="kb-mg://lib/gsap/dist/gsap.min.js"></script>
+<script src="kb-mg://lib/dagre/dist/dagre.min.js"></script>
+<script src="kb-mg://lib/mg/kit/diagram.js"></script>
+<script>
+  const P = MG.params
+  const Dg = MGKit.diagram
+  const $ = (s) => document.querySelector(s)
+  const nodes = P.nodes || [
+    { id: 'a', label: '用户下单', shape: 'pill' },
+    { id: 'b', label: '库存够吗？', shape: 'diamond' },
+    { id: 'c', label: '扣库存 · 生成订单' },
+    { id: 'd', label: '通知补货', shape: 'parallelogram' },
+    { id: 'e', label: '订单数据库', shape: 'cylinder' },
+    { id: 'f', label: '发货完成', shape: 'pill', color: '#7bd88f' }
+  ]
+  const edges = P.edges || [{ from: 'a', to: 'b' }, { from: 'b', to: 'c', label: '够' }, { from: 'b', to: 'd', label: '不够' }, { from: 'c', to: 'e' }, { from: 'e', to: 'f' }, { from: 'd', to: 'b', dashed: true, label: '到货' }]
+  const path = P.path || ['a', 'b', 'c', 'e', 'f']
+  const steps = P.steps || ['用户提交订单，系统先检查库存', '库存充足：扣减库存并生成订单', '订单写入数据库，通知仓库', '仓库发货，流程结束']
+  $('#title').textContent = P.title || '一个订单是怎么走完的'
+  const tl = gsap.timeline({ paused: true, defaults: { ease: 'power3.out' } })
+  tl.from('.title', { opacity: 0, x: 40, duration: 0.7 }, 0.1).from('.card', { opacity: 0, y: 30, duration: 0.6 }, 0.4)
+
+  const fl = Dg.flow('#s', { nodes, edges, direction: P.direction || 'TB', box: [60, 50, 1060, 980], fontSize: 36 })
+  const end = fl.reveal(tl, { at: 0.4, step: 0.4 })
+  // 说明卡片随步骤换字
+  const say = (i, at) => {
+    tl.call(() => {
+      $('#k').textContent = `STEP ${String(i + 1).padStart(2, '0')}`
+      $('#t').textContent = steps[i]
+    }, null, at).fromTo('#t', { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.4, immediateRender: false }, at)
+  }
+  say(0, 0.5)
+  // 走一遍主路径：光点沿每段连线跑，最后整条路径点亮
+  let t = Math.max(end, 3.0)
+  path.slice(0, -1).forEach((id, i) => {
+    fl.pulse(tl, id, path[i + 1], { at: t, duration: 0.55 })
+    // 第 i 段连线开始跑的时候换到第 i 条说明（第 0 条开场就显示了）
+    if (i >= 1 && i < steps.length) say(i, t)
+    t += 0.65
+  })
+  fl.highlight(tl, path, { at: t, color: '#4fc3f7' })
+  MG.add(tl)
+</script>

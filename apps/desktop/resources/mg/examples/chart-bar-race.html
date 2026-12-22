@@ -1,0 +1,113 @@
+<!--
+  示例：排名动态条形图（Bar Chart Race）· 年份推进、名次实时交换（1920×1080，10 秒）
+  技法：ECharts 6 的 realtimeSort（柱子按数值实时重排）+ label.valueAnimation（数字跟着滚）；
+        tl.call 按节拍 setOption 换下一年的数据，ECharts 自己的过渡动画由虚拟时钟驱动（每帧确定）；
+        右下角超大年份数字（graphic 文本）；暗场配色写全（轴、标签、字号 ≥ 26）；每个类别固定一种颜色
+  数据：MG.params = { title, subtitle, unit, top: 8, years: [...], series: { 名称: [每年的值…] }, colors: { 名称: '#…' }, step: 0.95 }
+        不给 series 就用内置的示例数据（虚构，仅演示）
+  声音：每换一年一声轻点击、最后第一名一声重点叮；params.music = 'news' 等风格时加配乐，并按拍子换年份（MG.beat）
+-->
+<style>
+  body {
+    background: #0d1017;
+    color: #eef1f6;
+    font-family: "Noto Sans SC", "Microsoft YaHei", sans-serif
+  }
+
+  #chart {
+    position: absolute;
+    left: 60px;
+    top: 200px;
+    width: 1800px;
+    height: 820px
+  }
+
+  .title {
+    position: absolute;
+    left: 110px;
+    top: 70px;
+    font-size: 64px;
+    font-weight: 900
+  }
+
+  .sub {
+    position: absolute;
+    left: 114px;
+    top: 150px;
+    font-size: 28px;
+    color: #8f9ab0
+  }
+</style>
+<div class="title" id="title"></div>
+<div class="sub" id="sub"></div>
+<div id="chart"></div>
+
+<script src="kb-mg://lib/gsap/dist/gsap.min.js"></script>
+<script src="kb-mg://lib/echarts/dist/echarts.min.js"></script>
+<script>
+  const P = MG.params
+  const $ = (s) => document.querySelector(s)
+  const years = P.years || [2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024]
+  // 内置示例数据（虚构）：每个类别一条平滑的增长曲线，保证中途会互相超车
+  const demo = () => {
+    const names = ['Python', 'JavaScript', 'Java', 'C++', 'Go', 'Rust', 'TypeScript', 'C#', 'Kotlin', 'Swift']
+    const base = [40, 70, 80, 55, 12, 4, 10, 45, 8, 20]
+    const growth = [0.24, 0.05, -0.04, 0.0, 0.2, 0.36, 0.3, 0.02, 0.22, 0.03]
+    const out = {}
+    names.forEach((n, i) => (out[n] = years.map((y, k) => Math.round(base[i] * Math.pow(1 + growth[i], k) * (1 + 0.04 * Math.sin(k * 1.7 + i))))))
+    return out
+  }
+  const series = P.series || demo()
+  const names = Object.keys(series)
+  const palette = ['#4fc3f7', '#ffd23a', '#ff7a59', '#7bd88f', '#c792ea', '#ff5c8a', '#56d4c9', '#f5a623', '#8fa8ff', '#e6e6e6']
+  const colors = Object.assign({}, ...names.map((n, i) => ({ [n]: palette[i % palette.length] })), P.colors)
+  // 别用 top / location / document / window 做顶层 const / let 变量名：和 window 上不可改的同名属性冲突（SyntaxError）
+  const topN = P.top || 8
+  // 配乐（单独成片时开：params.music = 'news' / 'tech' …；拼进多场景片子时不开，整片配乐用 add_music_bed）。
+  // 开了配乐、又没指定 step，就按拍子换年份：每年 2 拍（MG.beat 按配乐速度算），年份跳动踩在鼓点上
+  if (P.music) MG.music({ style: P.music === true ? 'news' : P.music, gain: -2 })
+  const step = P.step || (P.music ? MG.beat(2) : 0.95)
+  const first = P.music && !P.step ? MG.beat(2) : 0.8 // 第一次换年份的时间
+  $('#title').textContent = P.title || '编程语言热度排行'
+  $('#sub').textContent = P.subtitle || `单位：${P.unit || '热度指数'} · 示例数据（虚构），仅作演示`
+
+  const chart = echarts.init($('#chart'), null, { renderer: 'canvas', width: 1800, height: 820, devicePixelRatio: 1 })
+  const dataOf = (k) => names.map((n) => ({ name: n, value: series[n][k], itemStyle: { color: colors[n] } }))
+  chart.setOption({
+    grid: { left: 230, right: 190, top: 20, bottom: 40 },
+    // 数值轴的刻度在最大值变化时会挤在一起，排行榜里不显示（数字已经标在柱子右边）
+    xAxis: { max: 'dataMax', axisLabel: { show: false }, splitLine: { lineStyle: { color: 'rgba(255,255,255,.07)' } } },
+    yAxis: {
+      type: 'category', inverse: true, max: topN - 1, data: names,
+      axisLabel: { color: '#eef1f6', fontSize: 30, fontWeight: 700, margin: 20 }, axisLine: { show: false }, axisTick: { show: false },
+      animationDuration: 300, animationDurationUpdate: 300
+    },
+    series: [{
+      type: 'bar', realtimeSort: true, data: dataOf(0), barWidth: '70%',
+      itemStyle: { borderRadius: [0, 10, 10, 0] },
+      label: { show: true, position: 'right', valueAnimation: true, color: '#eef1f6', fontSize: 28, fontWeight: 700, fontFamily: 'Bahnschrift, Segoe UI, sans-serif' }
+    }],
+    // 年份大字：字号 / 字重分开写（写成 font 简写时 zrender 解析不了数字字重，会退回 12px）
+    graphic: { elements: [{ type: 'text', right: 40, bottom: 70, style: { text: String(years[0]), fontSize: 170, fontWeight: 900, fontFamily: 'Bahnschrift', fill: 'rgba(255,255,255,.18)' } }] },
+    animationDuration: 0,
+    animationDurationUpdate: step * 1000,
+    animationEasing: 'linear',
+    animationEasingUpdate: 'linear'
+  })
+  const tl = gsap.timeline({ paused: true, defaults: { ease: 'power3.out' } })
+  tl.from('.title', { opacity: 0, y: 24, duration: 0.6 }, 0.1).from('.sub', { opacity: 0, y: 14, duration: 0.5 }, 0.3).from('#chart', { opacity: 0, x: -40, duration: 0.6 }, 0.35)
+  // 按节拍换下一年；每换一年轻轻一声（压到 -14 dB，一秒一个不算密）
+  years.forEach((y, k) => {
+    if (k === 0) return
+    const at = first + (k - 1) * step
+    tl.call(() => chart.setOption({ series: [{ data: dataOf(k) }], graphic: { elements: [{ style: { text: String(y) } }] } }), null, at)
+    MG.sfx('click', { at, gain: -14 })
+  })
+  // 最后一年：第一名闪一下（高亮）+ 一声重点叮
+  const finale = first + (years.length - 1) * step + 0.4 // 最后一年的过渡（step 秒）走完再停 0.4 秒
+  tl.call(() => chart.dispatchAction({ type: 'highlight', seriesIndex: 0, name: names.reduce((a, n) => (series[n][years.length - 1] > series[a][years.length - 1] ? n : a), names[0]) }), null, finale)
+  MG.sfx('emphasis-ding', { at: finale, gain: -4 })
+  MG.sfx('swipe-text', { at: 0.2, gain: -10 }) // 标题入场
+  tl.to({}, { duration: 0.1 }, MG.config.duration - 0.1)
+  MG.add(tl)
+</script>

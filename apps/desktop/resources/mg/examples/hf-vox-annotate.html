@@ -1,0 +1,256 @@
+<!--
+  改编自 HyperFrames（Apache-2.0，HeyGen）registry/components/vox-annotate/vox-annotate.html，
+  已修改：本地 GSAP、MG.add、MG.params 代替 data-composition-variables、中文默认文案、
+  cqw/cqh 改 vw/vh、accent 主题令牌改十六进制参数、字体改中文无衬线 + 等宽批注、
+  加了「boil」让笔痕停留期手绘微抖、时间线补齐到整段时长。
+  模板：Vox 式关键词批注（1920×1080，4 秒，深色舞台）
+  样子：一句口播文案升入 → 关键词一笔画出手绘马克笔痕，同时一根细连接线向上画出、末端等宽批注淡入上浮；整组一次「呼吸」，笔痕持续手绘微抖
+  参数：text 整句 / keyword 关键词（首个匹配；空 = 不批注）/ note 末端批注（空 = 只画笔痕）/
+        style highlight|circle|underline|scribble / accent 批注颜色 / drawAt 起始时刻 / exit none|fade|up / bg / fg
+-->
+<style>
+  :root {
+    --bg: #0b0c0e;
+    --fg: #f8fafc;
+    --sans: "Noto Sans SC", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --mono: "JetBrains Mono", Consolas, "Noto Sans SC", "Microsoft YaHei", monospace;
+  }
+
+  body {
+    background: var(--bg);
+  }
+
+  #root {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    background: var(--bg);
+    color: var(--fg);
+    font-family: var(--sans);
+  }
+
+  .va-clip {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    overflow: hidden;
+  }
+
+  .va-stage {
+    max-width: 84vw;
+    text-align: center;
+  }
+
+  .va-text {
+    margin: 0;
+    font-size: var(--va-font-size, 8vw);
+    font-weight: 700;
+    line-height: 1.25;
+    letter-spacing: 0.01em;
+    text-wrap: balance;
+  }
+
+  .va-em {
+    position: relative;
+    display: inline-block;
+    white-space: nowrap;
+  }
+
+  .va-em-text {
+    position: relative;
+    z-index: 1;
+  }
+
+  .va-mark {
+    position: absolute;
+    z-index: 0;
+    overflow: visible;
+  }
+
+  .va-em[data-marker-style="highlight"] .va-mark {
+    left: -3%;
+    top: 14%;
+    width: 106%;
+    height: 76%;
+  }
+
+  .va-em[data-marker-style="underline"] .va-mark {
+    left: -2%;
+    bottom: -16%;
+    width: 105%;
+    height: 26%;
+    z-index: 2;
+  }
+
+  .va-em[data-marker-style="circle"] .va-mark {
+    left: -13%;
+    top: -26%;
+    width: 126%;
+    height: 152%;
+    z-index: 2;
+  }
+
+  .va-em[data-marker-style="scribble"] .va-mark {
+    left: -2%;
+    top: 12%;
+    width: 104%;
+    height: 76%;
+    z-index: 2;
+  }
+
+  .va-anno {
+    position: absolute;
+    left: 55%;
+    bottom: calc(100% + 1.6vh);
+    width: 26vw;
+    height: 19vh;
+    z-index: 3;
+  }
+
+  .va-conn {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+  }
+
+  .va-note {
+    position: absolute;
+    top: -1.2vh;
+    right: -2vw;
+    max-width: 34vw;
+    font-family: var(--mono);
+    font-size: min(2.4vw, 4.4vh);
+    font-weight: 500;
+    letter-spacing: 0.05em;
+    line-height: 1.3;
+    text-align: left;
+    white-space: nowrap;
+  }
+</style>
+<div id="root">
+  <div class="va-clip">
+    <div class="va-stage">
+      <p class="va-text"></p>
+    </div>
+  </div>
+</div>
+<script src="kb-mg://lib/gsap/dist/gsap.min.js"></script>
+<script>
+  (function () {
+    'use strict'
+    var P = MG.params
+    var cfg = MG.config, D = cfg.duration, FPS = cfg.fps
+    var root = document.getElementById('root')
+    var stage = root.querySelector('.va-stage')
+    var textEl = root.querySelector('.va-text')
+    if (P.bg) document.documentElement.style.setProperty('--bg', P.bg)
+    if (P.fg) document.documentElement.style.setProperty('--fg', P.fg)
+    var text = (P.text == null ? '先讲故事再讲参数' : String(P.text)).trim().replace(/\s+/g, ' ')
+    var keyword = (P.keyword == null ? '故事' : String(P.keyword)).trim().replace(/\s+/g, ' ')
+    var note = (P.note == null ? '这就是记忆点' : String(P.note)).trim().replace(/\s+/g, ' ')
+    var accent = P.accent || '#71f5a7'
+    var exit = P.exit === 'fade' || P.exit === 'up' ? P.exit : 'none'
+    var markerStyles = {
+      highlight: { viewBox: '0 0 100 40', d: 'M 3 24 C 22 20.5, 47 25.5, 68 22.5 C 79 21, 90 23, 97 21.5', strokeWidth: 26, opacity: 0.5 },
+      circle: { viewBox: '0 0 100 40', d: 'M 22 7 C 58 1, 95 8, 97 20 C 99 31, 74 38, 44 37 C 16 36, 2 29, 3 19 C 4 10, 22 4, 52 4.5', strokeWidth: 2.8, opacity: 1 },
+      underline: { viewBox: '0 0 100 12', d: 'M 2 7 C 20 4.5, 46 8.5, 66 6 C 80 4.5, 92 7.5, 98 5.5', strokeWidth: 4.5, opacity: 1 },
+      scribble: { viewBox: '0 0 100 40', d: 'M 6 13 C 34 9.5, 66 11, 94 9 C 60 15, 26 16, 7 20 C 36 18, 68 21, 93 18 C 62 25, 28 27, 8 29', strokeWidth: 5, opacity: 0.65 },
+    }
+    var styleName = Object.prototype.hasOwnProperty.call(markerStyles, P.style) ? P.style : 'highlight'
+    var marker = markerStyles[styleName]
+    var svgNS = 'http://www.w3.org/2000/svg'
+    var matchIndex = keyword.length > 0 ? text.toLowerCase().indexOf(keyword.toLowerCase()) : -1
+    var emEl = null, markPath = null, connPath = null, noteEl = null
+    if (matchIndex >= 0) {
+      var before = text.slice(0, matchIndex)
+      var matched = text.slice(matchIndex, matchIndex + keyword.length)
+      var after = text.slice(matchIndex + keyword.length)
+      if (before) textEl.appendChild(document.createTextNode(before))
+      emEl = document.createElement('span'); emEl.className = 'va-em'; emEl.setAttribute('data-marker-style', styleName)
+      var markSvg = document.createElementNS(svgNS, 'svg')
+      markSvg.setAttribute('class', 'va-mark'); markSvg.setAttribute('viewBox', marker.viewBox); markSvg.setAttribute('preserveAspectRatio', 'none')
+      markPath = document.createElementNS(svgNS, 'path')
+      markPath.setAttribute('d', marker.d); markPath.setAttribute('fill', 'none'); markPath.setAttribute('stroke-width', String(marker.strokeWidth))
+      markPath.setAttribute('stroke-linecap', 'round'); markPath.setAttribute('stroke-linejoin', 'round'); markPath.style.stroke = accent
+      markSvg.appendChild(markPath)
+      var emText = document.createElement('span'); emText.className = 'va-em-text'; emText.textContent = matched
+      emEl.appendChild(markSvg); emEl.appendChild(emText)
+      if (note.length > 0) {
+        var anno = document.createElement('span'); anno.className = 'va-anno'
+        var connSvg = document.createElementNS(svgNS, 'svg')
+        connSvg.setAttribute('class', 'va-conn'); connSvg.setAttribute('viewBox', '0 0 240 100'); connSvg.setAttribute('preserveAspectRatio', 'none')
+        connPath = document.createElementNS(svgNS, 'path')
+        connPath.setAttribute('d', 'M 10 94 C 52 82, 96 52, 148 32 C 176 21, 200 16, 218 14')
+        connPath.setAttribute('fill', 'none'); connPath.setAttribute('stroke-width', '2.6'); connPath.setAttribute('stroke-linecap', 'round'); connPath.style.stroke = accent
+        connSvg.appendChild(connPath)
+        noteEl = document.createElement('span'); noteEl.className = 'va-note'; noteEl.textContent = note; noteEl.style.color = accent
+        anno.appendChild(connSvg); anno.appendChild(noteEl); emEl.appendChild(anno)
+      }
+      textEl.appendChild(emEl)
+      if (after) textEl.appendChild(document.createTextNode(after))
+    } else {
+      textEl.textContent = text
+    }
+    // 按字宽定字号（中文 ≈ 1em、拉丁 ≈ 0.58em）：能一行就一行，太长才换行（text-wrap: balance 不留单字孤行）
+    var characters = Math.max(1, Array.from(text).reduce(function (sum, c) { return sum + (/[\u2e80-\u9fff\uf900-\ufaff\u3000-\u303f\uff00-\uffef]/.test(c) ? 1.02 : 0.58) }, 0))
+    var fitted = Math.max(3.2, Math.min(8, 80 / characters))
+    root.style.setProperty('--va-font-size', 'min(' + fitted.toFixed(3) + 'vw, 15vh)')
+    // 包络：固定 IN / GESTURE / OUT，HOLD 弹性
+    var IN_BASE = 0.55, DRAW_BASE = 0.6, CONN_BASE = 0.45, NOTE_BASE = 0.3, POP_BASE = 0.32, GESTURE_BASE = 0.96
+    var OUT_BASE = exit === 'none' ? 0 : 0.45
+    var totalBase = IN_BASE + GESTURE_BASE + OUT_BASE
+    var scale = D < totalBase ? D / totalBase : 1
+    var IN = IN_BASE * scale, DRAW = DRAW_BASE * scale, CONN = CONN_BASE * scale, NOTE = NOTE_BASE * scale
+    var POP = POP_BASE * scale, GESTURE = GESTURE_BASE * scale, OUT = OUT_BASE * scale
+    var OUT_START = D - OUT
+    var drawAtRaw = Number(P.drawAt)
+    var drawAt = Number.isFinite(drawAtRaw) ? Math.max(0, drawAtRaw) : 0.9
+    drawAt = Math.min(drawAt, Math.max(0, OUT_START - GESTURE))
+    gsap.set(stage, { opacity: 0, y: '6vh' })
+    var tl = gsap.timeline({ paused: true })
+    tl.fromTo(stage, { opacity: 0, y: '6vh' }, { opacity: 1, y: '0vh', duration: IN, ease: 'power3.out' }, 0)
+    var boilStart = D
+    if (markPath) {
+      var markLength = markPath.getTotalLength()
+      markPath.style.strokeDasharray = String(markLength)
+      gsap.set(markPath, { strokeDashoffset: markLength, opacity: 0 })
+      tl.set(markPath, { opacity: marker.opacity }, drawAt)
+      tl.fromTo(markPath, { strokeDashoffset: markLength }, { strokeDashoffset: 0, duration: DRAW, ease: 'power2.inOut' }, drawAt)
+      tl.fromTo(emEl, { scale: 1 }, { scale: 1.045, duration: POP / 2, ease: 'power1.out', yoyo: true, repeat: 1 }, drawAt + DRAW * 0.7)
+      boilStart = drawAt + DRAW
+    }
+    if (connPath) {
+      var connAt = drawAt + DRAW * 0.6
+      var connLength = connPath.getTotalLength()
+      connPath.style.strokeDasharray = String(connLength)
+      gsap.set(connPath, { strokeDashoffset: connLength, opacity: 0 })
+      tl.set(connPath, { opacity: 0.9 }, connAt)
+      tl.fromTo(connPath, { strokeDashoffset: connLength }, { strokeDashoffset: 0, duration: CONN, ease: 'power2.out' }, connAt)
+    }
+    if (noteEl) {
+      var noteAt = drawAt + DRAW * 0.6 + CONN * 0.65
+      tl.fromTo(noteEl, { opacity: 0, y: '1.6vh' }, { opacity: 1, y: '0vh', duration: NOTE, ease: 'power2.out' }, noteAt)
+    }
+    // 手绘微抖 boil：笔痕 + 连接线画完后持续轻微位移（确定）
+    if (markPath) {
+      function hwHash(n, seed) { var x = Math.sin(n * 127.1 + (seed || 1) * 311.7) * 43758.5453; return (x - Math.floor(x)) * 2 - 1 }
+      var markSvgEl = emEl.querySelector('.va-mark')
+      tl.eventCallback('onUpdate', function () {
+        var t = tl.time()
+        if (t < boilStart) { gsap.set(markSvgEl, { x: 0, y: 0, rotation: 0 }); return }
+        var step = Math.floor((t * FPS) / 3)
+        gsap.set(markSvgEl, { x: hwHash(step * 3, 5) * 1.4, y: hwHash(step * 3 + 1, 5) * 1.4, rotation: hwHash(step * 3 + 2, 5) * 0.4 })
+      })
+    }
+    if (exit === 'fade') {
+      tl.to(stage, { opacity: 0, duration: OUT, ease: 'power2.in' }, OUT_START)
+    } else if (exit === 'up') {
+      tl.to(stage, { opacity: 0, y: '-7vh', duration: OUT, ease: 'power2.in' }, OUT_START)
+    }
+    if (tl.duration() < D) tl.to({}, { duration: D - tl.duration() }, tl.duration())
+    MG.add(tl)
+  })()
+</script>

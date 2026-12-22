@@ -1,0 +1,130 @@
+<!--
+  改编自 HyperFrames（Apache-2.0，HeyGen）registry/blocks/hw-title/hw-title.html，
+  已修改：本地 GSAP、MG.add、MG.params 代替 CONFIG、中文默认文案 + 楷体（替换 Caveat）、
+  clip 可见性改显式 tl.set、data-composition 舞台改内联、px 尺寸配合 1920 画布、
+  逐词上色扫过 + 波浪下划线画出 + boil 抖动，boil 按 MG 虚拟时钟重取并持续到底、时间线补齐整段时长。
+  模板：手写标题（1920×1080，6 秒，透明叠加层）
+  样子：一行手写大字，逐词由暗到亮「点亮」扫过 → 一条手绘波浪下划线画出 → 全程轻微手绘抖动；停留后整体淡出
+  参数：text 标题文案 / fontSize 字号px / scheme chalk白字(叠素材)|ink深字(浅底) / accent 下划线颜色 /
+        underline 是否画下划线 / sweep 是否逐词点亮 / boil off|calm|lively / x/y 位置px（空 = 居中）
+-->
+<style>
+  :root {
+    --hand: "KaiTi", "STKaiti", "楷体", "Noto Serif SC", serif;
+    --accent: #ffb020;
+  }
+  #stage { position: absolute; inset: 0; overflow: hidden; font-family: var(--hand); }
+  #wrap { position: absolute; pointer-events: none; }
+  #line {
+    font-weight: 700; line-height: 1.1; white-space: nowrap;
+    text-shadow: 0 2px 18px rgba(0, 0, 0, 0.4);
+    -webkit-text-stroke: 0.8px currentColor;
+  }
+  #line .w { display: inline; }
+  #under { overflow: visible; display: block; }
+  #under path { fill: none; stroke: var(--accent); stroke-width: 8; stroke-linecap: round; }
+</style>
+<div id="stage">
+  <div id="wrap">
+    <div id="line"></div>
+    <svg id="under" width="10" height="40"><path id="under-path"></path></svg>
+  </div>
+</div>
+<script src="kb-mg://lib/gsap/dist/gsap.min.js"></script>
+<script>
+  (function () {
+    var P = MG.params
+    var cfg = MG.config, W = cfg.width, H = cfg.height, D = cfg.duration, FPS = cfg.fps
+    var num = function (v, d) { return (Number.isFinite(Number(v)) && v !== '' && v !== null) ? Number(v) : d }
+    var css = document.documentElement.style
+    if (P.accent) css.setProperty('--accent', P.accent)
+    var text = P.text || '把话说清楚就是本事'
+    var fontSize = num(P.fontSize, 128)
+    var scheme = P.scheme === 'ink' ? 'ink' : 'chalk'
+    var doSweep = P.sweep === undefined ? true : (P.sweep === true || P.sweep === 'true')
+    var doUnderline = P.underline === undefined ? true : (P.underline === true || P.underline === 'true')
+    var boil = ['off', 'calm', 'lively'].includes(P.boil) ? P.boil : 'calm'
+    var seed = 8
+    var FULL = scheme === 'ink' ? '#26241f' : '#f4f2ec'
+    var FAINT = scheme === 'ink' ? 'rgba(38,36,31,0.3)' : 'rgba(244,242,236,0.32)'
+
+    function hwHash(n, s) { var x = Math.sin(n * 127.1 + (s || 1) * 311.7) * 43758.5453; return (x - Math.floor(x)) * 2 - 1 }
+    function hwOnUpdate(tl, fn) {
+      if (!tl.__hwRenders) { tl.__hwRenders = []; tl.eventCallback('onUpdate', function () { for (var i = 0; i < tl.__hwRenders.length; i++) tl.__hwRenders[i]() }) }
+      tl.__hwRenders.push(fn); fn()
+    }
+    function hwBoil(tl, target, pose) {
+      var poses = { calm: { amp: 2.4, rot: 0.4 }, lively: { amp: 4.0, rot: 0.8 } }
+      if (pose === 'off') return
+      var p = poses[pose] || poses.calm
+      var els = gsap.utils.toArray(target)
+      hwOnUpdate(tl, function () {
+        var step = Math.floor((tl.time() * FPS) / 3)
+        for (var i = 0; i < els.length; i++) gsap.set(els[i], {
+          x: hwHash(step * 3 + i * 97, seed) * p.amp, y: hwHash(step * 3 + 1 + i * 97, seed) * p.amp,
+          rotation: hwHash(step * 3 + 2 + i * 97, seed) * p.rot,
+        })
+      })
+    }
+    var wrap = document.getElementById('line').parentNode
+    var line = document.getElementById('line')
+    line.style.fontSize = fontSize + 'px'
+    line.style.color = FULL
+    // 中文没有空格分词：逐「字」点亮扫过（更细腻，也适配无空格文案）
+    var wordEls = []
+    Array.from(text).forEach(function (ch) {
+      var span = document.createElement('span')
+      span.className = 'w'; span.textContent = ch
+      span.style.color = doSweep ? FAINT : FULL
+      line.appendChild(span); wordEls.push(span)
+    })
+    // 量宽定位 + 生成匹配宽度的波浪下划线
+    var rect = line.getBoundingClientRect()
+    wrap.style.left = (P.x === undefined || P.x === '' || P.x === null ? Math.round((W - rect.width) / 2) : num(P.x, 0)) + 'px'
+    wrap.style.top = (P.y === undefined || P.y === '' || P.y === null ? Math.round((H - rect.height) / 2) - 24 : num(P.y, 0)) + 'px'
+    var underPath = document.getElementById('under-path')
+    var underEl = document.getElementById('under')
+    if (doUnderline) {
+      var uw = Math.round(rect.width)
+      underEl.setAttribute('width', uw); underEl.setAttribute('viewBox', '0 0 ' + uw + ' 40')
+      var segs = Math.max(6, Math.round(uw / 90))
+      var d = 'M 2 ' + (18 + hwHash(0, seed) * 4).toFixed(1)
+      for (var i = 1; i <= segs; i++) {
+        var x = (uw / segs) * i
+        var y = 18 + hwHash(i * 5 + 1, seed) * 6
+        var cxp = x - uw / segs / 2 + hwHash(i * 5 + 2, seed) * 10
+        var cyp = 18 + (i % 2 ? -1 : 1) * (9 + hwHash(i * 5 + 3, seed) * 4)
+        d += ' Q ' + cxp.toFixed(1) + ' ' + cyp.toFixed(1) + ' ' + x.toFixed(1) + ' ' + y.toFixed(1)
+      }
+      underPath.setAttribute('d', d)
+    } else { underEl.style.display = 'none' }
+    // 包络：入场 / 停留 / 出场随时长伸缩，保留原始扫过与下划线时序
+    function clamp(v, lo, hi) { return Math.min(hi, Math.max(lo, v)) }
+    var IN = clamp(D * 0.08, 0.3, 0.8), OUT = clamp(D * 0.06, 0.25, 0.6)
+    var sweepStart = clamp(D * 0.13, 0.4, 1.0)
+    var sweepEnd = clamp(D * 0.55, sweepStart + 0.8, D - OUT - 0.6)
+    var tl = gsap.timeline({ paused: true })
+    gsap.set(wrap, { opacity: 0 })
+    tl.to(wrap, { opacity: 1, duration: IN, ease: 'power2.out' }, 0.1)
+    if (doSweep) {
+      var mix = gsap.utils.interpolate(FAINT, FULL)
+      var st = { p: 0 }
+      hwOnUpdate(tl, function () {
+        var k = st.p * wordEls.length
+        for (var i = 0; i < wordEls.length; i++) { var f = Math.max(0, Math.min(1, k - i)); wordEls[i].style.color = mix(f) }
+      })
+      tl.to(st, { p: 1, duration: sweepEnd - sweepStart, ease: 'none' }, sweepStart)
+    }
+    if (doUnderline) {
+      var len = underPath.getTotalLength()
+      gsap.set(underPath, { strokeDasharray: len, strokeDashoffset: len })
+      var uAt = doSweep ? sweepEnd - 0.2 : sweepStart
+      tl.to(underPath, { strokeDashoffset: 0, duration: 0.7, ease: 'power2.inOut' }, uAt)
+    }
+    hwBoil(tl, '#wrap', boil)
+    tl.to(wrap, { opacity: 0, duration: OUT, ease: 'power2.in' }, D - OUT - 0.05)
+    tl.set('#wrap', { visibility: 'hidden' }, D - 0.02)
+    if (tl.duration() < D) tl.to({}, { duration: D - tl.duration() }, tl.duration())
+    MG.add(tl)
+  })()
+</script>

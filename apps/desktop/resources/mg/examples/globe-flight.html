@@ -1,0 +1,162 @@
+<!--
+  示例：三维地球 · 从太空飞到目的地 + 飞线（1920×1080，8 秒）
+  技法：MGKit.globe3d（ES 模块，three.js）卫星图地球 + 大气辉光 + 星空；flyTo 镜头远距离自动「先拉远再推近」；
+        highlight 高亮国家（装了 china 数据包自动用中国标准画法，没装就不高亮中国，只画航线）；marker 脉冲标记 + 跟着转的 DOM 标签；
+        arc 大圆飞线逐段画出、线头发光；右侧信息卡：真实大圆距离计数（d3.geoDistance）；结尾缓慢自转（停留期微动）
+  数据：MG.params = { title, subtitle, from: { name, lon, lat }, to: { name, lon, lat }, highlight: ['中国', '法国'] }
+  风格：style 换成 'night'（夜景灯光）/ 'dark'（暗色数据风，带国界）/ 'dots'（点阵科技风）
+-->
+<style>
+  body {
+    background: #000;
+    color: #fff;
+    font-family: "Noto Sans SC", "Microsoft YaHei", sans-serif
+  }
+
+  #globe {
+    position: absolute;
+    left: 0;
+    top: 0
+  }
+
+  .title {
+    position: absolute;
+    left: 110px;
+    top: 96px;
+    font-size: 92px;
+    font-weight: 900;
+    letter-spacing: .04em;
+    text-shadow: 0 6px 40px rgba(0, 0, 0, .8);
+    z-index: 20
+  }
+
+  .sub {
+    position: absolute;
+    left: 116px;
+    top: 214px;
+    font-size: 32px;
+    color: #b9c6dd;
+    letter-spacing: .12em;
+    z-index: 20
+  }
+
+  .card {
+    position: absolute;
+    right: 110px;
+    bottom: 120px;
+    width: 420px;
+    padding: 30px 36px;
+    border-radius: 22px;
+    z-index: 20;
+    background: linear-gradient(160deg, rgba(20, 32, 58, .72), rgba(6, 10, 20, .72));
+    border: 1.5px solid rgba(120, 180, 255, .35);
+    backdrop-filter: blur(10px)
+  }
+
+  .card .k {
+    font: 600 22px/1 "Bahnschrift", "Segoe UI", sans-serif;
+    letter-spacing: .3em;
+    color: #7fb6ff
+  }
+
+  .card .leg {
+    margin-top: 14px;
+    font-size: 44px;
+    font-weight: 800
+  }
+
+  .card .km {
+    margin-top: 18px;
+    display: flex;
+    align-items: baseline;
+    gap: 10px
+  }
+
+  .card .km b {
+    font: 700 84px/1 "Bahnschrift", "Segoe UI", sans-serif;
+    color: #ffd23a;
+    font-variant-numeric: tabular-nums
+  }
+
+  .card .km span {
+    font-size: 28px;
+    color: #b9c6dd
+  }
+
+  .credit {
+    position: absolute;
+    right: 30px;
+    bottom: 22px;
+    font-size: 18px;
+    color: rgba(255, 255, 255, .4);
+    z-index: 20
+  }
+
+  /* 标题压在地球上：左上角压暗一点保证字能看清 */
+  .shade {
+    position: absolute;
+    inset: 0;
+    z-index: 15;
+    pointer-events: none;
+    background: radial-gradient(70% 55% at 0% 0%, rgba(0, 0, 0, .72), transparent 70%)
+  }
+</style>
+<canvas id="globe"></canvas>
+<div class="shade"></div>
+<div class="title" id="title"></div>
+<div class="sub" id="sub"></div>
+<div class="card" id="card">
+  <div class="k">GREAT-CIRCLE DISTANCE</div>
+  <div class="leg" id="leg"></div>
+  <div class="km"><b id="km">0</b><span>公里</span></div>
+</div>
+<div class="credit">地球影像：NASA</div>
+
+<script src="kb-mg://lib/d3/dist/d3.min.js"></script>
+<script src="kb-mg://lib/topojson/dist/topojson-client.min.js"></script>
+<script src="kb-mg://lib/topojson-server/dist/topojson-server.min.js"></script>
+<script src="kb-mg://lib/mg/kit/geo.js"></script>
+<script src="kb-mg://lib/gsap/dist/gsap.min.js"></script>
+<script type="module">
+  import { createGlobe } from 'kb-mg://lib/mg/kit/globe3d.js'
+  const P = MG.params
+  const from = P.from || { name: '北京', lon: 116.4, lat: 39.9 }
+  const to = P.to || { name: '巴黎', lon: 2.35, lat: 48.86 }
+  document.querySelector('#title').textContent = P.title || `从${from.name}到${to.name}`
+  document.querySelector('#sub').textContent = P.subtitle || '航线看起来是弯的，其实是地球上最短的大圆弧'
+  document.querySelector('#leg').textContent = `${from.name} → ${to.name}`
+
+  // 顶层 await：模块跑完（贴图、国家数据都载好）才开始出第一帧
+  const globe = await createGlobe('#globe', { style: P.style || 'day', lon: from.lon - 70, lat: 5, distance: 5.2 })
+  const tl = gsap.timeline({ paused: true, defaults: { ease: 'power3.out' } })
+
+  // 开场：标题 + 从远处推近到出发地上空
+  tl.from('#title', { opacity: 0, y: 40, duration: 0.9, ease: 'expo.out' }, 0.15)
+    .from('#sub', { opacity: 0, y: 20, duration: 0.6 }, 0.45)
+  globe.flyTo(tl, { lon: from.lon - 12, lat: from.lat - 8, distance: 2.9 }, { at: 0, duration: 2.4, ease: 'power2.inOut' })
+
+  // 高亮国家：中国必须用标准画法（china 数据包），没装就跳过中国
+  const wants = P.highlight || ['中国', '法国']
+  const hasChina = MGKit.geo.has('china')
+  const colors = ['#ff5a4f', '#4fa3ff', '#ffd23a', '#7bd88f']
+  wants.forEach((name, i) => {
+    if (name === '中国' && !hasChina) return MG.warn('没装 china 数据包：跳过中国的高亮（中国地图要用标准画法，mg_data 下载）')
+    globe.highlight(tl, name, { color: colors[i % colors.length], opacity: 0.62, at: 1.3 + i * 0.25, duration: 0.7 })
+  })
+
+  globe.marker([from.lon, from.lat], { label: from.name, color: '#ff5a4f', tl, at: 2.0 })
+  // 飞线期间镜头跟着往目的地那边转，让整条弧线落在画面里
+  const mid = d3.geoInterpolate([from.lon, from.lat], [to.lon, to.lat])(0.5)
+  globe.flyTo(tl, { lon: mid[0], lat: mid[1] - 6, distance: 3.1 }, { at: 2.4, duration: 2.6, ease: 'power2.inOut' })
+  globe.arc(tl, [from.lon, from.lat], [to.lon, to.lat], { color: '#ffd23a', at: 2.7, duration: 2.2 })
+  globe.marker([to.lon, to.lat], { label: to.name, color: '#ffd23a', tl, at: 4.8 })
+
+  // 信息卡 + 真实距离计数（和飞线同步）
+  const km = d3.geoDistance([from.lon, from.lat], [to.lon, to.lat]) * 6371
+  const n = { v: 0 }
+  tl.from('#card', { opacity: 0, x: 60, duration: 0.6 }, 2.4)
+    .to(n, { v: km, duration: 2.2, ease: 'power2.inOut', onUpdate: () => (document.querySelector('#km').textContent = Math.round(n.v).toLocaleString('zh-CN')) }, 2.7)
+  // 停留：慢慢自转
+  globe.spin(tl, { at: 5.1, duration: 2.9, speed: 3 })
+  MG.add(tl)
+</script>

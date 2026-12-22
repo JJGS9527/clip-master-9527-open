@@ -1,0 +1,256 @@
+<!--
+  示例：形变动画风格片 · 一个点的五次变形（1920×1080，7 秒）
+  技法：MorphSVG 让同一个朱红形状一路变形：圆点 → 水滴 → 灯泡 → 对话气泡 → 对勾 → 星星 → 回到圆点；
+        每次变形都有预备下蹲、起跳拉长、落地压扁回弹，起跳时转半圈；形状里裁一块柔光高光 + 暗部，地面软影随高度变大变淡；
+        地面一圈椭圆轨道，三颗小卫星绕行（转到形状后面时被挡住），每次落地地面扩一圈涟漪；
+        底部步骤标签上下滚动换字 + 进度条；最后形状缩成标题末尾的句点，标题逐字升起，句点外绕一圈小轨道
+  改法：文案走 MG.params（title 标题 / subtitle / brand 左上角 / steps 五步 [{ n, zh, en }]）；配色改 :root 的 --paper --ink --red
+  声音：落地 thud（越来越轻）、起跳 whoosh-soft、每次变形 pop、定版 reveal + ding；配乐 warm（params.music = false 关掉）
+-->
+<style>
+  @font-face { font-family: 'MP Sans'; src: url('kb-mg://lib/mg/styles/_shared/fonts/noto-sans-sc-900.woff2') format('woff2'); font-weight: 900; }
+  @font-face { font-family: 'MP Sans'; src: url('kb-mg://lib/mg/styles/_shared/fonts/noto-sans-sc-500.woff2') format('woff2'); font-weight: 500; }
+  @font-face { font-family: 'MP Mono'; src: url('kb-mg://lib/mg/styles/_shared/fonts/ibm-plex-mono-500.woff2') format('woff2'); }
+  :root { --paper: #ece6dc; --ink: #1e1b18; --red: #ff4b2b; }
+  #stage { position: absolute; inset: 0; overflow: hidden; font-family: 'MP Sans', sans-serif; color: var(--ink);
+    background: radial-gradient(ellipse 70% 70% at 50% 45%, #f4efe6 0%, var(--paper) 55%, #ddd5c8 100%); }
+  #tex { position: absolute; inset: 0; background: url('kb-mg://lib/mg/textures/paper.jpg') center / 1400px; mix-blend-mode: multiply; opacity: .35; }
+  #grain { position: absolute; inset: 0; opacity: .08; mix-blend-mode: multiply; background-size: 256px 256px; }
+  #cam { position: absolute; inset: 0; }
+  svg { position: absolute; left: 0; top: 0; overflow: visible; }
+  .meta { position: absolute; font: 500 20px/1 'MP Sans'; letter-spacing: .2em; color: rgba(30, 27, 24, .7); white-space: nowrap; }
+  #step { position: absolute; left: 96px; bottom: 76px; display: flex; align-items: baseline; gap: 22px; }
+  #stepN { font: 500 24px/1 'MP Mono'; letter-spacing: .1em; color: rgba(30, 27, 24, .6); }
+  #stepWin { position: relative; height: 56px; overflow: hidden; width: 420px; }
+  #stepWin div { position: absolute; left: 0; top: 0; height: 56px; display: flex; align-items: baseline; gap: 18px; white-space: nowrap; }
+  #stepWin b { font: 900 48px/56px 'MP Sans'; letter-spacing: .08em; }
+  #stepWin em { font: 500 20px/1 'MP Mono'; font-style: normal; letter-spacing: .3em; color: var(--red); }
+  #prog { position: absolute; right: 96px; bottom: 96px; display: flex; gap: 12px; align-items: center; }
+  #prog i { display: block; width: 14px; height: 14px; border-radius: 7px; background: rgba(30, 27, 24, .22); }
+  #lock { position: absolute; left: 0; right: 0; top: 380px; text-align: center; }
+  #title { display: inline-flex; align-items: flex-end; font: 900 132px/1 'MP Sans'; letter-spacing: .06em; }
+  #title span { display: inline-block; }
+  #dotSlot { display: inline-block; width: 70px; height: 70px; margin-left: 12px; margin-bottom: 14px; }
+  #sub { margin-top: 44px; font: 500 34px/1 'MP Sans'; letter-spacing: .36em; color: rgba(30, 27, 24, .72); }
+</style>
+
+<div id="stage">
+  <div id="tex"></div>
+  <div id="cam">
+    <svg id="sv" width="1920" height="1080" viewBox="0 0 1920 1080">
+      <defs>
+        <radialGradient id="body" cx="35%" cy="28%" r="85%">
+          <stop offset="0" stop-color="#ff7a52" />
+          <stop offset=".55" stop-color="#ff4b2b" />
+          <stop offset="1" stop-color="#d9321c" />
+        </radialGradient>
+        <filter id="soft" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="16" /></filter>
+        <filter id="soft2" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="22" /></filter>
+        <filter id="drop" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="14" stdDeviation="14" flood-color="#7a2a10" flood-opacity=".22" /></filter>
+        <clipPath id="clip"><use href="#shape" /></clipPath>
+      </defs>
+      <ellipse id="orbit" cx="960" cy="720" rx="440" ry="78" fill="none" stroke="#1e1b18" stroke-opacity=".55" stroke-width="2.2" />
+      <g id="satBack"></g>
+      <ellipse id="ripple" cx="960" cy="720" rx="100" ry="18" fill="none" stroke="#ff4b2b" stroke-width="3" opacity="0" />
+      <ellipse id="shadow" cx="960" cy="722" rx="150" ry="24" fill="#3a1a0c" opacity=".2" filter="url(#soft)" />
+      <g id="actor">
+        <g id="body" filter="url(#drop)">
+          <path id="shape" fill="url(#body)" />
+          <g clip-path="url(#clip)">
+            <ellipse cx="60" cy="110" rx="140" ry="90" fill="#9c1f0c" opacity=".28" filter="url(#soft2)" />
+            <ellipse cx="-52" cy="-74" rx="60" ry="34" transform="rotate(-28 -52 -74)" fill="#fff" opacity=".5" filter="url(#soft)" />
+          </g>
+          <g id="extra"></g>
+        </g>
+      </g>
+      <g id="satFront"></g>
+    </svg>
+  </div>
+  <div class="meta" id="brand" style="left:96px;top:64px"></div>
+  <div class="meta" style="right:96px;top:64px">一个点的五次变形 · <span style="font-family:'MP Mono'">MORPH</span></div>
+  <div id="step"><span id="stepN">01 / 05</span><div id="stepWin"></div></div>
+  <div id="prog"></div>
+  <div id="lock"><div id="title"></div><div id="sub"></div></div>
+  <div id="grain"></div>
+</div>
+
+<script src="kb-mg://lib/gsap/dist/gsap.min.js"></script>
+<script src="kb-mg://lib/gsap/dist/MorphSVGPlugin.min.js"></script>
+<script>
+  gsap.registerPlugin(MorphSVGPlugin)
+  const P = MG.params
+  const D = MG.config.duration
+  const $ = (s) => document.querySelector(s)
+  const NS = 'http://www.w3.org/2000/svg'
+  const mk = (tag, attrs, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); parent.appendChild(e); return e }
+
+  // ── 形状（原点在形状中心，大约 ±140）──
+  const star = (() => { let d = ''; for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + (i * Math.PI) / 5, r = i % 2 ? 64 : 150; d += (i ? 'L' : 'M') + (Math.cos(a) * r).toFixed(1) + ',' + (Math.sin(a) * r + 14).toFixed(1) } return d + 'Z' })()
+  const SH = {
+    dot: 'M0,-120 C66,-120 120,-66 120,0 C120,66 66,120 0,120 C-66,120 -120,66 -120,0 C-120,-66 -66,-120 0,-120 Z',
+    drop: 'M0,-160 C42,-96 116,-30 116,38 C116,100 64,140 0,140 C-64,140 -116,100 -116,38 C-116,-30 -42,-96 0,-160 Z',
+    bulb: 'M0,-150 C72,-150 124,-96 124,-28 C124,20 98,50 76,76 C66,88 62,100 62,112 L-62,112 C-62,100 -66,88 -76,76 C-98,50 -124,20 -124,-28 C-124,-96 -72,-150 0,-150 Z',
+    bubble: 'M-104,-118 L104,-118 C132,-118 154,-96 154,-68 L154,14 C154,42 132,64 104,64 L-14,64 L-92,140 L-78,64 L-104,64 C-132,64 -154,42 -154,14 L-154,-68 C-154,-96 -132,-118 -104,-118 Z',
+    check: 'M-142,-4 L-84,-62 L-34,-12 L84,-130 L142,-72 L-34,104 Z',
+    star
+  }
+  // 每种形状的底边（落地时贴地）
+  const BOTTOM = { dot: 120, drop: 140, bulb: 160, bubble: 140, check: 104, star: 140 }
+  const STEPS = P.steps || [
+    { n: '01', zh: '灵感', en: 'IDEA' }, { n: '02', zh: '想法', en: 'THINK' }, { n: '03', zh: '表达', en: 'SPEAK' }, { n: '04', zh: '完成', en: 'DONE' }, { n: '05', zh: '闪光', en: 'SHINE' }
+  ]
+  const ORDER = ['drop', 'bulb', 'bubble', 'check', 'star']
+  $('#shape').setAttribute('d', SH.dot)
+
+  // 灯泡的灯座、气泡里的三个点：跟着形状一起出现
+  const extra = $('#extra')
+  const base = mk('g', { opacity: 0 }, extra)
+  mk('rect', { x: -54, y: 122, width: 108, height: 18, rx: 9, fill: '#1e1b18' }, base)
+  mk('rect', { x: -38, y: 148, width: 76, height: 16, rx: 8, fill: '#1e1b18' }, base)
+  const dots3 = mk('g', { opacity: 0 }, extra)
+  for (const x of [-60, 0, 60]) mk('circle', { cx: x, cy: -26, r: 16, fill: '#ece6dc' }, dots3)
+
+  // ── 文案 ──
+  $('#brand').textContent = P.brand || '点 · 成形'
+  const title = P.title || '从一个点开始'
+  $('#title').innerHTML = [...title].map((c) => `<span>${c}</span>`).join('') + '<i id="dotSlot"></i>'
+  $('#sub').textContent = P.subtitle || '灵感 · 想法 · 表达 · 完成 · 闪光'
+  $('#stepWin').innerHTML = STEPS.map((s) => `<div><b>${s.zh}</b><em>${s.en}</em></div>`).join('')
+  $('#prog').innerHTML = STEPS.map(() => '<i></i>').join('')
+  const stepEls = [...document.querySelectorAll('#stepWin div')]
+  const progEls = [...document.querySelectorAll('#prog i')]
+  gsap.set(stepEls, { yPercent: 110, autoAlpha: 0 })
+
+  // 颗粒
+  {
+    const c = document.createElement('canvas'); c.width = c.height = 256
+    const x = c.getContext('2d'), img = x.createImageData(256, 256), r = MG.random(8)
+    for (let i = 0; i < img.data.length; i += 4) { const v = r() * 255; img.data[i] = img.data[i + 1] = img.data[i + 2] = v; img.data[i + 3] = 255 }
+    x.putImageData(img, 0, 0); $('#grain').style.backgroundImage = `url(${c.toDataURL()})`
+  }
+
+  // ── 角色状态：GSAP 推 A，onFrame 摆位置、算影子和卫星 ──
+  const FLOOR = 720, CX = 960, K0 = 1.18
+  const A = { lift: 900, sx: 1, sy: 1, rot: 0, k: K0, bottom: 120, x: CX, orbit: 0, hide: 0 }
+  const sats = [0, 2.1, 4.2].map((ph, i) => ({ ph, r: [12, 9, 15][i], el: mk('circle', { r: [12, 9, 15][i], fill: i === 2 ? '#ff4b2b' : '#1e1b18' }, $('#satFront')) }))
+  // 句点位置：字体到了再量
+  let slot = null
+  // 句点位置：跳之前第一次用到时再量（这时字体肯定到了）
+  const measureSlot = () => { const b = $('#dotSlot').getBoundingClientRect(); slot = [b.left + b.width / 2, b.top + b.height / 2] }
+
+  MG.onFrame((t) => {
+    // 形状：底边贴地，往上抬 lift；压扁拉长以底边为准（落地时脚不动）
+    const k = A.k
+    const by = FLOOR - A.lift
+    const cy = by - A.bottom * k * A.sy
+    $('#actor').setAttribute('transform', `translate(${A.x},${by}) scale(${k * A.sx},${k * A.sy}) translate(0,${-A.bottom}) rotate(${A.rot})`)
+    // 地面软影：越高越小越淡
+    const h = Math.max(0, A.lift)
+    const sk = Math.max(0, 1 - h / 520) * (1 - A.hide)
+    const sh = $('#shadow')
+    sh.setAttribute('cx', A.x); sh.setAttribute('rx', (40 + 120 * sk * A.sx * (k / K0)).toFixed(1)); sh.setAttribute('ry', (8 + 18 * sk).toFixed(1))
+    sh.setAttribute('opacity', (0.28 * sk).toFixed(3))
+    // 卫星：沿地面椭圆转，转到后面（上半圈）就挪到形状后面那层
+    sats.forEach((s, i) => {
+      const a = t * (0.9 + i * 0.25) + s.ph
+      const x = CX + Math.cos(a) * 440, y = FLOOR + Math.sin(a) * 78
+      const front = Math.sin(a) > 0
+      const parent = front ? $('#satFront') : $('#satBack')
+      if (s.el.parentNode !== parent) parent.appendChild(s.el)
+      s.el.setAttribute('cx', x.toFixed(1)); s.el.setAttribute('cy', y.toFixed(1))
+      s.el.setAttribute('r', (s.r * (front ? 1 : 0.75) * A.orbit).toFixed(2))
+    })
+    $('#orbit').setAttribute('stroke-opacity', (0.5 * A.orbit).toFixed(3))
+    void cy
+  })
+
+  // ── 时间线 ──
+  const tl = gsap.timeline({ paused: true })
+  tl.fromTo('#orbit', { attr: { rx: 0, ry: 0 } }, { attr: { rx: 440, ry: 78 }, duration: 0.9, ease: 'expo.out' }, 0.05)
+    .to(A, { orbit: 1, duration: 0.8, ease: 'power2.out' }, 0.1)
+    .from(['.meta', '#step', '#prog'], { opacity: 0, y: 14, duration: 0.6, stagger: 0.06, ease: 'power3.out' }, 0.2)
+  // 0.2–0.62 圆点从天上落下来，落地压扁回弹
+  tl.to(A, { lift: 0, duration: 0.42, ease: 'power2.in' }, 0.2)
+    .to(A, { sy: 1.12, sx: 0.92, duration: 0.3, ease: 'power1.in' }, 0.2)
+    .to(A, { sy: 0.72, sx: 1.26, duration: 0.08, ease: 'power2.out' }, 0.62)
+    .to(A, { sy: 1, sx: 1, duration: 0.6, ease: 'elastic.out(1, 0.4)' }, 0.7)
+  const ripple = (at) => tl.fromTo('#ripple', { attr: { rx: 110, ry: 20 }, opacity: 0.7 }, { attr: { rx: 520, ry: 92 }, opacity: 0, duration: 0.7, ease: 'expo.out', immediateRender: false }, at)
+  ripple(0.62)
+
+  // 五次变形：每次 预备下蹲 → 起跳拉长 + 变形 + 转 → 落地压扁 → 回弹
+  const T = [1.05, 1.95, 2.85, 3.75, 4.65]
+  let prevKey = 'dot'
+  ORDER.forEach((key, i) => {
+    const t0 = T[i]
+    tl.to(A, { sy: 0.8, sx: 1.14, duration: 0.12, ease: 'power2.out' }, t0)
+      .to(A, { lift: 150, duration: 0.3, ease: 'power2.out' }, t0 + 0.12)
+      .to(A, { sy: 1.14, sx: 0.9, duration: 0.16, ease: 'power2.out' }, t0 + 0.12)
+      .to(A, { sy: 1, sx: 1, duration: 0.2, ease: 'power1.inOut' }, t0 + 0.28)
+      .to('#shape', { morphSVG: { shape: SH[key], type: 'rotational' }, duration: 0.5, ease: 'power3.inOut' }, t0 + 0.1)
+      .to(A, { bottom: BOTTOM[key], duration: 0.5, ease: 'power3.inOut' }, t0 + 0.1)
+      .fromTo(A, { rot: i % 2 ? 18 : -18 }, { rot: 0, duration: 0.6, ease: 'back.out(2)', immediateRender: false }, t0 + 0.12)
+      .to(A, { lift: 0, duration: 0.24, ease: 'power2.in' }, t0 + 0.42)
+      .to(A, { sy: 0.82, sx: 1.16, duration: 0.07, ease: 'power2.out' }, t0 + 0.66)
+      .to(A, { sy: 1, sx: 1, duration: 0.5, ease: 'elastic.out(1, 0.45)' }, t0 + 0.73)
+    ripple(t0 + 0.66)
+    // 步骤标签：旧的往上滚走，新的从下面滚上来；进度条变长
+    tl.fromTo(stepEls[i], { yPercent: 110, autoAlpha: 1 }, { yPercent: 0, autoAlpha: 1, duration: 0.42, ease: 'expo.out', immediateRender: false }, t0 + 0.36)
+    if (i > 0) tl.to(stepEls[i - 1], { yPercent: -110, duration: 0.24, ease: 'power3.in' }, t0 + 0.1).set(stepEls[i - 1], { autoAlpha: 0 }, t0 + 0.35)
+    tl.call(() => { $('#stepN').textContent = `${STEPS[i].n} / 0${STEPS.length}` }, null, t0 + 0.3)
+      .to(progEls[i], { width: 46, background: '#ff4b2b', duration: 0.4, ease: 'expo.out' }, t0 + 0.3)
+    if (i > 0) tl.to(progEls[i - 1], { width: 14, background: 'rgba(30,27,24,.55)', duration: 0.3 }, t0 + 0.3)
+    // 灯座、三个点跟着出现 / 消失
+    if (key === 'bulb') tl.to(base, { opacity: 1, duration: 0.2 }, t0 + 0.45).to(base, { opacity: 0, duration: 0.12 }, T[i + 1] + 0.05)
+    if (key === 'bubble') {
+      tl.to(dots3, { opacity: 1, duration: 0.15 }, t0 + 0.5)
+      dots3.querySelectorAll('circle').forEach((c, j) => tl.fromTo(c, { attr: { cy: -26 } }, { attr: { cy: -46 }, duration: 0.18, yoyo: true, repeat: 3, ease: 'sine.inOut', immediateRender: false }, t0 + 0.6 + j * 0.09))
+      tl.to(dots3, { opacity: 0, duration: 0.12 }, T[i + 1] + 0.05)
+    }
+    prevKey = key
+  })
+  tl.call(() => { $('#stepN').textContent = `01 / 0${STEPS.length}` }, null, 0.001)
+
+  // 5.5 定版：形状变回圆点，跳到标题末尾当句点；底部的标签收走、标题逐字升起
+  const TF = 5.5
+  tl.to(['#step', '#prog'], { opacity: 0, y: 20, duration: 0.35, ease: 'power2.in' }, TF)
+    .to('#shape', { morphSVG: SH.dot, duration: 0.45, ease: 'power3.inOut' }, TF)
+    .to(A, { bottom: 120, duration: 0.45, ease: 'power3.inOut' }, TF)
+    .to(A, { sy: 0.8, sx: 1.14, duration: 0.1 }, TF)
+    .to(A, { sy: 1, sx: 1, duration: 0.3 }, TF + 0.12)
+    .to(A, { orbit: 0, duration: 0.4 }, TF)
+    .to('#orbit', { attr: { rx: 0, ry: 0 }, duration: 0.5, ease: 'power3.in' }, TF)
+  // 跳过去：抛物线（x 线性，lift 先上后下），同时缩小到句点大小
+  const jump = { u: 0 }
+  tl.to(jump, {
+    u: 1, duration: 0.6, ease: 'power1.inOut', onUpdate: () => {
+      if (!slot) measureSlot()
+      const u = jump.u
+      A.x = CX + (slot[0] - CX) * u
+      const targetLift = FLOOR - (slot[1] + 35) // 句点底边和字的底边对齐
+      A.lift = targetLift * u + Math.sin(u * Math.PI) * 220
+      A.k = K0 + (0.29 - K0) * u
+      A.hide = u
+    }
+  }, TF + 0.15)
+    .to(A, { sy: 0.7, sx: 1.25, duration: 0.07 }, TF + 0.75)
+    .to(A, { sy: 1, sx: 1, duration: 0.5, ease: 'elastic.out(1, 0.4)' }, TF + 0.82)
+    .from('#title span', { yPercent: 60, opacity: 0, duration: 0.55, stagger: 0.05, ease: 'expo.out' }, TF + 0.2)
+    .from('#sub', { opacity: 0, y: 20, letterSpacing: '.6em', duration: 0.8, ease: 'power3.out' }, TF + 0.55)
+  // 整片镜头缓推
+  tl.fromTo('#cam', { scale: 1 }, { scale: 1.04, duration: TF, ease: 'sine.inOut', transformOrigin: '50% 60%' }, 0)
+    .to('#cam', { scale: 1, duration: 0.5, ease: 'power2.inOut' }, TF)
+
+  // ── 声音 ──
+  MG.sfx('thud', { at: 0.62, gain: -6 })
+  T.forEach((t0, i) => {
+    MG.sfx('whoosh-soft', { at: t0 + 0.2, gain: -14 })
+    MG.sfx('pop', { at: t0 + 0.35, gain: -10 })
+    MG.sfx('thud', { at: t0 + 0.66, gain: -8 - i })
+  })
+  MG.sfx('whoosh', { at: TF + 0.4, gain: -10 })
+  MG.sfx('ding', { at: TF + 0.75, gain: -8 })
+  MG.sfx('reveal', { at: TF + 0.3, gain: -12 })
+  if (P.music !== false) MG.music({ style: P.musicStyle || 'warm', gain: -4 })
+
+  MG.add(tl)
+</script>

@@ -1,0 +1,11 @@
+file,download_url,downloaded_at,bytes,sha256,license
+13384219.mp4,https://videos.pexels.com/video-files/13384219/13384219-hd_1920_1080_25fps.mp4,2026-12-22 23:34:23 +0800,10560886,422eb720ef3948d950ac11b21c7affc8ca1df5a59ee41f2ded80e1808cf6744d,Pexels License
+5837931.mp4,https://videos.pexels.com/video-files/5837931/5837931-hd_1920_1080_30fps.mp4,2026-12-22 23:34:18 +0800,3694138,69ca6beccc696969f4539b8f2d01c7626c9b45ed06f5be1ed9f6d25787020c6a,Pexels License
+6255800.mp4,https://videos.pexels.com/video-files/6255800/6255800-hd_1920_1080_24fps.mp4,2026-12-22 23:33:23 +0800,27989665,c4c2ac5e262630a77eb380a437aad7e3d003ee73218fe49b1868469930cc79af,Pexels License
+7587022.mp4,https://videos.pexels.com/video-files/7587022/7587022-hd_1920_1080_30fps.mp4,2026-12-22 23:33:11 +0800,9263506,edfd69daa0ea6c99c6b8fbf5ff0cc823ff8a0484fec6844acd14c038f2e3343c,Pexels License
+Horizons.mp3,https://www.scottbuckley.com.au/library/wp-content/uploads/2020/02/sb_horizons.mp3,2026-12-22 23:34:25 +0800,11738571,e61b3588333d284fab24411f3f7dcc495890235c49e465e33ceb072012df45c6,CC BY 4.0
+Inter-OFL.txt,https://raw.githubusercontent.com/google/fonts/main/ofl/inter/OFL.txt,2026-12-22 23:35:30 +0800,4377,5b9321a4298cfeb6b34354164a1c3afc3db114569984c502b9b35d988fd58c57,OFL-1.1
+Inter.ttf,"https://raw.githubusercontent.com/google/fonts/main/ofl/inter/Inter%5Bopsz,wght%5D.ttf",2026-12-22 23:35:36 +0800,876576,29160a80ff49ddcab2c97711247e08b1fab27a484a329ce8b813d820dc559031,OFL-1.1
+kokoro-int8-multi-lang-v1_1.tar.bz2,https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-int8-multi-lang-v1_1.tar.bz2,2026-12-22 23:36:13 +0800,147052523,259c9c8bc906d6078e4e0570421885dabb68b539c2f970fcbb890a58eeaf3e9c,Apache-2.0
+NotoSansSC-OFL.txt,https://raw.githubusercontent.com/google/fonts/main/ofl/notosanssc/OFL.txt,2026-12-22 23:35:30 +0800,4388,1c05c68c34f9708415aada51f17e1b0092d2cea709bf4a94cd38114f9e73d7d9,OFL-1.1
+NotoSansSC.ttf,https://raw.githubusercontent.com/google/fonts/main/ofl/notosanssc/NotoSansSC%5Bwght%5D.ttf,2026-12-22 23:35:52 +0800,17772300,a3041811a78c361b1de50f953c805e0244951c21c5bd412f7232ef0d899af0da,OFL-1.1

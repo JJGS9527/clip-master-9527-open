@@ -1,0 +1,125 @@
+<!--
+  示例：公式推导 · 一步步变形（3Blue1Brown 风格，1920×1080，11 秒）
+  技法：MGKit.math（MathJax 把 TeX 排成 SVG 字形）—— 第一步逐笔写出（先描边再填充）；之后每一步 M.transform：
+        两步之间相同的字符（x、a、b、=、分数线…）按先后顺序对齐、飞到新位置，消失的淡出、新出现的淡入（TransformMatchingTex）；
+        上方步骤说明换行淡入；\textcolor 给关键部分上色；最后一步画框 + 闪一下；背景细网格缓慢漂移
+  数据：MG.params = { title, steps: [{ tex, note }] }（tex 里反斜杠要写成 \\，\class{名字}{…} 可以标出部分给 f.part('名字') 用）
+-->
+<style>
+  body {
+    background: #0f1115;
+    color: #f2f2f2;
+    font-family: "Noto Sans SC", "Microsoft YaHei", sans-serif
+  }
+
+  .grid {
+    position: absolute;
+    inset: -60px;
+    background-image: linear-gradient(rgba(88, 196, 221, .07) 1px, transparent 1px), linear-gradient(90deg, rgba(88, 196, 221, .07) 1px, transparent 1px);
+    background-size: 60px 60px
+  }
+
+  #s {
+    position: absolute;
+    left: 0;
+    top: 0
+  }
+
+  .title {
+    position: absolute;
+    left: 110px;
+    top: 80px;
+    font-size: 40px;
+    font-weight: 800;
+    letter-spacing: .12em;
+    color: #58c4dd
+  }
+
+  .step {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 250px;
+    text-align: center;
+    font-size: 44px;
+    font-weight: 700;
+    color: #d9dde6
+  }
+
+  .step b {
+    color: #ffd23a;
+    margin-right: 18px;
+    font-family: "Bahnschrift", "Segoe UI", sans-serif
+  }
+
+  .dots {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 110px;
+    display: flex;
+    justify-content: center;
+    gap: 18px
+  }
+
+  .dots i {
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, .18);
+    display: block
+  }
+</style>
+<div class="grid" id="grid"></div>
+<svg id="s" width="1920" height="1080"></svg>
+<div class="title" id="title"></div>
+<div class="step" id="step"></div>
+<div class="dots" id="dots"></div>
+
+<script src="kb-mg://lib/gsap/dist/gsap.min.js"></script>
+<script src="kb-mg://lib/mg/kit/math.js"></script>
+<script src="kb-mg://lib/mathjax/es5/tex-svg-full.js"></script>
+<script>
+  const P = MG.params
+  const M = MGKit.math
+  const $ = (s) => document.querySelector(s)
+  const steps = P.steps || [
+    { tex: 'ax^2+bx+c=0', note: '一元二次方程（a ≠ 0）' },
+    { tex: 'x^2+\\frac{b}{a}x=-\\frac{c}{a}', note: '两边同除以 a，常数项移到右边' },
+    // 上色用 \textcolor{颜色}{内容}：MathJax 里 \color 是「开关」，会把后面整个组都染上
+    { tex: 'x^2+\\frac{b}{a}x+\\textcolor{#ffd23a}{\\frac{b^2}{4a^2}}=\\textcolor{#ffd23a}{\\frac{b^2}{4a^2}}-\\frac{c}{a}', note: '两边加上「一次项系数一半的平方」' },
+    { tex: '\\left(x+\\frac{b}{2a}\\right)^2=\\frac{b^2-4ac}{4a^2}', note: '左边正好是一个完全平方' },
+    { tex: 'x=\\frac{-b\\pm\\sqrt{b^2-4ac}}{2a}', note: '开平方，整理得到求根公式' }
+  ]
+  $('#title').textContent = P.title || '求根公式是怎么来的'
+  $('#dots').innerHTML = steps.map(() => '<i></i>').join('')
+  const dots = [...document.querySelectorAll('#dots i')]
+  const tl = gsap.timeline({ paused: true, defaults: { ease: 'power3.out' } })
+  tl.from('#title', { opacity: 0, x: -30, duration: 0.6 }, 0.1)
+  // 背景网格缓慢漂移（停留期也在动）
+  tl.to('#grid', { x: 60, y: 30, duration: MG.config.duration, ease: 'none' }, 0)
+
+  MG.delay((async () => {
+    // 所有步骤先排好、藏起来：同一个位置（屏幕中间）
+    const fs = []
+    for (const s of steps) fs.push(await M.tex('#s', s.tex, { size: 92, x: 960, y: 560, align: 'center', color: '#f2f2f2', hidden: true }))
+    const note = (i, at) => {
+      tl.call(() => ($('#step').innerHTML = `<b>${String(i + 1).padStart(2, '0')}</b>${steps[i].note}`), null, at)
+        .fromTo('#step', { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: 0.45, immediateRender: false }, at)
+        .to(dots[i], { background: '#ffd23a', scale: 1.3, duration: 0.3 }, at)
+    }
+    note(0, 0.4)
+    fs[0].write(tl, { at: 0.5, duration: 1.4 })
+    let t = 2.5
+    for (let i = 1; i < fs.length; i++) {
+      note(i, t - 0.1)
+      M.transform(tl, fs[i - 1], fs[i], { at: t, duration: 1.2 })
+      t += 2.0
+    }
+    // 最后一步：画框 + 闪一下
+    const last = fs[fs.length - 1]
+    last.box(tl, null, { at: t - 0.6, color: '#ffd23a', padding: 26, width: 4 })
+    last.flash(tl, null, { at: t - 0.1, color: '#ffd23a', scale: 1.08, duration: 0.7 })
+    MG.add(tl)
+  })())
+</script>

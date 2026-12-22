@@ -1,0 +1,166 @@
+<!--
+  示例：口播文案 · 金句卡（1920×1080，4.5 秒）
+  技法：和 copy-typewriter 同一套稿纸视觉；一张白卡片（细红边 + 软投影 + 左上角胶带）斜着落到纸上，
+        超大红色引号先砸下，金句按语义自动断成一到两行逐字浮现；荧光笔（半透明黄、两头斜切、边缘不齐）从左到右刷过重点词，
+        重点词随之变朱砂红；卡片右下角署名，最后一枚红色方印「金句」盖下（先放大再压实，印泥边缘做了不均匀的透明度）。
+  改法：文案走 MG.params（text 金句 / emphasis 荧光笔刷的词 / author 署名 / label 左上角标签 / stamp 印章两个字）；
+        句子长时自动换行、缩字号。
+  声音：卡片 whoosh-soft + thud、引号 pop、逐字 type、荧光笔 swipe、印章 stamp；配乐 warm（params.music = false 关掉）
+-->
+<style>
+  @font-face { font-family: 'CW Serif'; src: url('kb-mg://lib/mg/styles/_shared/fonts/noto-serif-sc-900.woff2') format('woff2'); font-weight: 900; }
+  @font-face { font-family: 'CW Sans'; src: url('kb-mg://lib/mg/styles/_shared/fonts/noto-sans-sc-700.woff2') format('woff2'); font-weight: 700; }
+  @font-face { font-family: 'CW Mono'; src: url('kb-mg://lib/mg/styles/_shared/fonts/ibm-plex-mono-500.woff2') format('woff2'); }
+  :root { --ink: #1f1c1a; --red: #d6402b; --pencil: #8a837a; }
+  #stage { position: absolute; inset: 0; overflow: hidden; background: #efe7d8; }
+  #cam { position: absolute; inset: 0; transform-origin: 50% 50%; }
+  #paper { position: absolute; inset: -60px; background: url('kb-mg://lib/mg/textures/paper.jpg') center / cover; filter: sepia(.18) saturate(.9) brightness(1.05); }
+  #grid { position: absolute; inset: 0; background-image: linear-gradient(rgba(214, 64, 43, .09) 2px, transparent 2px), linear-gradient(90deg, rgba(214, 64, 43, .09) 2px, transparent 2px); background-size: 68px 68px; }
+  #wash { position: absolute; inset: 0; background: radial-gradient(ellipse 78% 70% at 50% 46%, rgba(255, 251, 242, .55), rgba(255, 251, 242, 0) 62%, rgba(110, 80, 50, .22) 100%); }
+  .hd { position: absolute; left: 144px; top: 112px; display: flex; align-items: center; gap: 18px; white-space: nowrap; }
+  .pill { font: 700 28px/1 'CW Sans'; color: #fff; background: var(--red); padding: 11px 18px 12px; border-radius: 8px; }
+  .hd span { font: 500 22px/1 'CW Mono'; letter-spacing: .22em; color: var(--pencil); }
+  #card { position: absolute; left: 260px; top: 226px; width: 1400px; height: 620px; background: #fffdf8; border-radius: 6px;
+    box-shadow: 0 2px 0 rgba(31, 28, 26, .06), 0 30px 60px -20px rgba(70, 45, 20, .35), 0 8px 18px rgba(70, 45, 20, .12); }
+  #card::before { content: ''; position: absolute; inset: 22px; border: 2px solid rgba(214, 64, 43, .35); border-radius: 3px; }
+  #tape { position: absolute; left: -46px; top: -18px; width: 210px; height: 58px; background: rgba(236, 214, 160, .78); transform: rotate(-24deg);
+    box-shadow: 0 2px 4px rgba(70, 45, 20, .15); clip-path: polygon(0 8%, 4% 0, 8% 10%, 12% 0, 16% 8%, 100% 0, 96% 12%, 100% 24%, 97% 40%, 100% 58%, 96% 76%, 100% 92%, 94% 100%, 0 100%, 3% 82%, 0 64%, 4% 46%, 0 28%); }
+  #q { position: absolute; left: 64px; top: -6px; font: 900 260px/1 'CW Serif'; color: var(--red); }
+  #quote { position: absolute; left: 170px; right: 130px; top: 40px; bottom: 0; display: flex; flex-direction: column; justify-content: center; }
+  .ql { position: relative; white-space: nowrap; font-family: 'CW Serif'; font-weight: 900; color: var(--ink); line-height: 1.32; }
+  .ql span { position: relative; display: inline-block; z-index: 1; }
+  .ql span.e { transition: none; }
+  svg { position: absolute; left: 0; top: 0; overflow: visible; }
+  #by { position: absolute; right: 130px; bottom: 74px; display: flex; align-items: center; gap: 16px; font: 700 30px/1 'CW Sans'; color: var(--pencil); white-space: nowrap; }
+  #by::before { content: ''; width: 56px; height: 3px; background: var(--pencil); }
+  #by { right: 250px; }
+  #seal { left: 1196px; top: 418px; width: 150px; height: 150px; }
+  .foot { position: absolute; left: 144px; right: 144px; bottom: 82px; display: flex; justify-content: space-between; align-items: center; }
+  .foot > span { font: 500 20px/1 'CW Mono'; letter-spacing: .2em; color: var(--pencil); }
+  .steps { display: flex; gap: 34px; }
+  .steps span { display: flex; align-items: center; gap: 10px; font: 700 22px/1 'CW Sans'; letter-spacing: .08em; color: rgba(31, 28, 26, .34); white-space: nowrap; }
+  .steps span::before { content: ''; width: 10px; height: 10px; border-radius: 50%; background: currentColor; }
+  .steps span.on { color: var(--red); }
+</style>
+
+<div id="stage">
+  <div id="cam">
+    <div id="paper"></div>
+    <div id="grid"></div>
+    <div id="wash"></div>
+    <div class="hd"><div class="pill" id="label"></div><span>QUOTE · 可单独传播</span></div>
+    <div id="card">
+      <div id="q">“</div>
+      <svg id="hl" width="1400" height="620" viewBox="0 0 1400 620"></svg>
+      <div id="quote"></div>
+      <div id="by"></div>
+      <svg id="seal" viewBox="0 0 150 150"></svg>
+      <div id="tape"></div>
+    </div>
+  </div>
+  <div class="foot"><span>口播文案 · COPY</span><div class="steps"><span>写稿</span><span>钩子</span><span>润色</span><span class="on">金句</span></div></div>
+</div>
+
+<script src="kb-mg://lib/gsap/dist/gsap.min.js"></script>
+<script>
+  const P = MG.params
+  const D = MG.config.duration
+  const $ = (s) => document.querySelector(s)
+  const rand = MG.random(9)
+  const NS = 'http://www.w3.org/2000/svg'
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
+  $('#label').textContent = P.label || '金句'
+  $('#by').textContent = P.author || '本期金句'
+  const TEXT = String(P.text || '把复杂的事讲简单才是真本事')
+  const chars = [...TEXT]
+  let emp = String(P.emphasis || '')
+  let e0 = emp ? TEXT.indexOf(emp) : -1
+  const e1 = e0 >= 0 ? e0 + [...emp].length : -1
+  // 断行：一行放得下就一行；放不下在标点或中间附近断开（不把重点词拆开）
+  const MAXW = 1100
+  let lines = [[0, chars.length]]
+  let size = Math.min(150, Math.floor(MAXW / chars.length))
+  if (size < 104 && chars.length > 6) {
+    let best = Math.ceil(chars.length / 2), bestScore = 1e9
+    for (let k = 3; k <= chars.length - 3; k++) {
+      if (e0 >= 0 && k > e0 && k < e1) continue
+      const punct = /[，,。；;：:！!？?、]/.test(chars[k - 1]) ? -6 : 0
+      const sc = Math.abs(k - chars.length / 2) + punct + (/[的了是才就]/.test(chars[k]) ? -1.5 : 0)
+      if (sc < bestScore) { bestScore = sc; best = k }
+    }
+    lines = [[0, best], [best, chars.length]]
+    size = Math.min(132, Math.floor(MAXW / Math.max(best, chars.length - best)))
+  }
+  const quote = $('#quote')
+  const spans = []
+  lines.forEach(([a, b], li) => {
+    const l = document.createElement('div')
+    l.className = 'ql'
+    l.style.fontSize = size + 'px'
+    l.style.paddingLeft = li * Math.round(size * 0.6) + 'px'
+    for (let i = a; i < b; i++) { const s = document.createElement('span'); s.textContent = chars[i]; if (i >= e0 && i < e1) s.className = 'e'; l.appendChild(s); spans.push(s) }
+    quote.appendChild(l)
+  })
+  // 荧光笔：量好重点词所在的位置（布局在搭场景时量一次）
+  const hl = $('#hl')
+  let marker = null, mW = 0
+  const ES = spans.filter((s) => s.classList.contains('e'))
+  MG.delay(document.fonts.load(`900 ${size}px "CW Serif"`).then(() => {
+    if (!ES.length) return
+    const card = $('#card').getBoundingClientRect()
+    const r0 = ES[0].getBoundingClientRect(), r1 = ES[ES.length - 1].getBoundingClientRect()
+    const x0 = r0.left - card.left - 14, x1 = r1.right - card.left + 14, yc = r0.top - card.top + r0.height * 0.66, h = size * 0.46
+    const pts = []
+    for (let x = x0; x <= x1; x += 18) pts.push([x, yc - h / 2 + (rand() - 0.5) * 5 + (x - x0) * -0.012])
+    const bot = []
+    for (let x = x1; x >= x0; x -= 18) bot.push([x, yc + h / 2 + (rand() - 0.5) * 6 + (x - x0) * -0.012])
+    pts[0][0] += 14; bot[bot.length - 1][0] -= 6
+    const d = 'M' + pts.concat(bot).map((p) => p.map((v) => v.toFixed(1)).join(',')).join('L') + 'Z'
+    const clip = document.createElementNS(NS, 'clipPath'); clip.id = 'mclip'
+    const cr = document.createElementNS(NS, 'rect'); cr.setAttribute('x', x0 - 4); cr.setAttribute('y', 0); cr.setAttribute('height', 620); cr.setAttribute('width', 0)
+    clip.appendChild(cr); hl.appendChild(clip)
+    const g = document.createElementNS(NS, 'g'); g.setAttribute('clip-path', 'url(#mclip)'); hl.appendChild(g)
+    for (const [op, dy] of [[0.55, 0], [0.35, 4]]) { const p = document.createElementNS(NS, 'path'); p.setAttribute('d', d); p.setAttribute('fill', '#ffd84a'); p.setAttribute('opacity', op); p.setAttribute('transform', `translate(0,${dy})`); g.appendChild(p) }
+    marker = cr; mW = x1 - x0 + 10
+    buildTimeline()
+  }))
+
+  // 方印：四角略圆的方框 + 两个字，印泥透明度不均匀
+  const seal = $('#seal')
+  const STAMP = [...String(P.stamp || '金句')].slice(0, 2)
+  seal.innerHTML = `<defs><filter id="ink" x="-10%" y="-10%" width="120%" height="120%"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" seed="6" result="n"/><feColorMatrix in="n" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -1.1 1.42" result="m"/><feComposite in="SourceGraphic" in2="m" operator="in"/></filter></defs>
+    <g filter="url(#ink)"><rect x="8" y="8" width="134" height="134" rx="12" fill="none" stroke="#d6402b" stroke-width="9"/>
+    ${STAMP.map((c, i) => `<text x="75" y="${STAMP.length > 1 ? 70 + i * 56 : 98}" text-anchor="middle" font-family="CW Serif" font-weight="900" font-size="${STAMP.length > 1 ? 54 : 84}" fill="#d6402b">${esc(c)}</text>`).join('')}</g>`
+
+  const tl = gsap.timeline({ paused: true })
+  function buildTimeline() {
+    gsap.set(spans, { opacity: 0 })
+    gsap.set(['#seal', '#q'], { opacity: 0 })
+    tl.from('.hd > *', { opacity: 0, x: -24, duration: 0.45, stagger: 0.06, ease: 'expo.out' }, 0.05)
+      .from('.foot', { opacity: 0, duration: 0.5 }, 0.15)
+      .fromTo('#card', { y: -260, rotation: -7, opacity: 0, scale: 1.06 }, { y: 0, rotation: -1.2, opacity: 1, scale: 1, duration: 0.6, ease: 'power3.out' }, 0.1)
+      .from('#tape', { opacity: 0, scale: 1.4, duration: 0.25, ease: 'power2.out' }, 0.55)
+      .fromTo('#q', { opacity: 0, scale: 2.2, y: -40 }, { opacity: 1, scale: 1, y: 0, duration: 0.3, ease: 'power4.in', immediateRender: false }, 0.62)
+    const STEP = Math.min(0.07, 1.3 / spans.length)
+    spans.forEach((s, i) => tl.fromTo(s, { opacity: 0, y: 26, filter: 'blur(6px)' }, { opacity: 1, y: 0, filter: 'blur(0px)', duration: 0.36, ease: 'power3.out', immediateRender: false }, 0.92 + i * STEP))
+    const tq = 0.92 + spans.length * STEP + 0.2
+    if (marker) {
+      tl.to(marker, { attr: { width: mW }, duration: 0.5, ease: 'power2.inOut' }, tq)
+      ES.forEach((s, i) => tl.to(s, { color: '#d6402b', duration: 0.12 }, tq + 0.1 + (i / ES.length) * 0.36))
+    }
+    tl.from('#by', { opacity: 0, x: 20, duration: 0.4, ease: 'power3.out' }, tq + 0.35)
+      .fromTo('#seal', { opacity: 0, scale: 2.2, rotation: 14 }, { opacity: 0.95, scale: 1, rotation: -6, duration: 0.2, ease: 'power4.in', immediateRender: false }, tq + 0.75)
+      .fromTo('#card', { x: 0 }, { x: 6, duration: 0.05, yoyo: true, repeat: 3, ease: 'none', immediateRender: false }, tq + 0.95)
+      .fromTo('#cam', { scale: 1.0 }, { scale: 1.035, duration: D, ease: 'none' }, 0)
+      .to('#card', { rotation: -0.4, duration: D - 0.8, ease: 'sine.inOut' }, 0.8)
+    tl.to({}, { duration: 0.01 }, D - 0.01)
+    MG.sfx('whoosh-soft', { at: 0.1, gain: -12 })
+    MG.sfx('thud', { at: 0.62, gain: -12 })
+    MG.sfx('pop', { at: 0.9, gain: -10 })
+    spans.forEach((_, i) => { if (i % 2 === 0) MG.sfx('type', { at: 0.92 + i * STEP, gain: -17 }) })
+    MG.sfx('swipe', { at: tq, gain: -13 })
+    MG.sfx('stamp', { at: tq + 0.94, gain: -6 })
+    if (P.music !== false) MG.music({ style: P.musicStyle || 'warm', gain: -10 })
+  }
+  MG.add(tl)
+</script>

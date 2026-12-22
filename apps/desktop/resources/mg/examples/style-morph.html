@@ -1,0 +1,24 @@
+<!doctype html>
+<!--
+  改编自 mg-styles-15（MIT，Copyright (c) 2026 Vincentwei1021）demos/08-morph：形变动画 · morphe.「一形万象」。
+  已修改：资源路径换成本地库（kb-mg://lib/mg/styles/morph/）、去掉 importmap、内联脚本挪到同目录 inline-*.js、
+         字体换成随程序分发的 OFL / Apache 字体（HarmonyOS Sans / 阿里巴巴普惠体 / 阿里妈妈数黑体 / 资源圆体 → 思源黑体），主要文字改成参数。
+  模板：形变动画（1920×1080，10 秒，原片 30 fps）。每一帧都是原片的 renderAt(t)：排版、节奏、镜头、声音都是调好的成品，只换文字。
+  样子：一个形状连续形变讲完一天：墨滴→咖啡杯→太阳→落日→海鸥→纸飞机→定位针→爱心，每次变形都带着整屏色场换色，最后爱心分裂成 morphe 字标 + 「一形 · 万象」
+  改不了：morphe. 字标（字形轮廓是做死的）和全部形状
+  参数：captions 左下角七个章节词（正好 7 个，各 2 个字最好） / captionsEn 章节词旁边的英文（正好 7 项） / tagline 字标下面的标语（正好 4 个字，排成「一形 · 万象」） / taglineEn 标语下面的英文（最多 40 个字） / audio 原片声音：true 要（默认）/ false 不要 / 数字 = 音量 dB（如 -10，垫在旁白下面）
+  桥接：kb-mg://lib/mg/styles/_shared/bridge.js 把 window.renderAt(t) 接到 MG 运行时（MG.onRender + MG.delay），window.__ready 当准备完成。
+-->
+<html><head>
+<script src="kb-mg://lib/mg/styles/_shared/bridge.js" data-style="morph" data-size="1920x1080" data-seconds="10"></script><meta charset="utf-8">
+<link rel="stylesheet" href="kb-mg://lib/mg/styles/morph/fonts.css">
+<style>
+@font-face{font-family:'Outfit Morph';src:url('kb-mg://lib/mg/styles/_shared/fonts/outfit-600.woff2') format('woff2');font-weight:1 1000;font-display:block}
+html,body{margin:0;background:#000;overflow:hidden}
+canvas{display:block}
+</style></head>
+<body>
+<canvas id="c" width="1920" height="1080"></canvas>
+<svg id="svg" width="0" height="0" style="position:absolute;left:-10px;top:-10px"></svg>
+<script src="kb-mg://lib/mg/styles/morph/inline-0.js"></script>
+</body></html>

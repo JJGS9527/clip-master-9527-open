@@ -1,0 +1,179 @@
+<!--
+  改编自 HyperFrames（Apache-2.0，HeyGen）registry/components/halftone-dissolve/halftone-dissolve.html，
+  已修改：改成 MG 场景片段（本地 GSAP、MG.add、MG.params 代替 variables），两个 slot 换成我们自己设计的 A/B 全屏面板
+  （中文大标题 + 副标题 + 强调竖条，和 hf-iris-reveal 同一套 A/B 约定与参数名）；cqmin 改 px/vmin；
+  保留原版确定性网点溶解：固定 LCG 种子 0x4a17f03d 一次算出网点栅格与阈值表，每帧按 (表, 进度) 重画墨点画布 + 重建 B 的 clip-path，
+  由 MG.onFrame(t) 驱动（虚拟时钟确定性）；强调色墨点由小到大在栅格上弹出，随即各自开成一扇看向 B 的窗口，窗口合并后 B 完全取代 A。
+  可选 imageA / imageB：非空时才 MG.asset(名字) 当面板背景图（空则用纯色面板）。
+  模板：网点溶解揭示（1920×1080，3.5 秒，A→B 转场）
+  样子：A 面板上，一整片强调色网点由小到大弹出、每个点又开成一扇看向 B 的圆窗，窗口彼此吞并直到满色 B 面板完全盖过 A
+  参数：kickerA/titleA/subA 与 kickerB/titleB/subB 文案（空串 = 不要）/ bgA bgB 面板底色 / accent 墨点色 / textColor 文字色 /
+        dotSize small|medium|large 网点密度 / direction ltr|center|noise 溶解顺序 / dissolveAt 溶解时刻（秒）/
+        exit none|fade|up / imageA imageB 面板背景图素材名（空 = 用纯色）
+-->
+<style>
+  :root {
+    --accent: #71f5a7; --text: #f8fafc;
+    --bgA: #14171c; --bgB: #0f2a1e;
+    --sans: "Noto Sans SC", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --mono: "JetBrains Mono", Consolas, "Noto Sans SC", monospace;
+  }
+  #stage { position: absolute; inset: 0; overflow: hidden; background: var(--bgA); isolation: isolate; }
+  .panel { position: absolute; inset: 0; overflow: hidden; display: grid; place-items: center; }
+  .panel .bgimg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .panel .tint { position: absolute; inset: 0; }
+  .pA { background: var(--bgA); }
+  .pA .tint { background: linear-gradient(135deg, rgba(0,0,0,.15), rgba(0,0,0,.5)); }
+  /* B 必须不透明：开出的圆窗看向 B，B 透明会让墨点 / A 透出来，破坏「B 完全取代 A」 */
+  .pB { z-index: 2; background: var(--bgB); will-change: clip-path; }
+  .pB .tint { background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 22%, transparent), rgba(0,0,0,.45)); }
+  #ink { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; pointer-events: none; }
+  .content { position: relative; z-index: 1; text-align: center; padding: 0 10vw; max-width: 84vw; }
+  .kicker { font: 700 2.4vmin/1 var(--mono); letter-spacing: .28em; margin-bottom: 3vh; }
+  .pA .kicker { color: color-mix(in srgb, var(--text) 62%, transparent); }
+  .pB .kicker { color: var(--accent); }
+  .title { font: 800 8.4vmin/1.16 var(--sans); color: var(--text); letter-spacing: .01em; white-space: pre-line; }
+  .sub { margin-top: 3vh; font: 500 3.2vmin/1.5 var(--sans); color: color-mix(in srgb, var(--text) 80%, transparent); letter-spacing: .06em; white-space: pre-line; }
+  .kicker:empty, .title:empty, .sub:empty { display: none; }
+  #grain { position: absolute; inset: 0; z-index: 4; opacity: .05; mix-blend-mode: overlay; pointer-events: none; }
+</style>
+<div id="stage">
+  <section class="panel pA" id="panelA">
+    <div class="tint"></div>
+    <div class="content">
+      <div class="kicker" id="kA"></div>
+      <div class="title" id="tA"></div>
+      <div class="sub" id="sA"></div>
+    </div>
+  </section>
+  <canvas id="ink" aria-hidden="true"></canvas>
+  <section class="panel pB" id="panelB">
+    <div class="tint"></div>
+    <div class="content">
+      <div class="kicker" id="kB"></div>
+      <div class="title" id="tB"></div>
+      <div class="sub" id="sB"></div>
+    </div>
+  </section>
+  <svg id="grain" width="100%" height="100%">
+    <filter id="htd-gn"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" seed="8" /><feColorMatrix type="saturate" values="0" /></filter>
+    <rect width="100%" height="100%" filter="url(#htd-gn)" />
+  </svg>
+</div>
+<script src="kb-mg://lib/gsap/dist/gsap.min.js"></script>
+<script>
+  const P = MG.params
+  const { width: W, height: H, duration: D } = MG.config
+  const $ = (s) => document.querySelector(s)
+  const css = document.documentElement.style
+  const num = (v, d) => (Number.isFinite(Number(v)) && v !== '' && v !== null ? Number(v) : d)
+  const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v)
+  if (P.accent) css.setProperty('--accent', P.accent)
+  if (P.textColor) css.setProperty('--text', P.textColor)
+  if (P.bgA) css.setProperty('--bgA', P.bgA)
+  if (P.bgB) css.setProperty('--bgB', P.bgB)
+  $('#kA').textContent = P.kickerA ?? '旧版'
+  $('#tA').textContent = P.titleA ?? '模糊的\n旧印象'
+  $('#sA').textContent = P.subA ?? '一点点被打散'
+  $('#kB').textContent = P.kickerB ?? '新版'
+  $('#tB').textContent = P.titleB ?? '清晰的\n新面貌'
+  $('#sB').textContent = P.subB ?? '像网点重新聚合'
+  const setImg = (panelSel, name) => {
+    if (name && String(name).trim()) {
+      const url = MG.asset(String(name).trim())
+      if (url) { const img = document.createElement('img'); img.className = 'bgimg'; img.src = url; $(panelSel).insertBefore(img, $(panelSel).firstChild) }
+    }
+  }
+  setImg('#panelA', P.imageA)
+  setImg('#panelB', P.imageB)
+  const fit = (el, maxVmin, widthFrac) => {
+    if (!el.textContent) return
+    const min = Math.min(W, H); let px = (maxVmin / 100) * min; el.style.fontSize = px + 'px'
+    const limit = W * (widthFrac || 0.8)
+    for (let i = 0; i < 48 && el.scrollWidth > limit; i++) { px *= 0.96; el.style.fontSize = px + 'px' }
+  }
+  ;['#tA', '#tB'].forEach((s) => fit($(s), 8.4, 0.8))
+  ;['#sA', '#sB'].forEach((s) => fit($(s), 3.2, 0.8))
+  const dotSize = (P.dotSize === 'small' || P.dotSize === 'large') ? P.dotSize : 'medium'
+  const direction = (P.direction === 'center' || P.direction === 'noise') ? P.direction : 'ltr'
+  const exit = (P.exit === 'fade' || P.exit === 'up') ? P.exit : 'none'
+  // 时间包络：A 停留到 dissolveAt，溶解 DISSOLVE 秒，B 停留，可选 OUT
+  const OUT = exit === 'none' ? 0 : 0.45
+  const DISSOLVE = Math.min(1.4, Math.max(0.5, D - OUT - 0.6))
+  const maxAt = Math.max(0.2, D - DISSOLVE - OUT - 0.05)
+  const dissolveAt = Math.max(0.2, Math.min(maxAt, num(P.dissolveAt, 1.0)))
+  const OUT_START = D - OUT
+  // 画布 / clip 基准（一次定）
+  const sceneB = $('#panelB'), canvas = $('#ink')
+  canvas.width = W; canvas.height = H
+  const ctx = canvas.getContext('2d')
+  const probe = document.createElement('span')
+  probe.style.color = 'var(--accent)'
+  $('#stage').appendChild(probe)
+  const inkColor = getComputedStyle(probe).color || '#71f5a7'
+  probe.remove()
+  const pitches = { small: 1 / 46, medium: 1 / 30, large: 1 / 20 }
+  const cell = Math.max(8, W * pitches[dotSize])
+  const cols = Math.ceil(W / cell) + 2
+  const rowsN = Math.ceil(H / cell) + 1
+  const R_MAX = cell * 0.78
+  const dots = (function () {
+    let state = 0x4a17f03d
+    const next = () => { state = (Math.imul(1664525, state) + 1013904223) >>> 0; return state / 4294967296 }
+    const list = []
+    const maxDist = Math.hypot(W / 2, H / 2)
+    for (let r = 0; r < rowsN; r += 1) {
+      for (let c = 0; c < cols; c += 1) {
+        const x = (c + (r % 2 === 0 ? 0.25 : 0.75)) * cell
+        const y = (r + 0.5) * cell
+        let base
+        if (direction === 'center') base = Math.hypot(x - W / 2, y - H / 2) / maxDist
+        else if (direction === 'noise') base = next()
+        else base = x / W
+        const jitter = direction === 'noise' ? 0 : (next() - 0.5) * 0.22
+        const th = Math.max(0, Math.min(1, base + jitter))
+        list.push({ x, y, th: th * 0.62 })
+      }
+    }
+    return list
+  })()
+  const smooth = (v) => v * v * (3 - 2 * v)
+  const windowRadius = (dot, p) => R_MAX * smooth(clamp01((p - dot.th) / 0.38))
+  const inkRadius = (dot, p) => R_MAX * smooth(clamp01((p + 0.07 - dot.th) / 0.38))
+  let lastClip = null
+  const applyClip = (value) => { if (value !== lastClip) { sceneB.style.clipPath = value; lastClip = value } }
+  // 溶解进度 p：在 dissolveAt..dissolveAt+DISSOLVE 之间 0→1（power1.inOut）
+  const easeInOut1 = (v) => (v < 0.5 ? 2 * v * v : 1 - Math.pow(-2 * v + 2, 2) / 2)
+  const progAt = (t) => { const raw = clamp01((t - dissolveAt) / DISSOLVE); return easeInOut1(raw) }
+  const paint = (t) => {
+    const p = progAt(t)
+    ctx.clearRect(0, 0, canvas.width, canvas.height)
+    if (p >= 1) { applyClip('none'); return }
+    if (p <= 0) { applyClip('path("M 0 0 Z")'); return }
+    ctx.fillStyle = inkColor
+    const parts = []
+    for (const dot of dots) {
+      const ri = inkRadius(dot, p)
+      if (ri > 0.25) { ctx.beginPath(); ctx.arc(dot.x, dot.y, ri, 0, Math.PI * 2); ctx.fill() }
+      const rw = windowRadius(dot, p)
+      if (rw > 0.25) {
+        const x0 = (dot.x + rw).toFixed(2), xr = rw.toFixed(2), yy = dot.y.toFixed(2)
+        parts.push('M ' + x0 + ' ' + yy + ' A ' + xr + ' ' + xr + ' 0 1 0 ' + (dot.x - rw).toFixed(2) + ' ' + yy + ' A ' + xr + ' ' + xr + ' 0 1 0 ' + x0 + ' ' + yy + ' Z')
+      }
+    }
+    applyClip(parts.length ? 'path("' + parts.join(' ') + '")' : 'path("M 0 0 Z")')
+  }
+  gsap.set('#stage', { opacity: 1, y: 0 })
+  gsap.set('#panelB .content', { opacity: 0.001 })
+  const tl = gsap.timeline({ paused: true })
+  tl.to({}, { duration: D, ease: 'none' }, 0)
+  // B 内容随溶解淡入（溶解中段冒出来），停留期极缓上浮保持微动
+  tl.to('#panelB .content', { opacity: 1, duration: DISSOLVE * 0.5, ease: 'power2.out' }, dissolveAt + DISSOLVE * 0.42)
+  const holdStart = dissolveAt + DISSOLVE
+  if (OUT_START - holdStart > 0.3) tl.fromTo('#panelB .content', { y: '1vh' }, { y: '-0.8vh', duration: Math.max(0.3, OUT_START - holdStart - 0.05), ease: 'sine.inOut' }, holdStart)
+  if (exit === 'up') { tl.to('#stage', { y: '-4vh', opacity: 0, duration: OUT, ease: 'power2.in' }, OUT_START) }
+  else if (exit === 'fade') { tl.to('#stage', { opacity: 0, duration: OUT, ease: 'power2.in' }, OUT_START) }
+  paint(0)
+  MG.onFrame((t) => paint(t))
+  MG.add(tl)
+</script>

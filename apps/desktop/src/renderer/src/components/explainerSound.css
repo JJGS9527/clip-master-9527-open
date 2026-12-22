@@ -1,0 +1,18 @@
+.ex-sound { flex: 1; min-height: 0; overflow: auto; padding: 14px; color: var(--text, inherit); font-size: 13px }
+.ex-sound fieldset { border: none; min-inline-size: 0; padding: 0; margin: 0 }
+.ex-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(150px,100%),1fr)); gap: 10px; margin-bottom: 12px }
+.ex-sound label { display: grid; gap: 6px; min-width: 0 }
+.ex-sound :is(button,select) { color: inherit; background: color-mix(in srgb,currentColor 6%,transparent); font: inherit; padding: 6px 8px; border: 1px solid color-mix(in srgb,currentColor 16%,transparent); border-radius: 6px; min-width: 0; cursor: pointer }
+.ex-sound :is(select,input) { width: 100%; min-width: 0; accent-color: #709dff }
+.ex-sound option { color: CanvasText; background: Canvas }
+.ex-sound button:hover { border-color: #709dff }
+.ex-sound button:disabled { opacity: .55; cursor: default }
+.ex-sound .ex-main { color: #fff; background: #315fcb }
+.ex-sound p { margin: 6px 0 10px; opacity: .8; line-height: 1.55; overflow-wrap: anywhere }
+.ex-actions,.ex-one,.ex-meta { display: flex; gap: 8px; align-items: center; margin: 6px 0 }
+.ex-actions,.ex-meta { flex-wrap: wrap; justify-content: space-between }
+.ex-one > :is(span,select) { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+.ex-one button { flex: none }
+.ex-head { margin: 16px 0 8px; font-weight: 600 }
+.ex-point { border-top: 1px solid color-mix(in srgb,currentColor 12%,transparent); padding: 7px 0 }
+.ex-meta time { font-size: 12px; font-variant-numeric: tabular-nums; opacity: .75 }

@@ -1,0 +1,132 @@
+[
+  {
+    "file": "stream-mouth/stream-mouth.onnx",
+    "sha256": "99f91145573b452b6391ba562676c42bcc2b3c3ea5057115f3b71cb7e56b6ff3",
+    "bytes": 809452
+  },
+  {
+    "file": "face-sequence/articulation-v1.onnx",
+    "sha256": "183597fffb4b0f6a320220052256139bd0d7508f21389edf0df8eed2be0d783d",
+    "bytes": 872374
+  },
+  {
+    "file": "face-sequence/occlusion-v1.onnx",
+    "sha256": "3638ca6b6b07aea6859f0e32910d3555124af75ce0dd7b726729ad9c683f57c0",
+    "bytes": 601104
+  },
+  {
+    "file": "face-sequence/pixels-v1.onnx",
+    "sha256": "93242fd3f7d66fcff81588b4d14cfba5828af55edb7f895a686233495e196f19",
+    "bytes": 208694
+  },
+  {
+    "file": "face-sequence/reference-v1.onnx",
+    "sha256": "c92dde5e98741881c29d95cf05d176a3fcd6eecd84f2aa4d986d838ae967980c",
+    "bytes": 296503
+  },
+  {
+    "file": "face-sequence/reference-v2.onnx",
+    "sha256": "f551f3e2fb6728b46bc68bd07a1f8aef2ff95af34d11172b763bec0c9d8b9841",
+    "bytes": 296503
+  },
+  {
+    "file": "face-sequence/face-v1.npz",
+    "sha256": "ee904bd104290f34d153f212385ded783983d9584b0edafaf705b9b4c886eea8",
+    "bytes": 253800
+  },
+  {
+    "file": "face-sequence/parts-v1.npz",
+    "sha256": "a53deb023d3ff61d14a1c66430cf55a20479b46f5c2450de9f9562902a619eea",
+    "bytes": 249716
+  },
+  {
+    "file": "oral-hd/oral-hd-v1.npz",
+    "sha256": "b32a86ebb0aa2e439fdc043b562bea553cfd853364af1d901907ab9058881908",
+    "bytes": 204074
+  },
+  {
+    "file": "builtin/e7ae4c6419d7e2d314048b6051c8760e/oral-unet.onnx",
+    "sha256": "0da5f913f15d0d355e7ef9fc932585c09260f44cc5f4995325f39d5d69eee0c5",
+    "bytes": 908218
+  },
+  {
+    "file": "builtin/e7ae4c6419d7e2d314048b6051c8760e/lower-rgb.onnx",
+    "sha256": "700ce11834340acbdb53608d637eecd6ec4abb7bcf28a744f1441694ed622df2",
+    "bytes": 2504462
+  },
+  {
+    "file": "builtin/e7ae4c6419d7e2d314048b6051c8760e/speaker.kbactor",
+    "sha256": "1187b68550a5ba9a5f7fcc33dfd94a38cdd0cf519668b9f5ab074d38c0656a75",
+    "bytes": 622852
+  },
+  {
+    "file": "builtin/e7ae4c6419d7e2d314048b6051c8760e/mouth-reference.bin",
+    "sha256": "225106f23362521be48d672fed2fc4f76880564da150091a73f6163f1a302870",
+    "bytes": 1659464
+  },
+  {
+    "file": "builtin/e7ae4c6419d7e2d314048b6051c8760e/reference.onnx",
+    "sha256": "8ddf64a3698a71271792f5f00483d2c41e30087660e7d13561246f6f631a3a51",
+    "bytes": 297882
+  },
+  {
+    "file": "builtin/e7ae4c6419d7e2d314048b6051c8760e/profile.json",
+    "sha256": "24b2cb231813c9f02cbf83a5f4c85026ca4bfa718e01ce65d2e550527734e41a",
+    "bytes": 685
+  },
+  {
+    "file": "builtin/af14d71141b54ee19ec9738a8638010c/oral-unet.onnx",
+    "sha256": "3034225f75724d78411bef088dfa60ad456b943273690417f7c0b54a8cb306d8",
+    "bytes": 909952
+  },
+  {
+    "file": "builtin/af14d71141b54ee19ec9738a8638010c/lower-rgb.onnx",
+    "sha256": "d4401ffe2318e13ea0cfecd1c7fd2be15bcb15eafa9ea89ed5b3d75f629f9985",
+    "bytes": 2506585
+  },
+  {
+    "file": "builtin/af14d71141b54ee19ec9738a8638010c/speaker.kbactor",
+    "sha256": "48b95fcf30553bfd4fd3f6d9439ac4751fd2351b5b961d13579aac48e1ed1ee8",
+    "bytes": 622852
+  },
+  {
+    "file": "builtin/af14d71141b54ee19ec9738a8638010c/mouth-reference.bin",
+    "sha256": "8797d0873cc6c37201d6b34391fc7460d1c52e831eb7f46605c18b9f71637ab2",
+    "bytes": 1659464
+  },
+  {
+    "file": "builtin/af14d71141b54ee19ec9738a8638010c/profile.json",
+    "sha256": "8e6f211fe0e53f9a60c8a9d0f4d4f33b6a566ef638d8c7a07f4c0bb222cffe7d",
+    "bytes": 593
+  },
+  {
+    "file": "builtin/9a63b70a6f1948fe876db42b9a755f3d/oral-unet.onnx",
+    "sha256": "17a43f5c826ff1fcb506f63521cbd3538ce51967b246625c2bdb2cad2b1f8728",
+    "bytes": 908218
+  },
+  {
+    "file": "builtin/9a63b70a6f1948fe876db42b9a755f3d/lower-rgb.onnx",
+    "sha256": "53409d94c4642cd67f1996835c247af7f234c8f56d73aa7c6d5eaf2b2e6a3950",
+    "bytes": 2504462
+  },
+  {
+    "file": "builtin/9a63b70a6f1948fe876db42b9a755f3d/speaker.kbactor",
+    "sha256": "57a28cffadb81599055a96772d1b267ed0729f4b4e3f4bd206a5ae6a7872205d",
+    "bytes": 622852
+  },
+  {
+    "file": "builtin/9a63b70a6f1948fe876db42b9a755f3d/mouth-depth.bin",
+    "sha256": "2b827e255507ce22f83a7fee224db5e9dd550e2adc1a77bd602002d2299f929e",
+    "bytes": 1659464
+  },
+  {
+    "file": "builtin/9a63b70a6f1948fe876db42b9a755f3d/mouth-reference.bin",
+    "sha256": "2a2c1c79bef4e3248af7849f4ecd0c8fdf2ac3b09eb923da059c91076fadf450",
+    "bytes": 1659464
+  },
+  {
+    "file": "builtin/9a63b70a6f1948fe876db42b9a755f3d/profile.json",
+    "sha256": "7bac8092184536dd6cf2c630927b3303bfd761de2a831c4368670d6703d1c227",
+    "bytes": 601
+  }
+]

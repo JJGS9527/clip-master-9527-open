@@ -1,0 +1,229 @@
+<!--
+  示例：中国地图 · 各省数据分级设色 + 前三名「抬起来」（1920×1080，8 秒）
+  需要数据包：china（中国行政区划，含台湾省、南海诸岛；mg_data 下载，下载前先问用户）。没装时画面显示提示，不画中国地图。
+  技法：MGKit.geo.china() 读省级边界 → 'china' 投影（等积圆锥，国内全国地图常用）→ 按数值上色（d3 连续色阶）；
+        省份从西往东依次显色；前三名 lift（放大 + 投影，其余变暗）+ 数值计数；右下角南海诸岛小图（横版中国地图惯例）；
+        右侧排行条形图同步生长；图例色带；角标「示例数据 · 地图为示意」
+  数据：MG.params = { title, subtitle, unit, data: { 省名: 数值 }, top: 3 }
+  合规：国内发布的中国地图必须完整（含台湾、南海诸岛与九段线、藏南等），只用 china 数据包画；不要用世界地图里的「中国」代替
+-->
+<style>
+  body {
+    background: #0b1220;
+    color: #eef2f8;
+    font-family: "Noto Sans SC", "Microsoft YaHei", sans-serif
+  }
+
+  #bg {
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(80% 90% at 35% 55%, #15223b, #070b14 75%)
+  }
+
+  #map {
+    position: absolute;
+    left: 0;
+    top: 0
+  }
+
+  .panel {
+    position: absolute;
+    left: 1290px;
+    top: 110px;
+    width: 540px
+  }
+
+  .title {
+    font-size: 64px;
+    font-weight: 900;
+    line-height: 1.15
+  }
+
+  .sub {
+    margin-top: 14px;
+    font-size: 28px;
+    color: #9fb0cc
+  }
+
+  .rank {
+    margin-top: 44px;
+    display: flex;
+    flex-direction: column;
+    gap: 22px
+  }
+
+  .row {
+    display: grid;
+    grid-template-columns: 48px 110px 1fr;
+    align-items: center;
+    gap: 14px;
+    font-size: 30px
+  }
+
+  .row .no {
+    font: 800 30px "Bahnschrift", "Segoe UI", sans-serif;
+    color: #ffd23a
+  }
+
+  .row .bar {
+    position: relative;
+    height: 34px;
+    border-radius: 8px;
+    background: rgba(255, 255, 255, .06);
+    overflow: hidden
+  }
+
+  .row .bar i {
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    border-radius: 8px
+  }
+
+  .row .bar b {
+    position: absolute;
+    right: 10px;
+    top: 0;
+    line-height: 34px;
+    font: 700 24px "Bahnschrift", "Segoe UI", sans-serif;
+    font-variant-numeric: tabular-nums
+  }
+
+  .legend {
+    position: absolute;
+    left: 1290px;
+    top: 820px;
+    width: 460px
+  }
+
+  .legend .ramp {
+    height: 18px;
+    border-radius: 9px
+  }
+
+  .legend .ticks {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 10px;
+    font: 22px "Bahnschrift", "Segoe UI", sans-serif;
+    color: #9fb0cc
+  }
+
+  .note {
+    position: absolute;
+    left: 1290px;
+    top: 930px;
+    font-size: 20px;
+    color: #6f809e
+  }
+
+  .notice {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 40px;
+    color: #ffd23a;
+    text-align: center;
+    line-height: 1.6
+  }
+</style>
+<div id="bg"></div>
+<svg id="map" width="1300" height="1080"></svg>
+<div class="panel">
+  <div class="title" id="title"></div>
+  <div class="sub" id="sub"></div>
+  <div class="rank" id="rank"></div>
+</div>
+<div class="legend">
+  <div class="ramp" id="ramp"></div>
+  <div class="ticks" id="ticks"></div>
+</div>
+<div class="note" id="note"></div>
+
+<script src="kb-mg://lib/d3/dist/d3.min.js"></script>
+<script src="kb-mg://lib/topojson/dist/topojson-client.min.js"></script>
+<script src="kb-mg://lib/gsap/dist/gsap.min.js"></script>
+<script src="kb-mg://lib/mg/kit/geo.js"></script>
+<script>
+  const P = MG.params
+  const G = MGKit.geo
+  const $ = (s) => document.querySelector(s)
+  // 示例数据（万人，参考第七次全国人口普查，仅作演示）
+  const data = P.data || { 广东: 12601, 山东: 10153, 河南: 9937, 江苏: 8475, 四川: 8367, 河北: 7461, 湖南: 6644, 浙江: 6457, 安徽: 6103, 湖北: 5775, 广西: 5013, 云南: 4721, 江西: 4519, 辽宁: 4259, 福建: 4154, 陕西: 3953, 贵州: 3856, 山西: 3492, 重庆: 3205, 黑龙江: 3185, 新疆: 2585, 甘肃: 2502, 上海: 2487, 吉林: 2407, 内蒙古: 2405, 北京: 2189, 天津: 1387, 海南: 1008, 宁夏: 720, 青海: 592, 西藏: 365 }
+  const unit = P.unit || '万人'
+  const topN = P.top || 3
+  $('#title').textContent = P.title || '各省常住人口'
+  $('#sub').textContent = P.subtitle || `单位：${unit} · 颜色越亮人口越多`
+  $('#note').textContent = P.note || '示例数据，仅作演示 · 地图为示意图'
+  const tl = gsap.timeline({ paused: true, defaults: { ease: 'power3.out' } })
+  tl.from('.title', { opacity: 0, y: 30, duration: 0.7 }, 0.1).from('.sub', { opacity: 0, y: 16, duration: 0.5 }, 0.3)
+
+  MG.delay((async () => {
+    if (!G.has('china')) {
+      // 没有标准中国地图数据就不画（不能拿世界地图里的「中国」凑）
+      document.body.insertAdjacentHTML('beforeend', '<div class="notice">这个画面需要「中国行政区划」数据包<br>（mg_data 下载，征得用户同意后再装）</div>')
+      MG.warn('没装 china 数据包：中国地图没有画')
+      MG.add(tl)
+      return
+    }
+    const c = await G.china()
+    // 主图框住：除海南外的省份 + 海南岛本岛（南海诸岛放右下角小图，横版中国地图的惯例）
+    const hainanIsland = G.rewind({ type: 'Feature', geometry: { type: 'Polygon', coordinates: [[[108.5, 18.1], [108.5, 20.2], [111.1, 20.2], [111.1, 18.1], [108.5, 18.1]]] } })
+    const mainland = c.provinces.filter((f) => f.properties.short !== '海南').concat([hainanIsland])
+    // extent：主图只占左边这块，右下角空出来放南海诸岛小图（小图不能压住台湾和东南沿海）
+    const m = G.map('#map', { projection: 'china', fit: mainland, extent: [[50, 70], [1075, 1030]], width: 1300, height: 1080 })
+    const vals = Object.values(data)
+    const max = Math.max(...vals)
+    const min = Math.min(...vals)
+    // 暗场配色：深蓝 → 紫 → 橙红 → 金（别经过绿色，和蓝黄混出来的绿很脏）
+    const ramp = ['#1c2742', '#2e4a86', '#9a4a8a', '#f07b3f', '#ffd23a']
+    const color = d3.scaleSequential(d3.interpolateRgbBasis(ramp)).domain([min, max])
+    const valueOf = (f) => data[f.properties.short] ?? data[f.properties.name]
+    const nodes = m.features(c.provinces, (f) => ({ fill: '#1a2436', stroke: '#0b1220', 'stroke-width': 1.2, 'stroke-linejoin': 'round' }))
+    // 从西往东依次显色（按省中心经度排）
+    const order = c.provinces.map((f, i) => ({ i, x: (f.properties.center || d3.geoCentroid(f))[0] })).sort((a, b) => a.x - b.x)
+    order.forEach(({ i }, k) => {
+      const v = valueOf(c.provinces[i])
+      tl.to(nodes[i], { attr: { fill: v === undefined ? '#2a3244' : color(v) }, duration: 0.45, ease: 'power1.out' }, 0.5 + k * 0.045)
+    })
+    m.southSeaInset(c.southSea, c.provinces, { x: 1095, y: 780, w: 180, h: 250, fill: '#1a2436', stroke: '#3d4d6b', frame: '#3d4d6b', dash: '#8fa3c4' })
+    m.labels(c.provinces, { key: 'short', size: 17, fill: 'rgba(238,242,248,.72)', minArea: 1400 })
+    // 前 N 名：抬起来 + 数值
+    const ranked = c.provinces.filter((f) => valueOf(f) !== undefined).sort((a, b) => valueOf(b) - valueOf(a))
+    ranked.slice(0, topN).forEach((f, k) => {
+      const i = c.provinces.indexOf(f)
+      const at = 2.6 + k * 0.45
+      m.lift(tl, nodes[i], { at, scale: 1.12, dy: -14, dim: k === 0 ? 0.55 : null })
+      // 标签轮流放上 / 右 / 左，前几名挨得近时不叠在一起
+      const place = [{ dy: -50, anchor: 'middle' }, { dx: 46, dy: -8, anchor: 'start' }, { dx: -46, dy: -8, anchor: 'end' }][k % 3]
+      const lab = m.label(f.properties.center || d3.geoCentroid(f), `${f.properties.short} ${valueOf(f).toLocaleString('zh-CN')}`, Object.assign({ size: 32, fill: '#ffffff' }, place))
+      tl.from(lab, { opacity: 0, y: '+=16', duration: 0.4 }, at + 0.2)
+    })
+    // 右侧排行（前 5）
+    const top5 = ranked.slice(0, 5)
+    const rank = $('#rank')
+    top5.forEach((f, k) => {
+      const v = valueOf(f)
+      rank.insertAdjacentHTML('beforeend', `<div class="row"><span class="no">${String(k + 1).padStart(2, '0')}</span><span>${f.properties.short}</span><span class="bar"><i style="width:${(v / max) * 100}%;background:${color(v)}"></i><b>0</b></span></div>`)
+    })
+    const rows = [...rank.children]
+    rows.forEach((r, k) => {
+      const v = valueOf(top5[k])
+      const n = { v: 0 }
+      tl.from(r, { opacity: 0, x: 40, duration: 0.45 }, 1.8 + k * 0.12)
+        .from(r.querySelector('i'), { scaleX: 0, transformOrigin: '0 50%', duration: 0.9, ease: 'power2.out' }, 1.9 + k * 0.12)
+        .to(n, { v, duration: 0.9, ease: 'power2.out', onUpdate: () => (r.querySelector('b').textContent = Math.round(n.v).toLocaleString('zh-CN')) }, 1.9 + k * 0.12)
+    })
+    // 图例
+    $('#ramp').style.background = `linear-gradient(90deg, ${ramp.join(',')})`
+    $('#ticks').innerHTML = [min, (min + max) / 2, max].map((v) => `<span>${Math.round(v).toLocaleString('zh-CN')}</span>`).join('')
+    tl.from('.legend', { opacity: 0, y: 20, duration: 0.5 }, 1.6).from('#note', { opacity: 0, duration: 0.5 }, 1.9)
+    // 停留期：第一名的边缘呼吸
+    const first = nodes[c.provinces.indexOf(ranked[0])]
+    tl.to(first, { attr: { 'stroke-width': 4, stroke: '#ffffff' }, duration: 0.6, yoyo: true, repeat: 3, ease: 'sine.inOut' }, 4.6)
+    MG.add(tl)
+  })())
+</script>

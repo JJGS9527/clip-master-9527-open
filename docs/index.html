@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0b1016">
+<title>视频与交互演示 · 剪辑高手9527 开源版</title>
+<meta name="description" content="剪辑高手9527 开源版是一款 Windows 多轨视频剪辑与动画创作工具。观看 9 章实机介绍，试用人像对比，查找 TTS、3D、MCP 和实验功能。">
+<meta property="og:title" content="视频与交互演示 · 剪辑高手9527 开源版">
+<meta property="og:description" content="剪辑高手9527 开源版是一款 Windows 多轨视频剪辑与动画创作工具。观看 9 章实机介绍，试用人像对比，查找 TTS、3D、MCP 和实验功能。">
+<meta property="og:image" content="https://jjgs9527.github.io/clip-master-9527-open/media/poster.webp">
+<link rel="icon" href="media/icon.png">
+<link rel="stylesheet" href="style.css">
+<script defer src="home.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">跳到正文</a>
+<header><nav class="frame" aria-label="导航">
+  <a class="wordmark" href="./index.html"><img alt="" width="38" height="38" src="media/icon.png">剪辑高手<span>9527</span></a>
+  <div><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/docs/guide.md">窗口指南</a><a href="catalog.html">功能目录</a><a class="navrepo" href="https://github.com/JJGS9527/clip-master-9527-open">GitHub ↗</a></div>
+</nav></header>
+
+<main id="main" class="frame">
+  <section class="hero" aria-labelledby="tit">
+    <div class="eyebrow">CLIPMASTER 9527　/　WINDOWS　·　开源版</div>
+    <div class="titlebar">
+      <h1 id="tit">把海浪剪到<span>星空下。</span></h1>
+      <div class="actions">
+        <a class="primary" href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/docs/setup.md">从源码启动 ↗</a>
+        <a class="secondary" href="catalog.html">查功能与参数</a>
+      </div>
+    </div>
+    <p>跟着《潮汐与星河》走一遍多轨剪辑、配音、字幕、关键帧和 3D 合成，再用数字人试试美颜和变脸。</p>
+  </section>
+  <section class="theater" aria-label="开源版视频介绍">
+    <video id="film" controls playsinline preload="metadata" poster="media/poster.webp" width="1920" height="1080" aria-label="剪辑高手9527 开源版介绍，含中文解说和画面字幕">
+      <source src="media/tour.mp4" type="video/mp4">
+      <a href="https://raw.githubusercontent.com/JJGS9527/clip-master-9527-open/main/docs/media/tour.mp4">下载介绍片</a>
+    </video>
+    <div class="chapters">
+      <div class="chapterHeading"><h2>选一章播放</h2><span>02:34</span></div>
+      <ol id="chapters">
+        <li><button data-t="0"><time>00:00</time>潮汐与星河</button></li>
+        <li><button data-t="13.083"><time>00:13</time>导入、预览与多轨剪辑</button></li>
+        <li><button data-t="35.417"><time>00:35</time>关键帧、曲线与示波器</button></li>
+        <li><button data-t="50.75"><time>00:51</time>文字转语音与字幕</button></li>
+        <li><button data-t="78.583"><time>01:19</time>美颜、彩妆与趣味变脸</button></li>
+        <li><button data-t="96.625"><time>01:37</time>动效、手绘和 3D 合成</button></li>
+        <li><button data-t="115.167"><time>01:55</time>内置对话与 MCP</button></li>
+        <li><button data-t="127.875"><time>02:08</time>导出与可编辑工程</button></li>
+        <li><button data-t="147.25"><time>02:27</time>素材与制作署名</button></li>
+      </ol>
+    </div>
+  </section>
+  <div class="filmLinks"><span>1080p　·　中文解说　·　画面内含字幕</span>
+    <div><a href="media/tour.mp4" download>下载 MP4</a><a href="media/tour.zh-CN.srt" download>中文字幕</a><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/docs/media/SOURCES.md">素材来源 ↗</a></div>
+  </div>
+  <p id="videoError" hidden role="status">浏览器未能播放，试试<a href="https://raw.githubusercontent.com/JJGS9527/clip-master-9527-open/main/docs/media/tour.mp4">打开原始 MP4 文件</a>。</p>
+  <noscript>浏览器的播放控件可直接使用。开启 JavaScript 后可以分章跳转和切换示例。</noscript>
+
+  <section class="block" id="windows">
+    <div class="eyebrow">01　/　工作区</div>
+    <div class="titlebar">
+      <h2>一条时间线，多个视角</h2>
+      <a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/docs/guide.md">查看 21 个面板和其他窗口 ↗</a>
+    </div>
+    <p class="lead">从原片选区到最终交付，切换工作区看看每一步。点击截图可查看大图。</p>
+    <div class="chooser" id="shots" role="group" aria-label="选择工作区">
+      <button data-shot="editor" aria-pressed="true">时间轴</button>
+      <button data-shot="source">源预览</button>
+      <button data-shot="curve">关键帧曲线</button>
+      <button data-shot="scope">示波器</button>
+      <button data-shot="tts">配音</button>
+      <button data-shot="subtitles">字幕</button>
+      <button data-shot="music">AI 音乐</button>
+      <button data-shot="design">动效设计</button>
+      <button data-shot="hand">手绘</button>
+      <button data-shot="depth">3D 合成</button>
+      <button data-shot="canvas">AI 画布</button>
+      <button data-shot="export">导出</button>
+      <button data-shot="labs">实验功能</button>
+    </div>
+    <figure>
+      <a id="zoom" href="media/editor.webp" target="_blank" rel="noopener"><img id="shot" src="media/editor.webp" alt="多轨时间轴与预览" width="1920" height="1080" loading="lazy"></a>
+      <figcaption aria-live="polite"><div><b id="shotName">时间轴</b><span id="shotInfo">把海岸、暮色和夜空排成一条故事线，在上下轨添加片名、转场、配音和音乐。</span></div>
+        <a id="shotDoc" href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/docs/guide.md#timeline">操作指南 ↗</a>
+      </figcaption>
+    </figure>
+  </section>
+
+  <section class="block compare" id="face">
+    <div class="photo" id="photo">
+      <img alt="原始虚构数字人肖像" src="media/face-0.jpg" loading="lazy">
+      <img id="after" alt="软件美颜效果" src="media/face-1.jpg" loading="lazy">
+      <span class="leftTag">原图</span><span class="rightTag" id="faceTag">美颜</span>
+      <i aria-hidden="true"></i>
+      <input type="range" min="0" max="100" value="43" id="wipe" aria-label="左右拖动比较原图和效果，数值为原图显示比例">
+    </div>
+    <div>
+      <div class="eyebrow">02　/　人像实验室</div>
+      <h2>拖动分界线，对比五官与肤色</h2>
+      <p class="lead">把同一张虚构数字人肖像放进工程，在上方叠加人脸效果。下方五个选项取自软件实际预览。</p>
+      <div class="chooser" id="looks" role="group" aria-label="人像效果">
+        <button data-face="1" aria-pressed="true">美颜</button>
+        <button data-face="2">日常妆</button>
+        <button data-face="3">大眼大嘴</button>
+        <button data-face="4">歪嘴</button>
+        <button data-face="5">压扁</button>
+      </div>
+      <p id="faceInfo" aria-live="polite">03.5 秒　看鼻翼、眼下和脸侧的明暗，比较磨皮、美白、红润、瘦脸和大眼。</p>
+      <p class="lead">运行 <code>npm run demo</code> 生成示例，再用编辑器打开。趣味变脸会改变五官和脸型，不会替换人物身份。</p>
+      <a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/docs/reference/face.md">29 个人脸效果、参数与 7 种口型模式 ↗</a>
+    </div>
+  </section>
+
+  <section class="block" id="directory">
+    <div class="eyebrow">03　/　随手查</div>
+    <div class="titlebar">
+      <h2>查一个效果，或读一条工作流程</h2>
+      <a href="catalog.html">搜索全部 8,494 条记录 →</a>
+    </div>
+    <div class="reading">
+      <a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/docs/reference/voice.md"><span>声音　/　TTS ↗</span><b>从一句旁白做到逐词字幕</b><p>先选音色，再看模型与授权条件。分清本地合成、云端服务、转写和口型。</p></a>
+      <a href="catalog.html?kind=视频效果"><span>画面　/　参数 →</span><b>看默认值，查控制范围</b><p>按分类或编号查找动效、效果、贴纸和转场，展开检查颜色、强度与条件。</p></a>
+      <a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/docs/experiments.md"><span>实验功能　/　开关 ↗</span><b>先确认工作区，再接外部工具</b><p>了解 3D、手绘、录屏、直播、账号管理、Blender 和虚幻引擎的启动条件。</p></a>
+      <a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/docs/reference/mcp.md"><span>AI　/　MCP ↗</span><b>让 AI 检查当前工程</b><p>按工作流程查看 281 项工具和必要参数。先做只读检查，再决定要修改的片段。</p></a>
+      <a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/docs/skills.md"><span>对话　/　技能 ↗</span><b>把剪辑任务说清楚</b><p>浏览 53 项通用技能，给出素材、时长和交付要求，检查可继续编辑的结果。</p></a>
+      <a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/docs/reference/shortcuts.md"><span>键盘　/　操作 ↗</span><b>找到常用的编辑命令</b><p>查看默认按键、命令范围，以及留给自己分配的快捷操作。</p></a>
+    </div>
+    <p class="note">目录按 v0.1.3 的注册项统计，包含选项、模型、命令、隐藏和实验条目。实际可用范围取决于开关、插件、外部引擎和本机配置。</p>
+  </section>
+  <section class="block run">
+    <div>
+      <div class="eyebrow">04　/　亲手试试</div>
+      <h2>你的第一个工程</h2>
+      <p>准备好 Windows x64、Node.js 24、Git 和 .NET Framework 的 C# 编译器。按顺序运行示例命令，在「文件 → 打开工程」选择终端打印的路径。</p>
+      <p>想重剪片里的海岸和星空？<a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/examples/README.md">示例说明</a>列出了另需下载的 5 份原始素材。</p>
+      <a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/docs/setup.md">安装、模型与常见问题 ↗</a>
+    </div>
+    <pre><code>git clone https://github.com/JJGS9527/clip-master-9527-open.git ClipMasterOpen/source
+cd ClipMasterOpen/source
+npm ci
+npm run setup:ffmpeg
+npm run build
+npm run demo
+npm start</code></pre>
+  </section>
+</main>
+<footer><div class="frame">
+  <div><b>剪辑高手9527 开源版</b>　·　ClipMaster9527 Open　·　<a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/LICENSE">GPL-3.0-only</a></div>
+  <div><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/docs/media/SOURCES.md">视频、角色、声音和字体来源</a>　·　<a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/NOTICE.md">第三方许可</a></div>
+  <p>‘Horizons’ by <a href="https://www.scottbuckley.com.au/library/horizons/">Scott Buckley</a> - released under <a href="https://creativecommons.org/licenses/by/4.0/">CC-BY 4.0</a>. www.scottbuckley.com.au<br>
+  影像来自 Pexels 的 Polina、Postcard Pictures、Dom Le Roy、Video Fullness。影像已剪辑合成，音乐经截取、调音和混音处理。</p>
+</div></footer>
+</body>
+</html>

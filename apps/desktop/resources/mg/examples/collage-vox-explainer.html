@@ -1,0 +1,103 @@
+<!--
+  示例：Vox 式纸拼贴讲解（1920×1080，9 秒）
+  技法：MGKit.collage —— 纸底 + 纸纹颗粒、剪报标题（每行一条撕边纸条）、照片贴纸 + 胶带、模切爆炸贴纸、半调网点（12 fps 定格抖动）、
+        荧光笔划重点、翻页转场（撕边纸扫过全屏，盖满那一刻换第二拍）、勒索信标题、钉住的撕纸清单 + 百分比计数、删除线、印章砸下；
+        停留期所有纸片都在 12 fps 轻微抖动（手工拼贴的「活」感）
+  数据：MG.params = { theme, title1, title2, price, caption, items: [{ label, pct }], myth, truth, stamp, photo: '素材名' }
+        photo 填 write_mg_scene 的 assets 里声明的素材名；不给就画占位图。标题里 **词** = 强调色、==词== = 荧光笔划的词
+-->
+<style>
+  body {
+    margin: 0;
+    overflow: hidden;
+    background: #f2ecdf
+  }
+
+  .beat {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 1920px;
+    height: 1080px
+  }
+
+  .pct {
+    font-family: "Bahnschrift", "Oswald", "Impact", "Microsoft YaHei", sans-serif;
+    font-weight: 700;
+    margin-left: 18px
+  }
+</style>
+<div id="root"></div>
+
+<script src="kb-mg://lib/gsap/dist/gsap.min.js"></script>
+<script src="kb-mg://lib/mg/kit/collage.js"></script>
+<script>
+  const P = MG.params
+  const C = MGKit.collage
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
+  const th = C.use(P.theme || 'vox-paper')
+  const S = C.stage('#root')
+  const tl = gsap.timeline({ paused: true })
+  const beat1 = document.createElement('div')
+  const beat2 = document.createElement('div')
+  beat1.className = beat2.className = 'beat'
+  S.layer.append(beat1, beat2)
+  gsap.set(beat2, { opacity: 0 })
+
+  // ── 第 1 拍：钩子（0–3.5 s）──
+  const dots = C.halftone(beat1, { x: 430, y: 820, w: 980, h: 620, color: th.yellow, cell: 22, fade: 'radial', opacity: 1 })
+  tl.fromTo(dots.el, { opacity: 0 }, { opacity: 1, duration: 0.5, ease: C.stepped(0.5) }, 0)
+  const head = C.headline(beat1, `${P.title1 || '一杯 **30 块**的咖啡'}\n${P.title2 || '==钱==都去哪了？'}`, { x: 660, y: 440, size: 108 })
+  C.slam(tl, head.lines, { at: 0.3 })
+  const pic = C.photo(beat1, { x: 1430, y: 500, w: 500, h: 560, rotate: 4, tape: 'top', caption: P.caption || '门店拿铁 · 示意图', src: P.photo ? MG.asset(P.photo) : '' })
+  C.drop(tl, pic.el, { at: 0.95 })
+  const burst = C.sticker(beat1, { x: 1680, y: 250, text: P.price || '¥30', size: 240, rotate: 12 })
+  C.slam(tl, burst.el, { at: 1.55, level: 'max' })
+  C.highlight(tl, head.el.querySelectorAll('.c-mark'), { at: 2.2 })
+  C.boil([dots.el, pic.el, burst.el, ...head.lines], { px: 1, deg: 0.35 })
+
+  // ── 转场：撕边纸扫过全屏，盖满的那一刻换到第二拍 ──
+  const cover = C.pageSweep(tl, { at: 3.1, duration: 0.9, dir: 'left' })
+  tl.set(beat1, { opacity: 0 }, cover).set(beat2, { opacity: 1 }, cover)
+
+  // ── 第 2 拍：拆解（3.55–9 s）──
+  const title = C.ransom(beat2, P.truthTitle || '成本拆解', { x: 520, y: 200, size: 100 })
+  C.slam(tl, title.chars, { at: cover + 0.2, stagger: 0.07 })
+  const items = P.items || [
+    { label: '房租', pct: 35 },
+    { label: '人工', pct: 25 },
+    { label: '杂费 + 利润', pct: 30 },
+    { label: '咖啡豆', pct: 10 }
+  ]
+  const papers = items.map((it, i) => {
+    const last = i === items.length - 1
+    const p = C.paper(beat2, {
+      x: 540,
+      y: 390 + i * 150,
+      w: 660,
+      h: 116,
+      rotate: i % 2 ? 1.3 : -1.5,
+      color: last ? th.yellow : th.paper2,
+      align: 'left',
+      size: 52,
+      padding: 40,
+      html: `${esc(it.label)}<span class="pct">0%</span>`
+    })
+    C.pin(p.el, { x: 600, y: 12, color: i % 2 ? th.blue : th.red, size: 40 })
+    C.slide(tl, p.el, { at: cover + 0.55 + i * 0.18, from: 'left' })
+    const pct = p.face.querySelector('.pct')
+    const v = { n: 0 }
+    tl.to(v, { n: Number(it.pct) || 0, duration: 0.8, ease: 'power2.out', onUpdate: () => (pct.textContent = `${Math.round(v.n)}%`) }, cover + 0.75 + i * 0.18)
+    return p
+  })
+  const myth = C.paper(beat2, { x: 1400, y: 430, w: 640, h: 170, rotate: 2.2, edge: 'cut', size: 58, text: `你以为：~~${P.myth || '豆子最贵'}~~` })
+  C.slam(tl, myth.el, { at: cover + 1.45 })
+  C.strike(tl, myth.face.querySelectorAll('.c-cross'), { at: cover + 2.05 })
+  const truth = C.paper(beat2, { x: 1430, y: 680, w: 680, h: 190, rotate: -2, color: th.ink, textColor: th.paper2, size: 62, text: P.truth || '其实：**房租**才是大头' })
+  C.slam(tl, truth.el, { at: cover + 2.55 })
+  const st = C.stamp(beat2, { x: 1650, y: 880, text: P.stamp || '真相', sub: 'FACT CHECK', rotate: -14, size: 250 })
+  st.slam(tl, { at: cover + 3.25 })
+  C.boil([title.el, ...papers.map((p) => p.el), myth.el, truth.el], { px: 0.9, deg: 0.4 })
+
+  MG.add(tl)
+</script>

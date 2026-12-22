@@ -1,0 +1,546 @@
+<!--
+  示例：赛博 HUD / FUI 风格片 · 台风眼追踪锁定（1920×1080，7 秒）
+  技法：一张 canvas 每帧现画——d3 正交投影的海陆轮廓 + 经纬网（只画海陆轮廓，不画国界）、程序生成的螺旋云系纹理逆时针转、
+        雷达扫描扇面（锥形渐变）、四层刻度环反向转、阶梯式收拢的锁定框 + 旋转准星、锁定后青色 → 琥珀色整体换色、
+        72 小时预报路径虚线和不确定性圆、两侧遥测数字 / 回波波形 / 频谱 / 打字日志、底部经度刻度带；
+        半分辨率副本做模糊叠加当辉光，CSS 扫描线 + 暗角 + 故障抖动
+  改法：文案走 MG.params（system 系统名 / systemSub / target 目标名 / code 编号 / lockText 锁定字 / lockInfo / note 角注）；
+        storm 改风眼经纬度和预报路径，telemetry 改遥测数字，log 改日志；配色改 HUD_A / HUD_B
+  声音：开机 data、锁定框每收一步 click、锁定 hit + 警报 warning、坐标打字、路径 light-sweep；配乐 suspense（params.music = false 关掉）
+-->
+<style>
+  @font-face { font-family: 'HUD Mono'; src: url('kb-mg://lib/mg/styles/_shared/fonts/jetbrains-mono-500.woff2') format('woff2'); }
+  @font-face { font-family: 'HUD Num'; src: url('kb-mg://lib/mg/styles/_shared/fonts/rajdhani-700.woff2') format('woff2'); }
+  @font-face { font-family: 'HUD Sans'; src: url('kb-mg://lib/mg/styles/_shared/fonts/noto-sans-sc-500.woff2') format('woff2'); font-weight: 500; }
+  @font-face { font-family: 'HUD Sans'; src: url('kb-mg://lib/mg/styles/_shared/fonts/noto-sans-sc-900.woff2') format('woff2'); font-weight: 900; }
+
+  :root { --c: #38f0e6; --dim: rgba(56, 240, 230, .45); --warn: #ffb340; }
+  #stage { position: absolute; inset: 0; overflow: hidden; font-family: 'HUD Mono', 'HUD Sans', monospace; color: var(--c);
+    background: radial-gradient(ellipse 70% 75% at 50% 52%, #062226 0%, #031214 55%, #010506 100%); }
+  #dots { position: absolute; inset: 0; opacity: .5;
+    background-image: radial-gradient(circle, rgba(56, 240, 230, .16) 1.2px, transparent 1.6px); background-size: 24px 24px; background-position: 12px 12px;
+    -webkit-mask-image: radial-gradient(ellipse 60% 60% at 50% 50%, transparent 30%, #000 75%); }
+  canvas { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; }
+  #glow { filter: blur(7px) brightness(1.5); mix-blend-mode: screen; opacity: .9; }
+  #ui { position: absolute; inset: 0; }
+
+  .fr { position: absolute; width: 46px; height: 46px; border: 0 solid var(--c); opacity: .75; }
+  #top { position: absolute; left: 64px; right: 64px; top: 46px; height: 44px; display: flex; align-items: center; justify-content: space-between; }
+  #sys { display: flex; align-items: center; gap: 14px; }
+  #sys .logo { width: 30px; height: 30px; border: 2px solid var(--c); transform: rotate(45deg); position: relative; }
+  #sys .logo::after { content: ''; position: absolute; inset: 7px; background: var(--c); }
+  #sys b { font: 900 30px/1 'HUD Sans'; letter-spacing: .08em; color: #eafffd; text-shadow: 0 0 12px var(--c); }
+  #sys span { font: 500 20px/1 'HUD Sans'; color: var(--dim); letter-spacing: .12em; }
+  #status { position: absolute; left: 50%; top: 46px; transform: translateX(-50%); padding: 9px 36px; font-size: 20px; letter-spacing: .26em; color: #eafffd;
+    border: 1.5px solid var(--c); clip-path: polygon(14px 0, calc(100% - 14px) 0, 100% 50%, calc(100% - 14px) 100%, 14px 100%, 0 50%);
+    background: linear-gradient(90deg, rgba(56, 240, 230, 0), rgba(56, 240, 230, .16), rgba(56, 240, 230, 0)); white-space: nowrap; }
+  #status i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--c); margin-right: 14px; vertical-align: 1px; box-shadow: 0 0 10px var(--c); }
+  #utc { font-size: 20px; letter-spacing: .14em; color: #cffcf8; }
+  #utc em { font-style: normal; color: #ff5a4a; margin-right: 14px; }
+
+  .col { position: absolute; top: 132px; width: 368px; }
+  #left { left: 64px; }
+  #right { right: 64px; }
+  .panel { position: relative; margin-bottom: 24px; padding: 14px 0 0; border-top: 1.5px solid var(--dim); }
+  .panel::before { content: ''; position: absolute; left: 0; top: -1.5px; width: 64px; height: 4px; background: var(--c); }
+  .ph { display: flex; justify-content: space-between; font: 500 19px/1 'HUD Sans'; letter-spacing: .14em; color: var(--c); margin-bottom: 14px; }
+  .ph em { font: 500 18px/1 'HUD Mono'; font-style: normal; color: var(--dim); letter-spacing: .18em; }
+  .tname { font: 900 34px/1.15 'HUD Sans'; color: #f2fffe; letter-spacing: .04em; white-space: nowrap; text-shadow: 0 0 18px rgba(56, 240, 230, .45); }
+  .tcode { margin-top: 8px; font-size: 18px; letter-spacing: .24em; color: var(--dim); }
+  .row { display: grid; grid-template-columns: 100px 1fr 62px; align-items: baseline; margin: 6px 0 12px; }
+  .row label { font: 500 19px/1 'HUD Sans'; color: rgba(207, 252, 248, .72); letter-spacing: .08em; }
+  .row b { font: 700 46px/1 'HUD Num'; color: #f2fffe; text-align: right; padding-right: 10px; font-variant-numeric: tabular-nums; }
+  .row i { font-style: normal; font-size: 18px; color: var(--dim); }
+  .row .bar { grid-column: 1 / 4; height: 5px; margin-top: 8px; background: rgba(56, 240, 230, .12); position: relative; }
+  .row .bar s { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: var(--c); box-shadow: 0 0 8px var(--c); }
+  .lv { display: grid; grid-template-columns: repeat(6, 1fr); gap: 5px; }
+  .lv div { height: 30px; border: 1.5px solid var(--dim); }
+  .lv div.on { background: rgba(56, 240, 230, .32); border-color: var(--c); }
+  .lv div.hot { background: var(--warn); border-color: var(--warn); box-shadow: 0 0 14px var(--warn); }
+  .lvt { display: grid; grid-template-columns: repeat(6, 1fr); gap: 5px; margin-top: 8px; font: 500 18px/1 'HUD Sans'; color: var(--dim); text-align: center; }
+  .wv { height: 92px; position: relative; }
+  .wv span { position: absolute; right: 0; top: 0; font: 700 30px/1 'HUD Num'; color: #f2fffe; }
+  .wv label { position: absolute; left: 0; top: 4px; font: 500 18px/1 'HUD Sans'; color: rgba(207, 252, 248, .72); }
+  .spec { height: 96px; }
+  #log { font-size: 18px; line-height: 1.62; color: rgba(207, 252, 248, .8); white-space: nowrap; height: 236px; overflow: hidden; }
+  #log .w { color: var(--warn); }
+
+  #lockTag { position: absolute; left: 0; top: 0; opacity: 0; }
+  #lockTag .lead { position: absolute; left: 0; top: 0; width: 100px; height: 2px; background: var(--warn); transform-origin: 0 0; transform: rotate(132deg); box-shadow: 0 0 8px var(--warn); }
+  #lockTag .box { position: absolute; left: -458px; top: 74px; width: 392px; border: 2px solid var(--warn); background: rgba(20, 10, 0, .74); }
+  #lockTag .hd { display: flex; align-items: center; justify-content: space-between; padding: 10px 18px; background: var(--warn); color: #1a0d00; }
+  #lockTag .hd b { font: 900 40px/1 'HUD Sans'; letter-spacing: .08em; white-space: nowrap; }
+  #lockTag .hd em { font: 500 18px/1 'HUD Mono'; font-style: normal; letter-spacing: .1em; white-space: nowrap; }
+  #lockTag .bd { padding: 12px 18px 14px; font-size: 20px; letter-spacing: .08em; color: #ffe3b8; line-height: 1.6; }
+  #lockTag #coord { font: 700 30px/1.2 'HUD Num'; color: #fff; letter-spacing: .06em; }
+  #lockTag .stripe { height: 10px; background: repeating-linear-gradient(-45deg, var(--warn) 0 10px, transparent 10px 20px); opacity: .8; }
+
+  #note { position: absolute; left: 64px; bottom: 44px; font: 500 18px/1 'HUD Sans'; color: var(--dim); letter-spacing: .12em; }
+  #zoom { position: absolute; right: 64px; bottom: 44px; font-size: 18px; color: var(--dim); letter-spacing: .2em; }
+  #scan { position: absolute; inset: 0; background: repeating-linear-gradient(180deg, rgba(0, 0, 0, .18) 0 2px, rgba(0, 0, 0, 0) 2px 4px); }
+  #vig { position: absolute; inset: 0; background: radial-gradient(ellipse 75% 75% at 50% 50%, rgba(0, 0, 0, 0) 55%, rgba(0, 0, 0, .55) 100%); }
+  #flash { position: absolute; inset: 0; background: radial-gradient(circle at 50% 50%, rgba(255, 200, 120, .9), rgba(255, 150, 40, .25) 40%, rgba(255, 150, 40, 0) 70%); opacity: 0; mix-blend-mode: screen; }
+</style>
+
+<div id="stage">
+  <div id="dots"></div>
+  <canvas id="hud" width="1920" height="1080"></canvas>
+  <canvas id="glow" width="960" height="540"></canvas>
+  <div id="ui">
+    <div class="fr" style="left:30px;top:30px;border-width:2px 0 0 2px"></div>
+    <div class="fr" style="right:30px;top:30px;border-width:2px 2px 0 0"></div>
+    <div class="fr" style="left:30px;bottom:30px;border-width:0 0 2px 2px"></div>
+    <div class="fr" style="right:30px;bottom:30px;border-width:0 2px 2px 0"></div>
+    <div id="top">
+      <div id="sys"><div class="logo"></div><b id="sysName"></b><span id="sysSub"></span></div>
+      <div id="utc"><em>● REC</em><span id="utcT">UTC 08:42:17.00</span></div>
+    </div>
+    <div id="status"><i></i><span id="statusT">系统自检 · BOOT</span></div>
+
+    <div class="col" id="left">
+      <div class="panel">
+        <div class="ph"><span>01 目标</span><em>TARGET</em></div>
+        <div class="tname" id="tName"></div>
+        <div class="tcode" id="tCode"></div>
+      </div>
+      <div class="panel">
+        <div class="ph"><span>02 实测</span><em>TELEMETRY</em></div>
+        <div class="row"><label>中心风速</label><b id="v0">0.0</b><i>m/s</i><div class="bar"><s id="b0"></s></div></div>
+        <div class="row"><label>中心气压</label><b id="v1">0</b><i>hPa</i><div class="bar"><s id="b1"></s></div></div>
+        <div class="row"><label>移动速度</label><b id="v2">0</b><i>km/h</i><div class="bar"><s id="b2"></s></div></div>
+        <div class="row"><label>七级风圈</label><b id="v3">0</b><i>km</i><div class="bar"><s id="b3"></s></div></div>
+      </div>
+      <div class="panel">
+        <div class="ph"><span>03 等级</span><em>CATEGORY</em></div>
+        <div class="lv"><div></div><div></div><div></div><div></div><div></div><div></div></div>
+        <div class="lvt"><span>热低</span><span>热风</span><span>强热</span><span>台风</span><span>强台</span><span>超强</span></div>
+      </div>
+    </div>
+
+    <div class="col" id="right">
+      <div class="panel">
+        <div class="ph"><span>04 回波</span><em>SIGNAL</em></div>
+        <div class="wv"><label>回波强度 dBZ</label><span id="w0">0</span></div>
+        <div class="wv"><label>云顶温度 °C</label><span id="w1">0</span></div>
+      </div>
+      <div class="panel">
+        <div class="ph"><span>05 频谱</span><em>SPECTRUM</em></div>
+        <div class="spec"></div>
+      </div>
+      <div class="panel">
+        <div class="ph"><span>06 日志</span><em>LOG</em></div>
+        <div id="log"></div>
+      </div>
+    </div>
+
+    <div id="lockTag">
+      <div class="lead"></div>
+      <div class="box">
+        <div class="hd"><b id="lockT"></b><em>EYE LOCKED</em></div>
+        <div class="bd"><div id="coord"></div><div id="conf"></div></div>
+        <div class="stripe"></div>
+      </div>
+    </div>
+    <div id="note"></div>
+    <div id="zoom">ZOOM ×1.0</div>
+  </div>
+  <div id="scan"></div>
+  <div id="vig"></div>
+  <div id="flash"></div>
+</div>
+
+<script src="kb-mg://lib/d3/dist/d3.min.js"></script>
+<script src="kb-mg://lib/topojson/dist/topojson-client.min.js"></script>
+<script src="kb-mg://lib/gsap/dist/gsap.min.js"></script>
+<script src="kb-mg://lib/mg/kit/geo.js"></script>
+<script>
+  const P = MG.params
+  const W = MG.config.width, H = MG.config.height, D = MG.config.duration, FPS = MG.config.fps
+  const $ = (s) => document.querySelector(s)
+  const HUD_A = [56, 240, 230], HUD_B = [255, 179, 64]
+
+  // ── 文案 ──
+  $('#sysName').textContent = P.system || '风眼-07'
+  $('#sysSub').textContent = P.systemSub || '海洋气象追踪系统'
+  $('#tName').textContent = P.target || '第 14 号 · 超强台风'
+  $('#tCode').textContent = (P.code || 'TY-2614') + ' · WPAC'
+  $('#lockT').textContent = P.lockText || '风眼锁定'
+  $('#note').textContent = P.note || '示意数据 · 非真实气象信息'
+
+  // 风眼位置和预报路径（经度, 纬度）；遥测目标值（风速 m/s、气压 hPa、移速 km/h、风圈 km）
+  const STORM = P.storm || { eye: [127.8, 21.6], track: [[127.8, 21.6], [124.9, 24.2], [123.1, 27.1], [122.4, 30.2]], labels: ['24h', '48h', '72h'] }
+  const TELE = P.telemetry || [62, 915, 18, 380]
+  const LOG = P.log || [
+    [0.25, '> 系统自检 ........... OK'], [0.55, '> 卫星链路 HY-2C ..... OK'], [0.95, '> 红外通道 IR-4 已接入'], [1.5, '> 检测到强对流云系'],
+    [2.1, '> 螺旋云带 4 条 · 结构完整'], [2.7, '> 估算风眼直径 28 km'], [3.35, '> 开始锁定风眼 ...'], [4.12, '> 锁定完成 · 置信度 99.2%', 1],
+    [4.7, '> 生成 72 小时路径预报'], [5.5, '> 已推送至预警中心', 1]
+  ]
+
+  const cv = $('#hud'), ctx = cv.getContext('2d')
+  const gctx = $('#glow').getContext('2d')
+  const CX = 960, CY = 556, RD = 344
+  let land = null
+  MG.delay((async () => { const w = await MGKit.geo.world('50m'); land = w.land })())
+  const proj = d3.geoOrthographic().clipAngle(90).translate([CX, CY]).precision(0.4)
+  const path = d3.geoPath(proj, ctx)
+  const grat = d3.geoGraticule().step([5, 5])()
+
+  // 螺旋云系纹理：一次画好，每帧转着贴
+  const storm = (() => {
+    const S = 760, c = document.createElement('canvas'); c.width = c.height = S
+    const x = c.getContext('2d'), r = MG.random(23)
+    x.translate(S / 2, S / 2)
+    x.globalCompositeOperation = 'lighter'
+    const blob = (px, py, rad, a) => {
+      const g = x.createRadialGradient(px, py, 0, px, py, rad)
+      g.addColorStop(0, 'rgba(205,252,255,' + a + ')'); g.addColorStop(1, 'rgba(205,252,255,0)')
+      x.fillStyle = g; x.beginPath(); x.arc(px, py, rad, 0, Math.PI * 2); x.fill()
+    }
+    // 四条螺旋云带：越往外越稀、越宽散
+    for (let arm = 0; arm < 4; arm++) {
+      const a0 = arm * Math.PI / 2 + r() * 0.4
+      for (let i = 0; i < 1100; i++) {
+        const u = Math.pow(r(), 0.85)
+        const rad = 34 + u * 330
+        const th = a0 - Math.log(rad / 34) * 2.2 + (r() - 0.5) * (0.28 + u * 0.35)
+        const spread = (r() - 0.5) * (10 + u * 26)
+        blob(Math.cos(th) * (rad + spread), Math.sin(th) * (rad + spread), 7 + (1 - u) * 16 + r() * 10, (0.035 + (1 - u) * 0.07) * (0.4 + r()))
+      }
+    }
+    // 中心密蔽云区
+    for (let i = 0; i < 700; i++) {
+      const th = r() * Math.PI * 2, rad = 26 + Math.pow(r(), 1.6) * 80
+      blob(Math.cos(th) * rad, Math.sin(th) * rad, 10 + r() * 14, 0.06 + r() * 0.05)
+    }
+    // 掏出风眼 + 一圈亮的眼墙
+    x.globalCompositeOperation = 'destination-out'
+    const e = x.createRadialGradient(0, 0, 0, 0, 0, 30)
+    e.addColorStop(0, 'rgba(0,0,0,1)'); e.addColorStop(0.55, 'rgba(0,0,0,.95)'); e.addColorStop(1, 'rgba(0,0,0,0)')
+    x.fillStyle = e; x.beginPath(); x.arc(0, 0, 30, 0, Math.PI * 2); x.fill()
+    x.globalCompositeOperation = 'lighter'
+    x.strokeStyle = 'rgba(235,255,255,.55)'; x.lineWidth = 5
+    x.beginPath(); x.arc(0, 0, 25, 0, Math.PI * 2); x.stroke()
+    return c
+  })()
+
+  // ── 状态（GSAP 推，onFrame 画）──
+  const S = { boot: 0, map: 0, sweep: 0, scale: 640, lon: 123.5, lat: 25.5, box: 1, boxA: 0, lock: 0, ring: 0, track: 0, warn: 0, jx: 0, tele: 0, hold: 0 }
+  const mix = (a, b, k) => a.map((v, i) => Math.round(v + (b[i] - v) * k))
+  const rgba = (c, a) => 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',' + a + ')'
+  const sstep = (a, b, t) => { const u = Math.min(1, Math.max(0, (t - a) / (b - a))); return u * u * (3 - 2 * u) }
+
+  // 波形 / 频谱画在 canvas 上，位置按 DOM 面板量（字体到了再量）
+  let specBox = null, wvBoxes = null
+  MG.delay(document.fonts.ready.then(() => {
+    const sr = $('.spec').getBoundingClientRect()
+    specBox = [sr.left, sr.top, sr.width, sr.height]
+    wvBoxes = [...document.querySelectorAll('.wv')].map((el) => { const b = el.getBoundingClientRect(); return [b.left, b.top + 32, b.width, b.height - 36] })
+  }))
+
+  function ringTicks(r0, len, n, major, col) {
+    ctx.strokeStyle = col
+    ctx.beginPath()
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2 - Math.PI / 2
+      const L = i % major === 0 ? len * 2.2 : len
+      ctx.moveTo(CX + Math.cos(a) * r0, CY + Math.sin(a) * r0)
+      ctx.lineTo(CX + Math.cos(a) * (r0 + L), CY + Math.sin(a) * (r0 + L))
+    }
+    ctx.stroke()
+  }
+
+  MG.onFrame((t, f) => {
+    const C = mix(HUD_A, HUD_B, S.warn)
+    document.documentElement.style.setProperty('--c', 'rgb(' + C.join(',') + ')')
+    document.documentElement.style.setProperty('--dim', rgba(C, 0.45))
+    ctx.clearRect(0, 0, W, H)
+    ctx.lineCap = 'round'
+
+    // ── 视场里的地图 ──
+    proj.rotate([-S.lon, -S.lat]).scale(S.scale)
+    const eye = proj(STORM.eye) || [CX, CY]
+    ctx.save()
+    ctx.beginPath(); ctx.arc(CX, CY, RD, 0, Math.PI * 2); ctx.clip()
+    const bg = ctx.createRadialGradient(CX, CY, 0, CX, CY, RD)
+    bg.addColorStop(0, 'rgba(6,46,50,.85)'); bg.addColorStop(1, 'rgba(2,16,18,.9)')
+    ctx.fillStyle = bg; ctx.fillRect(CX - RD, CY - RD, RD * 2, RD * 2)
+    if (S.map > 0) {
+      // 自上而下扫出来
+      const revealY = CY - RD + RD * 2 * Math.min(1, S.map)
+      ctx.save()
+      ctx.beginPath(); ctx.rect(CX - RD, CY - RD, RD * 2, revealY - (CY - RD)); ctx.clip()
+      ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(56,240,230,.13)'
+      ctx.beginPath(); path(grat); ctx.stroke()
+      if (land) {
+        ctx.beginPath(); path(land)
+        ctx.fillStyle = 'rgba(30,120,118,.26)'; ctx.fill()
+        ctx.lineWidth = 1.6; ctx.strokeStyle = 'rgba(80,250,240,.85)'; ctx.stroke()
+      }
+      // 云系：外层慢转、内层快转（北半球逆时针）
+      const k = (S.scale * 0.125) / 330
+      ctx.globalCompositeOperation = 'lighter'
+      for (const [rot, sc, a] of [[-t * 0.32, 1, 0.95], [-t * 0.62 + 1.1, 0.62, 0.55]]) {
+        ctx.save(); ctx.translate(eye[0], eye[1]); ctx.rotate(rot); ctx.scale(k * sc, k * sc); ctx.globalAlpha = a
+        ctx.drawImage(storm, -380, -380); ctx.restore()
+      }
+      ctx.globalAlpha = 1
+      ctx.globalCompositeOperation = 'source-over'
+      ctx.restore()
+      if (S.map < 1) {
+        ctx.fillStyle = 'rgba(180,255,250,.9)'; ctx.fillRect(CX - RD, revealY - 2, RD * 2, 3)
+        ctx.fillStyle = 'rgba(56,240,230,.12)'; ctx.fillRect(CX - RD, revealY - 40, RD * 2, 40)
+      }
+    }
+    // 雷达扫描扇面
+    if (S.sweep > 0) {
+      const ang = t * 2.4
+      const cg = ctx.createConicGradient(ang, CX, CY)
+      cg.addColorStop(0, rgba(C, 0)); cg.addColorStop(0.82, rgba(C, 0)); cg.addColorStop(0.995, rgba(C, 0.3 * S.sweep)); cg.addColorStop(1, rgba(C, 0))
+      ctx.fillStyle = cg; ctx.fillRect(CX - RD, CY - RD, RD * 2, RD * 2)
+      ctx.strokeStyle = rgba(C, 0.8 * S.sweep); ctx.lineWidth = 2
+      ctx.beginPath(); ctx.moveTo(CX, CY); ctx.lineTo(CX + Math.cos(ang) * RD, CY + Math.sin(ang) * RD); ctx.stroke()
+    }
+    // 预报路径：虚线一段段画出来 + 不确定性圆
+    if (S.track > 0) {
+      const pts = STORM.track.map((p) => proj(p))
+      const segs = pts.length - 1, prog = S.track * segs
+      ctx.setLineDash([10, 9]); ctx.lineDashOffset = -t * 30
+      ctx.strokeStyle = rgba(HUD_B, 0.95); ctx.lineWidth = 3
+      ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1])
+      for (let i = 1; i <= segs; i++) {
+        const u = Math.min(1, Math.max(0, prog - (i - 1)))
+        if (u <= 0) break
+        ctx.lineTo(pts[i - 1][0] + (pts[i][0] - pts[i - 1][0]) * u, pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * u)
+      }
+      ctx.stroke(); ctx.setLineDash([])
+      for (let i = 1; i <= segs; i++) {
+        const u = Math.min(1, Math.max(0, prog - (i - 1) - 0.6) / 0.4)
+        if (u <= 0) continue
+        const rr = (S.scale * (0.006 + i * 0.0085)) * (0.6 + 0.4 * u)
+        ctx.fillStyle = rgba(HUD_B, 0.1 * u); ctx.strokeStyle = rgba(HUD_B, 0.7 * u); ctx.lineWidth = 1.5
+        ctx.beginPath(); ctx.arc(pts[i][0], pts[i][1], rr, 0, Math.PI * 2); ctx.fill(); ctx.stroke()
+        ctx.fillStyle = rgba(HUD_B, u); ctx.beginPath(); ctx.arc(pts[i][0], pts[i][1], 6, 0, Math.PI * 2); ctx.fill()
+        ctx.font = '700 26px "HUD Num"'; ctx.fillStyle = 'rgba(255,236,200,' + u + ')'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'
+        ctx.fillText(STORM.labels[i - 1] || '', pts[i][0] + rr * 0.72 + 8, pts[i][1] - rr * 0.55)
+      }
+    }
+    ctx.restore()
+
+    // ── 刻度环（从里到外）──
+    const B = S.boot
+    ctx.lineWidth = 2
+    ctx.strokeStyle = rgba(C, 0.9)
+    ctx.beginPath(); ctx.arc(CX, CY, RD, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, B * 1.4)); ctx.stroke()
+    ctx.lineWidth = 1.2
+    ringTicks(RD + 10, 7, 120, 10, rgba(C, 0.55 * Math.min(1, B * 2)))
+    ctx.font = '500 17px "HUD Mono"'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
+    ctx.fillStyle = rgba(C, 0.78 * sstep(0.3, 0.7, B))
+    for (let d = 0; d < 360; d += 30) {
+      const a = (d / 180) * Math.PI - Math.PI / 2
+      ctx.fillText(String(d).padStart(3, '0'), CX + Math.cos(a) * (RD + 46), CY + Math.sin(a) * (RD + 46))
+    }
+    // 分段粗环：顺时针慢转
+    ctx.lineWidth = 6; ctx.strokeStyle = rgba(C, 0.85)
+    const rot1 = t * 0.22
+    for (const [s0, len] of [[0.05, 0.62], [0.9, 0.3], [1.45, 0.95], [2.65, 0.4], [3.3, 0.8], [4.4, 1.1], [5.7, 0.35]]) {
+      const L = len * sstep(0.2, 0.9, B)
+      ctx.beginPath(); ctx.arc(CX, CY, RD + 72, s0 + rot1, s0 + rot1 + L); ctx.stroke()
+    }
+    // 细虚线环：逆时针
+    ctx.lineWidth = 1.4; ctx.setLineDash([3, 9]); ctx.lineDashOffset = t * 40
+    ctx.strokeStyle = rgba(C, 0.6 * B)
+    ctx.beginPath(); ctx.arc(CX, CY, RD + 90, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([])
+    // 左右两段弧形表
+    ctx.lineWidth = 10
+    for (const [c0, val, hot] of [[Math.PI * 0.8, 0.35 + S.tele * 0.55, 0], [Math.PI * 0.2, 0.25 + S.lock * 0.7, 1]]) {
+      const span = Math.PI * 0.4
+      ctx.strokeStyle = rgba(C, 0.14 * B)
+      ctx.beginPath(); ctx.arc(CX, CY, RD + 114, c0 - span / 2, c0 + span / 2); ctx.stroke()
+      ctx.strokeStyle = rgba(hot && S.lock > 0.5 ? HUD_B : C, 0.85 * B)
+      ctx.beginPath(); ctx.arc(CX, CY, RD + 114, c0 + span / 2 - span * val, c0 + span / 2); ctx.stroke()
+    }
+    // 十字准线（中间留空）
+    ctx.lineWidth = 1.4; ctx.strokeStyle = rgba(C, 0.5 * B)
+    ctx.beginPath()
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { ctx.moveTo(CX + dx * 26, CY + dy * 26); ctx.lineTo(CX + dx * (RD - 8), CY + dy * (RD - 8)) }
+    ctx.stroke()
+
+    // ── 锁定框：四个角从视场边缘一步步收拢到风眼 ──
+    if (S.boxA > 0) {
+      const half = 24 + S.box * 300
+      const cx = eye[0], cy = eye[1], L = 26 + S.box * 40
+      ctx.strokeStyle = rgba(S.lock > 0 ? HUD_B : C, S.boxA); ctx.lineWidth = 4
+      ctx.beginPath()
+      for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+        const x0 = cx + sx * half, y0 = cy + sy * half
+        ctx.moveTo(x0, y0 - sy * L); ctx.lineTo(x0, y0); ctx.lineTo(x0 - sx * L, y0)
+      }
+      ctx.stroke()
+    }
+    // 锁定后的旋转准星 + 冲击圈
+    if (S.lock > 0) {
+      const cx = eye[0], cy = eye[1]
+      ctx.strokeStyle = rgba(HUD_B, 0.95); ctx.fillStyle = rgba(HUD_B, 0.95); ctx.lineWidth = 2
+      ctx.setLineDash([6, 6]); ctx.beginPath(); ctx.arc(cx, cy, 44, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([])
+      for (let i = 0; i < 3; i++) {
+        const a = t * 1.6 + (i * Math.PI * 2) / 3
+        ctx.save(); ctx.translate(cx + Math.cos(a) * 64, cy + Math.sin(a) * 64); ctx.rotate(a + Math.PI)
+        ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(-12, -8); ctx.lineTo(-12, 8); ctx.closePath(); ctx.fill(); ctx.restore()
+      }
+      if (S.ring > 0 && S.ring < 1) {
+        ctx.strokeStyle = 'rgba(255,220,160,' + (1 - S.ring) + ')'; ctx.lineWidth = 3
+        ctx.beginPath(); ctx.arc(cx, cy, 40 + S.ring * 300, 0, Math.PI * 2); ctx.stroke()
+      }
+    }
+
+    // ── 右侧：回波波形、频谱 ──
+    if (wvBoxes) {
+      wvBoxes.forEach(([x, y, w, h], k) => {
+        const on = sstep(0.4 + k * 0.15, 1.0 + k * 0.15, t)
+        if (on <= 0) return
+        ctx.save(); ctx.beginPath(); ctx.rect(x, y - 4, w * on, h + 8); ctx.clip()
+        ctx.strokeStyle = rgba(C, 0.18); ctx.lineWidth = 1
+        ctx.beginPath(); for (let gy = 0; gy <= 2; gy++) { ctx.moveTo(x, y + (h * gy) / 2); ctx.lineTo(x + w, y + (h * gy) / 2) } ctx.stroke()
+        ctx.strokeStyle = rgba(C, 0.95); ctx.lineWidth = 2
+        ctx.beginPath()
+        for (let i = 0; i <= 90; i++) {
+          const u = i / 90, xx = x + u * w
+          const ph = u * 18 - t * (4 + k * 2)
+          const amp = (0.3 + 0.5 * S.tele) * (k ? 0.7 : 1)
+          const v = Math.sin(ph) * 0.5 + Math.sin(ph * 2.3 + k) * 0.3 + Math.sin(ph * 5.1) * 0.15
+          const yy = y + h / 2 - v * amp * h * 0.5
+          if (i) ctx.lineTo(xx, yy); else ctx.moveTo(xx, yy)
+        }
+        ctx.stroke(); ctx.restore()
+      })
+    }
+    if (specBox) {
+      const [x, y, w, h] = specBox, n = 28, bw = w / n
+      const on = sstep(0.8, 1.4, t)
+      for (let i = 0; i < n; i++) {
+        const peak = Math.exp(-Math.pow((i - 17) / 3.2, 2)) * (0.5 + 0.5 * S.tele)
+        const v = (0.12 + 0.25 * Math.abs(Math.sin(t * 6 + i * 1.7)) * Math.abs(Math.sin(t * 2.3 + i)) + peak * 0.7) * on
+        const hh = Math.max(2, v * h)
+        ctx.fillStyle = i >= 15 && i <= 19 && S.lock > 0 ? rgba(HUD_B, 0.95) : rgba(C, 0.75)
+        ctx.fillRect(x + i * bw + 1, y + h - hh, bw - 4, hh)
+      }
+    }
+
+    // ── 底部经度刻度带 ──
+    {
+      const y = 1012, x0 = 560, x1 = 1360, mid = 960, ppd = 14
+      const hdg = S.lon
+      ctx.save(); ctx.beginPath(); ctx.rect(x0, y - 30, x1 - x0, 60); ctx.clip()
+      ctx.strokeStyle = rgba(C, 0.6); ctx.fillStyle = rgba(C, 0.75); ctx.lineWidth = 1.2
+      ctx.font = '500 17px "HUD Mono"'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'
+      ctx.beginPath()
+      const d0 = Math.floor(hdg - (mid - x0) / ppd)
+      for (let d = d0; d < hdg + (x1 - mid) / ppd + 1; d++) {
+        const x = mid + (d - hdg) * ppd
+        const big = d % 5 === 0
+        ctx.moveTo(x, y); ctx.lineTo(x, y - (big ? 16 : 7))
+        if (big) ctx.fillText('E' + d, x, y + 22)
+      }
+      ctx.stroke(); ctx.restore()
+      ctx.fillStyle = rgba(C, 0.95)
+      ctx.beginPath(); ctx.moveTo(mid, y - 20); ctx.lineTo(mid - 9, y - 34); ctx.lineTo(mid + 9, y - 34); ctx.closePath(); ctx.fill()
+    }
+
+    // 辉光：半分辨率副本，CSS 模糊叠加
+    gctx.clearRect(0, 0, 960, 540)
+    gctx.drawImage(cv, 0, 0, 960, 540)
+
+    // ── DOM 数字 ──
+    const k = S.tele, jit = (i) => (S.hold ? Math.sin(t * 7 + i * 2.1) * 0.35 : 0)
+    $('#v0').textContent = (TELE[0] * k + jit(0)).toFixed(1)
+    $('#v1').textContent = Math.round(1010 - (1010 - TELE[1]) * k + jit(1))
+    $('#v2').textContent = Math.round(TELE[2] * k)
+    $('#v3').textContent = Math.round(TELE[3] * k)
+    ;[0.92, 0.88, 0.4, 0.7].forEach((m, i) => ($('#b' + i).style.width = m * k * 100 + '%'))
+    $('#w0').textContent = (48 + 14 * S.tele + Math.sin(t * 5) * 1.5).toFixed(1)
+    $('#w1').textContent = (-40 - 42 * S.tele + Math.sin(t * 3) * 0.8).toFixed(1)
+    const sec = 17 + f / FPS
+    $('#utcT').textContent = 'UTC 08:42:' + String(Math.floor(sec)).padStart(2, '0') + '.' + String(Math.floor((sec % 1) * 100)).padStart(2, '0')
+    $('#zoom').textContent = 'ZOOM ×' + (S.scale / 640).toFixed(1)
+    $('#utc em').style.opacity = Math.floor(t * 2) % 2 ? 0.25 : 1
+    // 日志：按时间逐字打出来
+    const lines = LOG.filter((l) => t >= l[0]).slice(-9)
+    const logEl = $('#log')
+    logEl.textContent = ''
+    for (const l of lines) {
+      const n = Math.min(l[1].length, Math.floor((t - l[0]) * 70))
+      const d = document.createElement('div')
+      if (l[2]) d.className = 'w'
+      d.textContent = l[1].slice(0, n) + (n < l[1].length ? '▌' : '')
+      logEl.appendChild(d)
+    }
+    // 等级格子
+    document.querySelectorAll('.lv div').forEach((el, i) => {
+      el.className = t > 1.5 + i * 0.26 ? (i === 5 && S.lock > 0 ? (Math.floor(t * 4) % 2 ? 'hot' : 'on') : 'on') : ''
+    })
+    // 锁定标签跟着风眼
+    $('#lockTag').style.transform = 'translate(' + (eye[0] - 34) + 'px,' + (eye[1] + 34) + 'px)'
+    $('#ui').style.transform = 'translateX(' + S.jx + 'px)'
+  })
+
+  // ── 时间线 ──
+  const tl = gsap.timeline({ paused: true, defaults: { ease: 'power3.out' } })
+  // 0–1s 开机：环画出来、面板擦入、地图自上而下扫出
+  tl.to(S, { boot: 1, duration: 1.1, ease: 'power2.out' }, 0.05)
+    .to(S, { map: 1, duration: 0.8, ease: 'power1.inOut' }, 0.45)
+    .to(S, { sweep: 1, duration: 0.5 }, 0.9)
+    .to(S, { tele: 1, duration: 1.9, ease: 'power2.out' }, 1.15)
+    .set(S, { hold: 1 }, 3.1)
+    .from('.fr', { opacity: 0, scale: 1.6, duration: 0.5, stagger: 0.05 }, 0.05)
+    .from('#top', { opacity: 0, y: -20, duration: 0.5 }, 0.15)
+    .from('#status', { opacity: 0, scaleX: 0.2, duration: 0.5, ease: 'expo.out' }, 0.25)
+    .from('#left .panel', { opacity: 0, x: -40, duration: 0.6, stagger: 0.14, ease: 'expo.out' }, 0.3)
+    .from('#right .panel', { opacity: 0, x: 40, duration: 0.6, stagger: 0.14, ease: 'expo.out' }, 0.4)
+    .from(['#note', '#zoom'], { opacity: 0, duration: 0.4 }, 0.8)
+  // 镜头：缩放推近风眼
+  tl.to(S, { scale: 1500, lon: STORM.eye[0], lat: STORM.eye[1], duration: 2.9, ease: 'power2.inOut' }, 0.6)
+  // 状态栏换字
+  for (const [at, text] of [[0.9, '扫描中 · SCANNING'], [2.4, '追踪中 · TRACKING'], [4.1, '风眼锁定 · EYE LOCKED']]) tl.call(() => { $('#statusT').textContent = text }, null, at)
+  // 3.4–4.1 锁定框阶梯收拢
+  tl.to(S, { boxA: 1, duration: 0.12 }, 3.35)
+    .fromTo(S, { box: 1 }, { box: 0.08, duration: 0.7, ease: 'steps(5)' }, 3.4)
+    .to(S, { box: 0, duration: 0.12, ease: 'back.out(3)' }, 4.1)
+  // 4.1 锁定：换琥珀色、闪光、冲击圈、故障抖
+  tl.to(S, { lock: 1, duration: 0.01 }, 4.1)
+    .to(S, { warn: 1, duration: 0.3, ease: 'power2.out' }, 4.1)
+    .fromTo(S, { ring: 0 }, { ring: 1, duration: 0.8, ease: 'expo.out', immediateRender: false }, 4.1)
+    .fromTo('#flash', { opacity: 0.85 }, { opacity: 0, duration: 0.6, ease: 'power2.out', immediateRender: false }, 4.1)
+    .to(S, { scale: 1620, duration: 0.25, ease: 'power3.out' }, 4.1)
+    .to(S, { sweep: 0.35, duration: 0.4 }, 4.1)
+    .fromTo(S, { jx: 0 }, { keyframes: [{ jx: 16 }, { jx: -11 }, { jx: 6 }, { jx: 0 }], duration: 0.2, ease: 'none', immediateRender: false }, 4.1)
+    .fromTo('#lockTag', { opacity: 0 }, { opacity: 1, duration: 0.05, immediateRender: false }, 4.22)
+    .fromTo('#lockTag .lead', { scaleX: 0 }, { scaleX: 1, duration: 0.25, ease: 'power3.out', immediateRender: false }, 4.22)
+    .fromTo('#lockTag .box', { clipPath: 'inset(0 100% 0 0)' }, { clipPath: 'inset(0 0% 0 0)', duration: 0.45, ease: 'expo.out', immediateRender: false }, 4.35)
+  // 坐标逐字打出来
+  const dm = (v) => Math.floor(v) + '°' + String(Math.round((v % 1) * 60)).padStart(2, '0') + '′'
+  const coordFull = 'N ' + dm(STORM.eye[1]) + '   E ' + dm(STORM.eye[0])
+  const typer = { n: 0 }
+  tl.to(typer, { n: coordFull.length, duration: 0.5, ease: 'none', onUpdate: () => { $('#coord').textContent = coordFull.slice(0, Math.round(typer.n)) } }, 4.45)
+    .call(() => { $('#conf').textContent = P.lockInfo || '眼径 28 km · 置信度 99.2%' }, null, 4.95)
+  // 4.55–6.25 拉远、平移，让预报路径露出来
+  tl.to(S, { scale: 1080, lon: 124.4, lat: 26.2, duration: 1.7, ease: 'power2.inOut' }, 4.55)
+    .to(S, { track: 1, duration: 1.4, ease: 'power1.inOut' }, 4.75)
+    .to(S, { scale: 1120, duration: D - 6.25, ease: 'none' }, 6.25)
+  // 收尾前一次小故障
+  tl.fromTo(S, { jx: 0 }, { keyframes: [{ jx: -12 }, { jx: 8 }, { jx: 0 }], duration: 0.12, ease: 'none', immediateRender: false }, 6.4)
+
+  // ── 声音 ──
+  MG.sfx('data', { at: 0.1, gain: -8 })
+  MG.sfx('swipe', { at: 0.4, gain: -14 })
+  MG.sfx('tick', { at: 1.0, gain: -18 })
+  MG.sfx('data', { at: 2.4, gain: -12 })
+  for (let i = 0; i < 5; i++) MG.sfx('click', { at: 3.4 + i * 0.14, gain: -10 })
+  MG.sfx('hit', { at: 4.1, gain: -3 })
+  MG.sfx('warning', { at: 4.15, gain: -10 })
+  MG.sfx('type', { at: 4.45, gain: -16 })
+  MG.sfx('light-sweep', { at: 4.9, gain: -12 })
+  MG.sfx('glitch', { at: 6.4, gain: -15 })
+  if (P.music !== false) MG.music({ style: P.musicStyle || 'suspense', gain: -5 })
+
+  MG.add(tl)
+</script>

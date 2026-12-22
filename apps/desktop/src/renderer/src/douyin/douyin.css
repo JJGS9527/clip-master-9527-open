@@ -1,0 +1,441 @@
+/* 抖音助手窗口（douyin.html）：独立页面，不吃编辑器的 styles.css，配色照编辑器的深色 */
+:root {
+  --bg: #16171a;
+  --panel: #1f2125;
+  --panel-2: #26292e;
+  --border: #34373d;
+  --text: #e6e7e9;
+  --muted: #9aa0a8;
+  --accent: #fe2c55;
+  --accent-2: #25f4ee;
+  --ok: #3fb950;
+  --warn: #d29922;
+  --bad: #f85149;
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font: 13px/1.55 'Microsoft YaHei', 'PingFang SC', system-ui, sans-serif;
+}
+
+input,
+select,
+textarea,
+button {
+  font: inherit;
+  color: inherit;
+}
+
+input:not([type='checkbox']):not([type='radio']),
+select,
+textarea {
+  width: 100%;
+  min-width: 0;
+  padding: 5px 7px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--panel-2);
+}
+
+textarea {
+  resize: vertical;
+}
+
+a {
+  color: var(--accent-2);
+}
+
+.da {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.da-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--border);
+}
+
+.da-head h1 {
+  margin: 0;
+  font-size: 16px;
+  white-space: nowrap;
+}
+
+.da-badge {
+  padding: 0 6px;
+  border-radius: 999px;
+  background: #b45309;
+  color: #fff;
+  font-size: 11px;
+}
+
+.da-account {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.da-account img {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+}
+
+.da-muted {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.da-body {
+  display: grid;
+  grid-template-columns: minmax(420px, 1fr) minmax(420px, 1fr);
+  flex: 1;
+  min-height: 0;
+}
+
+.da-chat {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-right: 1px solid var(--border);
+}
+
+.da-msgs {
+  flex: 1;
+  overflow: auto;
+  padding: 12px 14px;
+}
+
+.da-msg {
+  margin: 0 0 10px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.da-msg--user {
+  margin-left: 15%;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #2b3a55;
+}
+
+.da-msg--assistant {
+  margin-right: 8%;
+}
+
+.da-msg--error {
+  color: var(--bad);
+}
+
+.da-msg__from {
+  display: block;
+  color: var(--accent-2);
+  font-size: 11px;
+}
+
+.da-tool {
+  margin: 0 8% 10px 0;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--panel);
+  font-size: 12px;
+}
+
+.da-tool summary {
+  padding: 4px 8px;
+  cursor: pointer;
+  color: var(--muted);
+}
+
+.da-tool pre {
+  max-height: 260px;
+  margin: 0;
+  padding: 6px 8px;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+.da-qr {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 8px;
+}
+
+.da-qr img {
+  width: 180px;
+  height: 180px;
+  border-radius: 6px;
+  background: #fff;
+  image-rendering: pixelated;
+}
+
+.da-input {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 14px;
+  border-top: 1px solid var(--border);
+}
+
+.da-input__bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.da-side {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.da-tabs {
+  display: flex;
+  gap: 2px;
+  padding: 6px 10px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.da-tabs button {
+  padding: 5px 12px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.da-tabs button.is-on {
+  border-bottom-color: var(--accent);
+  color: var(--text);
+}
+
+.da-panel {
+  flex: 1;
+  overflow: auto;
+  padding: 12px 14px;
+}
+
+.da-panel h2 {
+  margin: 0 0 8px;
+  font-size: 14px;
+}
+
+.da-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 0 0 10px;
+}
+
+.da-field > span {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.da-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.da-row > input:not([type='checkbox']):not([type='radio']),
+.da-row > select {
+  width: auto;
+  flex: 1;
+}
+
+.da-btn {
+  padding: 4px 12px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--panel-2);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.da-btn:hover:not(:disabled) {
+  border-color: #50545c;
+}
+
+.da-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.da-btn--primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+}
+
+.da-btn--danger {
+  border-color: #6e2b2b;
+  color: #ffb4ad;
+}
+
+.da-btn--mini {
+  padding: 1px 8px;
+  font-size: 12px;
+}
+
+.da-notice {
+  margin: 0 0 10px;
+  padding: 6px 10px;
+  border: 1px solid #3b4a63;
+  border-radius: 4px;
+  background: #1d2533;
+}
+
+.da-warn {
+  margin: 0 0 10px;
+  padding: 6px 10px;
+  border: 1px solid #5c4a1a;
+  border-radius: 4px;
+  background: #2a2412;
+  color: #f0d58a;
+}
+
+.da-card {
+  margin: 0 0 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--panel);
+}
+
+.da-card--pick {
+  cursor: pointer;
+}
+
+.da-card--pick.is-on {
+  border-color: var(--accent);
+}
+
+.da-video {
+  display: flex;
+  gap: 10px;
+}
+
+.da-video img {
+  flex: none;
+  width: 54px;
+  height: 72px;
+  border-radius: 4px;
+  object-fit: cover;
+  background: #000;
+}
+
+.da-video__title {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.da-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.da-chip {
+  display: inline-block;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: #33373e;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.da-chip.is-done,
+.da-chip.is-sent {
+  background: #1f4d2b;
+}
+
+.da-chip.is-failed,
+.da-chip.is-needsLogin {
+  background: #5a2222;
+}
+
+.da-chip.is-needsUser,
+.da-chip.is-unknown,
+.da-chip.is-uploaded {
+  background: #5a4a14;
+}
+
+.da-chip.is-running,
+.da-chip.is-sending {
+  background: #1e3a66;
+}
+
+.da-plan {
+  margin: 0 0 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  background: #241a1e;
+}
+
+.da-plan pre {
+  margin: 6px 0;
+  padding: 6px 8px;
+  border-radius: 4px;
+  background: var(--panel-2);
+  white-space: pre-wrap;
+}
+
+.da-comment {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+
+.da-comment textarea {
+  margin-top: 4px;
+}
+
+.da-progress {
+  height: 4px;
+  margin: 4px 0;
+  border-radius: 2px;
+  background: var(--panel-2);
+  overflow: hidden;
+}
+
+.da-progress > div {
+  height: 100%;
+  background: var(--accent-2);
+}
+
+.da-text {
+  max-height: 240px;
+  overflow: auto;
+  padding: 6px 8px;
+  border-radius: 4px;
+  background: var(--panel-2);
+  white-space: pre-wrap;
+}

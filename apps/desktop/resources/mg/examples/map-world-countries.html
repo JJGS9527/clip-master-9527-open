@@ -1,0 +1,172 @@
+<!--
+  示例：世界地图 · 逐个点亮国家 + 数值排行 + 镜头推近（地理博主风，1920×1080，10 秒）
+  技法：MGKit.geo.world('50m') + 自然地球投影（naturalEarth）；装了 china 数据包 → 自动中国标准画法（画国界 + 南海诸岛十段线），
+        没装 → 只画海陆轮廓、不画国界（合规降级，高亮的国家照常画）；
+        国家按顺序点亮（颜色 + 描边 + 抬起投影）、中文国名标签用 labelPoint（最大那块陆地的中心，美国不会被阿拉斯加拉偏）；
+        右侧排行条和数值计数同步；最后镜头推到其中一片区域（zoomTo），停留期慢慢推近（zoom）
+  数据：MG.params = { title, subtitle, unit, countries: [{ name: '美国', value: 29.2 }], focus: ['德国', '法国', …], note }
+        国名用中文 / 英文 / ISO 两位码都行。中国、印度只有装了 china 数据包才能高亮（边界要用标准画法）
+-->
+<style>
+  body {
+    background: #0a0f1a;
+    color: #eef2f8;
+    font-family: "Noto Sans SC", "Microsoft YaHei", sans-serif
+  }
+
+  #map {
+    position: absolute;
+    left: 0;
+    top: 0
+  }
+
+  /* 右侧信息栏压一层底色：镜头推近后地图会铺满全屏，文字要看得清 */
+  .side {
+    position: absolute;
+    left: 1290px;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    background: linear-gradient(90deg, rgba(10, 15, 26, 0), rgba(10, 15, 26, .92) 70px, #0a0f1a)
+  }
+
+  .title {
+    position: absolute;
+    left: 1380px;
+    top: 90px;
+    width: 480px;
+    font-size: 60px;
+    font-weight: 900;
+    line-height: 1.2
+  }
+
+  .sub {
+    position: absolute;
+    left: 1382px;
+    top: 250px;
+    width: 480px;
+    font-size: 26px;
+    color: #93a3bd;
+    line-height: 1.5
+  }
+
+  .rank {
+    position: absolute;
+    left: 1380px;
+    top: 340px;
+    width: 470px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px
+  }
+
+  .row {
+    display: grid;
+    grid-template-columns: 100px 1fr 76px;
+    gap: 14px;
+    align-items: center;
+    font-size: 28px;
+    font-weight: 700
+  }
+
+  .bar {
+    position: relative;
+    height: 30px;
+    border-radius: 8px;
+    background: rgba(255, 255, 255, .06);
+    overflow: hidden
+  }
+
+  .bar i {
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    border-radius: 8px
+  }
+
+  /* 数值放在条的右边（短条里放不下数字） */
+  .row b {
+    text-align: right;
+    font: 700 28px "Bahnschrift", "Segoe UI", sans-serif;
+    font-variant-numeric: tabular-nums
+  }
+
+  .note {
+    position: absolute;
+    left: 1382px;
+    bottom: 50px;
+    font-size: 20px;
+    color: #5f6f8a
+  }
+</style>
+<svg id="map" width="1920" height="1080"></svg>
+<div class="side"></div>
+<div class="title" id="title"></div>
+<div class="sub" id="sub"></div>
+<div class="rank" id="rank"></div>
+<div class="note" id="note"></div>
+
+<script src="kb-mg://lib/d3/dist/d3.min.js"></script>
+<script src="kb-mg://lib/topojson/dist/topojson-client.min.js"></script>
+<script src="kb-mg://lib/gsap/dist/gsap.min.js"></script>
+<script src="kb-mg://lib/mg/kit/geo.js"></script>
+<script>
+  const P = MG.params
+  const G = MGKit.geo
+  const $ = (s) => document.querySelector(s)
+  const list = P.countries || [
+    { name: '美国', value: 29.2 }, { name: '德国', value: 4.7 }, { name: '日本', value: 4.0 }, { name: '英国', value: 3.6 },
+    { name: '法国', value: 3.2 }, { name: '意大利', value: 2.4 }, { name: '加拿大', value: 2.2 }
+  ]
+  const unit = P.unit || '万亿美元'
+  $('#title').textContent = P.title || '七国集团（G7）'
+  $('#sub').textContent = P.subtitle || `2024 年 GDP（${unit}）· 示例数据，仅作演示`
+  $('#note').textContent = P.note || '地图为示意图'
+  const palette = ['#4fc3f7', '#ffd23a', '#ff7a59', '#7bd88f', '#c792ea', '#ff5c8a', '#56d4c9', '#f5a623']
+  const tl = gsap.timeline({ paused: true, defaults: { ease: 'power3.out' } })
+  tl.from('.title', { opacity: 0, x: 40, duration: 0.7 }, 0.1).from('.sub', { opacity: 0, y: 14, duration: 0.5 }, 0.3).from('.note', { opacity: 0, duration: 0.5 }, 0.5)
+
+  MG.delay((async () => {
+    const w = await G.world('50m')
+    const m = G.map('#map', { projection: 'naturalEarth', fit: { type: 'Sphere' }, extent: [[30, 60], [1350, 1020]] })
+    m.sphere({ fill: '#0e1a2e' })
+    m.graticule(20, { 'stroke-opacity': 0.06 })
+    // 合规：标准画法才画国界；没装 china 数据包只画海陆轮廓
+    const base = w.standard ? [...w.countries, w.southSea] : [w.land]
+    const nodes = m.features(base, { fill: '#1b2b44', stroke: w.standard ? '#2d4466' : 'none', 'stroke-width': 0.6, 'stroke-linejoin': 'round' }, 'land')
+    tl.from(nodes, { opacity: 0, duration: 0.8, ease: 'power1.out' }, 0)
+    const found = list.map((it, i) => ({ it, f: G.country(it.name), color: it.color || palette[i % palette.length] })).filter((x) => {
+      if (!x.f) MG.warn(`世界地图里找不到「${x.it.name}」`)
+      return x.f
+    })
+    const max = Math.max(...found.map((x) => x.it.value))
+    // 右侧排行
+    $('#rank').innerHTML = found.map((x) => `<div class="row"><span>${x.f.properties.zh}</span><span class="bar"><i style="width:${(x.it.value / max) * 100}%;background:${x.color}"></i></span><b style="color:${x.color}">0</b></div>`).join('')
+    const rows = [...document.querySelectorAll('#rank .row')]
+    const labs = []
+    found.forEach((x, i) => {
+      const at = 0.9 + i * 0.55
+      const hl = m.highlight(x.f, { fill: x.color, stroke: '#ffffff', 'stroke-width': 1.2, opacity: 0 })
+      tl.to(hl, { attr: { opacity: 1 }, duration: 0.4, ease: 'power2.out' }, at)
+      // 标签只淡入（别用 GSAP 动它的 x / y：镜头移动时 geo kit 要改它的位置）
+      const lab = m.label(G.labelPoint(x.f), x.f.properties.zh, { size: 26, dy: -16 })
+      labs.push(lab)
+      tl.from(lab, { opacity: 0, duration: 0.35 }, at + 0.1)
+      const n = { v: 0 }
+      tl.from(rows[i], { opacity: 0, x: 30, duration: 0.4 }, at)
+        .from(rows[i].querySelector('i'), { scaleX: 0, transformOrigin: '0 50%', duration: 0.7, ease: 'power2.out' }, at + 0.05)
+        .to(n, { v: x.it.value, duration: 0.7, ease: 'power2.out', onUpdate: () => (rows[i].querySelector('b').textContent = n.v.toFixed(1)) }, at + 0.05)
+    })
+    // 欧洲几个国家挤在一起：标签自动上下错开（镜头推近后自动回位）
+    m.declutter(labs)
+    // 镜头：推到一片区域（默认：欧洲的几个成员），之后慢慢推近
+    const focus = (P.focus || ['德国', '法国', '英国', '意大利']).map((n) => G.country(n)).filter(Boolean)
+    const tFocus = 0.9 + found.length * 0.55 + 0.4
+    if (focus.length) {
+      m.zoomTo(tl, focus, { at: tFocus, duration: 1.6, padding: 140 })
+      m.zoom(tl, 1.06, { at: tFocus + 1.7, duration: MG.config.duration - tFocus - 1.8 })
+    }
+    MG.add(tl)
+  })())
+</script>

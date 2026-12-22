@@ -1,0 +1,261 @@
+# 剪辑高手9527 开源版 · Windows x64
+#
+# 在源码根目录运行 npm run dist。packaging/portable-release.mjs 将程序、完整音效两个 ZIP
+# 以及一键解压入口一起放入 apps/desktop/release/<版本>/。
+#
+# 带什么、不带什么：
+# - 模型（whisper / sd / 配音 / 抠像…）程序里能下载，不打包；
+# - 程序里下载不了的才打进来：ffmpeg、whisper 引擎、sd 出图引擎（Vulkan 版）、audio.cpp 配音引擎、
+#   MG 场景运行时、效果 / 转场预览用的几张素材。引擎从本版工作目录的「库」里取，
+#   引擎位于开源版用户数据目录的 lib 子目录。
+#   下载的模型也放那里，升级重装不会丢。
+# - 引擎旁边都放一份 VC++ 运行库（packaging/stage-vcrt.mjs 先收集到 out/vcrt）：没装过 VC++ 运行库的
+#   机器上，引擎一启动就是 0xC0000135。
+# - 没打进来、改成程序里按需下载的（「API 配置 → 本地引擎 → 引擎配置 → 下载引擎」，清单见 shared/enginePacks.ts）：
+#   sherpa-onnx（官方 CPU 版）、sd.cpp CUDA 12 版、CUDA 12 运行库（cudart / cuBLAS / cuFFT，audio.cpp 和 sd CUDA 版都要）。
+#   都打进来会超过 NSIS 安装包单文件 2 GB 的上限，而且没有 N 卡的电脑用不上 CUDA 那一套。
+
+appId: com.kb.clipmaster9527.open
+productName: 剪辑高手9527开源版
+executableName: ClipMaster9527Open
+copyright: Copyright © 2026 剪辑高手9527
+
+directories:
+  output: release
+  buildResources: build
+
+# 用工程里已经装好的 Electron，不再联网下载一份（版本要写死：package.json 里是 ^38 范围，
+# 而 electron 被 npm workspaces 提到了仓库根的 node_modules，electron-builder 自己推断不出来）
+electronDist: ../../node_modules/electron/dist
+electronVersion: 38.8.6
+
+# 安装包的入口改指 packaging/packaged-entry.mjs（MG 渲染进程分流 + 固定设置目录），开发态不受影响
+extraMetadata:
+  main: out/main/packaged-entry.mjs
+
+files:
+  # 只要 electron-vite 的三份产物；out/ 下另有 tsc 早年吐出来的 src/、apps/、*.tsbuildinfo，不带
+  - out/main/**/*
+  - out/preload/**/*
+  - out/renderer/**/*
+  - package.json
+  - '!out/**/*.map'
+  - from: packaging
+    to: out/main
+    filter:
+      - packaged-entry.mjs
+  # onnxruntime-node 自带全平台二进制（280 MB），只留 Windows x64
+  - '!**/node_modules/onnxruntime-node/bin/napi-v*/darwin/**'
+  - '!**/node_modules/onnxruntime-node/bin/napi-v*/linux/**'
+  - '!**/node_modules/onnxruntime-node/bin/napi-v*/win32/arm64/**'
+
+asar: true
+
+# Electron 熔断开关保持启用，保护本地凭据和程序入口。
+# - runAsNode: false        ELECTRON_RUN_AS_NODE 不再把 exe 变成 Node（MG worker 是正常 Electron 进程，不受影响）
+# - enableNodeOptionsEnvironmentVariable: false   不认 NODE_OPTIONS（不能借它注入脚本 / 调试参数）
+# - enableNodeCliInspectArguments: false          不认 --inspect 之类的调试参数
+# - onlyLoadAppFromAsar: true                     只从 app.asar 加载（不能在 resources\app 放一份改过的代码）
+# - enableEmbeddedAsarIntegrityValidation: true   exe 里记着 app.asar 的哈希，改过的 asar 直接拒绝启动
+#   （2026-10-18 用 --dir 包实测：正常启动 OK；改 asar 头一个字节 → Integrity check failed，进程退出；
+#     带 --remote-debugging-port / --inspect 启动 → 退出码 1）
+# - enableCookieEncryption: true                  磁盘上的 cookie 库用系统密钥加密（联网素材 / 查资料窗口里的登录态
+#   原来是明文 sqlite，拷走就能冒用）。单向开关：开了以后旧 cookie 写回时自动加密，不能再关掉（关了 cookie 库就废了）
+electronFuses:
+  runAsNode: false
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  onlyLoadAppFromAsar: true
+  enableEmbeddedAsarIntegrityValidation: true
+  enableCookieEncryption: true
+
+# onnxruntime-node 的 .node 和 DLL 不能从 asar 里加载
+asarUnpack:
+  - '**/node_modules/onnxruntime-node/**'
+  # Windows 账号管理的独立 STA 控件桥。启动前由主进程校验构建摘要。
+  - 'out/main/ClipMaster.DouyinUi.exe'
+
+# onnxruntime-node 是预编译的 N-API 二进制，不需要针对 Electron 重编
+npmRebuild: false
+
+afterPack: ./packaging/verify-lip-resources.cjs
+
+extraResources:
+  - from: resources/interior
+    to: interior
+    filter: ["**/*.py", "**/*.toml", "**/*.json", "**/*.dxf", "**/*.jpg", "**/*.png", "**/*.hdr", "**/*.json.gz"]
+  - from: resources/visual
+    to: visual
+    filter:
+      - worker.py
+      - clip/**
+      - Tabler-LICENSE.txt
+      - README.md
+  - from: ../../../库/visual-python
+    to: visual-python
+    filter:
+      - '**/*'
+      - '!**/__pycache__/**'
+      - '!**/*.pyc'
+  # Only the shared weights and the approved builtinSpeakers.json entries. Never include people/.
+  - from: ../../../库/lipsync-models
+    to: 库/lipsync-models
+    filter:
+      - stream-mouth/stream-mouth.onnx
+      - face-sequence/articulation-v1.onnx
+      - face-sequence/occlusion-v1.onnx
+      - face-sequence/pixels-v1.onnx
+      - face-sequence/reference-v1.onnx
+      - face-sequence/reference-v2.onnx
+      - face-sequence/face-v1.npz
+      - face-sequence/parts-v1.npz
+      - oral-hd/oral-hd-v1.npz
+      - builtin/e7ae4c6419d7e2d314048b6051c8760e/oral-unet.onnx
+      - builtin/e7ae4c6419d7e2d314048b6051c8760e/lower-rgb.onnx
+      - builtin/e7ae4c6419d7e2d314048b6051c8760e/speaker.kbactor
+      - builtin/e7ae4c6419d7e2d314048b6051c8760e/mouth-reference.bin
+      - builtin/e7ae4c6419d7e2d314048b6051c8760e/reference.onnx
+      - builtin/e7ae4c6419d7e2d314048b6051c8760e/profile.json
+      - builtin/af14d71141b54ee19ec9738a8638010c/oral-unet.onnx
+      - builtin/af14d71141b54ee19ec9738a8638010c/lower-rgb.onnx
+      - builtin/af14d71141b54ee19ec9738a8638010c/speaker.kbactor
+      - builtin/af14d71141b54ee19ec9738a8638010c/mouth-reference.bin
+      - builtin/af14d71141b54ee19ec9738a8638010c/profile.json
+      - builtin/9a63b70a6f1948fe876db42b9a755f3d/oral-unet.onnx
+      - builtin/9a63b70a6f1948fe876db42b9a755f3d/lower-rgb.onnx
+      - builtin/9a63b70a6f1948fe876db42b9a755f3d/speaker.kbactor
+      - builtin/9a63b70a6f1948fe876db42b9a755f3d/mouth-reference.bin
+      - builtin/9a63b70a6f1948fe876db42b9a755f3d/mouth-depth.bin
+      - builtin/9a63b70a6f1948fe876db42b9a755f3d/profile.json
+  - from: ../../scripts
+    to: lip-training
+    filter:
+      - enroll-speaker.py
+      - train-speaker-lips.py
+      - speaker_detail.py
+      - oral_motion.py
+      - oral_hd.py
+      - face_sequence.py
+      - face_parts.py
+      - articulation_features.py
+      - oral_lab/__init__.py
+      - oral_lab/common.py
+      - oral_lab/pixel_data.py
+      - oral_lab/render_pairs.py
+      - oral_lab/reference_bank.py
+  # MG 场景渲染进程（worker.cjs）和注入运行时，要在 asar 外面：worker 是用同一个 exe 另起的进程。
+  # 从本项目的可读 MG 源文件构建运行资源。
+  - from: out/mg
+    to: mg
+  # 第三方许可清单（packaging/collect-licenses.mjs 生成）：MIT / BSD / ISC / Apache 要求随分发保留
+  # 版权声明与许可正文，LGPL（FFmpeg）要求提供许可副本。「关于 → 开源组件」里可直接打开。
+  - from: ../../LICENSE
+    to: LICENSE-GPL-3.0.txt
+  - from: out/licenses
+    to: licenses
+  # 效果卡片预览图、转场悬停预览的两段素材
+  - from: ../../../素材/视频效果素材图像
+    to: 素材/视频效果素材图像
+  - from: ../../../素材/视频素材/转场
+    to: 素材/视频素材/转场
+  # 对话窗口「技能 → 效果预览」的 5 秒小样片（scripts/build-skill-previews.mjs 生成：每个技能一段 + 每种风格一段 <slug>--<风格>.webm，含 styles.json、素材说明.txt）
+  - from: ../../../素材/技能预览
+    to: 素材/技能预览
+  # 完整音效独立打包，解压到 ClipMaster9527Open.exe 同级的 素材/无版权音效，避免重复内置旧 681 条子集。
+  # 音效窗口「无版权音乐」页、AI 配乐渠道「无版权音乐」的随包曲子（全部 CC0；main/freeMusic.ts 读）。
+  # 完整曲库 5,224 首约 13.7 GB，超过 NSIS 安装包 2 GB 的上限，所以只带清单 packaging/free-music-bundled.json 里的
+  # 首批 224 首（约 424 MB）：packaging/stage-free-music.mjs 挑出来暂存到 out/free-music，catalog.json / LICENSES.md
+  # 只留这些曲子。完整曲库另打曲库包（packaging/pack-free-music.mjs），用户解压后软件优先读完整曲库（main/freeLibrary.ts）。
+  - from: out/free-music
+    to: 素材/无版权音乐
+  # 实验功能「方块人口播」的 Blender 插件 Ice Cube（约 45 MB）+ 表演规划用的 pypinyin：packaging/stage-icecube.mjs 暂存到 out/icecube。
+  # 只带插件本体，不带插件工作台的推理库（blender插件\库 里的配音 / 识别引擎和模型、PySide6）：出片用本软件的配音和转写。
+  # 软件里「一键安装」/ 第一次出片时把 ice_cube_rig 复制进 Blender 的扩展目录（见 main/iceCubeService.ts）。
+  - from: out/icecube
+    to: icecube
+  # 实验功能「Blender 角色唱歌」的 Blender 插件「角色主播」（kb_character_host，约 4 MB，含 pypinyin）：packaging/stage-kbhost.mjs 暂存到 out/kbhost。
+  # 出片时后台 Blender 直接跑这份代码；第一次用时复制进 Blender 的扩展目录（见 main/blenderSingerService.ts）。
+  # 播客球扩展、可编辑角色与舞台、口技采样及黑框眼镜球分轨模板
+  - from: resources/ball-class
+    to: ball-class
+  - from: out/podcast-balls
+    to: podcast-balls
+  - from: out/kbhost
+    to: kbhost
+  # 实验功能「MetaHuman 数字人主播」的虚幻引擎插件「数字人演播室」（DigitalHumanStudio，约 2 MB）：packaging/stage-dhs.mjs 暂存到 out/dhs。
+  # 只带插件本体（.uplugin、UE 5.8 编好的 DLL、源码、Python 脚本），不带 .pdb 调试符号和 MetaHuman 角色资产。
+  # 设置页「一键安装」把它复制进虚幻引擎的 Engine\Plugins 或某个工程的 Plugins（见 main/metahumanInstall.ts）。
+  # 实验功能「AIR SUIT 动捕歌舞 MV」的 Blender 插件不随包（功能已隐藏，见 renderer/src/lib/experimental.ts）。
+  - from: out/dhs
+    to: dhs
+  # 随软件自带的插件（剪辑高手9527 插件 API v1，现在是「AI 乐谱」）：packaging/stage-plugins.mjs 从仓库的 plugins 目录校验后暂存到 out/bundled-plugins。
+  # 主进程按 resources\plugins\<目录> 装载（main/pluginFiles.ts 的 bundledPluginsRoot）：装好软件就有，不能卸载、可以在「设置 → 插件」里停用；
+  # 用户装了同 id 的更高版本时用用户装的那份。
+  - from: out/bundled-plugins
+    to: plugins
+  # 下载不了的引擎（目录结构和「库」里一致，设置里的默认路径才对得上）
+  - from: ../../../库/ffmpeg-n8.1-latest-win64-lgpl-shared-8.1/bin
+    to: 库/ffmpeg-n8.1-latest-win64-lgpl-shared-8.1/bin
+    filter:
+      - '**/*'
+      - '!ffplay.exe'
+  # FFmpeg 是 LGPL：必须随分发提供许可副本（之前只带了 bin/，许可正文没进包）
+  - from: ../../../库/ffmpeg-n8.1-latest-win64-lgpl-shared-8.1/LICENSE.txt
+    to: 库/ffmpeg-n8.1-latest-win64-lgpl-shared-8.1/LICENSE.txt
+  # MotionGit .motion 模板的运行环境（见 main/motionTemplates.ts）：
+  # - 独立的 Node.js 22（官方 win-x64 发行版的 node.exe + LICENSE）：exe 关了 runAsNode 熔断开关，不能拿自己当 Node；
+  # - ffmpeg 转接器（packaging/ffmpeg-shim 编出来的 7 KB 小程序）：模板脚本写死 libx264，自带的 LGPL FFmpeg 没有 x264，
+  #   转接器把它换成 h264_nvenc / libopenh264 再交给真 ffmpeg。
+  - from: ../../../库/node-runtime
+    to: 库/node-runtime
+  - from: ../../../库/motion-host
+    to: 库/motion-host
+  # 只要 whisper-cli 和它的 DLL（ggml 按 DLL 动态加载后端：有 N 卡走 CUDA，没有就退回 CPU）；
+  # 同目录那几十个示例 / 测试程序用不上
+  - from: ../../../库/whisper.cpp-master/build-cuda/bin
+    to: 库/whisper.cpp-master/build-cuda/bin
+    filter:
+      - whisper-cli.exe
+      - '*.dll'
+      # 下面这几个是同目录其它示例程序（parakeet-cli、talk-llama、SDL 采音）和 CUDA 工具包的构建残留：
+      # whisper-cli → whisper.dll / ggml*.dll → ggml-cuda → cudart / cublas / cublasLt，整条链不加载它们
+      # （2026-10-20 逐个读二进制导入核对过）。不带进安装包：省约 55 MB，也少分发几份 NVIDIA 的再分发文件。
+      - '!parakeet.dll'
+      - '!llama.dll'
+      - '!SDL2.dll'
+      - '!nvblas64_12.dll'
+      - '!nvrtc64_120_0.dll'
+      - '!nvrtc-builtins64_124.dll'
+  - from: ../../../库/sd-master-7f410a3-bin-win-vulkan-x64
+    to: 库/sd-master-7f410a3-bin-win-vulkan-x64
+  # build/cuda/bin 里是同一个 exe（逐字节相同），引擎查找也是 build/bin 在前，只带一份
+  - from: ../../../库/audio.cpp-dev/build/bin
+    to: 库/audio.cpp-dev/build/bin
+  # VC++ 运行库：exe 所在目录是 DLL 搜索的第一站，放在旁边最稳（ASCII 镜像也会把它们一起带过去）
+  - from: out/vcrt
+    to: 库/whisper.cpp-master/build-cuda/bin
+  - from: out/vcrt
+    to: 库/sd-master-7f410a3-bin-win-vulkan-x64
+  - from: out/vcrt
+    to: 库/audio.cpp-dev/build/bin
+
+# 给用户自己的 AI 工具（Claude Code、Codex、Cursor、Kiro…）的接入说明和命令，放在安装目录里（exe 旁边）：
+# 用户把安装目录、或设置页「MCP 接口 → 让你的 AI 工具自己接入 → 复制给 AI 的接入指令」交给 AI 工具，
+# 它读 AGENTS.md、跑 kb-agent.cmd setup --client <自己> 就把 kb-clip 写进自己的 MCP 配置（命令行模式见 src/main/agentCli.ts）。
+extraFiles:
+  - from: agent
+    to: .
+    filter:
+      - AGENTS.md
+      - kb-agent.cmd
+
+win:
+  target:
+    # 程序直接解压运行。electron-builder 的 portable 目标会生成每次启动都自解压的 EXE。
+    - target: zip
+      arch:
+        - x64
+  artifactName: ${productName}-便携版-${version}.${ext}
+  requestedExecutionLevel: asInvoker
+  # 图标由 packaging/make-icon.cjs 生成（icon.svg / icon.png / icon.ico 都是它的输出），改图形改那个脚本
+  icon: build/icon.ico

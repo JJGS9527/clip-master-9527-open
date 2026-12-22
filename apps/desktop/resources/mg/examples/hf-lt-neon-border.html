@@ -1,0 +1,160 @@
+<!--
+  改编自 HyperFrames（Apache-2.0，HeyGen）registry/blocks/lt-neon-border/lt-neon-border.html，
+  已修改：改成 MG 场景片段（本地 GSAP、MG.add、MG.params 代替 data-composition-variables / getVariables），
+  中文默认文案与中文字体，外框定位改 vw / vh（竖屏自动抬高），出场跟场景时长走，去掉 clip / data-start；
+  霓虹跑光的线性驱动 tween（onUpdate 每帧按 driver.t 重算，seek 安全）原样保留，SVG 内部坐标不动（跟着容器缩放）。
+  模板：人名条 · 霓虹描边框（透明叠加层，1920×1080，4.8 秒）
+  样子：暗底圆角框，一段（及其对角）强调色光弧沿边框不停跑动（step 逐角吸附 / glide 平滑）；名字头衔淡入上移；停留有跑光；整体淡出
+  参数：name 名字 / role 头衔（空串 = 不要）/ accent 强调色 / movement 跑法 step|glide / speed 速度(角/秒) /
+        cornerRadius 圆角(px) / thickness 线宽(px) / arcLength 光弧长(%) / glow 辉光(x)
+-->
+<style>
+  :root { --sans: "Noto Sans SC", "Microsoft YaHei", "PingFang SC", sans-serif; }
+  #nb-wrap { position: absolute; left: 2.6vw; bottom: 5.2vh; width: 58.3vw; height: 47.2vh; }
+  #nb-svg { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+  #nb-panel { position: absolute; left: 13.4%; top: 29.4%; width: 73.2%; height: 41.2%;
+    display: flex; flex-direction: column; justify-content: center; gap: 1.3vmin; padding: 0 4.6%; }
+  #nb-name { display: block; font: 700 5vmin/1 var(--sans); color: #fff; letter-spacing: -0.015em; white-space: nowrap;
+    text-shadow: 0 .2vmin 2vmin rgba(0, 0, 0, .75); }
+  #nb-role { display: block; font: 400 2.3vmin/1.2 var(--sans); color: #d5dae3; letter-spacing: .04em; white-space: nowrap;
+    text-shadow: 0 .18vmin 1.5vmin rgba(0, 0, 0, .75); }
+</style>
+<div id="nb-wrap">
+  <svg id="nb-svg" width="1120" height="510" viewBox="0 0 1120 510" fill="none" aria-hidden="true">
+    <defs>
+      <g id="nb-seg-a-glow"></g><g id="nb-seg-a-core"></g>
+      <g id="nb-seg-b-glow"></g><g id="nb-seg-b-core"></g>
+    </defs>
+    <g transform="translate(150,150)">
+      <g id="nb-bloom-under"></g>
+      <path id="nb-fill" d="" fill="rgba(9,11,15,0.78)" />
+      <path id="nb-rail" d="" fill="none" stroke-linejoin="round" />
+      <g id="nb-bloom-over"></g>
+    </g>
+  </svg>
+  <div id="nb-panel">
+    <span id="nb-name"></span>
+    <span id="nb-role"></span>
+  </div>
+</div>
+<script src="kb-mg://lib/gsap/dist/gsap.min.js"></script>
+<script>
+  (function () {
+    const P = MG.params
+    const { width: VW, height: VH, duration: D } = MG.config
+    const SVG_NS = 'http://www.w3.org/2000/svg'
+    const RECT_W = 820, RECT_H = 210
+    const $ = (id) => document.getElementById(id)
+    function num(v, fallback) { const n = typeof v === 'number' ? v : parseFloat(v); return isFinite(n) ? n : fallback }
+    const accent = /^#[0-9a-fA-F]{6}$/.test(String(P.accent)) ? String(P.accent) : '#cc9149'
+    const mode = P.movement === 'glide' ? 'glide' : 'step'
+    const speed = Math.max(0.05, num(P.speed, 1.6))
+    const radius = Math.min(Math.min(RECT_W, RECT_H) / 2, Math.max(0, num(P.cornerRadius, 26)))
+    const thickness = Math.max(0.5, num(P.thickness, 5))
+    const arcFrac = Math.min(1, Math.max(0.02, num(P.arcLength, 22) / 100))
+    const glow = Math.max(0, num(P.glow, 1))
+    $('nb-name').textContent = P.name || '陈思雨'
+    const role = P.role ?? '主持人 · 神经科学博士'
+    $('nb-role').textContent = role
+    if (!role) $('nb-role').style.display = 'none'
+    if (VH > VW) $('nb-wrap').style.bottom = '20vh'
+    // 热核心：强调色往白拉，像真灯丝比光晕更亮
+    function towardWhite(hex, amount) {
+      const v = parseInt(hex.slice(1), 16); let out = '#'
+      for (let s = 16; s >= 0; s -= 8) { const c = (v >> s) & 255; const m = Math.round(c + (255 - c) * amount); out += (m < 16 ? '0' : '') + m.toString(16) }
+      return out
+    }
+    const hot = towardWhite(accent, 0.78)
+    const r = radius, arc = 'A ' + r + ' ' + r + ' 0 0 1 '
+    const d = ['M ' + r + ' 0', 'H ' + (RECT_W - r), arc + RECT_W + ' ' + r, 'V ' + (RECT_H - r),
+      arc + (RECT_W - r) + ' ' + RECT_H, 'H ' + r, arc + '0 ' + (RECT_H - r), 'V ' + r, arc + r + ' 0', 'Z'].join(' ')
+    const fillEl = $('nb-fill'), railEl = $('nb-rail')
+    fillEl.setAttribute('d', d); railEl.setAttribute('d', d)
+    railEl.setAttribute('stroke', accent); railEl.setAttribute('stroke-width', String(thickness)); railEl.setAttribute('stroke-opacity', '0.14')
+    const SW = RECT_W - 2 * r, SH = RECT_H - 2 * r, AC = (Math.PI * r) / 2
+    const P_ANALYTIC = 2 * SW + 2 * SH + 4 * AC
+    const PERIM = railEl.getTotalLength() || P_ANALYTIC
+    const K = PERIM / P_ANALYTIC
+    const CORNERS = [(SW + AC / 2) * K, (SW + SH + 1.5 * AC) * K, (2 * SW + SH + 2.5 * AC) * K, (2 * SW + 2 * SH + 3.5 * AC) * K]
+    function cornerPos(k) { const lap = Math.floor(k / 4); const i = k - lap * 4; return CORNERS[i] + lap * PERIM }
+    function cubicBezier(x1, y1, x2, y2) {
+      function axis(t, a, b) { const u = 1 - t; return 3 * u * u * t * a + 3 * u * t * t * b + t * t * t }
+      return function (x) { if (x <= 0) return 0; if (x >= 1) return 1; let lo = 0, hi = 1, t = x; for (let i = 0; i < 32; i++) { t = (lo + hi) / 2; if (axis(t, x1, x2) < x) lo = t; else hi = t } return axis(t, y1, y2) }
+    }
+    const ease = mode === 'glide' ? cubicBezier(0.65, 0, 0.35, 1) : cubicBezier(0.72, 0.16, 0.18, 1.05)
+    const beat = 1 / speed
+    function headAt(t) { const total = t / beat; const k = Math.floor(total); const u = total - k; const a = cornerPos(k); const b = cornerPos(k + 1); return a + (b - a) * ease(u) }
+    function buildSegments(groupId, count, falloff) {
+      const g = $(groupId); const segs = []
+      for (let i = 0; i < count; i++) {
+        const p = document.createElementNS(SVG_NS, 'path')
+        p.setAttribute('d', d); p.setAttribute('fill', 'none'); p.setAttribute('stroke-linecap', i === 0 ? 'round' : 'butt')
+        p.setAttribute('opacity', String(Math.pow(1 - i / count, falloff))); g.appendChild(p); segs.push(p)
+      }
+      return segs
+    }
+    const GLOW_SEGS = 20, CORE_SEGS = 26
+    const glowLen = arcFrac * PERIM, coreLen = 0.34 * glowLen
+    const arcs = [
+      { offset: 0, glow: buildSegments('nb-seg-a-glow', GLOW_SEGS, 2.6), core: buildSegments('nb-seg-a-core', CORE_SEGS, 1.4) },
+      { offset: 2, glow: buildSegments('nb-seg-b-glow', GLOW_SEGS, 2.6), core: buildSegments('nb-seg-b-core', CORE_SEGS, 1.4) }
+    ]
+    const MAX_REACH = 36
+    const LAYERS = [
+      { blur: 30, spread: 1, opacity: 0.18, stroke: accent, deep: true },
+      { blur: 15, spread: 0.6, opacity: 0.3, stroke: accent, deep: true },
+      { blur: 8, spread: 0.3, opacity: 0.5, stroke: accent, deep: true },
+      { blur: 4, spread: 0.05, opacity: 0.9, stroke: hot, core: true },
+      { blur: 0, spread: -0.012, opacity: 1, stroke: '#ffffff', core: true }
+    ]
+    const under = $('nb-bloom-under'), over = $('nb-bloom-over')
+    ;['a', 'b'].forEach((tag) => {
+      LAYERS.forEach((layer) => {
+        const u = document.createElementNS(SVG_NS, 'use')
+        u.setAttribute('href', '#nb-seg-' + tag + '-' + (layer.core ? 'core' : 'glow'))
+        u.setAttribute('stroke', layer.stroke)
+        u.setAttribute('stroke-width', String(Math.max(0.5, thickness + 2 * layer.spread * MAX_REACH * glow)))
+        u.setAttribute('opacity', String(Math.min(1, layer.opacity * glow)))
+        if (layer.blur > 0) u.style.filter = 'blur(' + layer.blur + 'px)'
+        ;(layer.deep ? under : over).appendChild(u)
+      })
+    })
+    function layout(segs, head, length) {
+      const step = length / segs.length
+      for (let i = 0; i < segs.length; i++) {
+        let start = head - (i + 1) * step; start = ((start % PERIM) + PERIM) % PERIM
+        segs[i].setAttribute('stroke-dasharray', step + ' ' + (PERIM - step)); segs[i].setAttribute('stroke-dashoffset', String(-start))
+      }
+    }
+    function render(t) {
+      for (let i = 0; i < arcs.length; i++) {
+        const head = headAt(t + arcs[i].offset * beat)
+        layout(arcs[i].glow, head, glowLen); layout(arcs[i].core, head, coreLen)
+      }
+    }
+    // 名字太长按面板宽度缩字号
+    const nameEl = $('nb-name'), maxW = $('nb-panel').getBoundingClientRect().width * 0.98
+    if (nameEl.getBoundingClientRect().width > maxW) {
+      const fs = parseFloat(getComputedStyle(nameEl).fontSize) * maxW / nameEl.getBoundingClientRect().width
+      nameEl.style.fontSize = fs.toFixed(1) + 'px'
+    }
+    const wrap = $('nb-wrap'), panel = $('nb-panel'), roleEl = $('nb-role')
+    const OUT = Math.max(1.2, D - 0.5)
+    const tl = gsap.timeline({ paused: true })
+    gsap.set(wrap, { opacity: 0, scale: 0.965, transformOrigin: '0% 100%' })
+    gsap.set(nameEl, { y: '1.7vmin', opacity: 0 })
+    gsap.set(roleEl, { y: '1.1vmin', opacity: 0 })
+    // 驱动：线性跑满全程，每帧按自己的 t 重算光弧位置（seek 到第 N 帧 = 播放到第 N 帧）
+    const driver = { t: 0 }
+    tl.to(driver, { t: D, duration: D, ease: 'none', onUpdate: () => render(driver.t) }, 0)
+    tl.to(wrap, { opacity: 1, scale: 1, duration: 0.55, ease: 'power3.out' }, 0.08)
+    tl.to(nameEl, { y: 0, opacity: 1, duration: 0.5, ease: 'power3.out' }, 0.3)
+    tl.to(roleEl, { y: 0, opacity: 1, duration: 0.5, ease: 'power3.out' }, 0.44)
+    tl.to(roleEl, { y: '-0.9vmin', opacity: 0, duration: 0.3, ease: 'power2.in' }, OUT)
+    tl.to(nameEl, { y: '-1.3vmin', opacity: 0, duration: 0.32, ease: 'power2.in' }, OUT + 0.05)
+    tl.to(wrap, { opacity: 0, scale: 0.985, duration: 0.36, ease: 'power2.in' }, OUT + 0.1)
+    tl.set(panel, { visibility: 'hidden' }, Math.min(D - 0.02, OUT + 0.5))
+    render(0)
+    MG.add(tl)
+  })()
+</script>

@@ -1,0 +1,320 @@
+<!--
+  改编自 HyperFrames（Apache-2.0，HeyGen）registry/blocks/news-ticker/news-ticker.html，
+  已修改：改成 MG 场景片段（本地 GSAP、MG.add、MG.params 代替 variables），中文默认文案与中文字体，
+  尺寸改 vw / vh / vmin（横竖屏通用，竖屏自动抬高），出场跟场景时长走，去掉 clip / data-start；
+  跑马灯从「写死平移距离」改成按实测轨道宽度平移到尾（长短列表都跑得完），headline 高亮词用 accentWord 参数，
+  LIVE 呼吸点的 repeat 次数按时长算（不用 repeat:-1），台标/时间码字号抬到 ≥18px，主标题按扣掉内边距的可用宽度缩字号（不压到时间码）。
+  模板：新闻跑马灯 · 播报下沿条（透明叠加层，1920×1080，7 秒）
+  样子：整条从底部升入 → 红色 LIVE 台标滑入（圆点呼吸）→ 主标题擦入 → 时间码/BREAKING 标签弹入 → 下排词条从右向左滚动 + 一道高光扫过；结尾整条下沉淡出
+  参数：live LIVE 字样 / desk 台标 / headline 主标题 / accentWord 主标题里要高亮的词（空 = 不高亮）/ time 时间码 /
+        label 左下标签 / items 下排滚动词条(JSON 数组) / accent 高亮/圆点色
+-->
+<style>
+  :root {
+    --accent: #ff4455;
+    --dot: #e11d2e;
+    --sans: "Noto Sans SC", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --num: "Bahnschrift", "DIN Alternate", "Segoe UI", var(--sans);
+  }
+
+  #nt-root {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    color: #f8fafc;
+    font-family: var(--sans);
+  }
+
+  .nt-shell {
+    position: absolute;
+    left: 5vw;
+    right: 5vw;
+    bottom: 6.7vh;
+    height: 20vh;
+    filter: drop-shadow(0 2.6vmin 4vmin rgba(0, 0, 0, .32));
+  }
+
+  .nt-panel {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    border: 1px solid rgba(255, 255, 255, .18);
+    border-radius: 2.6vmin;
+    background: linear-gradient(180deg, rgba(21, 31, 48, .96), rgba(7, 13, 24, .98)), linear-gradient(90deg, rgba(201, 31, 45, .72), transparent 38%);
+  }
+
+  .nt-top-row {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    height: 58.3%;
+    display: flex;
+    align-items: stretch;
+  }
+
+  .nt-brand {
+    width: 15.3vw;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 1.5vmin;
+    background: linear-gradient(135deg, #e11d2e, #9f1220);
+    box-shadow: inset -1px 0 0 rgba(255, 255, 255, .16);
+  }
+
+  .nt-live-dot {
+    width: 1.7vmin;
+    height: 1.7vmin;
+    border-radius: 999px;
+    background: #fff;
+  }
+
+  .nt-brand-text {
+    display: flex;
+    flex-direction: column;
+    gap: .4vmin;
+    text-transform: uppercase;
+  }
+
+  .nt-live {
+    font: 900 2.1vmin/1 var(--sans);
+    letter-spacing: .16em;
+  }
+
+  .nt-desk {
+    font: 700 1.7vmin/1 var(--sans);
+    letter-spacing: .18em;
+    color: #fff;
+  }
+
+  .nt-headline-wrap {
+    position: relative;
+    flex: 1;
+    display: flex;
+    align-items: center;
+    padding: 0 13vw 0 2.3vmin;
+    overflow: hidden;
+  }
+
+  .nt-headline {
+    position: relative;
+    z-index: 1;
+    font: 800 4.4vmin/1.02 var(--sans);
+    letter-spacing: 0;
+    white-space: nowrap;
+    color: #fff;
+    text-shadow: 0 .2vmin 1.4vmin rgba(0, 0, 0, .34);
+  }
+
+  .nt-headline .hl {
+    color: var(--accent);
+  }
+
+  .nt-time {
+    position: absolute;
+    top: 25%;
+    right: 2vmin;
+    padding: .9vmin 1.5vmin;
+    border: 1px solid rgba(255, 255, 255, .18);
+    border-radius: 999px;
+    background: rgba(255, 255, 255, .08);
+    color: rgba(255, 255, 255, .74);
+    font: 700 1.85vmin/1 var(--num);
+    letter-spacing: .08em;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .nt-bottom-row {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 41.7%;
+    display: flex;
+    align-items: center;
+    border-top: 1px solid rgba(255, 255, 255, .11);
+    background: rgba(2, 6, 13, .58);
+  }
+
+  .nt-label {
+    width: 15.3vw;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-right: 1px solid rgba(255, 255, 255, .14);
+    background: #5f0712;
+    color: #fff;
+    font: 900 2.2vmin/1 var(--sans);
+    letter-spacing: .12em;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+
+  .nt-ticker-window {
+    position: relative;
+    flex: 1;
+    height: 100%;
+    overflow: hidden;
+    background: #050b15;
+  }
+
+  .nt-ticker-window::before,
+  .nt-ticker-window::after {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    z-index: 2;
+    width: 4.7vw;
+    content: '';
+    pointer-events: none;
+  }
+
+  .nt-ticker-window::before {
+    left: 0;
+    background: linear-gradient(90deg, #050b15, transparent);
+  }
+
+  .nt-ticker-window::after {
+    right: 0;
+    background: linear-gradient(270deg, #050b15, transparent);
+  }
+
+  .nt-ticker-track {
+    position: absolute;
+    left: 1.8vw;
+    top: 0;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    gap: 3vmin;
+    white-space: nowrap;
+  }
+
+  .nt-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 1.3vmin;
+    padding: 1.2vmin 1.6vmin;
+    border: 1px solid rgba(255, 255, 255, .08);
+    border-radius: 999px;
+    background: #08111f;
+    color: #fff;
+    font: 600 2.8vmin/1 var(--sans);
+    letter-spacing: 0;
+  }
+
+  .nt-separator {
+    width: .9vmin;
+    height: .9vmin;
+    border-radius: 999px;
+    background: var(--dot);
+    box-shadow: 0 0 2vmin var(--dot);
+    flex-shrink: 0;
+  }
+
+  .nt-flash {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: -14vw;
+    z-index: 3;
+    width: 11vw;
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .18), transparent);
+    transform: skewX(-16deg);
+  }
+</style>
+<div id="nt-root">
+  <section class="nt-shell" id="nt-shell">
+    <div class="nt-panel">
+      <div class="nt-flash" id="nt-flash"></div>
+      <div class="nt-top-row">
+        <div class="nt-brand" id="nt-brand">
+          <div class="nt-live-dot" id="nt-live-dot"></div>
+          <div class="nt-brand-text">
+            <div class="nt-live" id="nt-live"></div>
+            <div class="nt-desk" id="nt-desk"></div>
+          </div>
+        </div>
+        <div class="nt-headline-wrap" id="nt-headline-wrap">
+          <h1 class="nt-headline" id="nt-headline"></h1>
+          <div class="nt-time" id="nt-time"></div>
+        </div>
+      </div>
+      <div class="nt-bottom-row">
+        <div class="nt-label" id="nt-label"></div>
+        <div class="nt-ticker-window">
+          <div class="nt-ticker-track" id="nt-ticker-track"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>
+<script src="kb-mg://lib/gsap/dist/gsap.min.js"></script>
+<script>
+  const P = MG.params
+  const { width: W, height: H, duration: D } = MG.config
+  const $ = (id) => document.getElementById(id)
+  const css = document.documentElement.style
+  if (P.accent) { css.setProperty('--accent', P.accent); css.setProperty('--dot', P.accent) }
+  $('nt-live').textContent = P.live ?? '直播'
+  $('nt-desk').textContent = P.desk ?? '环球快讯'
+  $('nt-time').textContent = P.time ?? '09:41'
+  $('nt-label').textContent = P.label ?? '突发'
+  // 主标题：把 accentWord 命中的词染成高亮色
+  const headline = P.headline || 'AI 视频工具正从原型走向量产'
+  const accentWord = P.accentWord ?? '原型'
+  if (accentWord && headline.includes(accentWord)) {
+    $('nt-headline').innerHTML = headline.split(accentWord).map((s) => s.replace(/</g, '&lt;')).join('<span class="hl">' + accentWord.replace(/</g, '&lt;') + '</span>')
+  } else {
+    $('nt-headline').textContent = headline
+  }
+  // 下排滚动词条
+  let items = P.items
+  if (!Array.isArray(items)) items = ['创作团队把上线周期缩短 38%', '渲染队列 2 分钟内清空', '新素材模块在产品演示里走红', '剪辑师转向 HTML 优先的动效系统']
+  const track = $('nt-ticker-track')
+  // 复制两遍保证够长、滚动更饱满
+  for (const txt of items.concat(items)) {
+    const item = document.createElement('span'); item.className = 'nt-item'
+    const dot = document.createElement('span'); dot.className = 'nt-separator'; item.appendChild(dot)
+    item.appendChild(document.createTextNode(txt)); track.appendChild(item)
+  }
+  if (H > W) $('nt-shell').style.bottom = '18vh'
+  // 主标题太长按可用宽度缩字号：可用宽度 = 标题区内容盒（已扣掉右侧给时间码留的 13vw 内边距）
+  const hl = $('nt-headline'), wrap = $('nt-headline-wrap'), cs = getComputedStyle(wrap)
+  const availW = (wrap.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)) * 0.98
+  if (hl.getBoundingClientRect().width > availW) {
+    const fs = parseFloat(getComputedStyle(hl).fontSize) * availW / hl.getBoundingClientRect().width
+    hl.style.fontSize = fs.toFixed(1) + 'px'
+  }
+  // 跑马灯平移距离 = 轨道自身宽度（原版写死 -1120，长短列表都跑得完）
+  const winW = track.parentElement.getBoundingClientRect().width
+  const trackW = track.scrollWidth
+  const travel = -(trackW - winW + track.getBoundingClientRect().left - track.parentElement.getBoundingClientRect().left)
+  const startX = winW * 0.6
+  const OUT = Math.max(1.5, D - 0.38)
+  const tl = gsap.timeline({ paused: true })
+  gsap.set('#nt-shell', { y: '24vh', opacity: 0 })
+  gsap.set('#nt-brand', { x: '-4vmin', opacity: 0 })
+  gsap.set('#nt-headline', { y: '2.4vmin', opacity: 0, clipPath: 'inset(0 100% 0 0)' })
+  gsap.set('#nt-label', { y: '1.7vmin', opacity: 0 })
+  gsap.set('#nt-time', { y: '-1vmin', opacity: 0 })
+  gsap.set('#nt-ticker-track', { x: startX })
+  tl.to('#nt-shell', { y: 0, opacity: 1, duration: 0.52, ease: 'power4.out' }, 0)
+    .to('#nt-brand', { x: 0, opacity: 1, duration: 0.42, ease: 'power3.out' }, 0.08)
+    .to('#nt-headline', { y: 0, opacity: 1, clipPath: 'inset(0 0% 0 0)', duration: 0.62, ease: 'power3.out' }, 0.18)
+    .to('#nt-time', { y: 0, opacity: 1, duration: 0.32, ease: 'power2.out' }, 0.5)
+    .to('#nt-label', { y: 0, opacity: 1, duration: 0.28, ease: 'power2.out' }, 0.55)
+  // 高光扫过（结尾前再扫一次）
+  tl.to('#nt-flash', { x: W * 1.06, duration: 0.86, ease: 'power2.inOut' }, 0.34)
+  tl.to('#nt-flash', { x: W * 2.12, duration: 0.72, ease: 'power2.inOut' }, Math.min(3.42, D - 1.5))
+  // 下排词条从右往左匀速滚到尾（跑光整段停留期）
+  tl.to('#nt-ticker-track', { x: startX + travel, duration: Math.max(1, D - 0.95), ease: 'none' }, 0.62)
+  // LIVE 圆点呼吸：按时长算 repeat 次数（不用 repeat:-1）
+  const reps = Math.max(1, Math.floor((D - 0.6) / 0.42) - 1)
+  tl.to('#nt-live-dot', { scale: 1.32, boxShadow: '0 0 0 2vmin rgba(255,255,255,0)', duration: 0.42, repeat: reps, yoyo: true, ease: 'sine.inOut', transformOrigin: '50% 50%' }, 0.58)
+  // 出场：整条下沉淡出
+  tl.to('#nt-shell', { y: '16vh', opacity: 0, duration: 0.34, ease: 'power3.in' }, OUT)
+  MG.add(tl)
+</script>

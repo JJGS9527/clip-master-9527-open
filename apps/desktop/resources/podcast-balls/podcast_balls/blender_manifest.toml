@@ -1,0 +1,26 @@
+schema_version = "1.0.0"
+
+id = "podcast_balls"
+version = "1.1.0"
+name = "Podcast Balls 播客表情球"
+tagline = "Five expressive characters with 3D glasses, motion and lip-sync"
+maintainer = "MG"
+type = "add-on"
+
+tags = ["Animation", "Object", "Material"]
+
+blender_version_min = "5.3.0"
+
+license = [
+  "SPDX:GPL-3.0-or-later",
+]
+
+[permissions]
+files = "Read audio files chosen by the user for lip-sync"
+
+[build]
+paths_exclude_pattern = [
+  "__pycache__/",
+  "/.git/",
+  "*.zip",
+]

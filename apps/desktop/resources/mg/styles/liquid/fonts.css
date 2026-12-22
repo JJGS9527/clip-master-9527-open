@@ -1,0 +1,5 @@
+/* liquid（mg-styles-15 07-liquid）用到的字体：OFL 1.1 / Apache 2.0，见 ../_shared/fonts/README.md。
+   HarmonyOS Sans SC / Alibaba PuHuiTi / Alimama ShuHeiTi / Resource Han Rounded 按原名字映射到思源黑体（Noto Sans SC） */
+@font-face{font-family:'Noto Serif SC';src:url('kb-mg://lib/mg/styles/_shared/fonts/noto-serif-sc-500.woff2') format('woff2');font-weight:500;font-style:normal;font-display:block}
+@font-face{font-family:'Noto Serif SC';src:url('kb-mg://lib/mg/styles/_shared/fonts/noto-serif-sc-600.woff2') format('woff2');font-weight:600;font-style:normal;font-display:block}
+@font-face{font-family:'Inter';src:url('kb-mg://lib/mg/styles/_shared/fonts/inter-600.woff2') format('woff2');font-weight:600;font-style:normal;font-display:block}

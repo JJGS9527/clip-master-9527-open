@@ -1,0 +1,181 @@
+<!--
+  示例：历史地图 · 疆域变化 + 进军箭头 + 年份计数（1920×1080，9 秒）
+  需要数据包：china（mg_data 下载，下载前先问用户）。没装时显示提示。
+  技法：底图 = NASA 卫星图重投影 + 滤镜调成「暗金地形」（map.raster）+ 现代省界淡线；
+        每个时期的疆域 = 几个现代省份合并（MGKit.geo.merge，内部边界消失）→ 从都城向外扩散显现（map.reveal）；
+        进军箭头从尾巴长出来（map.arrow().grow）；左上角年份计数（公元前 221 年 → 公元前 60 年）；图例逐条出现；镜头缓推
+  数据：MG.params = { title, note, stages: [{ year, name, color, capital: [经, 纬], capitalName, provinces: [省名…], arrows: [[[经, 纬], …]] }] }
+  注意：按现代省界拼的疆域只是粗略示意；要准确的历史边界，按权威历史地图集自己画多边形（经纬度点串）。画面上注明「示意」
+-->
+<style>
+  body {
+    background: #0b0a08;
+    color: #f4ead6;
+    font-family: "Noto Sans SC", "Microsoft YaHei", sans-serif
+  }
+
+  #map {
+    position: absolute;
+    left: 0;
+    top: 0
+  }
+
+  .vig {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: radial-gradient(75% 70% at 55% 55%, transparent 55%, rgba(0, 0, 0, .7) 100%)
+  }
+
+  .year {
+    position: absolute;
+    left: 96px;
+    top: 70px;
+    font: 800 30px "Bahnschrift", "Segoe UI", sans-serif;
+    letter-spacing: .3em;
+    color: #f2c14e
+  }
+
+  .era {
+    position: absolute;
+    left: 90px;
+    top: 110px;
+    font: 900 150px/1 "Noto Serif SC", "SimSun", serif;
+    letter-spacing: .1em;
+    text-shadow: 0 6px 30px rgba(0, 0, 0, .7)
+  }
+
+  .yr {
+    position: absolute;
+    left: 96px;
+    top: 280px;
+    font: 700 54px "Noto Serif SC", "SimSun", serif;
+    color: #ffe39a;
+    font-variant-numeric: tabular-nums
+  }
+
+  .legend {
+    position: absolute;
+    left: 96px;
+    bottom: 110px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    font-size: 30px
+  }
+
+  .legend div {
+    display: flex;
+    align-items: center;
+    gap: 14px
+  }
+
+  .legend i {
+    width: 34px;
+    height: 22px;
+    border-radius: 4px;
+    display: block;
+    border: 2px solid rgba(255, 230, 170, .6)
+  }
+
+  .note {
+    position: absolute;
+    right: 60px;
+    bottom: 36px;
+    font-size: 20px;
+    color: rgba(244, 234, 214, .5)
+  }
+
+  .notice {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 40px;
+    color: #f2c14e;
+    text-align: center;
+    line-height: 1.6
+  }
+</style>
+<svg id="map" width="1920" height="1080"></svg>
+<div class="vig"></div>
+<div class="year" id="kicker">HISTORY MAP</div>
+<div class="era" id="era"></div>
+<div class="yr" id="yr"></div>
+<div class="legend" id="legend"></div>
+<div class="note" id="note"></div>
+
+<script src="kb-mg://lib/d3/dist/d3.min.js"></script>
+<script src="kb-mg://lib/topojson/dist/topojson-client.min.js"></script>
+<script src="kb-mg://lib/topojson-server/dist/topojson-server.min.js"></script>
+<script src="kb-mg://lib/gsap/dist/gsap.min.js"></script>
+<script src="kb-mg://lib/mg/kit/geo.js"></script>
+<script>
+  const P = MG.params
+  const G = MGKit.geo
+  const $ = (s) => document.querySelector(s)
+  const yearText = (y) => (y < 0 ? `公元前 ${-y} 年` : `公元 ${y} 年`)
+  const stages = P.stages || [
+    { year: -221, name: '秦', color: '#c8452f', capital: [108.7, 34.33], capitalName: '咸阳', provinces: ['陕西', '甘肃', '宁夏', '山西', '河北', '北京', '天津', '河南', '山东', '江苏', '上海', '浙江', '安徽', '湖北', '湖南', '江西', '四川', '重庆'], arrows: [[[112.6, 28.3], [112.9, 25.6], [113.3, 23.2]], [[108.9, 36.2], [109.4, 38.6], [110.0, 40.8]]] },
+    { year: -60, name: '西汉', color: '#d9a13b', capital: [108.9, 34.27], capitalName: '长安', provinces: ['陕西', '甘肃', '宁夏', '山西', '河北', '北京', '天津', '河南', '山东', '江苏', '上海', '浙江', '安徽', '湖北', '湖南', '江西', '四川', '重庆', '广东', '广西', '福建', '贵州', '云南', '辽宁', '新疆', '海南'], arrows: [[[103.8, 36.1], [98.5, 39.8], [94.7, 40.1], [88.0, 42.5], [81.3, 41.2]]] }
+  ]
+  $('#note').textContent = P.note || '疆域为示意（按现代省界粗略拼合）· 地图为示意图'
+  const tl = gsap.timeline({ paused: true, defaults: { ease: 'power3.out' } })
+
+  MG.delay((async () => {
+    if (!G.has('china')) {
+      document.body.insertAdjacentHTML('beforeend', '<div class="notice">这个画面需要「中国行政区划」数据包<br>（mg_data 下载，征得用户同意后再装）</div>')
+      MG.warn('没装 china 数据包：历史地图没有画')
+      MG.add(tl)
+      return
+    }
+    const c = await G.china()
+    const view = G.rewind({ type: 'Feature', geometry: { type: 'Polygon', coordinates: [[[74, 17], [74, 50], [128, 50], [128, 17], [74, 17]]] } })
+    const m = G.map('#map', { projection: 'mercator', fit: view, extent: [[420, 40], [1880, 1040]] })
+    // 暗金地形底图：卫星图去色 + 棕褐色调 + 压暗
+    await m.raster('kb-mg://lib/mg/assets/earth/earth-day.jpg', { filter: 'grayscale(1) sepia(.8) brightness(.5) contrast(1.25)' })
+    m.features(c.provinces, { fill: 'none', stroke: 'rgba(255,220,150,.22)', 'stroke-width': 1 })
+    const eras = stages.map((s, i) => {
+      const shape = G.merge(s.provinces.map((n) => G.province(n)))
+      const node = m.highlight(shape, { fill: s.color, 'fill-opacity': 0.5, stroke: '#ffe6aa', 'stroke-width': 2.2, 'stroke-linejoin': 'round' })
+      node.style.opacity = '0'
+      const cap = m.marker(s.capital, { r: 9, fill: '#ffe39a' })
+      const capLab = m.label(s.capital, s.capitalName, { size: 30, dy: -24, fill: '#fff3d6' })
+      gsap.set([cap, capLab], { opacity: 0 })
+      const arrows = (s.arrows || []).map((pts) => m.arrow(pts, { color: '#e8402b', width: 28 }))
+      document.querySelector('#legend').insertAdjacentHTML('beforeend', `<div><i style="background:${s.color}"></i>${s.name} · ${yearText(s.year)}</div>`)
+      return { s, node, cap, capLab, arrows }
+    })
+    const legendRows = [...document.querySelectorAll('#legend div')]
+    gsap.set(legendRows, { opacity: 0 })
+    // 年份计数器：在两个时期之间滚动
+    const yr = { v: stages[0].year }
+    const showYear = () => ($('#yr').textContent = yearText(Math.round(yr.v)))
+    showYear()
+    tl.from('#kicker', { opacity: 0, x: -20, duration: 0.5 }, 0.1)
+    let t = 0.4
+    eras.forEach((e, i) => {
+      const s = e.s
+      tl.call(() => ($('#era').textContent = s.name), null, t)
+        .fromTo('#era', { opacity: 0, y: 30, scale: 1.12 }, { opacity: 1, y: 0, scale: 1, duration: 0.7, ease: 'expo.out', immediateRender: false }, t)
+      if (i === 0) tl.from('#yr', { opacity: 0, y: 16, duration: 0.5 }, t + 0.2)
+      else tl.to(yr, { v: s.year, duration: 1.2, ease: 'power1.inOut', onUpdate: showYear }, t)
+      // 上一个时期退成淡色轮廓（它的箭头、都城一起退场），新疆域从都城扩散出来
+      if (i > 0) {
+        const prev = eras[i - 1]
+        tl.to(prev.node, { opacity: 0.25, duration: 0.6 }, t)
+          .to([...prev.arrows.map((a) => a.el), prev.cap, prev.capLab], { opacity: 0, duration: 0.5 }, t)
+      }
+      tl.set(e.node, { opacity: 1 }, t + 0.1)
+      m.reveal(tl, e.node, { from: s.capital, at: t + 0.1, duration: 1.5 })
+      tl.to([e.cap, e.capLab], { opacity: 1, duration: 0.4 }, t + 0.3)
+        .to(legendRows[i], { opacity: 1, duration: 0.4 }, t + 0.4)
+      e.arrows.forEach((a, k) => a.grow(tl, { at: t + 1.5 + k * 0.35, duration: 1.1 }))
+      t += 3.8
+    })
+    // 镜头缓推：围绕画面中心放大 8%（底图只做 CSS 缩放，不逐帧重算）
+    m.zoom(tl, 1.08, { at: 0.3, duration: MG.config.duration - 0.6 })
+    MG.add(tl)
+  })())
+</script>

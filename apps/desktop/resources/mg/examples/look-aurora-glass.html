@@ -1,0 +1,291 @@
+<!--
+  示例：弥散极光 / 玻璃拟态风格片 · AI 专注助手发布（1920×1080，7 秒）
+  技法：canvas 画几团缓慢漂移的大光斑（screen 叠加）+ 固定颗粒防断带；前景三张毛玻璃卡片（backdrop-filter 模糊 + 半透明白 + 细亮边 + 内高光 + 柔投影），
+        按景深分层视差漂移；语音卡声波随时间跳 + 识别文字逐字出、日程卡逐条出现并改时间、控制卡开关拨动 + 滑块到位；
+        一颗玻璃球（多层径向渐变 + 背景放大提亮）从语音卡飘到日程卡，最后飞到中间变成品牌标志；卡片扫光、结尾卡片散开、品牌定版
+  改法：文案走 MG.params（brand 品牌 / tagline 口号 / badge 小胶囊 / heard 语音识别的话 / reply 助手回复 / plan 日程三条）；配色改 BLOBS 和 :root
+  声音：卡片入场 whoosh-soft、语音 bubble、改时间 tap、开关 toggle、滑块 scroll、回复 message-in、定版 reveal + sparkle；配乐 ambient（params.music = false 关掉）
+-->
+<style>
+  @font-face { font-family: 'AG Sans'; src: url('kb-mg://lib/mg/styles/_shared/fonts/noto-sans-sc-300.woff2') format('woff2'); font-weight: 300; }
+  @font-face { font-family: 'AG Sans'; src: url('kb-mg://lib/mg/styles/_shared/fonts/noto-sans-sc-500.woff2') format('woff2'); font-weight: 500; }
+  @font-face { font-family: 'AG Sans'; src: url('kb-mg://lib/mg/styles/_shared/fonts/noto-sans-sc-700.woff2') format('woff2'); font-weight: 700; }
+  @font-face { font-family: 'AG Num'; src: url('kb-mg://lib/mg/styles/_shared/fonts/sora-300.woff2') format('woff2'); font-weight: 300; }
+
+  :root { --ink: #ffffff; --soft: rgba(255, 255, 255, .66); --mute: rgba(255, 255, 255, .45); --acc: #9fe8ff; --acc2: #c8a6ff; }
+  #stage { position: absolute; inset: 0; overflow: hidden; background: #0a0a26; font-family: 'AG Sans', sans-serif; color: var(--ink); }
+  #aurora { position: absolute; inset: 0; width: 1920px; height: 1080px; }
+  #grain { position: absolute; inset: 0; opacity: .14; mix-blend-mode: overlay; background-size: 256px 256px; }
+  #world { position: absolute; inset: 0; }
+
+  .card { position: absolute; box-sizing: border-box; border-radius: 38px; overflow: hidden;
+    background: linear-gradient(160deg, rgba(255, 255, 255, .2), rgba(255, 255, 255, .07) 60%, rgba(255, 255, 255, .1));
+    border: 1.5px solid rgba(255, 255, 255, .34);
+    box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, .55), inset 0 -20px 40px rgba(120, 90, 255, .08), 0 40px 80px rgba(8, 4, 40, .38);
+    backdrop-filter: blur(30px) saturate(150%); }
+  .sheen { position: absolute; top: -20%; bottom: -20%; width: 40%; left: -60%; transform: skewX(-18deg);
+    background: linear-gradient(90deg, rgba(255, 255, 255, 0), rgba(255, 255, 255, .22), rgba(255, 255, 255, 0)); pointer-events: none; }
+  .hd { display: flex; align-items: center; gap: 18px; }
+  .ico { width: 30px; height: 30px; background: currentColor; -webkit-mask: var(--i) center / contain no-repeat; }
+  .badge { width: 60px; height: 60px; border-radius: 50%; display: grid; place-items: center; color: #fff;
+    background: linear-gradient(140deg, #8fd8ff, #a58bff 55%, #ff9ad6); box-shadow: 0 8px 24px rgba(140, 110, 255, .45), inset 0 1px 0 rgba(255, 255, 255, .7); }
+  .ttl { font-weight: 700; font-size: 32px; letter-spacing: .04em; }
+  .sub { font-weight: 300; font-size: 24px; color: var(--soft); letter-spacing: .04em; }
+
+  /* 语音卡 */
+  #cA { left: 120px; top: 350px; width: 540px; height: 350px; padding: 36px 38px; }
+  #waves { display: flex; align-items: center; gap: 6px; height: 110px; margin: 26px 0 18px; }
+  #waves i { display: block; width: 6px; border-radius: 3px; background: linear-gradient(180deg, #ffffff, #a9d8ff); opacity: .9; }
+  #heard { font-weight: 500; font-size: 30px; letter-spacing: .03em; white-space: nowrap; }
+  #heard b { display: inline-block; width: 3px; height: 30px; background: var(--acc); vertical-align: -4px; margin-left: 4px; }
+
+  /* 日程卡 */
+  #cB { left: 700px; top: 160px; width: 620px; height: 680px; padding: 38px 40px; }
+  .item { display: grid; grid-template-columns: 112px 1fr; align-items: center; padding: 22px 24px; margin-top: 16px; border-radius: 24px;
+    background: rgba(255, 255, 255, .08); border: 1px solid rgba(255, 255, 255, .14); }
+  .item .tm { font: 300 34px/1 'AG Num', sans-serif; letter-spacing: .02em; position: relative; }
+  .item .tm s { position: absolute; left: 0; top: 50%; height: 2px; width: 0; background: #ffb3d9; }
+  .item .tm em { position: absolute; left: 0; top: 0; font-style: normal; color: var(--acc); opacity: 0; }
+  .item .nm { font-weight: 500; font-size: 29px; letter-spacing: .03em; }
+  .item .nm small { display: block; margin-top: 6px; font-weight: 300; font-size: 22px; color: var(--soft); }
+  .item.hot { background: linear-gradient(120deg, rgba(160, 225, 255, .26), rgba(200, 160, 255, .18)); border-color: rgba(190, 235, 255, .55); }
+  #bubble { position: absolute; left: 40px; right: 40px; bottom: 38px; padding: 22px 26px; border-radius: 26px 26px 26px 8px;
+    background: rgba(255, 255, 255, .9); color: #2a2560; font-weight: 500; font-size: 28px; letter-spacing: .02em; box-shadow: 0 14px 30px rgba(20, 10, 60, .25); white-space: nowrap; }
+  #dotsT { display: flex; gap: 10px; }
+  #dotsT i { width: 12px; height: 12px; border-radius: 50%; background: #7a6cff; }
+
+  /* 控制卡 */
+  #cC { left: 1360px; top: 330px; width: 440px; height: 430px; padding: 36px 38px; }
+  .ctl { display: flex; align-items: center; justify-content: space-between; margin-top: 30px; font-weight: 500; font-size: 28px; }
+  .tg { width: 92px; height: 52px; border-radius: 26px; background: rgba(255, 255, 255, .18); border: 1px solid rgba(255, 255, 255, .3); position: relative; }
+  .tg i { position: absolute; left: 5px; top: 5px; width: 40px; height: 40px; border-radius: 50%; background: #fff; box-shadow: 0 4px 10px rgba(20, 10, 60, .3); }
+  .tg u { position: absolute; inset: 0; border-radius: 26px; background: linear-gradient(90deg, #7fd6ff, #9f86ff); opacity: 0; }
+  .sl { margin-top: 18px; height: 12px; border-radius: 6px; background: rgba(255, 255, 255, .18); position: relative; }
+  .sl u { position: absolute; left: 0; top: 0; bottom: 0; width: 30%; border-radius: 6px; background: linear-gradient(90deg, #7fd6ff, #c49bff); }
+  .sl i { position: absolute; left: 30%; top: 50%; width: 34px; height: 34px; margin: -17px 0 0 -17px; border-radius: 50%; background: #fff; box-shadow: 0 4px 12px rgba(20, 10, 60, .35); }
+  #lightV { font: 300 30px/1 'AG Num'; color: var(--soft); }
+
+  /* 通知胶囊 */
+  #pill { left: 1360px; top: 196px; width: 440px; height: 104px; padding: 0 30px; border-radius: 52px; display: flex; align-items: center; gap: 18px; }
+  #pill .ttl { font-size: 26px; white-space: nowrap; }
+  #pill .sub { font-size: 22px; margin-left: auto; }
+
+  /* 玻璃球 */
+  #orb { position: absolute; left: 0; top: 0; width: 200px; height: 200px; margin: -100px 0 0 -100px; border-radius: 50%;
+    background: radial-gradient(circle at 34% 28%, rgba(255, 255, 255, .95) 0 5%, rgba(255, 255, 255, .35) 12%, rgba(255, 255, 255, 0) 34%),
+      radial-gradient(circle at 66% 74%, rgba(255, 190, 240, .5), rgba(255, 190, 240, 0) 38%),
+      radial-gradient(circle at 50% 50%, rgba(150, 220, 255, .18), rgba(170, 140, 255, .32) 70%, rgba(255, 255, 255, .55) 100%);
+    border: 1.5px solid rgba(255, 255, 255, .7);
+    box-shadow: inset -18px -26px 50px rgba(100, 70, 255, .35), inset 12px 12px 30px rgba(255, 255, 255, .35), 0 30px 70px rgba(20, 10, 70, .4), 0 0 80px rgba(160, 200, 255, .35);
+    backdrop-filter: blur(2px) brightness(1.3) saturate(1.5) contrast(1.05); }
+
+  /* 定版 */
+  #lock { position: absolute; left: 0; right: 0; top: 560px; text-align: center; }
+  #brand { font-weight: 300; font-size: 150px; line-height: 1; letter-spacing: .32em; margin-right: -.32em; text-shadow: 0 0 40px rgba(190, 210, 255, .55); }
+  #tag { margin-top: 30px; font-weight: 300; font-size: 44px; letter-spacing: .2em; color: rgba(255, 255, 255, .86); }
+  #chip { display: inline-block; margin-top: 34px; padding: 12px 30px; border-radius: 30px; font-weight: 500; font-size: 24px; letter-spacing: .14em;
+    border: 1.5px solid rgba(255, 255, 255, .45); background: rgba(255, 255, 255, .1); backdrop-filter: blur(16px); }
+  #flare { position: absolute; inset: 0; background: radial-gradient(ellipse 40% 30% at 50% 42%, rgba(255, 255, 255, .55), rgba(255, 255, 255, 0) 70%); opacity: 0; mix-blend-mode: screen; }
+</style>
+
+<div id="stage">
+  <canvas id="aurora" width="960" height="540"></canvas>
+  <div id="world">
+    <div class="card" id="cA">
+      <div class="hd"><div class="badge"><div class="ico" style="--i:url('kb-mg://lib/icons/icons/outline/microphone.svg')"></div></div>
+        <div><div class="ttl">正在聆听</div><div class="sub">语音助手</div></div></div>
+      <div id="waves"></div>
+      <div id="heard"></div>
+      <div class="sheen"></div>
+    </div>
+    <div class="card" id="cB">
+      <div class="hd"><div class="badge"><div class="ico" style="--i:url('kb-mg://lib/icons/icons/outline/sparkles.svg')"></div></div>
+        <div><div class="ttl" id="brandSmall"></div><div class="sub">今天 · 11 月 5 日 周四</div></div></div>
+      <div id="items"></div>
+      <div id="bubble"><div id="dotsT"><i></i><i></i><i></i></div><span id="reply"></span></div>
+      <div class="sheen"></div>
+    </div>
+    <div class="card" id="pill">
+      <div class="ico" style="--i:url('kb-mg://lib/icons/icons/outline/bell-off.svg');color:#bfe9ff"></div>
+      <div class="ttl">专注 2 小时 · 已开启</div><div class="sub">14:30</div>
+      <div class="sheen"></div>
+    </div>
+    <div class="card" id="cC">
+      <div class="hd"><div class="badge" style="background:linear-gradient(140deg,#ffd29a,#ff9ad6 60%,#a58bff)"><div class="ico" style="--i:url('kb-mg://lib/icons/icons/outline/moon.svg')"></div></div>
+        <div><div class="ttl">专注模式</div><div class="sub">屏蔽通知 · 柔光</div></div></div>
+      <div class="ctl"><span>开启专注</span><div class="tg" id="tg1"><u></u><i></i></div></div>
+      <div class="ctl"><span>勿扰</span><div class="tg" id="tg2"><u></u><i></i></div></div>
+      <div class="ctl" style="margin-top:34px"><span>环境光</span><span id="lightV">30%</span></div>
+      <div class="sl" id="sl"><u></u><i></i></div>
+      <div class="sheen"></div>
+    </div>
+    <div id="orb"></div>
+  </div>
+  <div id="lock"><div id="brand"></div><div id="tag"></div><div id="chip"></div></div>
+  <div id="flare"></div>
+  <div id="grain"></div>
+</div>
+
+<script src="kb-mg://lib/gsap/dist/gsap.min.js"></script>
+<script>
+  const P = MG.params
+  const W = MG.config.width, H = MG.config.height, D = MG.config.duration
+  const $ = (s) => document.querySelector(s)
+
+  // ── 文案 ──
+  const brand = P.brand || '澄光'
+  $('#brand').textContent = brand
+  $('#brandSmall').textContent = brand
+  $('#tag').textContent = P.tagline || '让每一分钟，都有光'
+  $('#chip').textContent = P.badge || 'AI 专注助手 · 现已上线'
+  const heard = P.heard || '把下午的会往后挪半小时'
+  const reply = P.reply || '已为你空出 2 小时专注时间'
+  const plan = P.plan || [
+    { time: '09:30', name: '深度工作', note: '写方案 · 90 分钟' },
+    { time: '14:00', name: '产品评审', note: '会议室 3 · 已顺延', to: '14:30' },
+    { time: '17:30', name: '夜跑 5 公里', note: '滨江步道' }
+  ]
+  $('#items').innerHTML = plan.map((p, i) => `<div class="item${p.to ? ' hot' : ''}" data-i="${i}"><div class="tm"><span>${p.time}</span>${p.to ? `<s></s><em>${p.to}</em>` : ''}</div><div class="nm">${p.name}<small>${p.note}</small></div></div>`).join('')
+  // 声波条
+  const NB = 44
+  $('#waves').innerHTML = '<i></i>'.repeat(NB)
+  const bars = [...document.querySelectorAll('#waves i')]
+
+  // ── 颗粒（固定一张，按种子生成）──
+  {
+    const c = document.createElement('canvas'); c.width = c.height = 256
+    const x = c.getContext('2d'), img = x.createImageData(256, 256), r = MG.random(99)
+    for (let i = 0; i < img.data.length; i += 4) { const v = r() * 255; img.data[i] = img.data[i + 1] = img.data[i + 2] = v; img.data[i + 3] = 255 }
+    x.putImageData(img, 0, 0)
+    $('#grain').style.backgroundImage = `url(${c.toDataURL()})`
+  }
+
+  // ── 极光：几团大光斑沿各自的轨迹慢慢漂 ──
+  const actx = $('#aurora').getContext('2d')
+  const BLOBS = P.blobs || [
+    { c: [122, 92, 255], r: 520, x: 260, y: 160, ax: 120, ay: 60, s: 0.35, p: 0 },
+    { c: [58, 123, 255], r: 460, x: 720, y: 420, ax: 140, ay: 70, s: 0.28, p: 2 },
+    { c: [63, 224, 208], r: 380, x: 120, y: 480, ax: 90, ay: 50, s: 0.42, p: 4 },
+    { c: [255, 122, 200], r: 360, x: 820, y: 80, ax: 110, ay: 60, s: 0.31, p: 1 },
+    { c: [150, 110, 255], r: 300, x: 520, y: 300, ax: 160, ay: 90, s: 0.5, p: 3 }
+  ]
+  const A = { glow: 0, lift: 0 }
+  function drawAurora(t) {
+    actx.globalCompositeOperation = 'source-over'
+    const g = actx.createLinearGradient(0, 0, 0, 540)
+    g.addColorStop(0, '#0b0a2c'); g.addColorStop(1, '#14103a')
+    actx.fillStyle = g; actx.fillRect(0, 0, 960, 540)
+    actx.globalCompositeOperation = 'screen'
+    for (const b of BLOBS) {
+      const x = b.x + Math.sin(t * b.s + b.p) * b.ax, y = b.y + Math.cos(t * b.s * 0.8 + b.p) * b.ay - A.lift * 40
+      const r = b.r * (0.85 + 0.15 * Math.sin(t * 0.6 + b.p)) * (0.6 + 0.4 * A.glow)
+      const rg = actx.createRadialGradient(x, y, 0, x, y, r)
+      const a = 0.85 * A.glow
+      rg.addColorStop(0, `rgba(${b.c.join(',')},${a})`); rg.addColorStop(0.5, `rgba(${b.c.join(',')},${a * 0.35})`); rg.addColorStop(1, `rgba(${b.c.join(',')},0)`)
+      actx.fillStyle = rg; actx.fillRect(0, 0, 960, 540)
+    }
+  }
+
+  // ── 状态 ──
+  const S = { voice: 0, typed: 0, rep: 0, cam: 0 }
+  const depth = { cA: 0.55, cB: 1, cC: 0.75, pill: 0.7 }
+  const orbPath = { u: 0 }
+  // 玻璃球：语音卡右上 → 日程卡左下 → 中间当品牌标志（三段贝塞尔，u 0..2）
+  const OP = [[620, 370], [700, 220], [560, 900], [662, 836], [760, 770], [960, 360], [960, 390]]
+  const bez = (a, b, c, d, u) => a * (1 - u) ** 3 + 3 * b * u * (1 - u) ** 2 + 3 * c * u * u * (1 - u) + d * u ** 3
+
+  MG.onFrame((t) => {
+    drawAurora(t)
+    // 镜头：整体缓慢横移，各层按景深视差
+    const camX = Math.sin(t * 0.35) * 22 - t * 6, camY = Math.cos(t * 0.3) * 10
+    for (const id of Object.keys(depth)) {
+      const el = document.getElementById(id), k = depth[id]
+      el.style.translate = `${camX * k}px ${camY * k + Math.sin(t * 0.9 + k * 4) * 6 * k}px`
+    }
+    // 声波：几个正弦叠加，说话时幅度大
+    const amp = S.voice
+    bars.forEach((b, i) => {
+      const v = 0.18 + amp * (0.45 * Math.abs(Math.sin(t * 9 + i * 0.7)) * Math.abs(Math.sin(t * 3.1 + i * 0.33)) + 0.35 * Math.abs(Math.sin(t * 5.3 + i * 1.9)))
+      b.style.height = Math.round(10 + v * 96) + 'px'
+    })
+    const n = Math.round(S.typed * heard.length)
+    $('#heard').innerHTML = heard.slice(0, n) + (S.typed > 0 && S.typed < 1.05 && Math.floor(t * 3) % 2 === 0 ? '<b></b>' : '')
+    // 回复：先三个点跳，再出字
+    const dots = document.querySelectorAll('#dotsT i')
+    dots.forEach((d, i) => (d.style.transform = `translateY(${-Math.max(0, Math.sin(t * 9 - i * 0.9)) * 8}px)`))
+    $('#dotsT').style.display = S.rep > 0.5 ? 'none' : 'flex'
+    $('#reply').textContent = S.rep > 0.5 ? reply.slice(0, Math.round(((S.rep - 0.5) / 0.5) * reply.length)) : ''
+    // 玻璃球
+    const u = orbPath.u, seg = Math.min(1, Math.floor(u)), lu = Math.min(1, u - seg)
+    const pts = OP.slice(seg * 3, seg * 3 + 4)
+    const ox = bez(pts[0][0], pts[1][0], pts[2][0], pts[3][0], lu), oy = bez(pts[0][1], pts[1][1], pts[2][1], pts[3][1], lu)
+    const orb = $('#orb')
+    orb.style.left = ox + Math.sin(t * 1.3) * 6 + 'px'
+    orb.style.top = oy + Math.cos(t * 1.1) * 8 + 'px'
+  })
+
+  // ── 时间线 ──
+  const tl = gsap.timeline({ paused: true, defaults: { ease: 'expo.out' } })
+  tl.to(A, { glow: 1, duration: 1.4, ease: 'power2.out' }, 0)
+  // 卡片入场：从下方浮起、错落
+  tl.from('#cB', { y: 120, opacity: 0, scale: 0.94, duration: 1.1 }, 0.2)
+    .from('#cA', { x: -90, y: 60, opacity: 0, scale: 0.94, duration: 1.1 }, 0.35)
+    .from('#cC', { x: 90, y: 60, opacity: 0, scale: 0.94, duration: 1.1 }, 0.45)
+    .from('#items .item', { y: 40, opacity: 0, duration: 0.7, stagger: 0.16 }, 0.9)
+    .from('#bubble', { y: 30, opacity: 0, duration: 0.6 }, 3.3)
+    .from('#orb', { scale: 0, opacity: 0, duration: 0.8, ease: 'back.out(1.8)' }, 0.9)
+  // 语音：1.0–2.6 说话、文字逐字出
+  tl.to(S, { voice: 1, duration: 0.3, ease: 'power2.out' }, 1.0)
+    .to(S, { typed: 1, duration: 1.3, ease: 'none' }, 1.15)
+    .to(S, { voice: 0.15, duration: 0.5, ease: 'power2.inOut' }, 2.55)
+  // 玻璃球从语音卡飘到日程卡（把任务带过去）
+  tl.to(orbPath, { u: 1, duration: 1.6, ease: 'sine.inOut' }, 1.9)
+  // 2.9 改时间：14:00 划掉 → 14:30
+  tl.to('#items .item.hot .tm s', { width: '100%', duration: 0.3, ease: 'power2.inOut' }, 2.9)
+    .to('#items .item.hot .tm span', { opacity: 0.35, y: -4, duration: 0.3, ease: 'power2.out' }, 3.05)
+    .fromTo('#items .item.hot .tm em', { opacity: 0, y: 26 }, { opacity: 1, y: 30, duration: 0.45, ease: 'back.out(2)', immediateRender: false }, 3.1)
+    .fromTo('#items .item.hot', { scale: 1 }, { scale: 1.03, duration: 0.18, yoyo: true, repeat: 1, ease: 'power2.out', immediateRender: false }, 3.05)
+  // 控制卡：开关拨开、滑块到位
+  for (const [id, at] of [['#tg1', 2.75], ['#tg2', 3.05]]) {
+    tl.to(id + ' i', { x: 40, duration: 0.32, ease: 'back.out(2)' }, at).to(id + ' u', { opacity: 1, duration: 0.25, ease: 'power1.out' }, at)
+  }
+  const light = { v: 30 }
+  tl.to(light, { v: 72, duration: 0.8, ease: 'power3.inOut', onUpdate: () => {
+    $('#sl u').style.width = light.v + '%'; $('#sl i').style.left = light.v + '%'; $('#lightV').textContent = Math.round(light.v) + '%'
+  } }, 3.25)
+  // 助手回复 + 通知胶囊
+  tl.to(S, { rep: 0.5, duration: 0.5, ease: 'none' }, 3.5)
+    .to(S, { rep: 1, duration: 0.55, ease: 'none' }, 4.0)
+    .from('#pill', { y: -50, opacity: 0, scale: 0.9, duration: 0.8, ease: 'back.out(1.6)' }, 4.1)
+  // 卡片扫光
+  tl.fromTo('.sheen', { left: '-60%' }, { left: '140%', duration: 1.1, ease: 'power2.inOut', stagger: 0.12 }, 2.2)
+  // 5.0 定版：卡片散开淡出，玻璃球飞到中间变成品牌标志
+  tl.to('#cA', { x: -160, opacity: 0, scale: 0.92, duration: 0.9, ease: 'power3.inOut' }, 5.0)
+    .to('#cC', { x: 160, opacity: 0, scale: 0.92, duration: 0.9, ease: 'power3.inOut' }, 5.0)
+    .to('#pill', { y: -80, opacity: 0, duration: 0.8, ease: 'power3.inOut' }, 5.0)
+    .to('#cB', { y: 90, opacity: 0, scale: 0.9, duration: 0.9, ease: 'power3.inOut' }, 5.05)
+    .to(orbPath, { u: 2, duration: 1.0, ease: 'power3.inOut' }, 5.0)
+    .to('#orb', { scale: 1.25, duration: 1.0, ease: 'power3.inOut' }, 5.0)
+    .to(A, { lift: 1, duration: 1.6, ease: 'power2.inOut' }, 5.0)
+    .fromTo('#flare', { opacity: 0 }, { opacity: 1, duration: 0.25, yoyo: true, repeat: 1, ease: 'power2.out', immediateRender: false }, 5.75)
+    .from('#brand', { opacity: 0, letterSpacing: '.6em', filter: 'blur(14px)', duration: 1.1, ease: 'power3.out' }, 5.6)
+    .from('#tag', { opacity: 0, y: 24, duration: 0.8 }, 5.9)
+    .from('#chip', { opacity: 0, y: 20, scale: 0.9, duration: 0.7, ease: 'back.out(1.6)' }, 6.1)
+
+  // ── 声音 ──
+  MG.sfx('whoosh-soft', { at: 0.5, gain: -10 })
+  MG.sfx('bubble', { at: 1.0, gain: -12 })
+  MG.sfx('whoosh-soft', { at: 2.6, gain: -16, pan: 0.2 })
+  MG.sfx('toggle', { at: 2.8, gain: -8, pan: 0.5 })
+  MG.sfx('tap', { at: 3.0, gain: -8 })
+  MG.sfx('toggle', { at: 3.1, gain: -10, pan: 0.5 })
+  MG.sfx('scroll', { at: 3.3, gain: -14, pan: 0.5 })
+  MG.sfx('message-in', { at: 4.0, gain: -8 })
+  MG.sfx('notify-soft', { at: 4.15, gain: -10, pan: 0.5 })
+  MG.sfx('whoosh', { at: 5.4, gain: -10 })
+  MG.sfx('reveal', { at: 5.8, gain: -8 })
+  MG.sfx('sparkle', { at: 5.85, gain: -14 })
+  if (P.music !== false) MG.music({ style: P.musicStyle || 'ambient', gain: -4 })
+
+  MG.add(tl)
+</script>

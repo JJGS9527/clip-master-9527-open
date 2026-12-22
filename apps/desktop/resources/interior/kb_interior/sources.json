@@ -1,0 +1,399 @@
+{
+  "license_URL": "https://polyhaven.com/license",
+  "geometry": "json.gz 仅包含预导出的网格顶点、多边形面、材质键与纹理坐标。插件不加载远程模型或脚本。",
+  "modifications": "纹理贴图已重采样和压缩。资产已转为可编辑网格，按场景需要调整尺度、组合、材质和朝向。",
+  "files": [
+    {
+      "file": "arch.jpg",
+      "sha256": "014e7f3731e2d385405d0a89d7bf709c69c9891c5a3a79a9031c7c007d8c5834",
+      "size": 405426,
+      "type": "本项目绘制",
+      "source": "制作脚本/软装印刷纹理.py",
+      "license": "项目原创"
+    },
+    {
+      "file": "book.jpg",
+      "sha256": "76cee57c9ec4ec38cf2fa3d6eaae69c590146fd86405878549ad1f704f358987",
+      "size": 111322,
+      "type": "本项目绘制",
+      "source": "制作脚本/软装印刷纹理.py",
+      "license": "项目原创"
+    },
+    {
+      "file": "coast.jpg",
+      "sha256": "bc1eb4cbf35a07935f167e8594e1c238d18bdbf086db6b6a4cc35724b01a149b",
+      "size": 415896,
+      "type": "本项目绘制",
+      "source": "制作脚本/软装印刷纹理.py",
+      "license": "项目原创"
+    },
+    {
+      "file": "concrete_layers_02_diff.jpg",
+      "sha256": "5560f681924ba0462c98be704d243e85e8c94b6114ca18d2c1a19312ca95a051",
+      "size": 546393,
+      "type": "贴图",
+      "source": "https://polyhaven.com/a/concrete_layers_02",
+      "license": "CC0-1.0"
+    },
+    {
+      "file": "cotton_jersey_diff.jpg",
+      "sha256": "0f1b790e4087223275aaa6fdffdd46a556a26d2af72cd811acf72ba9c21ec1f6",
+      "size": 581360,
+      "type": "贴图",
+      "source": "https://polyhaven.com/a/cotton_jersey",
+      "license": "CC0-1.0"
+    },
+    {
+      "file": "cotton_jersey_nor_gl.jpg",
+      "sha256": "9b79709806511b62567fb007ff61009c3b194bb0d0821fbaee3faf1b2bff0318",
+      "size": 678670,
+      "type": "贴图",
+      "source": "https://polyhaven.com/a/cotton_jersey",
+      "license": "CC0-1.0"
+    },
+    {
+      "file": "courtyard.hdr",
+      "sha256": "3d2a1b83ba34e8c7fd30d4293d0ff21caf0ef275cf7be56cbd5c2edd862fc099",
+      "size": 16936912,
+      "type": "环境光",
+      "source": "https://polyhaven.com/a/river_walk_1",
+      "license": "CC0-1.0"
+    },
+    {
+      "file": "croissant.json.gz",
+      "sha256": "6e98f5486ea91c0f3e8ba4a3be9f81674bb481eba241afb38498051a5a9ab1f9",
+      "size": 39961,
+      "type": "网格或配套贴图",
+      "source": "https://polyhaven.com/a/croissant",
+      "license": "CC0-1.0"
+    },
+    {
+      "file": "croissant_diff.jpg",
+      "sha256": "14de09e26a45eda21ad76869af540112afdc2fa0ae7982a97a7511ea4e2bbb04",
+      "size": 261577,
+      "type": "网格或配套贴图",
+      "source": "https://polyhaven.com/a/croissant",
+      "license": "CC0-1.0"
+    },
+    {
+      "file": "dark_wood_diff.jpg",
+      "sha256": "d5d0ea6a8f9d1b75ec8bb6a54b42bfbc3d1a23a189b4f707c17692053809ab7b",
+      "size": 803734,
+      "type": "贴图",
+      "source": "https://polyhaven.com/a/dark_wood",
+      "license": "CC0-1.0"
+    },
+    {
+      "file": "food_apple_01.json.gz",
+      "sha256": "d59d6007f6dd751e83a2e579af978494b128a5f7a13eae2a431eba1a8e7a8270",
+      "size": 170397,
+      "type": "网格或配套贴图",
+      "source": "https://polyhaven.com/a/food_apple_01",
+      "license": "CC0-1.0"
+    },
+    {
+      "file": "food_apple_01_diff.jpg",
+      "sha256": "cdfe9fc40d3f590d781dbd7583595ab7e4c56bc81317aa96d97f70dafdee5489",
+      "size": 271296,
+      "type": "网格或配套贴图",
+      "source": "https://polyhaven.com/a/food_apple_01",
+      "license": "CC0-1.0"
+    },
+    {
+      "file": "laminate_floor_02_diff.jpg",
+      "sha256": "f77faaf5a4cdd9977d39d1391e32f35c8b72386b3dc8c84d43781fb70a2517bb",
+      "size": 7112545,
+      "type": "贴图",
+      "source": "https://polyhaven.com/a/laminate_floor_02",
+      "license": "CC0-1.0"
+    },
+    {
+      "file": "laminate_floor_02_nor_gl.jpg",
+      "sha256": "c937c250ce8a817f0cf0d25d1bc4338583de2778be51d702ee132355518e4585",
+      "size": 1116948,
+      "type": "贴图",
+      "source": "https://polyhaven.com/a/laminate_floor_02",
+      "license": "CC0-1.0"
+    },
+    {
+      "file": "laminate_floor_02_rough.jpg",
+      "sha256": "9c7f08300506eafc7d16a0334efad8fea0fad3919ea152d2f53770e00e7ad2ae",
+      "size": 178177,
+      "type": "贴图",
+      "source": "https://polyhaven.com/a/laminate_floor_02",
+      "license": "CC0-1.0"
+    },
+    {
+      "file": "leather_white_diff.jpg",
+      "sha256": "4d916dfe89c9d2b88bf52e0c70c6a9798a5c29c8c2fcb6ba1ab7b7ded9ef3ed5",
+      "size": 728363,
+      "type": "贴图",
+      "source": "https://polyhaven.com/a/leather_white",
+      "license": "CC0-1.0"
+    },
+    {
+      "file": "leather_white_nor_gl.jpg",
+      "sha256": "51bdac4b76da70dc54c288cffea4ecaf837ebb6ed9264664bf5c9a1fc79aa074",
+      "size": 670610,
+      "type": "贴图",
+      "source": "https://polyhaven.com/a/leather_white",
+      "license": "CC0-1.0"
+    },
+    {
+      "file": "lemon.json.gz",
+      "sha256": "f483af5331cbcd124fac36c4a6770203970f1da990d018e5819dad58edc146ba",
+      "size": 66201,
+      "type": "网格或配套贴图",
+      "source": "https://polyhaven.com/a/lemon",
+      "license": "CC0-1.0"
+    },
+    {
+      "file": "lemon_diff.jpg",
+      "sha256": "9af1eac442ca487e010bb0dad0e8a5c6376d04467ae27663776b2d18e257c3a6",
+      "size": 179056,
+      "type": "网格或配套贴图",
+      "source": "https://polyhaven.com/a/lemon",
+      "license": "CC0-1.0"
+    },
+    {
+      "file": "oak_veneer_01_diff.jpg",
+      "sha256": "a97c3586608322ea859db8b78d0e6c32bfcab487b025538eeaee2c393aaaee37",
+      "size": 1178753,
+      "type": "贴图",
+      "source": "https://polyhaven.com/a/oak_veneer_01",
+      "license": "CC0-1.0"
+    },
+    {
+      "file": "oak_veneer_01_nor_gl.jpg",
+      "sha256": "28d4e512c84f7375b556d5e2cddb4a0abb4576165074abe1e21b4f6d4a813138",
+      "size": 180253,
+      "type": "贴图",
+      "source": "https://polyhaven.com/a/oak_veneer_01",
+      "license": "CC0-1.0"
+    },
+    {
+      "file": "oak_veneer_01_rough.jpg",
+      "sha256": "ef54bf3f1e60dd092dd3019aa1518f171b4b6451bee36bb9f9e48998588cf462",
+      "size": 365762,
+      "type": "贴图",
+      "source": "https://polyhaven.com/a/oak_veneer_01",
+      "license": "CC0-1.0"
+    },
+    {
+      "file": "plastered_wall_03_diff.jpg",
+      "sha256": "85366562d9c880929b5712089e57a745672da80e9678fadb88c87e2bb119d8ad",
+      "size": 200990,
+      "type": "贴图",
+      "source": "https://polyhaven.com/a/plastered_wall_03",
+      "license": "CC0-1.0"
+    },
+    {
+      "file": "poly_wool_herringbone_diff.jpg",
+      "sha256": "76df45a21511a2b496bdbce440e7f3b99b76bc7606d90945c8fa048c88fc3c8e",
+      "size": 495136,
+      "type": "贴图",
+      "source": "https://polyhaven.com/a/poly_wool_herringbone",
+      "license": "CC0-1.0"
+    },
+    {
+      "file": "poly_wool_herringbone_nor_gl.jpg",
+      "sha256": "bfad1db743850abb2fd5743609b5843ccb61347b9164548a7387d270d669437e",
+      "size": 637838,
+      "type": "贴图",
+      "source": "https://polyhaven.com/a/poly_wool_herringbone",
+      "license": "CC0-1.0"
+    },
+    {
+      "file": "potted_plant_01.json.gz",
+      "sha256": "0f6c8c45369849289249146bdc263ec357c5172d67749e1f8aaf16ad80dc2170",
+      "size": 1567132,
+      "type": "网格或配套贴图",
+      "source": "https://polyhaven.com/a/potted_plant_01",
+      "license": "CC0-1.0"
+    },
+    {
+      "file": "potted_plant_01_leaves_alpha.png",
+      "sha256": "bb405de9cd21b58454b5dc4985c74f73ec82b099504f793270e3e979563da8fd",
+      "size": 72933,
+      "type": "网格或配套贴图",
+      "source": "https://polyhaven.com/a/potted_plant_01",
+      "license": "CC0-1.0"
+    },
+    {
+      "file": "potted_plant_01_leaves_diff.jpg",
+      "sha256": "ce4980772814020eabead5243c85d565d3ddc86d3e05435977eaf7451e643a43",
+      "size": 233175,
+      "type": "网格或配套贴图",
+      "source": "https://polyhaven.com/a/potted_plant_01",
+      "license": "CC0-1.0"
+    },
+    {
+      "file": "potted_plant_01_leaves_nor_gl.jpg",
+      "sha256": "3ab0670edfd266589d450c98b89d82ad60db06d9f7b1e045714f0b1b58d05d47",
+      "size": 359535,
+      "type": "网格或配套贴图",
+      "source": "https://polyhaven.com/a/potted_plant_01",
+      "license": "CC0-1.0"
+    },
+    {
+      "file": "potted_plant_01_pot_diff.jpg",
+      "sha256": "475b57ae3f5bc2bdfdf059e1e9ef22d1c1e14e1ee18b500617f3e13ff9296b4f",
+      "size": 350198,
+      "type": "网格或配套贴图",
+      "source": "https://polyhaven.com/a/potted_plant_01",
+      "license": "CC0-1.0"
+    },
+    {
+      "file": "potted_plant_02.json.gz",
+      "sha256": "5812b90970968c0ed32de2c408384a6e5e4b8d32f6ab0554e8d52c00fe3e4721",
+      "size": 1001549,
+      "type": "网格或配套贴图",
+      "source": "https://polyhaven.com/a/potted_plant_02",
+      "license": "CC0-1.0"
+    },
+    {
+      "file": "potted_plant_02_leaves_alpha.png",
+      "sha256": "4e3e62e23b4508f3012fb19a771b8b6c94581a34146f2fe3d20e44015e157b7b",
+      "size": 61665,
+      "type": "网格或配套贴图",
+      "source": "https://polyhaven.com/a/potted_plant_02",
+      "license": "CC0-1.0"
+    },
+    {
+      "file": "potted_plant_02_leaves_diff.jpg",
+      "sha256": "bf500c51fccdc6dc8ea45629b753628fb6e4bf3bd0aafc1dac6abbbb4ebcde0c",
+      "size": 333866,
+      "type": "网格或配套贴图",
+      "source": "https://polyhaven.com/a/potted_plant_02",
+      "license": "CC0-1.0"
+    },
+    {
+      "file": "potted_plant_02_leaves_nor_gl.jpg",
+      "sha256": "da9e22618fc35d3e76a7f87a6122a43f635f2ef7cfd88d1d2403f77360efb3df",
+      "size": 259710,
+      "type": "网格或配套贴图",
+      "source": "https://polyhaven.com/a/potted_plant_02",
+      "license": "CC0-1.0"
+    },
+    {
+      "file": "potted_plant_02_pot_diff.jpg",
+      "sha256": "df6a07bda8372941eb6056d550f3b81ea2c7aa2e090c535d0f353643c422c136",
+      "size": 259946,
+      "type": "网格或配套贴图",
+      "source": "https://polyhaven.com/a/potted_plant_02",
+      "license": "CC0-1.0"
+    },
+    {
+      "file": "potted_plant_04.json.gz",
+      "sha256": "850d1a9da1a4789b13b8b2de337452e9ee2b194ff813870e1c3954ef3ca1ae16",
+      "size": 111103,
+      "type": "网格或配套贴图",
+      "source": "https://polyhaven.com/a/potted_plant_04",
+      "license": "CC0-1.0"
+    },
+    {
+      "file": "potted_plant_04_diff.jpg",
+      "sha256": "52986048b6a7071fe1effb34fd8ae1c5fd402d6fd60ca8e1ec201eefb5204f8b",
+      "size": 279707,
+      "type": "网格或配套贴图",
+      "source": "https://polyhaven.com/a/potted_plant_04",
+      "license": "CC0-1.0"
+    },
+    {
+      "file": "rough_linen_diff.jpg",
+      "sha256": "04897d7611d7390ddf5b2c6f7273f448dfc48341fdbd1f4f207fa30b331d7f57",
+      "size": 835801,
+      "type": "贴图",
+      "source": "https://polyhaven.com/a/rough_linen",
+      "license": "CC0-1.0"
+    },
+    {
+      "file": "rough_linen_nor_gl.jpg",
+      "sha256": "e2402166d1a489f7414814e69e1836ab672aa24e30bec2d41fea356f81687e53",
+      "size": 916843,
+      "type": "贴图",
+      "source": "https://polyhaven.com/a/rough_linen",
+      "license": "CC0-1.0"
+    },
+    {
+      "file": "screen.jpg",
+      "sha256": "48b205e8142197641c66cfa51c8819746a1435d1e1f2aaa33ae984c81c9fca40",
+      "size": 195734,
+      "type": "本项目绘制",
+      "source": "制作脚本/软装印刷纹理.py",
+      "license": "项目原创"
+    },
+    {
+      "file": "shrub_02.json.gz",
+      "sha256": "6f137592ea7a6416dab0ab406aa71a7d7b3df27e1d71119baf9138c71b223cdd",
+      "size": 107104,
+      "type": "网格或配套贴图",
+      "source": "https://polyhaven.com/a/shrub_02",
+      "license": "CC0-1.0"
+    },
+    {
+      "file": "shrub_02_alpha.png",
+      "sha256": "bd05e37670b81a1d258a1247cefc72b4491f423700403fce9bd483be8ddb0591",
+      "size": 61700,
+      "type": "网格或配套贴图",
+      "source": "https://polyhaven.com/a/shrub_02",
+      "license": "CC0-1.0"
+    },
+    {
+      "file": "shrub_02_diff.jpg",
+      "sha256": "ac151836f40f9b5eba898f91bb9311c3a349b2b43f34b24543313bc154b0d838",
+      "size": 195045,
+      "type": "网格或配套贴图",
+      "source": "https://polyhaven.com/a/shrub_02",
+      "license": "CC0-1.0"
+    },
+    {
+      "file": "terry_cloth_diff.jpg",
+      "sha256": "8605d028a0109de5f2db5992795581f441b56266f27f7969dca32d30866eb9db",
+      "size": 933725,
+      "type": "贴图",
+      "source": "https://polyhaven.com/a/terry_cloth",
+      "license": "CC0-1.0"
+    },
+    {
+      "file": "terry_cloth_nor_gl.jpg",
+      "sha256": "06ba21255a91259a95115b63cd894fd073327bde05948e51786f37cf46795955",
+      "size": 1094798,
+      "type": "贴图",
+      "source": "https://polyhaven.com/a/terry_cloth",
+      "license": "CC0-1.0"
+    },
+    {
+      "file": "throw_pillows_01.json.gz",
+      "sha256": "a98986f9346e5420123fd058d8c18438468c1cc372439625df0b581cb22a5ce8",
+      "size": 160919,
+      "type": "网格或配套贴图",
+      "source": "https://polyhaven.com/a/throw_pillows_01",
+      "license": "CC0-1.0"
+    },
+    {
+      "file": "white_marble_diff.jpg",
+      "sha256": "5a6de1668544f6d29690974cdc257dff0365be6c42079e3407ad5c8fbe26b672",
+      "size": 668177,
+      "type": "贴图",
+      "source": "https://polyhaven.com/a/white_marble",
+      "license": "CC0-1.0"
+    },
+    {
+      "file": "wool_boucle_diff.jpg",
+      "sha256": "9ee89792e74edf24dd5e3201245e9f8d72b5d69ce12b5e5226cb7a177c75f981",
+      "size": 711044,
+      "type": "贴图",
+      "source": "https://polyhaven.com/a/wool_boucle",
+      "license": "CC0-1.0"
+    },
+    {
+      "file": "wool_boucle_nor_gl.jpg",
+      "sha256": "fdc0f8e875b5c64a7c3386d9d0196532c6500f6f5e327385768bd9be6810080c",
+      "size": 764353,
+      "type": "贴图",
+      "source": "https://polyhaven.com/a/wool_boucle",
+      "license": "CC0-1.0"
+    }
+  ]
+}

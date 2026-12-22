@@ -1,0 +1,245 @@
+<!--
+  示例：财经解说 · 多序列折线图（1920×1080，7 秒）
+  技法：和 fin-combo-dual 同一套视觉（深石墨底、细点阵、颗粒暗角、亮黄绿强调、等宽数字）。
+        两到三条线同时往右画，线头带一颗发光圆点和跟着走的数值牌（数值随线头实时插值），主线下面有渐隐的面积；
+        画到头后标出每条线的最高点（竖向虚线 + 「高点」小旗），线尾挂上终值牌和「较高点 −x%」，
+        两条线末端之间画一道括号标出差距；全程镜头缓推、线头光点呼吸。
+  改法：数据走 MG.params（xLabels 横轴 / series [{ name, values }]，第一条是主线（亮黄绿）/ unit 单位 / title subtitle kicker / source；
+        纵轴按数据自动取整）
+  声音：网格 whoosh-soft、画线 riser + data、高点 pop、终值 ding、差距 swipe；配乐 tech（params.music = false 关掉）
+-->
+<style>
+  @font-face { font-family: 'FS'; src: url('kb-mg://lib/mg/styles/_shared/fonts/noto-sans-sc-900.woff2') format('woff2'); font-weight: 900; }
+  @font-face { font-family: 'FS'; src: url('kb-mg://lib/mg/styles/_shared/fonts/noto-sans-sc-700.woff2') format('woff2'); font-weight: 700; }
+  @font-face { font-family: 'FS'; src: url('kb-mg://lib/mg/styles/_shared/fonts/noto-sans-sc-500.woff2') format('woff2'); font-weight: 500; }
+  @font-face { font-family: 'FN'; src: url('kb-mg://lib/mg/styles/_shared/fonts/inter-700.woff2') format('woff2'); font-weight: 700; }
+  @font-face { font-family: 'FN'; src: url('kb-mg://lib/mg/styles/_shared/fonts/inter-500.woff2') format('woff2'); font-weight: 500; }
+  @font-face { font-family: 'FM'; src: url('kb-mg://lib/mg/styles/_shared/fonts/jetbrains-mono-500.woff2') format('woff2'); }
+  :root { --bg: #15171a; --lime: #c8f53c; --fg: #f1f2ee; --mut: #8b9099; }
+  #stage { position: absolute; inset: 0; overflow: hidden; background: var(--bg); color: var(--fg); font-family: 'FS', sans-serif; }
+  #bg { position: absolute; inset: 0; background: radial-gradient(ellipse 70% 60% at 50% 55%, #20242a 0%, rgba(21, 23, 26, 0) 70%),
+    radial-gradient(circle, rgba(241, 242, 238, .05) 1.2px, transparent 1.6px) 0 0 / 28px 28px; }
+  #grain { position: absolute; inset: 0; opacity: .08; pointer-events: none; mix-blend-mode: overlay;
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='220' height='220'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/></filter><rect width='220' height='220' filter='url(%23n)'/></svg>"); }
+  #vig { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0) 58%, rgba(0, 0, 0, .45) 100%); }
+  #cam { position: absolute; inset: 0; transform-origin: 70% 60%; }
+  .hd { position: absolute; left: 128px; top: 92px; }
+  .kick { display: flex; align-items: center; gap: 14px; font: 500 24px/1 'FM', 'FS'; letter-spacing: .14em; color: var(--mut); white-space: nowrap; }
+  .kick i { width: 28px; height: 6px; background: var(--lime); }
+  h1 { margin: 22px 0 0; font: 900 84px/1.1 'FS'; letter-spacing: .01em; white-space: nowrap; }
+  .sub { margin-top: 16px; font: 500 28px/1 'FS'; color: var(--mut); white-space: nowrap; }
+  #legend { position: absolute; right: 128px; top: 214px; display: flex; gap: 36px; font: 700 26px/1 'FS'; color: #c9ccd2; white-space: nowrap; }
+  #legend span { display: flex; align-items: center; gap: 12px; }
+  #legend span i { width: 34px; height: 6px; border-radius: 3px; }
+  svg { position: absolute; left: 0; top: 0; overflow: visible; }
+  .ax { font: 500 22px/1 'FN'; fill: var(--mut); font-variant-numeric: tabular-nums; }
+  .xl { font: 700 24px/1 'FN'; fill: #b9bdc4; }
+  .tag { position: absolute; left: 0; top: 0; padding: 9px 14px; border-radius: 10px; font: 700 28px/1 'FN'; white-space: nowrap; font-variant-numeric: tabular-nums; will-change: transform; }
+  .end { position: absolute; left: 0; top: 0; white-space: nowrap; }
+  .end b { display: block; font: 700 54px/1 'FN'; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+  .end b small { font: 700 22px/1 'FS'; color: var(--mut); margin-left: 6px; letter-spacing: 0; }
+  .end span { display: inline-block; margin-top: 10px; padding: 7px 12px; border-radius: 8px; font: 700 22px/1 'FS'; background: rgba(255, 92, 92, .14); color: #ff7a6b; }
+  .end span em { font: 700 24px/1 'FN'; font-style: normal; }
+  .flag { position: absolute; left: 0; top: 0; padding: 8px 12px; border-radius: 8px; font: 700 22px/1 'FS'; white-space: nowrap; color: #15171a; }
+  .flag b { font: 700 24px/1 'FN'; margin-left: 6px; }
+  #gap { position: absolute; left: 0; top: 0; font: 700 24px/1 'FS'; color: #c9ccd2; white-space: nowrap; }
+  #gap b { font: 700 30px/1 'FN'; color: var(--fg); margin-left: 6px; }
+  .foot { position: absolute; left: 128px; right: 128px; bottom: 64px; display: flex; justify-content: space-between; font: 500 20px/1 'FM', 'FS'; letter-spacing: .08em; color: rgba(139, 144, 153, .8); white-space: nowrap; }
+</style>
+
+<div id="stage">
+  <div id="bg"></div>
+  <div id="cam">
+    <div class="hd"><div class="kick"><i></i><span id="kick"></span></div><h1 id="title"></h1><div class="sub" id="sub"></div></div>
+    <div id="legend"></div>
+    <svg id="ch" width="1920" height="1080" viewBox="0 0 1920 1080">
+      <defs>
+        <linearGradient id="areaG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c8f53c" stop-opacity=".17" /><stop offset="1" stop-color="#c8f53c" stop-opacity="0" /></linearGradient>
+        <clipPath id="reveal"><rect id="revealR" x="0" y="0" width="0" height="1080" /></clipPath>
+      </defs>
+      <g id="grid"></g>
+      <g id="peaks"></g>
+      <g clip-path="url(#reveal)"><g id="areas"></g><g id="lines"></g></g>
+      <g id="gapG"></g>
+      <g id="heads"></g>
+    </svg>
+    <div id="tags"></div>
+  </div>
+  <div class="foot"><span id="src"></span><span id="unitNote"></span></div>
+  <div id="grain"></div>
+  <div id="vig"></div>
+</div>
+
+<script src="kb-mg://lib/gsap/dist/gsap.min.js"></script>
+<script>
+  const P = MG.params
+  const D = MG.config.duration
+  const $ = (s) => document.querySelector(s)
+  const NS = 'http://www.w3.org/2000/svg'
+  const mk = (tag, a, parent) => { const e = document.createElementNS(NS, tag); for (const k in a) e.setAttribute(k, a[k]); if (parent) parent.appendChild(e); return e }
+  const div = (cls, html, parent) => { const d = document.createElement('div'); d.className = cls; d.innerHTML = html; parent.appendChild(d); return d }
+  const XL = P.xLabels || ['2019', '2020', '2021', '2022', '2023', '2024']
+  const SER = (P.series || [{ name: '新房', values: [62, 66, 71, 69, 64, 60] }, { name: '二手房', values: [58, 63, 68, 64, 57, 52] }]).slice(0, 3)
+  const N = Math.min(XL.length, ...SER.map((s) => s.values.length))
+  const UNIT = P.unit || '千元/㎡'
+  const COLORS = ['#c8f53c', '#e9ebe6', '#6fb7ff']
+  $('#kick').textContent = P.kicker || '财经解说 · 走势'
+  $('#title').textContent = P.title || '房价从高点回落了多少'
+  $('#sub').textContent = P.subtitle || '一线城市新房 / 二手房均价'
+  $('#src').textContent = '数据来源：' + (P.source || '示意数据，仅作演示')
+  $('#unitNote').textContent = '单位：' + UNIT
+  $('#legend').innerHTML = SER.map((s, i) => `<span><i style="background:${COLORS[i]};${i ? '' : 'box-shadow:0 0 10px rgba(200,245,60,.6)'}"></i>${s.name}</span>`).join('')
+
+  // ── 纵轴：按数据范围取整 ──
+  const all = SER.flatMap((s) => s.values.slice(0, N).map(Number))
+  const lo0 = Math.min(...all), hi0 = Math.max(...all), span = hi0 - lo0 || 1
+  const raw = (span * 1.5) / 4, p10 = Math.pow(10, Math.floor(Math.log10(raw))), m = raw / p10
+  const STEP = (m <= 1 ? 1 : m <= 2 ? 2 : m <= 2.5 ? 2.5 : m <= 5 ? 5 : 10) * p10
+  const VMIN = Math.floor((lo0 - span * 0.25) / STEP) * STEP, VMAX = VMIN + STEP * Math.ceil((hi0 + span * 0.2 - VMIN) / STEP)
+  const X0 = 200, X1 = 1450, Y0 = 880, Y1 = 330
+  const xAt = (i) => X0 + ((X1 - X0) * i) / (N - 1)
+  const yAt = (v) => Y0 - ((v - VMIN) / (VMAX - VMIN)) * (Y0 - Y1)
+  const grid = $('#grid'), gridLines = []
+  for (let v = VMIN; v <= VMAX + 1e-6; v += STEP) {
+    const y = yAt(v)
+    gridLines.push(mk('line', { x1: X0 - 20, x2: X1 + 20, y1: y, y2: y, stroke: v === VMIN ? 'rgba(241,242,238,.32)' : 'rgba(241,242,238,.09)', 'stroke-width': v === VMIN ? 2.5 : 1.5, 'stroke-dasharray': v === VMIN ? '' : '4 8' }, grid))
+    mk('text', { x: X0 - 36, y: y + 8, 'text-anchor': 'end', class: 'ax' }, grid).textContent = Number.isInteger(STEP) ? v : v.toFixed(1)
+  }
+  for (let i = 0; i < N; i++) {
+    mk('line', { x1: xAt(i), x2: xAt(i), y1: Y0, y2: Y0 + 10, stroke: 'rgba(241,242,238,.32)', 'stroke-width': 2 }, grid)
+    mk('text', { x: xAt(i), y: Y0 + 46, 'text-anchor': 'middle', class: 'xl' }, grid).textContent = XL[i]
+  }
+  // 平滑曲线（单调三次插值，不会冲过数据点）
+  function smooth(pts) {
+    const n = pts.length, dx = [], dy = [], s = [], t = []
+    for (let i = 0; i < n - 1; i++) { dx[i] = pts[i + 1][0] - pts[i][0]; dy[i] = pts[i + 1][1] - pts[i][1]; s[i] = dy[i] / dx[i] }
+    t[0] = s[0]; t[n - 1] = s[n - 2]
+    for (let i = 1; i < n - 1; i++) t[i] = s[i - 1] * s[i] <= 0 ? 0 : (3 * (dx[i - 1] + dx[i])) / ((2 * dx[i] + dx[i - 1]) / s[i - 1] + (dx[i] + 2 * dx[i - 1]) / s[i])
+    let d = `M${pts[0][0]},${pts[0][1]}`
+    for (let i = 0; i < n - 1; i++) { const h = dx[i] / 3; d += ` C${pts[i][0] + h},${pts[i][1] + t[i] * h} ${pts[i + 1][0] - h},${pts[i + 1][1] - t[i + 1] * h} ${pts[i + 1][0]},${pts[i + 1][1]}` }
+    return d
+  }
+  const tags = $('#tags')
+  const S = SER.map((s, k) => {
+    const vals = s.values.slice(0, N).map(Number)
+    const pts = vals.map((v, i) => [xAt(i), yAt(v)])
+    const d = smooth(pts)
+    if (k === 0) mk('path', { d: d + ` L${X1},${Y0} L${X0},${Y0} Z`, fill: 'url(#areaG)' }, $('#areas'))
+    mk('path', { d, fill: 'none', stroke: COLORS[k], 'stroke-width': 16, opacity: k ? 0.06 : 0.16, 'stroke-linecap': 'round' }, $('#lines'))
+    const path = mk('path', { d, fill: 'none', stroke: COLORS[k], 'stroke-width': k ? 4.5 : 6, 'stroke-linecap': 'round' }, $('#lines'))
+    const halo = mk('circle', { r: 22, fill: COLORS[k], opacity: 0 }, $('#heads'))
+    const head = mk('circle', { r: 0, fill: '#15171a', stroke: COLORS[k], 'stroke-width': 5 }, $('#heads'))
+    const tag = div('tag', '', tags)
+    tag.style.background = k ? 'rgba(233,235,230,.12)' : 'rgba(200,245,60,.16)'
+    tag.style.color = COLORS[k]
+    tag.style.opacity = 0
+    const pk = vals.indexOf(Math.max(...vals))
+    return { s, k, vals, pts, path, len: path.getTotalLength(), halo, head, tag, pk }
+  })
+  // 线头 x → 弧长：二分查找
+  function atX(o, x) {
+    let a = 0, b = o.len
+    for (let i = 0; i < 22; i++) { const mid = (a + b) / 2; if (o.path.getPointAtLength(mid).x < x) a = mid; else b = mid }
+    return o.path.getPointAtLength(b)
+  }
+  const valAtX = (o, x) => { const f = ((x - X0) / (X1 - X0)) * (N - 1), i = Math.min(N - 2, Math.floor(f)), u = f - i; return o.vals[i] + (o.vals[i + 1] - o.vals[i]) * u }
+  // 高点：竖向虚线 + 小旗
+  const peaks = S.map((o) => {
+    const [x, y] = o.pts[o.pk]
+    const ln = mk('line', { x1: x, x2: x, y1: y + (o.k ? 70 : 14), y2: Y0, stroke: o.k ? 'rgba(233,235,230,.35)' : 'rgba(200,245,60,.55)', 'stroke-width': 2, 'stroke-dasharray': '5 7' }, $('#peaks'))
+    const ll = Y0 - y - 14
+    ln.style.strokeDasharray = '5 7'
+    const flag = div('flag', `高点<b>${o.vals[o.pk]}</b>`, tags)
+    flag.style.background = COLORS[o.k]
+    return { ln, ll, flag, x, y }
+  })
+  // 终值牌
+  const ends = S.map((o) => {
+    const v = o.vals[N - 1], pk = o.vals[o.pk], ch = ((v - pk) / pk) * 100
+    const e = div('end', `<b style="color:${COLORS[o.k]}">${v}<small>${UNIT}</small></b><span>较高点 <em>${ch >= 0 ? '+' : '−'}${Math.abs(ch).toFixed(1)}%</em></span>`, tags)
+    return e
+  })
+  // 差距括号（前两条线的终点）
+  let gapEls = null
+  if (S.length > 1) {
+    const ya = S[0].pts[N - 1][1], yb = S[1].pts[N - 1][1], x = X1 + 28
+    const top = Math.min(ya, yb), bot = Math.max(ya, yb)
+    const br = mk('path', { d: `M${x},${top} L${x + 14},${top} L${x + 14},${bot} L${x},${bot} M${x + 14},${(top + bot) / 2} L${x + 26},${(top + bot) / 2}`, fill: 'none', stroke: '#c9ccd2', 'stroke-width': 3, 'stroke-linejoin': 'round' }, $('#gapG'))
+    const bl = br.getTotalLength(); br.style.strokeDasharray = `${bl} ${bl}`; br.style.strokeDashoffset = bl
+    const g = div('', `差距<b>${Math.abs(S[0].vals[N - 1] - S[1].vals[N - 1]).toFixed(Number.isInteger(S[0].vals[N - 1] - S[1].vals[N - 1]) ? 0 : 1)}</b>`, tags)
+    g.id = 'gap'
+    gapEls = { br, g, x: x + 36, y: (top + bot) / 2 }
+  }
+
+  const R = { x: X0 }
+  const tl = gsap.timeline({ paused: true })
+  MG.delay(document.fonts.ready.then(() => {
+    const tEl = $('#title'), w = tEl.scrollWidth
+    if (w > 1150) tEl.style.fontSize = Math.floor((84 * 1150) / w) + 'px'
+    // 位置都在这里量好
+    peaks.forEach((p) => { p.fw = p.flag.offsetWidth; p.fh = p.flag.offsetHeight })
+    // 终值牌放在线尾右边，上下错开不重叠
+    const ys = S.map((o) => o.pts[N - 1][1])
+    const order = ys.map((y, i) => [y, i]).sort((a, b) => a[0] - b[0])
+    let last = -1e9
+    order.forEach(([y, i]) => { const h = ends[i].offsetHeight; let top = y - h / 2; if (top < last + 12) top = last + 12; last = top + h; Object.assign(ends[i].style, { left: X1 + 84 + 'px', top: top + 'px' }) })
+    if (gapEls) Object.assign(gapEls.g.style, { left: X1 + 84 + 'px', top: last + 22 + 'px' })
+    build()
+  }))
+  function build() {
+    gsap.set([...ends, ...peaks.map((p) => p.flag)], { opacity: 0 })
+    if (gapEls) gsap.set(gapEls.g, { opacity: 0 })
+    tl.from('.hd > *', { y: 30, opacity: 0, duration: 0.6, stagger: 0.08, ease: 'expo.out' }, 0.05)
+      .from('#legend span', { opacity: 0, x: 20, duration: 0.45, stagger: 0.08, ease: 'power3.out' }, 0.35)
+      .from(gridLines, { attr: { x2: X0 - 20 }, duration: 0.7, stagger: 0.05, ease: 'power3.inOut' }, 0.25)
+      .from('#grid text', { opacity: 0, duration: 0.4, stagger: 0.02 }, 0.45)
+      .from('.foot', { opacity: 0, duration: 0.5 }, 0.5)
+      .fromTo('#cam', { scale: 1 }, { scale: 1.035, duration: D, ease: 'none' }, 0)
+      .to(S.map((o) => o.head), { attr: { r: 9 }, duration: 0.3, ease: 'back.out(3)' }, 0.8)
+      .to(S.map((o) => o.tag), { opacity: 1, duration: 0.3 }, 0.85)
+      .to(R, { x: X1, duration: 2.6, ease: 'power1.inOut' }, 0.9)
+    peaks.forEach((p, i) => {
+      tl.fromTo(p.ln, { attr: { y2: p.y + (i ? 70 : 14) } }, { attr: { y2: Y0 }, duration: 0.45, ease: 'power2.out', immediateRender: false }, 3.55 + i * 0.12)
+        .fromTo(p.flag, { opacity: 0, y: 12, scale: 0.8 }, { opacity: 1, y: 0, scale: 1, duration: 0.4, ease: 'back.out(2.5)', immediateRender: false }, 3.6 + i * 0.12)
+    })
+    peaks.forEach((p, i) => p.ln.setAttribute('y2', p.y + (i ? 70 : 14)))
+    tl.to(S.map((o) => o.tag), { opacity: 0, duration: 0.25 }, 3.5)
+    ends.forEach((e, i) => tl.fromTo(e, { opacity: 0, x: -20 }, { opacity: 1, x: 0, duration: 0.5, ease: 'expo.out', immediateRender: false }, 3.55 + i * 0.1))
+    if (gapEls) tl.to(gapEls.br, { strokeDashoffset: 0, duration: 0.4, ease: 'power2.inOut' }, 4.3).fromTo(gapEls.g, { opacity: 0 }, { opacity: 1, duration: 0.4, immediateRender: false }, 4.5)
+    tl.to({}, { duration: 0.01 }, D - 0.01)
+
+    MG.sfx('whoosh-soft', { at: 0.25, gain: -12 })
+    MG.sfx('riser', { at: 0.9, gain: -16 })
+    MG.sfx('data', { at: 1.0, gain: -16 })
+    peaks.forEach((_, i) => MG.sfx('pop', { at: 3.6 + i * 0.12, gain: -12 }))
+    MG.sfx('ding', { at: 3.6, gain: -12 })
+    MG.sfx('swipe', { at: 4.3, gain: -15 })
+    if (P.music !== false) MG.music({ style: P.musicStyle || 'tech', gain: -10 })
+  }
+  MG.add(tl)
+
+  const rv = $('#revealR')
+  MG.onFrame((t) => {
+    if (!S[0].tag.isConnected) return
+    rv.setAttribute('width', (R.x + 2).toFixed(1))
+    // 线头 + 跟随数值牌（各条线的牌上下错开）
+    const heads = S.map((o) => { const p = atX(o, Math.min(R.x, X1 - 0.01)); return { o, p } })
+    const sorted = heads.slice().sort((a, b) => a.p.y - b.p.y)
+    let lastBottom = -1e9
+    sorted.forEach(({ o, p }) => {
+      o.head.setAttribute('cx', p.x.toFixed(1)); o.head.setAttribute('cy', p.y.toFixed(1))
+      const u = (t * 1.1 + o.k * 0.4) % 1
+      o.halo.setAttribute('cx', p.x.toFixed(1)); o.halo.setAttribute('cy', p.y.toFixed(1))
+      o.halo.setAttribute('r', (9 + u * 24).toFixed(2)); o.halo.setAttribute('opacity', (t > 0.8 ? 0.4 * (1 - u) : 0).toFixed(3))
+      const v = valAtX(o, R.x)
+      o.tag.textContent = v.toFixed(1)
+      let ty = p.y - 62
+      if (o === sorted[sorted.length - 1] && sorted.length > 1) ty = Math.max(ty, p.y + 18)
+      if (ty < lastBottom + 6) ty = lastBottom + 6
+      lastBottom = ty + 46
+      o.tag.style.transform = `translate(${(p.x + 16).toFixed(1)}px,${ty.toFixed(1)}px)`
+    })
+    // 主线的高点旗插在线上方，其余线的插在线下方（几条线同一年见顶也不会叠在一起）
+    peaks.forEach((p, i) => (p.flag.style.left = (p.x - (p.fw || 100) / 2) + 'px', p.flag.style.top = (i ? p.y + 24 : p.y - (p.fh || 40) - 26) + 'px'))
+  })
+</script>

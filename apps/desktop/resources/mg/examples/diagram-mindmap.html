@@ -1,0 +1,47 @@
+<!--
+  示例：思维导图 · 从中心一层层长出来（纸感，1920×1080，7 秒）
+  技法：MGKit.diagram.tree（layout: 'mind' 左右两边分支；'right' 向右展开；'down' 组织架构 / 家谱）；
+        reveal：中心先弹出，连线画出去、节点接着弹出，同一层依次错开；每个一级分支一种颜色；
+        标题手写擦出（MGKit.draw.writeText）；停留期中心节点轻轻呼吸
+  数据：MG.params = { title, tree: { label, children: [{ label, children: [...] }] }, theme: 'paper' | 'dark' | 'light' }
+-->
+<style>
+  body { color: #1d1a17; font-family: "Noto Sans SC", "Microsoft YaHei", sans-serif }
+  #s { position: absolute; left: 0; top: 0 }
+  .title { position: absolute; left: 90px; top: 60px; font: 700 56px "Ma Shan Zheng", "KaiTi", "STKaiti", serif }
+</style>
+<svg id="s" width="1920" height="1080"></svg>
+<div class="title" id="title"></div>
+
+<script src="kb-mg://lib/gsap/dist/gsap.min.js"></script>
+<script src="kb-mg://lib/d3/dist/d3.min.js"></script>
+<script src="kb-mg://lib/mg/kit/draw.js"></script>
+<script src="kb-mg://lib/mg/kit/diagram.js"></script>
+<script>
+  const P = MG.params
+  const Dg = MGKit.diagram
+  const D = MGKit.draw
+  const $ = (s) => document.querySelector(s)
+  const tree = P.tree || {
+    label: '高效学习法',
+    children: [
+      { label: '计划', children: [{ label: '番茄钟 25 分钟' }, { label: '每天 3 件要事' }] },
+      { label: '输入', children: [{ label: '先看目录' }, { label: '带着问题读' }, { label: '做笔记' }] },
+      { label: '输出', children: [{ label: '费曼讲解' }, { label: '做题检验' }] },
+      { label: '复习', children: [{ label: '间隔重复' }, { label: '错题本' }] },
+      { label: '状态', children: [{ label: '睡够 7 小时' }, { label: '运动' }] }
+    ]
+  }
+  $('#title').textContent = P.title || '一张图看懂：怎么学得更快'
+  const tl = gsap.timeline({ paused: true })
+  D.paper(document.body, { color: '#f6f1e6', pattern: 'grid', size: 60 })
+  D.writeText(tl, '#title', { at: 0.1, duration: 0.9 })
+  const mm = Dg.tree('#s', tree, { layout: P.layout || 'mind', theme: P.theme || 'paper', box: [80, 170, 1760, 860], fontSize: 36 })
+  const end = mm.reveal(tl, { at: 0.5, step: 0.1 })
+  // 停留期：中心节点呼吸
+  const root = mm.nodes.find((n) => n.depth === 0).el
+  const base = root.getAttribute('transform')
+  const k = { s: 1 }
+  tl.to(k, { s: 1.06, duration: 0.6, yoyo: true, repeat: 3, ease: 'sine.inOut', onUpdate: () => root.setAttribute('transform', `${base} scale(${k.s.toFixed(3)})`) }, Math.max(end + 0.2, 4.2))
+  MG.add(tl)
+</script>

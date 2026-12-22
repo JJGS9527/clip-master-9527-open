@@ -1,0 +1,5 @@
+/* synthwave（mg-styles-15 10-synthwave）用到的字体：OFL 1.1 / Apache 2.0，见 ../_shared/fonts/README.md。
+   HarmonyOS Sans SC / Alibaba PuHuiTi / Alimama ShuHeiTi / Resource Han Rounded 按原名字映射到思源黑体（Noto Sans SC） */
+@font-face{font-family:'Archivo';src:url('kb-mg://lib/mg/styles/_shared/fonts/archivo-italic-vf.woff2') format('woff2');font-weight:100 900;font-style:italic;font-stretch:62% 125%;font-display:block}
+@font-face{font-family:'Michroma';src:url('kb-mg://lib/mg/styles/_shared/fonts/michroma-400.woff2') format('woff2');font-weight:1 1000;font-style:normal;font-display:block}
+@font-face{font-family:'VT323';src:url('kb-mg://lib/mg/styles/_shared/fonts/vt323-400.woff2') format('woff2');font-weight:1 1000;font-style:normal;font-display:block}

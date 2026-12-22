@@ -1,0 +1,150 @@
+<!--
+  改编自 HyperFrames（Apache-2.0，HeyGen）registry/blocks/editorial-flash-overlay/editorial-flash-overlay.html，
+  已修改：改成 MG 透明叠加层（transparent: true，不画 html/body/stage 背景，也不用它自带的 demo-backdrop.jpg），
+  本地 GSAP + MG.add，data-duration 改 MG.config.duration，把闪光时刻 / 强度 / 三种色（白洗、暖、冷）暴露成参数；
+  时长恢复原版 4 秒（之前压到 2 秒只剩一张能看见的帧、全程判空）；闪光后留一层柔和余晖缓缓回落，让光在大部分时长里都可见；
+  再叠一层跟着光明灭的细胶片颗粒（screen 混合，闪光时最明显、余晖里淡淡一层，可用 grain 关掉）；光以外的时间完全透明。
+  模板：编辑部闪光叠加层（1920×1080，4 秒，透明叠加层）
+  样子：像拍照打闪 —— 一瞬间白洗铺满、中心一团高光弹出、一道斜光扫掠而过，随即快速回落，留一层暖调余晖缓缓散去；光里带细颗粒
+  参数：at 闪光时刻（0–1 为占时长比例，>1 为秒）/ intensity 强度 0–1 / afterglow 余晖强度 0–1 / grain 胶片颗粒强度 0–1（0 = 纯闪光）/
+        wash 白洗色 / warm 暖调 / cool 冷调
+-->
+<style>
+  #flash {
+    --wash: 255 253 250;
+    --warm: 255 174 105;
+    --cool: 183 218 255;
+    position: absolute;
+    inset: -12%;
+    overflow: hidden;
+    pointer-events: none;
+  }
+
+  .ef-layer {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    will-change: opacity, transform;
+  }
+
+  #wash {
+    background: rgb(var(--wash));
+  }
+
+  #core {
+    inset: -18%;
+    background: radial-gradient(ellipse 68% 92% at 37% 47%,
+        rgb(255 255 255) 0%, rgb(255 255 255 / 98%) 20%, rgb(var(--wash) / 86%) 45%,
+        rgb(var(--warm) / 32%) 67%, transparent 86%);
+    mix-blend-mode: screen;
+    transform-origin: 38% 48%;
+  }
+
+  #sweep {
+    inset: -28%;
+    background: linear-gradient(108deg, transparent 21%, rgb(var(--warm) / 10%) 38%,
+        rgb(var(--wash) / 90%) 49%, rgb(255 255 255 / 98%) 53%, rgb(var(--cool) / 24%) 62%, transparent 79%);
+    mix-blend-mode: screen;
+  }
+
+  /* 余晖：闪光后留下的一团暖色柔光，缓缓回落，让光在大部分时长里都可见 */
+  #glow {
+    inset: -18%;
+    background: radial-gradient(ellipse 74% 96% at 40% 46%,
+        rgb(var(--wash) / 60%) 0%, rgb(var(--warm) / 26%) 42%, rgb(var(--warm) / 8%) 66%, transparent 84%);
+    mix-blend-mode: screen;
+    transform-origin: 40% 46%;
+  }
+
+  /* 胶片颗粒 / 灰尘：给叠加层真实纹理，也保证每帧都有细节（不是一片空白） */
+  #grain {
+    position: absolute;
+    /* svg 带了 width / height 属性：只写 inset 不会拉伸，要显式给宽高，否则右下角露出硬边 */
+    left: -20%;
+    top: -20%;
+    width: 140%;
+    height: 140%;
+    mix-blend-mode: screen;
+    pointer-events: none;
+    opacity: 0;
+    will-change: opacity, transform;
+  }
+</style>
+<div id="flash" aria-hidden="true">
+  <div id="glow" class="ef-layer"></div>
+  <div id="wash" class="ef-layer"></div>
+  <div id="core" class="ef-layer"></div>
+  <div id="sweep" class="ef-layer"></div>
+  <svg id="grain" width="1920" height="1080" preserveAspectRatio="none" viewBox="0 0 1920 1080">
+    <filter id="ef-gn" x="0" y="0" width="100%" height="100%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="2" seed="9" stitchTiles="stitch" />
+      <feColorMatrix type="matrix" values="0 0 0 0 1  0 0 0 0 0.94  0 0 0 0 0.82  0 0 0 0.85 0" />
+    </filter>
+    <rect x="0" y="0" width="1920" height="1080" filter="url(#ef-gn)" />
+  </svg>
+</div>
+<script src="kb-mg://lib/gsap/dist/gsap.min.js"></script>
+<script>
+  const P = MG.params
+  const D = MG.config.duration
+  const num = (v, d) => (Number.isFinite(Number(v)) && v !== '' && v !== null ? Number(v) : d)
+  // 颜色参数：可传 "r g b" 或 #hex；统一转成 "r g b"（rgb(var(--x) / a%) 需要三个数）
+  const toTriple = (val, fb) => {
+    if (val == null || val === '') return fb
+    const s = String(val).trim()
+    const m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(s)
+    if (m) {
+      let hex = m[1]
+      if (hex.length === 3) hex = hex[0] + hex[0] + hex[1] + hex[1] + hex[2] + hex[2]
+      const n = parseInt(hex, 16)
+      return ((n >> 16) & 255) + ' ' + ((n >> 8) & 255) + ' ' + (n & 255)
+    }
+    if (/^\d{1,3}\s+\d{1,3}\s+\d{1,3}$/.test(s)) return s
+    return fb
+  }
+  const css = document.querySelector('#flash').style
+  css.setProperty('--wash', toTriple(P.wash, '255 253 250'))
+  css.setProperty('--warm', toTriple(P.warm, '255 174 105'))
+  css.setProperty('--cool', toTriple(P.cool, '183 218 255'))
+  const intensity = Math.max(0.05, Math.min(1, num(P.intensity, 0.95)))
+  const afterglow = Math.max(0, Math.min(1, num(P.afterglow, 0.5)))
+  const grainI = Math.max(0, Math.min(1, num(P.grain, 0.4)))
+  // at：0–1 视为占比，>1 视为秒；闪光命中这一刻
+  let at = num(P.at, 0.5)
+  if (at > 1) at = at / D
+  at = Math.max(0.06, Math.min(0.9, at))
+  const hit = at * D
+  const glowEl = document.querySelector('#glow')
+  const grainEl = document.querySelector('#grain')
+  const tl = gsap.timeline({ paused: true })
+  tl.to({}, { duration: D, ease: 'none' }, 0)
+  // 命中：白洗瞬起 + 中心高光弹出 + 斜向光扫；随即快速回落
+  tl.to('#wash', { opacity: 0.92 * intensity, duration: 0.04, ease: 'power4.in' }, hit)
+  tl.fromTo('#core', { opacity: 0, scale: 0.86, rotation: -5 }, { opacity: intensity, scale: 1, rotation: -5, duration: 0.05, ease: 'power4.in' }, hit - 0.01)
+  tl.fromTo('#sweep', { opacity: 0, xPercent: -12, rotation: -2 }, { opacity: 0.9 * intensity, xPercent: 8, rotation: -2, duration: 0.04, ease: 'power4.in' }, hit)
+  tl.to('#wash', { opacity: 0, duration: 0.18, ease: 'power3.out' }, hit + 0.04)
+  tl.to('#core', { opacity: 0, scale: 1.18, rotation: -5, duration: 0.34, ease: 'power2.out' }, hit + 0.04)
+  tl.to('#sweep', { opacity: 0, xPercent: 28, rotation: -2, duration: 0.3, ease: 'power2.out' }, hit + 0.04)
+  // 余晖 + 颗粒都按虚拟时钟 t 算不透明度（f(t) 最稳，来回拖也一致）
+  const smooth = (e0, e1, x) => { const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t) }
+  const preIn = Math.min(hit, Math.max(0.3, D * 0.18))
+  const fall = Math.max(0.6, D - hit - 0.05)
+  const glowAt = (t) => {
+    if (afterglow <= 0) return 0
+    if (t < hit - preIn) return 0
+    if (t < hit) return 0.16 * afterglow * smooth(hit - preIn, hit, t)                 // 命中前极轻起
+    if (t < hit + 0.06) return afterglow * (0.16 + 0.69 * smooth(hit, hit + 0.06, t))   // 峰值瞬冲
+    return afterglow * 0.85 * (1 - smooth(hit + 0.06, hit + 0.06 + fall, t))            // 缓缓回落到 0
+  }
+  // 细颗粒只跟着光走：闪光那一下最明显，余晖里淡淡一层，光散了就没了（其余时间叠加层完全透明，不弄脏底下的画面）
+  const flashEnv = (t) => (t < hit - 0.02 ? 0 : t < hit + 0.04 ? 1 : 1 - smooth(hit + 0.04, hit + 0.45, t))
+  const grainAt = (t) => (grainI <= 0 ? 0 : Math.max(0, Math.min(0.9, grainI * (0.9 * flashEnv(t) + 0.8 * glowAt(t)))))
+  const paint = (t) => {
+    if (afterglow > 0) { glowEl.style.opacity = String(glowAt(t)); glowEl.style.transform = 'scale(' + (1.04 + 0.08 * smooth(hit, D, t)) + ')' }
+    grainEl.style.opacity = String(grainAt(t))
+    grainEl.style.transform = 'translate(' + (Math.sin(t * 1.1) * 1.6) + 'vw,' + (Math.cos(t * 0.8) * 1.2) + 'vh)'
+  }
+  paint(0)
+  tl.eventCallback('onUpdate', () => paint(tl.time()))
+  MG.add(tl)
+</script>

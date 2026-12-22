@@ -1,0 +1,68 @@
+<!--
+  改编自 HyperFrames（Apache-2.0，HeyGen）registry/blocks/lt-kicker-name/lt-kicker-name.html，
+  已修改：改成 MG 场景片段（本地 GSAP、MG.add、MG.params），中文默认文案与中文字体，尺寸改 vw / vh / vmin（横竖屏通用，竖屏自动抬高），
+  出场时间跟着场景时长走，去掉 HyperFrames 的 clip / data-start。
+  模板：人名条 · 标签 + 粗名字 + 下划线（透明叠加层，1080×1920 竖屏版，和 hf-lt-kicker-name 是同一份代码、改动两边同步，4.8 秒）
+  样子：强调色小标签从上方遮罩里落下 → 粗体名字弹上来 → 强调色下划线从左画出；停留；下划线先收、名字上提淡出、标签收回
+  参数：kicker 标签（空串 = 不要）/ name 名字 / role 头衔（空串 = 不要）/ accent 强调色 / tagInk 标签字色 / nameColor 名字颜色
+-->
+<style>
+  :root { --accent: #46e5b7; --tag-ink: #141518; --name: #ffffff;
+    --sans: "Noto Sans SC", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --mono: "JetBrains Mono", Consolas, "Noto Sans SC", "Microsoft YaHei", monospace; }
+  #lt { position: absolute; left: 6.8vw; bottom: 11.3vh; display: flex; flex-direction: column; align-items: flex-start; gap: 1.3vmin; }
+  .kickwrap { overflow: hidden; }
+  .kicker { display: inline-block; font: 700 2.05vmin/1.2 var(--mono); color: var(--tag-ink); background: var(--accent);
+    padding: .55vmin 1.3vmin; letter-spacing: .1em; text-transform: uppercase; white-space: nowrap; }
+  .name { font: 900 6.5vmin/1.08 var(--sans); color: var(--name); letter-spacing: .02em; white-space: nowrap;
+    text-shadow: 0 .2vmin 2vmin rgba(0, 0, 0, .5); }
+  .role { margin-top: -.4vmin; font: 500 2.6vmin/1.3 var(--sans); color: rgba(255, 255, 255, .86); letter-spacing: .06em; white-space: nowrap;
+    text-shadow: 0 .15vmin 1.2vmin rgba(0, 0, 0, .55); }
+  .baseline { height: .46vmin; width: 100%; background: var(--accent); border-radius: .3vmin; transform-origin: 0% 50%; }
+</style>
+
+<div id="lt">
+  <div class="kickwrap" id="kickwrap"><span class="kicker" id="kicker"></span></div>
+  <div class="name" id="name"></div>
+  <div class="role" id="role"></div>
+  <div class="baseline" id="baseline"></div>
+</div>
+
+<script src="kb-mg://lib/gsap/dist/gsap.min.js"></script>
+<script>
+  const P = MG.params
+  const { width: W, height: H, duration: D } = MG.config
+  const $ = (s) => document.querySelector(s)
+  const kicker = P.kicker ?? '第 47 期 · 嘉宾'
+  const role = P.role ?? ''
+  $('#kicker').textContent = kicker
+  $('#name').textContent = P.name || '陈思雨'
+  $('#role').textContent = role
+  if (!kicker) $('#kickwrap').style.display = 'none'
+  if (!role) $('#role').style.display = 'none'
+  const css = document.documentElement.style
+  if (P.accent) css.setProperty('--accent', P.accent)
+  if (P.tagInk) css.setProperty('--tag-ink', P.tagInk)
+  if (P.nameColor) css.setProperty('--name', P.nameColor)
+  // 竖屏：底部 15% 左右会被平台界面盖住，整体抬高
+  if (H > W) $('#lt').style.bottom = '24vh'
+
+  // 入场固定 ≈0.9s，出场固定 0.55s，中间停留随场景时长伸缩
+  const OUT = Math.max(1.2, D - 0.55)
+  const tl = gsap.timeline({ paused: true })
+  gsap.set('#kicker', { yPercent: -120 })
+  gsap.set(['#name', '#role'], { y: '3.1vmin', opacity: 0 })
+  gsap.set('#baseline', { scaleX: 0 })
+
+  // 标签从遮罩上方落下，名字弹上来，下划线画出
+  tl.to('#kicker', { yPercent: 0, duration: 0.42, ease: 'back.out(2)' }, 0.1)
+    .to('#name', { y: 0, opacity: 1, duration: 0.45, ease: 'back.out(1.5)' }, 0.32)
+    .to('#role', { y: 0, opacity: 1, duration: 0.45, ease: 'power3.out' }, 0.42)
+    .to('#baseline', { scaleX: 1, duration: 0.5, ease: 'power4.out' }, 0.5)
+  // 出场：下划线收回，文字上提淡出，标签收回遮罩（比入场快）
+    .to('#baseline', { scaleX: 0, duration: 0.3, ease: 'power2.in' }, OUT)
+    .to(['#name', '#role'], { y: '-1.5vmin', opacity: 0, duration: 0.32, ease: 'power2.in', stagger: 0.03 }, OUT + 0.05)
+    .to('#kicker', { yPercent: -120, duration: 0.3, ease: 'power2.in' }, OUT + 0.07)
+    .set('#lt', { visibility: 'hidden' }, Math.min(D - 0.02, OUT + 0.5))
+  MG.add(tl)
+</script>

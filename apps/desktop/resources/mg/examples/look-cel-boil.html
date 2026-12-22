@@ -1,0 +1,305 @@
+<!--
+  示例：逐帧手绘 / 线条沸腾风格片 · 灯泡的灵感（1920×1080，7 秒）
+  技法：一张 canvas 按「一拍二」（12 fps）重画：所有线条是自己写的变宽墨线（按压感两头收锋、每个点带噪声），
+        每一拍换一个噪声种子 → 线条一直在「沸腾」；平涂色块和墨线故意错开几个像素（赛璐璐套色感）；
+        动作全部按 1/12 秒取整（停帧感）：灯泡睡觉打呼 → 火花弹进来砸中 → 一闪一闪亮起 → 预备、起跳、落地挤压 →
+        光炸成一团漫画爆炸云（红 / 黄 / 白三层 + 放射速度线）盖满屏 → 云团散开，灯泡用一个手绘对话气泡喊出标题
+  改法：文案走 MG.params（title 气泡里的大字 / subtitle 小字 / boom 爆炸字）；配色改 INK / RED / YEL
+  声音：打呼 tick、火花 sparkle、砸中 tap、闪烁 toggle、起跳 jump、落地 thud、爆炸 boom、标题 pop × 字数；配乐 playful（params.music = false 关掉）
+-->
+<style>
+  @font-face { font-family: 'CB Hand'; src: url('kb-mg://lib/mg/styles/_shared/fonts/zcool-kuaile-400.woff2') format('woff2'); }
+  @font-face { font-family: 'CB Pen'; src: url('kb-mg://lib/mg/styles/_shared/fonts/long-cang-400.woff2') format('woff2'); }
+  #stage { position: absolute; inset: 0; overflow: hidden; background: #f6ead2; }
+  #paper { position: absolute; inset: 0; background: url('kb-mg://lib/mg/textures/paper.jpg') center / 1500px; mix-blend-mode: multiply; opacity: .55; }
+  #tint { position: absolute; inset: 0; background: radial-gradient(ellipse 80% 80% at 50% 45%, rgba(255, 250, 238, 0), rgba(190, 140, 80, .22)); mix-blend-mode: multiply; }
+  #cv { position: absolute; inset: 0; width: 1920px; height: 1080px; }
+  #probe { position: absolute; left: -9999px; font: 40px 'CB Hand'; }
+  #probe2 { position: absolute; left: -9999px; font: 40px 'CB Pen'; }
+</style>
+<div id="stage"><div id="paper"></div><div id="tint"></div><canvas id="cv" width="1920" height="1080"></canvas></div>
+
+<script src="kb-mg://lib/gsap/dist/gsap.min.js"></script>
+<script>
+  const P = MG.params
+  const D = MG.config.duration
+  const W = 1920, H = 1080
+  const ctx = document.getElementById('cv').getContext('2d')
+  const INK = '#221a15', RED = '#e8432e', YEL = '#ffc93c', CREAM = '#fff6e4', GLASS = '#d8d2c4', PINK = '#ff8f8f'
+  const TITLE = P.title || '灵感来了！'
+  const SUB = P.subtitle || '每个点子，都值得被画出来'
+  const BOOM = P.boom || '嘭！'
+
+  // ── 噪声 / 工具 ──
+  const hash = (a, b) => { const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return (s - Math.floor(s)) * 2 - 1 }
+  let SEED = 0 // 每一拍换一次：线条沸腾
+  const jit = (i, k, amp) => hash(SEED * 13.7 + i * 1.31, k * 7.9 + i * 0.37) * amp
+  const lerp = (a, b, u) => a + (b - a) * u
+  const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v))
+  const ease = (u) => u * u * (3 - 2 * u)
+  const seg = (t, a, b) => clamp((t - a) / (b - a))
+
+  // 变宽墨线：点列 → 两侧偏移的多边形（两头收锋，中间有轻微粗细起伏）
+  function ink(pts, w, o = {}) {
+    const n = pts.length
+    if (n < 2) return
+    const amp = o.amp ?? 2.2, closed = o.closed, id = o.id ?? 0
+    const P2 = pts.map((p, i) => [p[0] + jit(i, id, amp), p[1] + jit(i, id + 50, amp)])
+    if (closed) P2.push(P2[0])
+    const L = [], R = []
+    for (let i = 0; i < P2.length; i++) {
+      const a = P2[Math.max(0, i - 1)], b = P2[Math.min(P2.length - 1, i + 1)]
+      let nx = -(b[1] - a[1]), ny = b[0] - a[0]
+      const len = Math.hypot(nx, ny) || 1; nx /= len; ny /= len
+      const u = i / (P2.length - 1)
+      const taper = closed ? 0.75 + 0.25 * Math.sin(u * Math.PI * 3 + id) : Math.pow(Math.sin(Math.PI * clamp(u * 0.92 + 0.04)), 0.6)
+      const ww = (w / 2) * taper * (0.85 + 0.25 * (jit(i, id + 99, 1) * 0.5 + 0.5))
+      L.push([P2[i][0] + nx * ww, P2[i][1] + ny * ww]); R.push([P2[i][0] - nx * ww, P2[i][1] - ny * ww])
+    }
+    ctx.beginPath(); ctx.moveTo(L[0][0], L[0][1])
+    for (const p of L) ctx.lineTo(p[0], p[1])
+    for (let i = R.length - 1; i >= 0; i--) ctx.lineTo(R[i][0], R[i][1])
+    ctx.closePath(); ctx.fillStyle = o.color || INK; ctx.fill()
+  }
+  // 平涂：和墨线错开一点（套色感）
+  function fillPts(pts, color, o = {}) {
+    const dx = o.dx ?? 5, dy = o.dy ?? 4, amp = o.amp ?? 2, id = o.id ?? 0
+    ctx.beginPath()
+    pts.forEach((p, i) => { const x = p[0] + dx + jit(i, id + 200, amp), y = p[1] + dy + jit(i, id + 260, amp); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y) })
+    ctx.closePath(); ctx.fillStyle = color; ctx.fill()
+  }
+  const circle = (cx, cy, rx, ry, n = 40, a0 = 0, a1 = Math.PI * 2) => Array.from({ length: n + 1 }, (_, i) => { const a = a0 + ((a1 - a0) * i) / n; return [cx + Math.cos(a) * rx, cy + Math.sin(a) * ry] })
+  const bumpy = (cx, cy, r, bumps, amp, n = 120, ph = 0) => Array.from({ length: n }, (_, i) => { const a = (i / n) * Math.PI * 2; const rr = r * (1 + amp * Math.abs(Math.sin(a * bumps / 2 + ph))); return [cx + Math.cos(a) * rr, cy + Math.sin(a) * rr * 0.86] })
+  const spiky = (cx, cy, r0, r1, k, ph = 0) => Array.from({ length: k * 2 }, (_, i) => { const a = (i / (k * 2)) * Math.PI * 2 + ph; const r = i % 2 ? r0 : r1 * (0.85 + 0.15 * Math.abs(hash(i, 3))); return [cx + Math.cos(a) * r, cy + Math.sin(a) * r] })
+  const tf = (pts, x, y, s = 1, sx = 1, sy = 1) => pts.map((p) => [x + p[0] * s * sx, y + p[1] * s * sy])
+
+  // ── 灯泡角色（原点 = 灯座底，向上为负）──
+  function bulb(x, y, s, st) {
+    const sx = st.sx ?? 1, sy = st.sy ?? 1
+    const T = (pts) => tf(pts, x, y, s, sx, sy)
+    const lit = st.lit ?? 0
+    // 光芒
+    if (lit > 0.5) {
+      const k = Math.floor((st.t || 0) * 6) % 2
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * Math.PI * 2 + k * 0.13
+        const r0 = 150, r1 = i % 2 ? 196 : 226
+        ink(T([[Math.cos(a) * r0, -175 + Math.sin(a) * r0], [Math.cos(a) * r1, -175 + Math.sin(a) * r1]]), 9, { id: 300 + i, amp: 2 })
+      }
+    }
+    const glass = circle(0, -178, 112, 116, 44, Math.PI * 0.62, Math.PI * 2.38)
+    glass.push([42, -44], [-42, -44])
+    fillPts(T(glass), lit > 0.5 ? YEL : GLASS, { id: 1 })
+    fillPts(T([...circle(0, -178, 112, 116, 24, -Math.PI * 0.42, Math.PI * 0.38), [42, -44], [30, -90], [40, -150], [30, -230]]), lit > 0.5 ? '#f5a524' : '#bdb6a8', { id: 12, dx: 5, dy: 4 })
+    if (lit > 0.5) fillPts(T(circle(-40, -214, 34, 22, 16)), '#fff3c2', { id: 2, dx: 3, dy: 2 })
+    ink(T(glass), 9, { closed: true, id: 3 })
+    // 灯座
+    const base = [[-46, -44], [46, -44], [42, -6], [-42, -6]]
+    fillPts(T(base), '#9aa0a8', { id: 4 })
+    ink(T(base), 7, { closed: true, id: 5 })
+    for (let k = 0; k < 2; k++) ink(T([[-44, -30 + k * 13], [44, -24 + k * 13]]), 5, { id: 6 + k })
+    fillPts(T(circle(0, -4, 20, 12, 12, 0, Math.PI)), INK, { id: 9, dx: 0, dy: 0 })
+    // 灯丝
+    ink(T([[-26, -48], [-20, -96], [-12, -84], [-4, -100], [4, -84], [12, -100], [20, -84], [26, -48]]), 4, { id: 10, color: lit > 0.5 ? '#c96a00' : '#7d776c' })
+    // 脸
+    const face = st.face || 'sleep'
+    const ey = -186
+    if (face === 'sleep') {
+      for (const ex of [-40, 40]) ink(T([[ex - 20, ey], [ex - 8, ey + 10], [ex + 8, ey + 10], [ex + 20, ey]]), 7, { id: 20 + ex })
+      ink(T(circle(0, -138, 9, 7, 14)), 5, { closed: true, id: 24 })
+    } else if (face === 'shock') {
+      for (const ex of [-40, 40]) { fillPts(T(circle(ex, ey, 24, 26, 18)), '#fff', { id: 30 + ex, dx: 2, dy: 2 }); ink(T(circle(ex, ey, 24, 26, 18)), 6, { closed: true, id: 31 + ex }); fillPts(T(circle(ex + 3, ey + 4, 8, 9, 10)), INK, { id: 32 + ex, dx: 0, dy: 0 }) }
+      fillPts(T(circle(0, -132, 18, 24, 18)), '#7a1d14', { id: 36, dx: 0, dy: 0 }); ink(T(circle(0, -132, 18, 24, 18)), 6, { closed: true, id: 37 })
+    } else {
+      for (const ex of [-40, 40]) ink(T([[ex - 20, ey + 8], [ex - 8, ey - 8], [ex + 8, ey - 8], [ex + 20, ey + 8]]), 7, { id: 40 + ex })
+      const m = [[-44, -150], [-24, -112], [0, -102], [24, -112], [44, -150]]
+      fillPts(T([...m, [0, -146]]), '#7a1d14', { id: 44, dx: 0, dy: 0 })
+      fillPts(T(circle(0, -116, 18, 9, 12)), RED, { id: 45, dx: 0, dy: 0 })
+      ink(T([...m, [0, -150], [-44, -150]]), 6, { closed: true, id: 46 })
+      for (const ex of [-74, 74]) fillPts(T(circle(ex, -150, 18, 10, 12)), PINK, { id: 47 + ex, dx: 0, dy: 0 })
+    }
+  }
+
+  // 小火花（四角星）
+  const star4 = (cx, cy, r, id, col = YEL) => { const pts = spiky(cx, cy, r * 0.32, r, 4, Math.PI / 4); fillPts(pts, col, { id, dx: 3, dy: 3 }); ink(pts, 6, { closed: true, id: id + 1 }) }
+
+  // ── 手写字：每一拍轻微抖、一层黑描边 + 一层色 ──
+  function handText(str, x, y, size, o = {}) {
+    ctx.save()
+    ctx.font = `${size}px ${o.font || "'CB Hand'"}`
+    ctx.textAlign = o.align || 'center'; ctx.textBaseline = 'alphabetic'; ctx.lineJoin = 'round'
+    const chars = [...str]
+    const widths = chars.map((c) => ctx.measureText(c).width)
+    const total = widths.reduce((a, b) => a + b, 0) + (o.gap || 0) * (chars.length - 1)
+    let cx = o.align === 'left' ? x : x - total / 2
+    chars.forEach((c, i) => {
+      const k = o.reveal ? o.reveal(i) : 1
+      if (k <= 0) { cx += widths[i] + (o.gap || 0); return }
+      const sc = k < 1 ? 1.35 - 0.35 * k : 1
+      ctx.save()
+      ctx.translate(cx + widths[i] / 2 + jit(i, 500, 2.2), y + jit(i, 520, 2.2))
+      ctx.rotate(((o.rot || 0) + jit(i, 540, 1.6)) * Math.PI / 180)
+      ctx.scale(sc, sc)
+      if (o.stroke) { ctx.lineWidth = o.stroke; ctx.strokeStyle = INK; ctx.strokeText(c, 0, 0) }
+      ctx.fillStyle = o.color || INK; ctx.fillText(c, 0, 0)
+      ctx.restore()
+      cx += widths[i] + (o.gap || 0)
+    })
+    ctx.restore()
+  }
+
+  // ── 场景（全部按 12 fps 取整的时间算）──
+  const DESK = 862
+  function desk(t) {
+    ink([[-40, DESK], [1960, DESK + 6]], 7, { id: 600, amp: 3 })
+    for (let i = 0; i < 22; i++) { const x = 140 + i * 82; ink([[x, DESK + 22], [x - 40, DESK + 66]], 4, { id: 610 + i, amp: 2 }) }
+    // 本子 + 铅笔
+    const nb = [[540, DESK - 4], [1020, DESK - 4], [1004, DESK - 30], [560, DESK - 30]]
+    fillPts(nb, CREAM, { id: 640 }); ink(nb, 6, { closed: true, id: 641 })
+    for (let k = 0; k < 3; k++) ink([[600 + k * 130, DESK - 17], [700 + k * 130, DESK - 17]], 3.5, { id: 650 + k, color: '#6f9bd1' })
+    const pc = [[1180, DESK - 6], [1500, DESK - 22], [1508, DESK - 6], [1188, DESK + 10]]
+    fillPts(pc, YEL, { id: 660 }); ink(pc, 6, { closed: true, id: 661 })
+    ink([[1500, DESK - 22], [1548, DESK - 10], [1508, DESK - 6]], 6, { id: 662 })
+  }
+  function scene1(t) {
+    desk(t)
+    // 0–1.25 睡觉打呼
+    const BX = 900, BY = DESK - 18
+    let st = { face: 'sleep', lit: 0, sx: 1, sy: 1, t }, by = BY
+    if (t < 1.25) { const b = Math.sin(t * 6) * 0.03; st.sy = 1 + b; st.sx = 1 - b * 0.6 }
+    // 1.25 砸中：吓一跳、一闪一闪
+    if (t >= 1.25) { st.face = 'shock'; st.lit = [1, 0, 1, 0, 1, 1][Math.min(5, Math.floor((t - 1.25) / (2 / 12)))] ; st.sy = t < 1.42 ? 1.12 : 1; st.sx = t < 1.42 ? 0.92 : 1 }
+    // 1.8 起：开心，预备 → 起跳 → 落地
+    if (t >= 1.8) {
+      st.face = 'happy'; st.lit = 1
+      if (t < 1.97) { st.sy = 0.78; st.sx = 1.18 }
+      else if (t < 2.35) { const u = seg(t, 1.97, 2.35); by = BY - Math.sin(u * Math.PI) * 230; st.sy = 1.14 - u * 0.1; st.sx = 0.9 }
+      else if (t < 2.5) { st.sy = 0.8; st.sx = 1.2 }
+      else { st.sy = 1.04; st.sx = 0.98 }
+    }
+    // 打呼的 Z
+    if (t < 1.25) for (let k = 0; k < 3; k++) {
+      const u = ((t * 0.9 + k / 3) % 1)
+      const zx = BX + 170 + u * 110 + k * 8, zy = BY - 450 - u * 190, zs = 26 + u * 26
+      ink([[zx - zs, zy - zs], [zx + zs, zy - zs], [zx - zs, zy + zs], [zx + zs, zy + zs]], 6, { id: 700 + k })
+    }
+    bulb(BX, by, 1.55, st)
+    // 火花：从右上弹进来，在桌上弹一下，砸中灯泡
+    if (t >= 0.45 && t < 1.25) {
+      const u1 = seg(t, 0.45, 0.95), u2 = seg(t, 0.95, 1.25)
+      const x = t < 0.95 ? lerp(1820, 1260, u1) : lerp(1300, BX + 80, u2)
+      const y = t < 0.95 ? lerp(160, DESK - 30, u1 * u1) : lerp(DESK - 30, BY - 420, Math.sin(u2 * Math.PI * 0.62) / Math.sin(Math.PI * 0.62)) - Math.sin(u2 * Math.PI) * 120
+      star4(x, y, 34, 720)
+      for (let k = 0; k < 3; k++) ink([[x + 30 + k * 26, y - 30 - k * 8], [x + 70 + k * 30, y - 50 - k * 10]], 4, { id: 730 + k })
+    }
+    // 砸中的那一下：小爆星 + 动作线
+    if (t >= 1.25 && t < 1.6) {
+      const pts = spiky(BX + 70, BY - 440, 50, 140, 9)
+      fillPts(pts, '#fff', { id: 740 }); ink(pts, 6, { closed: true, id: 741 })
+    }
+    // 亮了之后：身边冒小星星
+    if (t >= 1.8) for (let k = 0; k < 4; k++) {
+      const ph = ((t * 1.5 + k * 0.27) % 1)
+      const a = -2.4 + k * 0.85
+      star4(BX + Math.cos(a) * (360 + ph * 70), BY - 300 + Math.sin(a) * (290 + ph * 60), 16 + 14 * Math.sin(ph * Math.PI), 760 + k * 3)
+    }
+    return [BX, by]
+  }
+  // 爆炸云：从灯泡长到盖满屏
+  function boom(t, cx, cy) {
+    const u = ease(seg(t, 2.55, 3.0))
+    const R = lerp(60, 1350, u)
+    // 放射速度线
+    for (let i = 0; i < 18; i++) {
+      const a = (i / 18) * Math.PI * 2 + 0.2
+      const r0 = R * 0.55, r1 = R * 0.9
+      ink([[cx + Math.cos(a) * r0, cy + Math.sin(a) * r0], [cx + Math.cos(a) * r1, cy + Math.sin(a) * r1]], 10, { id: 800 + i, amp: 3 })
+    }
+    const c1 = bumpy(cx, cy, R * 0.62, 11, 0.16, 110)
+    fillPts(c1, RED, { id: 820 }); ink(c1, 10, { closed: true, id: 821 })
+    const c2 = spiky(cx, cy, R * 0.3, R * 0.48, 11, 0.3)
+    fillPts(c2, YEL, { id: 822 }); ink(c2, 8, { closed: true, id: 823 })
+    const c3 = spiky(cx, cy, R * 0.14, R * 0.26, 9, 0.1)
+    fillPts(c3, '#fff', { id: 824 }); ink(c3, 6, { closed: true, id: 825 })
+    if (t > 2.85) handText(BOOM, cx, cy + 70, 220, { stroke: 14, color: RED, rot: -6, gap: 6 })
+  }
+  // 云团散开成几朵小云飘走
+  function puffs(t) {
+    const u = ease(seg(t, 3.25, 3.9))
+    if (u >= 1) return
+    const P = [[300, 260, -1, -1], [1600, 220, 1, -1], [240, 860, -1, 1], [1700, 880, 1, 1], [960, 140, 0, -1], [980, 990, 0, 1]]
+    P.forEach(([x, y, dx, dy], i) => {
+      const r = lerp(260, 40, u)
+      const pts = bumpy(x + dx * u * 420, y + dy * u * 260, r, 7, 0.22, 60, i)
+      fillPts(pts, i % 2 ? RED : YEL, { id: 900 + i * 3 }); ink(pts, 8, { closed: true, id: 901 + i * 3 })
+    })
+  }
+  // 结尾：灯泡 + 对话气泡标题
+  function scene2(t) {
+    desk(t)
+    const BX = 400, BY = DESK - 18
+    const bob = Math.floor(t * 4) % 2 ? 0 : -14
+    bulb(BX, BY + bob, 1.35, { face: 'happy', lit: 1, sx: 1, sy: bob ? 1.04 : 0.98, t })
+    // 对话气泡
+    const k = ease(seg(t, 3.3, 3.62))
+    if (k > 0) {
+      const cx = 1200, cy = 450, rx = 590 * (0.4 + 0.6 * k), ry = 270 * (0.4 + 0.6 * k)
+      const pts = []
+      const g0 = Math.PI * 0.6, g1 = Math.PI * 0.74
+      for (let i = 0; i <= 80; i++) {
+        const a = g1 + ((Math.PI * 2 - (g1 - g0)) * i) / 80
+        pts.push([cx + Math.cos(a) * rx * (1 + 0.02 * Math.sin(a * 5)), cy + Math.sin(a) * ry])
+      }
+      pts.push([cx - rx * 0.92, cy + ry * 1.38])
+      fillPts(pts, '#fffdf6', { id: 950, dx: 8, dy: 7 })
+      ink(pts, 11, { closed: true, id: 951, amp: 2.6 })
+      // 标题逐字蹦出来
+      handText(TITLE, cx, cy + 40, 176, { stroke: 16, color: RED, gap: 4, rot: -3, reveal: (i) => seg(t, 3.55 + i * 0.12, 3.72 + i * 0.12) })
+      if (t > 4.4) handText(SUB, cx, cy + 176, 58, { font: "'CB Pen'", color: INK, gap: 2, reveal: (i) => seg(t, 4.4 + i * 0.04, 4.5 + i * 0.04) })
+      // 强调线
+      if (t > 4.2) for (let i = 0; i < 3; i++) { const a = -2.2 - i * 0.32; ink([[cx + 470 + Math.cos(a) * 60, cy - 160 + Math.sin(a) * 60], [cx + 470 + Math.cos(a) * 130, cy - 160 + Math.sin(a) * 130]], 8, { id: 970 + i }) }
+    }
+    // 漂浮的小星星
+    for (let i = 0; i < 6; i++) {
+      const ph = (t * 0.7 + i * 0.19) % 1
+      const pos = [[180, 260], [700, 180], [1720, 160], [1800, 640], [1580, 860], [920, 760]][i]
+      star4(pos[0], pos[1] - ph * 30, 14 + 12 * Math.sin(ph * Math.PI), 1000 + i * 3, i % 2 ? YEL : '#fff')
+    }
+  }
+
+  // ── 每帧：时间按 12 fps 取整，种子按拍换 ──
+  MG.onFrame((tReal) => {
+    const beat = Math.floor(tReal * 12)
+    const t = beat / 12
+    SEED = beat
+    ctx.clearRect(0, 0, W, H)
+    if (t < 3.25) {
+      const [bx, by] = scene1(t)
+      if (t >= 2.55) boom(t, bx, by - 280)
+    } else {
+      scene2(t)
+      puffs(t)
+    }
+  })
+  // 字体到了才开始（canvas 写字要字体已加载）
+  MG.delay(Promise.all([document.fonts.load("40px 'CB Hand'"), document.fonts.load("40px 'CB Pen'")]))
+
+  const tl = gsap.timeline({ paused: true })
+  tl.to({}, { duration: D })
+
+  // ── 声音 ──
+  MG.sfx('tick', { at: 0.2, gain: -18 }); MG.sfx('tick', { at: 0.75, gain: -18 })
+  MG.sfx('sparkle', { at: 0.5, gain: -10 })
+  MG.sfx('tap', { at: 0.95, gain: -10 })
+  MG.sfx('hit', { at: 1.25, gain: -6 })
+  for (let k = 0; k < 3; k++) MG.sfx('toggle', { at: 1.33 + k * 0.17, gain: -10 })
+  MG.sfx('jump', { at: 1.97, gain: -8 })
+  MG.sfx('thud', { at: 2.35, gain: -6 })
+  MG.sfx('boom', { at: 2.75, gain: -3 })
+  MG.sfx('poof', { at: 3.3, gain: -8 })
+  ;[...TITLE].forEach((c, i) => MG.sfx('pop', { at: 3.6 + i * 0.12, gain: -10 }))
+  MG.sfx('ta-da', { at: 4.3, gain: -10 })
+  if (P.music !== false) MG.music({ style: P.musicStyle || 'playful', gain: -5 })
+
+  MG.add(tl)
+</script>

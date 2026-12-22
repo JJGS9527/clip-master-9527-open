@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="zh-CN">
+
+<head>
+  <meta charset="utf-8">
+  <title>乐谱</title>
+  <link rel="stylesheet" href="panel.css">
+  <script src="../vendor/opensheetmusicdisplay.min.js"></script>
+  <script type="module" src="panel.mjs"></script>
+</head>
+
+<body>
+  <header class="bar">
+    <select id="scoreSelect" title="切换乐谱"></select>
+    <span class="sep"></span>
+    <button id="play" type="button" title="用简单音色试听（正式音色用 MuseScore 听）">▶ 试听</button>
+    <button id="stop" type="button" hidden>■ 停止</button>
+    <span class="sep"></span>
+    <button id="undo" type="button" title="撤销">↶ 撤销</button>
+    <button id="redo" type="button" title="重做">↷</button>
+    <span class="sep"></span>
+    <button id="zoomOut" type="button" title="缩小">−</button>
+    <span id="zoomLabel" class="zoom" title="点一下回到适应宽度">适应宽度</span>
+    <button id="zoomIn" type="button" title="放大">+</button>
+    <span class="grow"></span>
+    <button id="export" type="button" class="primary" title="保存成 MusicXML，用 MuseScore 打开">导出 MusicXML</button>
+  </header>
+  <div id="status" class="status"></div>
+  <main id="paper" class="paper">
+    <div id="sheet" class="sheet"></div>
+  </main>
+  <section id="empty" class="empty" hidden>
+    <h2>还没有乐谱</h2>
+    <p>在 AI 对话窗口里说你想要的曲子，比如：</p>
+    <ul>
+      <li>写一首 16 小节的 C 大调钢琴小品，温暖一点，3/4 拍</li>
+      <li>给「一闪一闪亮晶晶」写一份人声 + 钢琴伴奏的谱，带歌词</li>
+      <li>写一段 G 大调小提琴和大提琴二重奏，8 小节</li>
+    </ul>
+    <p class="muted">AI 写谱、改谱时这里会实时更新，改过的小节会闪一下。写好后点「导出 MusicXML」，用 MuseScore 打开继续编辑、试听和打印。</p>
+  </section>
+</body>
+
+</html>

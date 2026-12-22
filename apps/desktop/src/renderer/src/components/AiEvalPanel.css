@@ -1,0 +1,126 @@
+/* AI 剪辑大测评：右下角的进度面板（不挡操作，只占一角） */
+.ai-eval-panel {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 9000;
+  width: 380px;
+  max-height: 60vh;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: rgba(24, 26, 31, 0.96);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+  color: #e8eaed;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.ai-eval-panel__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ai-eval-panel__head strong {
+  flex: 1;
+  font-size: 13px;
+}
+.ai-eval-panel__who {
+  color: #c9d1ff;
+}
+.ai-eval-panel__phase {
+  font-size: 13px;
+  font-weight: 600;
+}
+.ai-eval-panel__stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  color: #b8bcc4;
+}
+.ai-eval-panel__bar {
+  height: 4px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+}
+.ai-eval-panel__bar > i {
+  display: block;
+  height: 100%;
+  background: #4f8cff;
+  transition: width 0.4s ease;
+}
+.ai-eval-panel__log {
+  margin: 0;
+  padding: 6px 8px;
+  list-style: none;
+  max-height: 150px;
+  overflow: auto;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.28);
+  color: #a9adb6;
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 11px;
+}
+.ai-eval-panel__log li {
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+.ai-eval-panel__hint {
+  color: #8c919b;
+}
+.ai-eval-panel__summary.is-ok {
+  color: #7ad48a;
+}
+.ai-eval-panel__summary.is-bad {
+  color: #ffb36b;
+}
+.ai-eval-panel .btn.is-danger {
+  background: #c8453b;
+  border-color: #c8453b;
+  color: #fff;
+}
+
+/* 一键任务「AI 剪辑大测评」的设置窗口 */
+.ai-eval-setup {
+  width: min(720px, 92vw);
+}
+.ai-eval-setup__models {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin-top: 4px;
+}
+.ai-eval-setup__models label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.ai-eval-setup__warn {
+  margin: 8px 0;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: rgba(255, 170, 60, 0.12);
+  color: #ffcf8f;
+}
+.ai-eval-setup__row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.ai-eval-setup__row input[type='text'] {
+  flex: 1;
+}
+.ai-eval-setup textarea {
+  width: 100%;
+  min-height: 84px;
+  resize: vertical;
+}
+.ai-eval-setup__foot {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  margin-top: 12px;
+}

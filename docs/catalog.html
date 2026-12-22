@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0b1016">
+<title>功能和参数目录 · 剪辑高手9527 开源版</title>
+<meta name="description" content="在剪辑高手9527的注册表中搜索 8,494 条记录，按分类筛选，展开查看默认值、范围、选项和条件。">
+<meta property="og:title" content="功能和参数目录 · 剪辑高手9527 开源版">
+<meta property="og:description" content="在剪辑高手9527的注册表中搜索 8,494 条记录，按分类筛选，展开查看默认值、范围、选项和条件。">
+<meta property="og:image" content="https://jjgs9527.github.io/clip-master-9527-open/media/poster.webp">
+<link rel="icon" href="media/icon.png">
+<link rel="stylesheet" href="style.css">
+<script defer src="catalog-data.js"></script>
+<script defer src="catalog.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">跳到正文</a>
+<header><nav class="frame" aria-label="导航">
+  <a class="wordmark" href="./index.html"><img alt="" width="38" height="38" src="media/icon.png">剪辑高手<span>9527</span></a>
+  <div><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/docs/guide.md">窗口指南</a><a href="catalog.html">功能目录</a><a class="navrepo" href="https://github.com/JJGS9527/clip-master-9527-open">GitHub ↗</a></div>
+</nav></header>
+
+<main id="main" class="frame directory">
+  <section class="hero">
+    <div class="eyebrow">CLIPMASTER 9527　/　功能目录</div>
+    <div class="titlebar">
+      <h1>想查<span>什么？</span></h1>
+      <a href="./index.html">← 回去看分章演示</a>
+    </div>
+    <p>搜名称、编号、说明或参数，展开查看默认值与范围。多个关键词用空格分隔。</p>
+  </section>
+  <form id="finder" role="search">
+    <div class="filters">
+      <label class="search">关键词
+        <input type="search" id="phrase" placeholder="例如　美颜、瘦脸、Kokoro、fx-chroma" autocomplete="off" maxlength="160" aria-controls="results">
+      </label>
+      <label>类型<select id="kind" aria-controls="results"><option value="">全部类型</option></select></label>
+      <label>分类<select id="group" aria-controls="results"><option value="">全部分类</option></select></label>
+      <button class="reset" type="reset">重置</button>
+    </div>
+    <div class="try" aria-label="常用查询">
+      <span>试试看</span>
+      <button type="button" data-kind="窗口">面板</button>
+      <button type="button" data-kind="视频效果" data-group="人脸">人脸效果</button>
+      <button type="button" data-kind="TTS">TTS</button>
+      <button type="button" data-kind="实验功能">实验功能</button>
+      <button type="button" data-kind="动效" data-q="标题">标题动效</button>
+      <button type="button" data-kind="MCP" data-q="字幕">字幕工具</button>
+      <button type="button" data-kind="快捷键">快捷键</button>
+    </div>
+  </form>
+  <div class="resultHead" id="found">
+    <strong role="status" id="count">正在载入目录…</strong>
+    <span id="ver"></span>
+  </div>
+  <noscript>这个目录需要 JavaScript。也可以直接阅读 <a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/docs/guide.md">窗口指南</a> 和 <a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/docs/reference/mcp.md">MCP 清单</a>。</noscript>
+  <div id="results"></div>
+  <div class="pager" id="pager" hidden>
+    <button type="button" id="first">首页</button><button type="button" id="prev">上一页</button>
+    <label>第 <input type="number" id="page" step="1" min="1" value="1" aria-label="页码"> / <span id="pages"></span> 页</label>
+    <button type="button" id="next">下一页</button><button type="button" id="last">末页</button>
+  </div>
+  <aside class="fineprint">
+    <h2>如何理解这些记录</h2>
+    <p>数据来自本版的代码注册表与实机工具快照，包含预设、模型、命令、隐藏和实验条目。同一功能可以拥有多个预设。TTS 记录同时包含引擎和模型，MCP 项目会随插件和开关变化。请结合<a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/docs/experiments.md">实验功能</a>和<a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/docs/setup.md">外部依赖</a>判断本机是否可用。</p>
+    <p>参数标出的范围通常对应界面控件。显示条件中的字段使用内部编号，未写默认值的项由调用方或程序决定。详细调用规则请看<a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/docs/reference/mcp.md">工具说明</a>。此页在浏览器内筛选，不向搜索服务发送查询。</p>
+  </aside>
+</main>
+<footer><div class="frame">
+  <div><b>剪辑高手9527 开源版</b>　·　ClipMaster9527 Open　·　<a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/LICENSE">GPL-3.0-only</a></div>
+  <div><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/docs/media/SOURCES.md">视频、角色、声音和字体来源</a>　·　<a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/NOTICE.md">第三方许可</a></div>
+  <p>‘Horizons’ by <a href="https://www.scottbuckley.com.au/library/horizons/">Scott Buckley</a> - released under <a href="https://creativecommons.org/licenses/by/4.0/">CC-BY 4.0</a>. www.scottbuckley.com.au<br>
+  影像来自 Pexels 的 Polina、Postcard Pictures、Dom Le Roy、Video Fullness。影像已剪辑合成，音乐经截取、调音和混音处理。</p>
+</div></footer>
+</body>
+</html>

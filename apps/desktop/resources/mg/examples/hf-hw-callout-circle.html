@@ -1,0 +1,298 @@
+<!--
+  改编自 HyperFrames（Apache-2.0，HeyGen）registry/components/hw-callout-circle/hw-callout-circle.html，
+  已修改：本地 GSAP、MG.add、MG.params 代替 CONFIG/opts、中文默认文案 + 楷体标注（替换 Caveat）、
+  clip 可见性改显式 tl.set、data-composition 舞台改内联、px 尺寸配合 1920 画布、
+  boil 抖动按 MG 虚拟时钟重取并持续到底、时间线补齐整段时长；保留轮廓→涂画→连接线→标签弹出与体积守恒接触挤压。
+  模板：手绘圈选标注（1920×1080，4 秒，透明叠加层）
+  样子：灰底上一个占位主体，一只手绘椭圆把它圈起来、内里斜线涂画，再拉一根弯连接线，末端手写标签带弹跳落定；圈线持续手绘微抖
+  参数：cx/cy/cw/ch 圈选框位置尺寸 / label 手写标签（空 = 不要）/ color 圈线与标签色 / accent 涂画色 /
+        scribble 是否画内里涂画 / connector 是否画连接线 / labelAt left|right|below / strokeType plain|soft|sharp|spray /
+        boil off|calm|lively / drawAt 入场时刻 / showTarget 是否画占位主体 / targetText 主体文字
+-->
+<style>
+  :root {
+    --hw-ink: #f4f2ec;
+    --hw-accent: #ffb020;
+    --sans: "Noto Sans SC", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --hand: "KaiTi", "STKaiti", "楷体", "Noto Serif SC", serif;
+  }
+
+  #stage {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    font-family: var(--sans);
+  }
+
+  #target {
+    position: absolute;
+    border-radius: 3vmin;
+    background: rgba(244, 242, 236, 0.16);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 600;
+    font-size: 2.8vmin;
+    color: rgba(244, 242, 236, 0.75);
+  }
+
+  .hw-callout {
+    position: absolute;
+    pointer-events: none;
+  }
+
+  /* 包裹层都填满 .hw-callout：boil / deform / conn-layer / pop 各自定位与形变 */
+  .hw-callout .hw-co-boil,
+  .hw-callout .hw-co-deform,
+  .hw-callout .hw-co-conn-layer,
+  .hw-callout .hw-co-pop {
+    position: absolute;
+    inset: 0;
+  }
+
+  .hw-callout .hw-co-pop {
+    opacity: 0;
+  }
+
+  .hw-callout svg {
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+  }
+
+  .hw-co-outline {
+    fill: none;
+    stroke: var(--hw-ink);
+    stroke-width: 7;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .hw-co-scribble {
+    fill: none;
+    stroke: var(--hw-accent);
+    stroke-width: 3;
+    opacity: 0.42;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .hw-co-connector {
+    fill: none;
+    stroke: var(--hw-ink);
+    stroke-width: 4;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .hw-co-label {
+    position: absolute;
+    font-family: var(--hand);
+    font-weight: 700;
+    font-size: 5vmin;
+    color: var(--hw-ink);
+    white-space: nowrap;
+    text-shadow: 0 2px 14px rgba(0, 0, 0, 0.45);
+  }
+</style>
+<div id="stage">
+  <div id="target"></div>
+  <div class="hw-callout" id="hw-co-demo">
+    <div class="hw-co-boil">
+      <div class="hw-co-deform">
+        <svg>
+          <path class="hw-co-scribble" id="hw-co-scribble"></path>
+          <path class="hw-co-outline" id="hw-co-outline"></path>
+        </svg>
+      </div>
+      <svg class="hw-co-conn-layer">
+        <path class="hw-co-connector" id="hw-co-connector"></path>
+      </svg>
+      <div class="hw-co-pop">
+        <div class="hw-co-label" id="hw-co-label"></div>
+      </div>
+    </div>
+  </div>
+</div>
+<script src="kb-mg://lib/gsap/dist/gsap.min.js"></script>
+<script>
+  (function () {
+    var P = MG.params
+    var cfg = MG.config, D = cfg.duration, FPS = cfg.fps
+    var $ = function (s) { return document.querySelector(s) }
+    var num = function (v, d) { return (Number.isFinite(Number(v)) && v !== '' && v !== null) ? Number(v) : d }
+    var CX = num(P.cx, 700), CY = num(P.cy, 400), CW = num(P.cw, 460), CH = num(P.ch, 320)
+    var color = P.color || '#f4f2ec'
+    var accent = P.accent || '#ffb020'
+    var label = P.label ?? '就是他'
+    var doScribble = P.scribble === undefined ? true : (P.scribble === true || P.scribble === 'true')
+    var doConnector = P.connector === undefined ? true : (P.connector === true || P.connector === 'true')
+    var labelAt = ['left', 'right', 'below'].includes(P.labelAt) ? P.labelAt : 'right'
+    var strokeType = ['plain', 'soft', 'sharp', 'spray'].includes(P.strokeType) ? P.strokeType : 'plain'
+    var boil = ['off', 'calm', 'lively'].includes(P.boil) ? P.boil : 'calm'
+    var drawAt = Math.max(0, num(P.drawAt, 0.4))
+    var showTarget = P.showTarget === undefined ? true : (P.showTarget === true || P.showTarget === 'true')
+    var css = document.documentElement.style
+    css.setProperty('--hw-ink', color); css.setProperty('--hw-accent', accent)
+    // 占位主体（叠真实素材时 showTarget=false）
+    var target = $('#target')
+    if (showTarget) {
+      var tw = CW * 0.62, th = CH * 0.6
+      Object.assign(target.style, { left: (CX + (CW - tw) / 2) + 'px', top: (CY + (CH - th) / 2) + 'px', width: tw + 'px', height: th + 'px' })
+      target.textContent = P.targetText ?? '主体'
+    } else { target.style.display = 'none' }
+    var el = $('#hw-co-demo')
+    Object.assign(el.style, { left: CX + 'px', top: CY + 'px', width: CW + 'px', height: CH + 'px' })
+    el.querySelectorAll('svg').forEach(function (s) { s.setAttribute('viewBox', '0 0 ' + CW + ' ' + CH) })
+
+    /* ---- hw 家族运行时 ---- */
+    function hwHash(n, seed) { var x = Math.sin(n * 127.1 + (seed || 1) * 311.7) * 43758.5453; return (x - Math.floor(x)) * 2 - 1 }
+    function hwOnUpdate(tl, fn) {
+      if (!tl.__hwRenders) { tl.__hwRenders = []; tl.eventCallback('onUpdate', function () { for (var i = 0; i < tl.__hwRenders.length; i++) tl.__hwRenders[i]() }) }
+      tl.__hwRenders.push(fn); fn()
+    }
+    function hwBoilPose(tl, target, pose, seed) {
+      var poses = { calm: { amp: 2.4, rot: 0.5 }, lively: { amp: 4.0, rot: 0.9 } }
+      if (pose === 'off') return
+      var p = poses[pose] || poses.calm
+      var els = gsap.utils.toArray(target)
+      hwOnUpdate(tl, function () {
+        var step = Math.floor((tl.time() * FPS) / 3)
+        for (var i = 0; i < els.length; i++) gsap.set(els[i], {
+          x: hwHash(step * 3 + i * 97, seed) * p.amp, y: hwHash(step * 3 + 1 + i * 97, seed) * p.amp,
+          rotation: hwHash(step * 3 + 2 + i * 97, seed) * p.rot,
+        })
+      })
+    }
+    var LN1000 = Math.log(1000), FEELS = { snappy: { zeta: 0.9, response: 0.22 } }
+    function springEase(opts) {
+      var f = opts.feel ? FEELS[opts.feel] : opts, zeta = f.zeta, response = f.response
+      var w0 = (2 * Math.PI) / response, T = LN1000 / (zeta * w0), x
+      if (zeta < 1) { var wd = w0 * Math.sqrt(1 - zeta * zeta); x = function (t) { return 1 - Math.exp(-zeta * w0 * t) * (Math.cos(wd * t) + ((zeta * w0) / wd) * Math.sin(wd * t)) } }
+      else { x = function (t) { return 1 - Math.exp(-w0 * t) * (1 + w0 * t) } }
+      var xT = x(T)
+      return { ease: function (p) { return p >= 1 ? 1 : x(p * T) / xT }, duration: T }
+    }
+    var hwStrokeTypes = { plain: {}, soft: { blur: 0.6 }, sharp: { dash: [3.0, 1.55] }, spray: { coreOpacity: 0.5, coreBlur: 0.4, density: 0.16, scatter: 2.6, rMin: 1.1, rMax: 2.6 } }
+    function hwStrokeApply(pathEl, type, opts) {
+      opts = opts || {}
+      var c = hwStrokeTypes[type]; if (!c) { type = 'plain'; c = hwStrokeTypes.plain }
+      var svg = pathEl.ownerSVGElement, ns = 'http://www.w3.org/2000/svg'
+      var w = parseFloat(getComputedStyle(pathEl).strokeWidth) || 7
+      if (type === 'plain') return { draw: pathEl, group: null }
+      if (type === 'soft') { pathEl.style.filter = 'blur(' + c.blur + 'px)'; return { draw: pathEl, group: null } }
+      var id = opts.id || 'hwsm-' + Math.abs(Math.round(hwHash((opts.seed || 1) * 13.7, 5) * 1e6))
+      var defs = svg.querySelector('defs'); if (!defs) { defs = document.createElementNS(ns, 'defs'); svg.insertBefore(defs, svg.firstChild) }
+      var mask = document.createElementNS(ns, 'mask'); mask.setAttribute('id', id); mask.setAttribute('maskUnits', 'userSpaceOnUse')
+      var clone = document.createElementNS(ns, 'path')
+      clone.setAttribute('d', pathEl.getAttribute('d')); clone.setAttribute('fill', 'none'); clone.setAttribute('stroke', '#fff')
+      clone.setAttribute('stroke-width', w * (type === 'spray' ? 2 + (c.scatter * 2) / w : 1.7))
+      clone.setAttribute('stroke-linecap', 'round'); clone.setAttribute('stroke-linejoin', 'round')
+      mask.appendChild(clone); defs.appendChild(mask)
+      var group = document.createElementNS(ns, 'g'); group.setAttribute('mask', 'url(#' + id + ')')
+      pathEl.parentNode.insertBefore(group, pathEl); group.appendChild(pathEl)
+      if (type === 'sharp') { pathEl.setAttribute('stroke-dasharray', (c.dash[0] * w).toFixed(1) + ' ' + (c.dash[1] * w).toFixed(1)) }
+      else {
+        pathEl.setAttribute('stroke-opacity', c.coreOpacity); pathEl.style.filter = 'blur(' + c.coreBlur + 'px)'
+        var len = pathEl.getTotalLength(), n = Math.round(len * c.density), seed = opts.seed || 1
+        var dots = document.createElementNS(ns, 'g')
+        for (var i = 0; i < n; i++) {
+          var t = Math.min(1, Math.max(0, (i + 0.5) / n + (hwHash(i * 7, seed) * 0.35) / n))
+          var pt = pathEl.getPointAtLength(t * len), pt2 = pathEl.getPointAtLength(Math.min(len, t * len + 0.5))
+          var txx = pt2.x - pt.x, tyy = pt2.y - pt.y, tl2 = Math.hypot(txx, tyy) || 1
+          var off = hwHash(i * 7 + 1, seed) * (c.scatter + w * 0.55)
+          var r = c.rMin + Math.abs(hwHash(i * 7 + 2, seed)) * (c.rMax - c.rMin)
+          var cc = document.createElementNS(ns, 'circle')
+          cc.setAttribute('cx', (pt.x + (-tyy / tl2) * off).toFixed(1)); cc.setAttribute('cy', (pt.y + (txx / tl2) * off).toFixed(1))
+          cc.setAttribute('r', r.toFixed(2)); cc.setAttribute('fill', getComputedStyle(pathEl).stroke)
+          dots.appendChild(cc)
+        }
+        group.appendChild(dots)
+      }
+      return { draw: clone, group: group }
+    }
+    function hwDrawOn(tl, applied, at, dur) {
+      var p = applied.draw, len = p.getTotalLength()
+      p.setAttribute('stroke-dasharray', len + ' ' + len); p.setAttribute('stroke-dashoffset', len)
+      gsap.set(p, { opacity: 0 }); tl.set(p, { opacity: 1 }, at)
+      tl.to(p, { strokeDashoffset: 0, duration: dur === undefined ? 0.7 : dur, ease: 'power2.inOut' }, at)
+    }
+    function hwWobbleEllipse(cx, cy, rx, ry, seed, wobblePct) {
+      wobblePct = wobblePct === undefined ? 4 : wobblePct
+      var N = 14, pts = []
+      for (var i = 0; i < N; i++) { var a = (i / N) * Math.PI * 2; var wr = 1 + hwHash(i * 13 + 5, seed) * (wobblePct / 100); pts.push([cx + Math.cos(a) * rx * wr, cy + Math.sin(a) * ry * wr]) }
+      var mx = (pts[0][0] + pts[N - 1][0]) / 2, my = (pts[0][1] + pts[N - 1][1]) / 2
+      var d = 'M' + mx.toFixed(1) + ' ' + my.toFixed(1)
+      for (var j = 0; j < N; j++) { var p = pts[j], q = pts[(j + 1) % N]; d += ' Q' + p[0].toFixed(1) + ' ' + p[1].toFixed(1) + ' ' + ((p[0] + q[0]) / 2).toFixed(1) + ' ' + ((p[1] + q[1]) / 2).toFixed(1) }
+      return d
+    }
+
+    var seed = 4
+    var cx = CW / 2, cy = CH / 2, rx = CW * 0.42, ry = CH * 0.36
+    var outline = $('#hw-co-outline')
+    outline.setAttribute('d', hwWobbleEllipse(cx, cy, rx, ry, seed, 4))
+    var scr = $('#hw-co-scribble')
+    if (doScribble) {
+      var d = '', rows = 11
+      for (var i = 0; i < rows; i++) {
+        var t = (i + 0.5) / rows, yy = cy - ry + t * ry * 2
+        var half = Math.sqrt(Math.max(0.05, 1 - Math.pow((yy - cy) / ry, 2)))
+        var xw = rx * half * 0.86
+        var xa = cx - xw + hwHash(i * 7 + 2, seed) * 8, xb = cx + xw + hwHash(i * 7 + 3, seed) * 8
+        d += (i === 0 ? 'M ' : ' L ') + (i % 2 ? xa : xb).toFixed(1) + ' ' + yy.toFixed(1)
+        d += ' L ' + (i % 2 ? xb : xa).toFixed(1) + ' ' + (yy + hwHash(i * 7 + 4, seed) * 4).toFixed(1)
+      }
+      scr.setAttribute('d', d)
+    } else { scr.style.display = 'none' }
+    var conn = $('#hw-co-connector'), lbl = $('#hw-co-label')
+    var ex = null, ey = null
+    if (!doConnector) { conn.style.display = 'none' }
+    else {
+      var sx = labelAt === 'left' ? cx - rx : labelAt === 'below' ? cx : cx + rx
+      var sy = labelAt === 'below' ? cy + ry : cy + ry * 0.35
+      ex = labelAt === 'left' ? sx - 70 : labelAt === 'below' ? sx + 40 : sx + 70
+      ey = sy + 55
+      conn.setAttribute('d', 'M ' + sx.toFixed(1) + ' ' + sy.toFixed(1) + ' Q ' + ((sx + ex) / 2 + hwHash(21, seed) * 14).toFixed(1) + ' ' + (sy + 46).toFixed(1) + ' ' + ex.toFixed(1) + ' ' + ey.toFixed(1))
+      lbl.style.left = (labelAt === 'left' ? ex - 180 : ex + 12) + 'px'
+      lbl.style.top = (ey - 24) + 'px'
+    }
+    lbl.textContent = label
+    if (!label) lbl.style.display = 'none'
+    var popOrigin = ex === null ? '50% 50%' : ex.toFixed(1) + 'px ' + ey.toFixed(1) + 'px'
+    // 材质：轮廓 + 连接线取纹理，涂画保持 plain
+    var drawRec = {
+      outline: hwStrokeApply(outline, strokeType, { seed: seed, id: 'hw-co-outline-sm' }),
+      scribble: doScribble ? hwStrokeApply(scr, 'plain', { seed: seed }) : null,
+      connector: doConnector ? hwStrokeApply(conn, strokeType, { seed: seed, id: 'hw-co-connector-sm' }) : null,
+    };
+    ['outline', 'connector'].forEach(function (k) { var rec = drawRec[k]; if (rec && rec.group) { rec.draw.style.stroke = '#fff'; rec.draw.style.strokeWidth = rec.draw.getAttribute('stroke-width') } })
+
+    var tl = gsap.timeline({ paused: true })
+    if (showTarget) { gsap.set(target, { opacity: 0 }); tl.to(target, { opacity: 1, duration: 0.35, ease: 'power2.out' }, 0) }
+    var t = drawAt
+      ;['outline', 'scribble', 'connector'].forEach(function (k) {
+        var rec = drawRec[k]; if (!rec) return
+        var dur = k === 'scribble' ? 0.55 : k === 'connector' ? 0.35 : 0.7
+        hwDrawOn(tl, rec, t, dur); t += dur * 0.85
+      })
+    // 标签弹出（带动量）+ 形状组接触挤压（体积守恒）
+    var pop = $('.hw-co-pop')
+    var popEase = gsap.parseEase('power2.in')
+    gsap.set(pop, { scale: 0.001, opacity: 0, transformOrigin: popOrigin })
+    tl.to(pop, { opacity: 1, duration: 0.08, ease: 'none' }, t)
+    tl.to(pop, { scale: 1, duration: 0.3, ease: popEase, immediateRender: false }, t)
+    var eps = 1e-4, pc = 1
+    for (var k2 = 1; k2 <= 1000; k2++) { if (popEase(k2 / 1000) >= 1) { pc = k2 / 1000; break } }
+    var vPop = ((popEase(Math.min(pc + eps, 1)) - popEase(pc - eps)) / (2 * eps)) * (rx / 0.3)
+    var S = Math.min(0.08 * (Math.abs(vPop) / 2000), 0.25)
+    var rec2 = springEase({ feel: 'snappy' }), st = { s: 0 }
+    var deform = $('.hw-co-deform')
+    gsap.set(deform, { transformOrigin: '50% 100%' })
+    hwOnUpdate(tl, function () { var along = 1 - st.s; gsap.set(deform, { scaleY: along, scaleX: 1 / along }) })
+    tl.to(st, { s: S, duration: 2 / 30, ease: 'power3.out' }, t + 0.3)
+    tl.to(st, { s: 0, duration: rec2.duration, ease: rec2.ease }, t + 0.3 + 3 / 30)
+    hwBoilPose(tl, '.hw-co-boil', boil, seed)
+    if (tl.duration() < D) tl.to({}, { duration: D - tl.duration() }, tl.duration())
+    MG.add(tl)
+  })()
+</script>

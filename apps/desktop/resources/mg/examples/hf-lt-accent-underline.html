@@ -1,0 +1,64 @@
+<!--
+  改编自 HyperFrames（Apache-2.0，HeyGen）registry/blocks/lt-accent-underline/lt-accent-underline.html，
+  已修改：改成 MG 场景片段（本地 GSAP、MG.add、MG.params 代替 variables），中文默认文案与中文字体，
+  尺寸改 vw / vh / vmin（横竖屏通用，竖屏自动抬高），出场时间跟着场景时长走，去掉 HyperFrames 的 clip / data-start，
+  名字按可用宽度自动缩字号（长中文名不溢出），去掉英文大写转换。
+  模板：人名条 · 名字 + 强调色下划线 + 头衔（透明叠加层，1920×1080，4.8 秒）
+  样子：粗名字从下方淡入上移 → 强调色下划线从左画出 → 头衔淡入上移；停留；头衔先淡出、下划线收回、名字上提淡出
+  参数：name 名字 / role 头衔（空串 = 不要）/ accent 强调色（下划线）/ nameColor 名字颜色
+-->
+<style>
+  :root { --accent: #46e5b7; --name: #ffffff;
+    --sans: "Noto Sans SC", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --mono: "JetBrains Mono", Consolas, "Noto Sans SC", "Microsoft YaHei", monospace; }
+  #lt { position: absolute; left: 6.8vw; bottom: 11.1vh; display: flex; flex-direction: column; align-items: flex-start; gap: 1.3vmin; }
+  .name { font: 700 6.9vmin/0.98 var(--sans); color: var(--name); letter-spacing: .01em; white-space: nowrap;
+    text-shadow: 0 .2vmin 2vmin rgba(0, 0, 0, .45); }
+  .rule { height: .55vmin; width: 100%; background: var(--accent); border-radius: .3vmin; transform-origin: 0% 50%; }
+  .role { font: 400 2.55vmin/1.2 var(--mono); color: #e7eaf0; letter-spacing: .04em; white-space: nowrap;
+    text-shadow: 0 .18vmin 1.4vmin rgba(0, 0, 0, .45); }
+</style>
+<div id="lt">
+  <div class="name" id="name"></div>
+  <div class="rule" id="rule"></div>
+  <div class="role" id="role"></div>
+</div>
+<script src="kb-mg://lib/gsap/dist/gsap.min.js"></script>
+<script>
+  const P = MG.params
+  const { width: W, height: H, duration: D } = MG.config
+  const $ = (s) => document.querySelector(s)
+  const role = P.role ?? '主持人 · 神经科学博士'
+  $('#name').textContent = P.name || '陈思雨'
+  $('#role').textContent = role
+  if (!role) $('#role').style.display = 'none'
+  const css = document.documentElement.style
+  if (P.accent) css.setProperty('--accent', P.accent)
+  if (P.nameColor) css.setProperty('--name', P.nameColor)
+  // 竖屏：底部 15% 左右会被平台界面盖住，整体抬高
+  if (H > W) $('#lt').style.bottom = '24vh'
+  // 名字太长时按可用宽度缩字号（下划线宽度跟着名字走，别撑破画面）
+  const maxW = W * 0.62
+  const nameEl = $('#name')
+  let fs = parseFloat(getComputedStyle(nameEl).fontSize)
+  if (nameEl.getBoundingClientRect().width > maxW) {
+    fs = fs * maxW / nameEl.getBoundingClientRect().width
+    nameEl.style.fontSize = fs.toFixed(1) + 'px'
+  }
+  // 入场固定 ≈0.9s，出场固定，中间停留随场景时长伸缩
+  const OUT = Math.max(1.2, D - 0.55)
+  const tl = gsap.timeline({ paused: true })
+  gsap.set('#name', { y: '2.2vmin', opacity: 0 })
+  gsap.set('#rule', { scaleX: 0 })
+  gsap.set('#role', { y: '1.4vmin', opacity: 0 })
+  // 名字淡入上移，下划线画出，头衔淡入
+  tl.to('#name', { y: 0, opacity: 1, duration: 0.55, ease: 'power3.out' }, 0.1)
+    .to('#rule', { scaleX: 1, duration: 0.5, ease: 'power4.out' }, 0.3)
+    .to('#role', { y: 0, opacity: 1, duration: 0.5, ease: 'power3.out' }, 0.46)
+  // 出场：头衔先淡出，下划线收回，名字上提淡出（.in，比入场快）
+    .to('#role', { opacity: 0, duration: 0.3, ease: 'power2.in' }, OUT)
+    .to('#rule', { scaleX: 0, duration: 0.3, ease: 'power2.in' }, OUT + 0.05)
+    .to('#name', { y: '-1.4vmin', opacity: 0, duration: 0.32, ease: 'power2.in' }, OUT + 0.1)
+    .set('#lt', { visibility: 'hidden' }, Math.min(D - 0.02, OUT + 0.5))
+  MG.add(tl)
+</script>

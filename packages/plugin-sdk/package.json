@@ -1,0 +1,23 @@
+{
+  "name": "@kb/plugin-sdk",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "剪辑高手9527 插件开发包：plugin.json 校验、.cube 解析、命令行打包工具（kb-plugin）",
+  "exports": {
+    ".": "./src/index.ts",
+    "./kb": {
+      "types": "./kb.d.ts"
+    }
+  },
+  "bin": {
+    "kb-plugin": "dist/kb-plugin.mjs"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs"
+  },
+  "dependencies": {
+    "zod": "^3.24.2"
+  },
+  "license": "GPL-3.0-only"
+}

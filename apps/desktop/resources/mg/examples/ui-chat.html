@@ -1,0 +1,60 @@
+<!--
+  示例：聊天记录演示 · 手机里的微信群聊（1920×1080，9 秒）
+  技法：MGKit.ui.phone 手机外框（状态栏 / 灵动岛）+ U.chat 微信主题聊天：时间分隔、对方「正在输入」三个点、
+        消息弹出、消息多了自动往上滚；U.notify 顶部通知横幅；右侧大标题 + 计数；底部弹幕飘过（U.danmaku）；手机整体缓慢漂浮
+  数据：MG.params = { title, sub, chatTitle, theme: 'wechat' | 'imessage' | 'dark', messages: [{ from: 'me' | 'them', name, avatar, text, at, typing }], danmaku: [...] }
+        头像可以是一个字，也可以是 MG.asset('名字') 的图片地址
+-->
+<style>
+  body { background: linear-gradient(135deg, #f6d8c4, #e9b8a8 45%, #c9a2c8); color: #2a1e24; font-family: "Noto Sans SC", "Microsoft YaHei", sans-serif; overflow: hidden }
+  .title { position: absolute; left: 820px; top: 250px; font-size: 96px; font-weight: 900; line-height: 1.15 }
+  .sub { position: absolute; left: 826px; top: 500px; font-size: 38px; color: #5a4250; line-height: 1.6 }
+  .big { position: absolute; left: 826px; top: 640px; font: 900 110px/1 "Bahnschrift", "Segoe UI", sans-serif; color: #c2334f }
+  .big small { font-size: 40px; color: #5a4250; margin-left: 12px; font-family: "Noto Sans SC", "Microsoft YaHei", sans-serif }
+</style>
+<div id="ph"></div>
+<div class="title" id="title"></div>
+<div class="sub" id="sub"></div>
+<div class="big"><span id="n">0</span><small>条未读</small></div>
+
+<script src="kb-mg://lib/gsap/dist/gsap.min.js"></script>
+<script src="kb-mg://lib/mg/kit/ui.js"></script>
+<script>
+  const P = MG.params
+  const U = MGKit.ui
+  const $ = (s) => document.querySelector(s)
+  const messages = P.messages || [
+    { from: 'them', name: '妈妈', avatar: '妈', text: '今年过年回来吗？', at: 0.8 },
+    { from: 'them', name: '爸爸', avatar: '爸', text: '你房间我都收拾好了', at: 1.9, typing: 0.8 },
+    { from: 'me', text: '回！买好票了 🎉', at: 3.0 },
+    { from: 'them', name: '奶奶', avatar: '奶', text: '想吃啥？奶奶给你做', at: 4.2, typing: 0.9 },
+    { from: 'me', text: '红烧肉！还有饺子', at: 5.2 },
+    { from: 'them', name: '妈妈', avatar: '妈', text: '好好好，都给你做 😄', at: 6.2, typing: 0.7 }
+  ]
+  $('#title').innerHTML = P.title || '家人群里的<br>「年味」'
+  $('#sub').textContent = P.sub || '一句「回来吗」，全家都在等'
+  const tl = gsap.timeline({ paused: true, defaults: { ease: 'power3.out' } })
+  const phone = U.phone('#ph', { x: 150, y: 40, width: 520 })
+  const chat = U.chat(phone.screen, { theme: P.theme || 'wechat', title: P.chatTitle || '相亲相爱一家人(6)' })
+  chat.time(tl, '腊月二十', { at: 0.4 })
+  for (const m of messages) chat.msg(tl, m)
+  // 声音：每条消息弹出时一声（收到 / 发出不一样），跟着消息自己的 at；通知横幅和那条消息是同一条，不另配
+  for (const m of messages) MG.sfx(m.from === 'me' ? 'message-out' : 'message-in', { at: m.at, gain: -6 })
+  // 右侧文字 + 未读计数（跟着对方消息数涨）
+  tl.from('.title', { opacity: 0, x: 60, duration: 0.8, ease: 'expo.out' }, 0.2).from('.sub', { opacity: 0, y: 20, duration: 0.6 }, 0.6).from('.big', { opacity: 0, y: 20, duration: 0.5 }, 0.9)
+  let count = 0
+  for (const m of messages) {
+    if (m.from === 'me') continue
+    count += 1
+    const c = count
+    tl.call(() => ($('#n').textContent = String(c)), null, m.at).fromTo('.big span', { scale: 1.4 }, { scale: 1, duration: 0.3, ease: 'back.out(3)', immediateRender: false }, m.at)
+  }
+  // 顶部通知横幅（压在手机屏幕上）
+  const nt = U.notify(phone.screen, { app: '微信', title: '奶奶', text: '想吃啥？奶奶给你做', top: 70, width: 460 })
+  nt.show(tl, { at: 4.25, duration: 1.4 })
+  // 弹幕
+  U.danmaku(document.body, P.danmaku || ['好温馨', '想家了', '红烧肉yyds', '我也想回家', '泪目了', '奶奶最好'], { at: 1.2, duration: 6, top: 900, rows: 2, fontSize: 40 })
+  // 手机缓慢漂浮（停留期也在动）
+  tl.to(phone.el, { y: -14, rotate: -0.6, duration: 2.2, yoyo: true, repeat: 3, ease: 'sine.inOut' }, 0)
+  MG.add(tl)
+</script>

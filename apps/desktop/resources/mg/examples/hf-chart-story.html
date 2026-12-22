@@ -1,0 +1,329 @@
+<!--
+  改编自 HyperFrames（Apache-2.0，HeyGen）registry/components/chart-story/chart-story.html（+ demo.html 舞台），
+  已修改：改成 MG 场景片段（本地 GSAP、MG.add、MG.params 代替 getVariables），去掉 cq 容器查询改 viewBox / SVG 像素坐标，
+  data 由逗号字符串改成真正的 JSON 数组（values + labels），加暗场径向光 + 标题 / 副标题 / 角注 + 细颗粒，中文默认文案与中文字体；
+  保留原版四种形态（bars 柱 / line 折线 + 面积 / donut 环 / progress 进度条）由 type 切换，以及强调项的强调色 + 数值气泡（弹出 + 滚动到精确值）。
+  模板：数据故事图（四形态，1920×1080，5 秒）
+  样子：一张图按阅读顺序从数据长出并精确落在给定值——柱从基线错峰长出 / 折线从左描出带半透明面积 / 环逐段扫出 / 进度条自上而下填充；
+        坐标与标签按阅读顺序淡入；强调项取强调色并弹出一个精确到值 + 单位的数值气泡；停留期极轻微漂浮。
+  参数：type 形态 bars|line|donut|progress / values 数值数组 / labels 标签数组 / emphasize 强调项下标（自动夹取）/
+        unit 单位 / title 标题 / subtitle 副标题 / note 角注 / accent 强调色 / exit 出场 none|fade|up / bg 背景色
+-->
+<style>
+  :root {
+    --bg: #0b0e14;
+    --fg: #f4f7fb;
+    --muted: #94a3b8;
+    --surface: #10161f;
+    --border: #475569;
+    --accent: #71f5a7;
+    --sans: "Noto Sans SC", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --num: "Bahnschrift", "DIN Alternate", "Segoe UI", "Noto Sans SC", sans-serif;
+  }
+
+  body {
+    background: var(--bg);
+  }
+
+  #stage {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    background: var(--bg);
+    font-family: var(--sans);
+    color: var(--fg);
+  }
+
+  #glow {
+    position: absolute;
+    inset: -12%;
+    background: radial-gradient(120% 90% at 50% 40%, color-mix(in srgb, var(--bg) 74%, var(--accent)) 0%, var(--bg) 60%);
+  }
+
+  .title {
+    position: absolute;
+    left: 120px;
+    top: 80px;
+    font: 800 56px/1.08 var(--sans);
+    letter-spacing: .01em;
+    z-index: 2;
+  }
+
+  .sub {
+    position: absolute;
+    left: 124px;
+    top: 154px;
+    font: 500 28px/1.3 var(--sans);
+    color: var(--muted);
+    z-index: 2;
+  }
+
+  #chart {
+    position: absolute;
+    left: 60px;
+    top: 214px;
+    width: 1800px;
+    height: 720px;
+  }
+
+  #chart svg {
+    width: 100%;
+    height: 100%;
+    display: block;
+    overflow: visible;
+  }
+
+  #chart text {
+    font-family: var(--num);
+    letter-spacing: .02em;
+  }
+
+  /* 角注放右上角，避开图表主体（各形态的行标签 / 图例都在中左区），任意项数都不重叠 */
+  .note {
+    position: absolute;
+    right: 120px;
+    top: 96px;
+    max-width: 640px;
+    text-align: right;
+    font: 400 24px/1.35 var(--sans);
+    color: var(--muted);
+    letter-spacing: .06em;
+    z-index: 2;
+  }
+
+  .note:empty {
+    display: none;
+  }
+
+  #grain {
+    position: absolute;
+    inset: 0;
+    opacity: .05;
+    mix-blend-mode: overlay;
+    pointer-events: none;
+  }
+</style>
+<div id="stage">
+  <div id="glow"></div>
+  <div class="title" id="title"></div>
+  <div class="sub" id="sub"></div>
+  <div id="chart">
+    <div class="cs-stage" id="cstage" role="img"></div>
+  </div>
+  <div class="note" id="note"></div>
+  <svg id="grain" width="100%" height="100%">
+    <filter id="gn">
+      <feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" seed="4" />
+      <feColorMatrix type="saturate" values="0" />
+    </filter>
+    <rect width="100%" height="100%" filter="url(#gn)" />
+  </svg>
+</div>
+<script src="kb-mg://lib/gsap/dist/gsap.min.js"></script>
+<script>
+  const P = MG.params
+  const { duration: D } = MG.config
+  const NS = 'http://www.w3.org/2000/svg'
+  const $ = (s) => document.querySelector(s)
+  const stage = $('#cstage')
+  const css = document.documentElement.style
+  if (P.accent) css.setProperty('--accent', P.accent)
+  if (P.bg) css.setProperty('--bg', P.bg)
+  const typeOptions = { bars: 1, line: 1, donut: 1, progress: 1 }
+  const type = Object.prototype.hasOwnProperty.call(typeOptions, P.type) ? P.type : 'bars'
+  const unit = P.unit == null ? '%' : String(P.unit)
+  const exit = P.exit === 'fade' || P.exit === 'up' ? P.exit : 'none'
+  const accentColor = 'var(--accent)'
+  const inkColor = 'var(--fg)'
+  const mutedColor = 'color-mix(in srgb, var(--fg) 55%, var(--muted))'
+  const borderColor = 'var(--border)'
+  const baseSeries = 'color-mix(in srgb, var(--fg) 40%, var(--surface))'
+  const lineSeries = 'color-mix(in srgb, var(--fg) 82%, var(--surface))'
+  const trackColor = 'color-mix(in srgb, var(--border) 55%, transparent)'
+  $('#title').textContent = P.title ?? '本季度关键指标'
+  $('#sub').textContent = P.subtitle ?? '按季度拆解（示例数据）'
+  $('#note').textContent = P.note ?? '数据来源：示例数据，仅作演示'
+  // 数据：values 数组（可带小数），labels 数组；保留原始 token 以显示精确值
+  let values = Array.isArray(P.values) && P.values.length ? P.values.map(Number).filter((v) => Number.isFinite(v)) : [12, 28, 45, 64]
+  if (!values.length) values = [12, 28, 45, 64]
+  const n = values.length
+  const tokens = values.map((v) => String(v))
+  let labels = Array.isArray(P.labels) && P.labels.length ? P.labels.map(String) : ['一季度', '二季度', '三季度', '四季度']
+  while (labels.length < n) labels.push('')
+  let emphasize = Math.round(Number(P.emphasize))
+  if (!Number.isFinite(emphasize)) emphasize = n - 1
+  emphasize = Math.min(Math.max(emphasize, 0), n - 1)
+  const displays = tokens.map((t) => t + unit)
+  const emphasizedValue = values[emphasize]
+  const emphasizedDecimals = (tokens[emphasize].split('.')[1] || '').length
+  const maxValue = Math.max(1e-9, Math.max.apply(null, values))
+  const FPS = MG.config.fps || 30
+  const svg = document.createElementNS(NS, 'svg')
+  svg.setAttribute('viewBox', '0 0 1000 560'); svg.setAttribute('preserveAspectRatio', 'xMidYMid meet')
+  stage.appendChild(svg)
+  const make = (name, attrs, parent) => { const node = document.createElementNS(NS, name); for (const k in attrs) node.setAttribute(k, String(attrs[k])); (parent || svg).appendChild(node); return node }
+  const text = (x, y, size, fill, anchor, parent) => { const node = make('text', { x, y, 'font-size': size, 'text-anchor': anchor || 'middle' }, parent); node.style.fill = fill; return node }
+  const dashPrepare = (node) => { const length = node.getTotalLength(); node.style.strokeDasharray = length + ' ' + length; gsap.set(node, { strokeDashoffset: length }); return length }
+  // 包络（基准秒，一起缩放，永不 timeScale）
+  const IN_BASE = 3.3, OUT_BASE = exit === 'none' ? 0 : 0.5, STILLNESS = 0.3
+  const totalBase = IN_BASE + OUT_BASE
+  const s = D < totalBase ? D / totalBase : 1
+  const IN = IN_BASE * s, OUT = OUT_BASE * s
+  const HOLD = Math.max(0, D - (IN + OUT)), HOLD_START = IN, OUT_START = IN + HOLD
+  const AXIS_AT = 0.15, AXIS_DUR = 0.5, BUILD_AT = 0.55, BUILD_DUR = 1.6, LABELS_AT = 0.85, CALLOUT_AT = 2.35, POP_DUR = 0.45, ROLL_DUR = 0.7
+  const tl = gsap.timeline({ paused: true })
+  gsap.set(stage, { opacity: 0, y: 14 })
+  gsap.set(['#title', '#sub'], { opacity: 0, y: 20 })
+  tl.to('#title', { opacity: 1, y: 0, duration: 0.6, ease: 'expo.out' }, 0.05)
+  tl.to('#sub', { opacity: 1, y: 0, duration: 0.55, ease: 'power2.out' }, 0.2)
+  tl.to(stage, { opacity: 1, duration: 0.5 * s, ease: 'power2.out' }, 0)
+  tl.to(stage, { y: 0, duration: 0.5 * s, ease: 'power3.out' }, 0)
+  const fadeIn = (node, at, rise) => {
+    gsap.set(node, rise ? { opacity: 0, y: 8 } : { opacity: 0 })
+    tl.to(node, rise ? { opacity: 1, y: 0, duration: 0.4 * s, ease: 'power2.out' } : { opacity: 1, duration: 0.4 * s, ease: 'power2.out' }, at * s)
+  }
+  const drawBaseline = (x0, x1, y) => {
+    const baseline = make('path', { d: 'M ' + x0 + ' ' + y + ' L ' + x1 + ' ' + y, fill: 'none', 'stroke-width': 3, 'stroke-linecap': 'round' })
+    baseline.style.stroke = borderColor
+    dashPrepare(baseline)
+    tl.to(baseline, { strokeDashoffset: 0, duration: AXIS_DUR * s, ease: 'power2.inOut' }, AXIS_AT * s)
+  }
+  const makeCallout = (anchorX, bottomY) => {
+    const label = displays[emphasize]
+    const width = Math.max(96, Array.from(label).length * 20 + 44), height = 54
+    const cx = Math.min(Math.max(anchorX, width / 2 + 8), 1000 - width / 2 - 8)
+    const group = make('g', {})
+    const chip = make('rect', { x: cx - width / 2, y: bottomY - height, width, height, rx: 12 }, group)
+    chip.style.fill = accentColor
+    const valueNode = text(cx, bottomY - height / 2 + 10, 30, 'var(--bg)', 'middle', group)
+    valueNode.setAttribute('font-weight', '700')
+    popAndRoll(group, valueNode, '50% 100%', false)
+  }
+  function popAndRoll(group, valueNode, origin, unitless) {
+    gsap.set(group, { opacity: 0, scale: 0.6, transformOrigin: origin })
+    tl.to(group, { opacity: 1, duration: 0.25 * s, ease: 'power2.out' }, CALLOUT_AT * s)
+    tl.to(group, { scale: 1, duration: POP_DUR * s, ease: 'back.out(1.7)' }, CALLOUT_AT * s)
+    const frames = Math.max(1, Math.round(ROLL_DUR * s * FPS))
+    const ease = gsap.parseEase('power2.out')
+    const suffix = unitless ? '' : unit
+    for (let frame = 0; frame <= frames; frame += 1) {
+      const row = frame === frames ? tokens[emphasize] + suffix : (emphasizedValue * ease(frame / frames)).toFixed(emphasizedDecimals) + suffix
+      tl.set(valueNode, { textContent: row }, (CALLOUT_AT + ROLL_DUR * (frame / frames)) * s)
+    }
+  }
+  function buildBars() {
+    const left = 80, right = 920, base = 470, top = 120
+    const band = (right - left) / n, barWidth = Math.min(band * 0.62, 150)
+    drawBaseline(left, right, base)
+    const stagger = n > 1 ? (BUILD_DUR - 0.85) / (n - 1) : 0
+    values.forEach((value, index) => {
+      const height = Math.max((value / maxValue) * (base - top), 3)
+      const cx = left + band * (index + 0.5), at = BUILD_AT + stagger * index
+      const bar = make('rect', { x: cx - barWidth / 2, y: base, width: barWidth, height: 0, rx: Math.min(10, barWidth * 0.18, height / 2) })
+      bar.style.fill = index === emphasize ? accentColor : baseSeries
+      tl.to(bar, { attr: { height, y: base - height }, duration: 0.85 * s, ease: 'power3.out' }, at * s)
+      const axisLabel = text(cx, base + 42, 26, mutedColor); axisLabel.textContent = labels[index]; fadeIn(axisLabel, LABELS_AT + index * 0.12, true)
+      if (index !== emphasize) { const valueLabel = text(cx, base - height - 16, 27, inkColor); valueLabel.textContent = displays[index]; fadeIn(valueLabel, at + 0.65, true) }
+    })
+    const emphasizedHeight = Math.max((values[emphasize] / maxValue) * (base - top), 3)
+    makeCallout(left + band * (emphasize + 0.5), base - emphasizedHeight - 20)
+  }
+  function buildLine() {
+    const left = 80, right = 920, base = 470, top = 120
+    drawBaseline(left, right, base)
+    const points = values.map((value, index) => ({ x: left + (right - left) * (n === 1 ? 0.5 : index / (n - 1)), y: base - (value / maxValue) * (base - top) }))
+    const lineD = points.map((point, index) => (index === 0 ? 'M ' : 'L ') + point.x + ' ' + point.y).join(' ')
+    const area = make('path', { d: lineD + ' L ' + points[n - 1].x + ' ' + base + ' L ' + points[0].x + ' ' + base + ' Z', stroke: 'none' })
+    area.style.fill = accentColor; gsap.set(area, { opacity: 0 })
+    tl.to(area, { opacity: 0.14, duration: 0.45 * s, ease: 'power2.out' }, (BUILD_AT + BUILD_DUR - 0.05) * s)
+    const line = make('path', { d: lineD, fill: 'none', 'stroke-width': 6, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' })
+    line.style.stroke = lineSeries; dashPrepare(line)
+    tl.to(line, { strokeDashoffset: 0, duration: (BUILD_DUR - 0.1) * s, ease: 'none' }, BUILD_AT * s)
+    const cumulative = [0]
+    for (let index = 1; index < n; index += 1) cumulative.push(cumulative[index - 1] + Math.hypot(points[index].x - points[index - 1].x, points[index].y - points[index - 1].y))
+    const totalLength = Math.max(cumulative[n - 1], 1e-9)
+    points.forEach((point, index) => {
+      const at = BUILD_AT + (BUILD_DUR - 0.1) * (cumulative[index] / totalLength)
+      const dot = make('circle', { cx: point.x, cy: point.y, r: index === emphasize ? 11 : 7 })
+      dot.style.fill = index === emphasize ? accentColor : inkColor
+      gsap.set(dot, { scale: 0, transformOrigin: '50% 50%' })
+      tl.to(dot, { scale: 1, duration: 0.35 * s, ease: 'back.out(2)' }, at * s)
+      const axisLabel = text(point.x, base + 42, 26, mutedColor); axisLabel.textContent = labels[index]; fadeIn(axisLabel, LABELS_AT + index * 0.12, true)
+      if (index !== emphasize) { const valueLabel = text(point.x, point.y - 20, 25, inkColor); valueLabel.textContent = displays[index]; fadeIn(valueLabel, at + 0.2, true) }
+    })
+    makeCallout(points[emphasize].x, points[emphasize].y - 24)
+  }
+  const polar = (cx, cy, radius, degrees) => { const rad = ((degrees - 90) * Math.PI) / 180; return { x: cx + radius * Math.cos(rad), y: cy + radius * Math.sin(rad) } }
+  const arcPath = (cx, cy, radius, startDeg, endDeg) => { const st = polar(cx, cy, radius, startDeg), en = polar(cx, cy, radius, endDeg), large = endDeg - startDeg > 180 ? 1 : 0; return 'M ' + st.x + ' ' + st.y + ' A ' + radius + ' ' + radius + ' 0 ' + large + ' 1 ' + en.x + ' ' + en.y }
+  function buildDonut() {
+    const cx = 500, cy = 246, radius = 162, strokeWidth = 52
+    const total = Math.max(values.reduce((sum, v) => sum + v, 0), 1e-9)
+    const ladder = [72, 50, 36, 26, 18]
+    const track = make('circle', { cx, cy, r: radius, fill: 'none', 'stroke-width': strokeWidth }); track.style.stroke = trackColor; fadeIn(track, AXIS_AT)
+    const gap = n > 1 ? 3 : 0
+    let cursor = 0
+    values.forEach((value, index) => {
+      const share = value / total, startDeg = cursor * 360, endDeg = (cursor + share) * 360
+      cursor += share
+      if (endDeg - startDeg <= gap * 2 + 0.05) return
+      const segment = make('path', { d: arcPath(cx, cy, radius, startDeg + gap / 2, Math.min(endDeg - gap / 2, 359.98)), fill: 'none', 'stroke-width': strokeWidth })
+      segment.style.stroke = index === emphasize ? accentColor : 'color-mix(in srgb, var(--fg) ' + ladder[index % ladder.length] + '%, var(--surface))'
+      dashPrepare(segment)
+      tl.to(segment, { strokeDashoffset: 0, duration: Math.max(BUILD_DUR * share, 0.05) * s, ease: 'none' }, (BUILD_AT + BUILD_DUR * (cursor - share)) * s)
+    })
+    const itemWidth = Math.min(230, 880 / n), startX = 500 - (itemWidth * n) / 2
+    values.forEach((value, index) => {
+      const x = startX + itemWidth * index, group = make('g', {})
+      const swatch = make('rect', { x, y: 500, width: 20, height: 20, rx: 5 }, group)
+      swatch.style.fill = index === emphasize ? accentColor : 'color-mix(in srgb, var(--fg) ' + ladder[index % ladder.length] + '%, var(--surface))'
+      const entry = text(x + 32, 517, 24, mutedColor, 'start', group)
+      entry.textContent = labels[index] ? labels[index] + ' ' : ''
+      const valueSpan = document.createElementNS(NS, 'tspan'); valueSpan.style.fill = inkColor; valueSpan.textContent = displays[index]; entry.appendChild(valueSpan)
+      fadeIn(group, LABELS_AT + index * 0.14, true)
+    })
+    const center = make('g', {})
+    const valueText = make('text', { x: cx, y: cy + 14, 'font-size': 80, 'text-anchor': 'middle' }, center); valueText.style.fill = accentColor; valueText.setAttribute('font-weight', '700')
+    const numberSpan = document.createElementNS(NS, 'tspan'); valueText.appendChild(numberSpan)
+    const unitSpan = document.createElementNS(NS, 'tspan'); unitSpan.setAttribute('font-size', 42); unitSpan.style.fill = mutedColor; unitSpan.textContent = unit; valueText.appendChild(unitSpan)
+    if (labels[emphasize]) { const centerLabel = text(cx, cy + 60, 26, mutedColor, 'middle', center); centerLabel.textContent = labels[emphasize] }
+    popAndRoll(center, numberSpan, '50% 50%', true)
+  }
+  function buildProgress() {
+    // 所有行压在阅读带 [95, 470] 内，行数再多末行也远离角注（角注已移到右上角）
+    const bandTop = 95, bandBottom = 470
+    const rowHeight = Math.min(84, (bandBottom - bandTop) / n)
+    const top = Math.max(bandTop, (bandTop + bandBottom) / 2 - (rowHeight * n) / 2)
+    const trackX = 300, trackWidth = 560
+    const denominator = unit.trim() === '%' ? Math.max(100, maxValue) : maxValue
+    const stagger = n > 1 ? (BUILD_DUR - 0.9) / (n - 1) : 0
+    const rowFont = rowHeight < 52 ? 22 : 26
+    values.forEach((value, index) => {
+      const cy = top + rowHeight * (index + 0.5), at = BUILD_AT + stagger * index
+      const fraction = Math.min(Math.max(value / denominator, 0), 1)
+      const track = make('rect', { x: trackX, y: cy - 10, width: trackWidth, height: 20, rx: 10 }); track.style.fill = trackColor; fadeIn(track, AXIS_AT + index * 0.08)
+      const fillWidth = Math.max(trackWidth * fraction, 8)
+      const fill = make('rect', { x: trackX, y: cy - 10, width: 0, height: 20, rx: Math.min(10, fillWidth / 2) })
+      fill.style.fill = index === emphasize ? accentColor : baseSeries
+      tl.to(fill, { attr: { width: fillWidth }, duration: 0.9 * s, ease: 'power3.out' }, at * s)
+      const rowLabel = text(80, cy + rowFont * 0.34, rowFont, mutedColor, 'start'); rowLabel.textContent = labels[index]; fadeIn(rowLabel, LABELS_AT + index * 0.12, true)
+      if (index !== emphasize) { const valueLabel = text(884, cy + rowFont * 0.34, rowFont + 1, inkColor, 'start'); valueLabel.textContent = displays[index]; fadeIn(valueLabel, at + 0.65, true) }
+    })
+    const emphasizedFraction = Math.min(Math.max(values[emphasize] / denominator, 0), 1)
+    makeCallout(trackX + trackWidth * emphasizedFraction, top + rowHeight * (emphasize + 0.5) - 22)
+  }
+  if (type === 'bars') buildBars()
+  else if (type === 'line') buildLine()
+  else if (type === 'donut') buildDonut()
+  else buildProgress()
+  // 停留期：一次有限漂移 + 结尾静止；背景光缓慢呼吸维持不死
+  const driftDuration = Math.max(0, HOLD - STILLNESS)
+  if (driftDuration > 0.1) {
+    const half = driftDuration / 2
+    tl.to(stage, { y: -6, duration: half, ease: 'sine.inOut' }, HOLD_START)
+    tl.to(stage, { y: 0, duration: half, ease: 'sine.inOut' }, HOLD_START + half)
+  }
+  tl.fromTo('#glow', { scale: 1 }, { scale: 1.06, duration: D, ease: 'sine.inOut' }, 0)
+  if (exit === 'fade') tl.to([stage, '#title', '#sub', '#note'], { opacity: 0, duration: OUT, ease: 'power2.in' }, OUT_START)
+  else if (exit === 'up') { tl.to([stage, '#title', '#sub', '#note'], { opacity: 0, duration: OUT, ease: 'power2.in' }, OUT_START); tl.to(stage, { y: -24, duration: OUT, ease: 'power2.in' }, OUT_START) }
+  MG.add(tl)
+</script>

@@ -1,0 +1,321 @@
+<!--
+  示例：竖屏数据柱状图（1080×1920，7 秒）
+  技法：毛玻璃卡片、SVG 柱子逐根生长（attr 补间）+ 数值同步计数、趋势线描边 + 跟随光点（getPointAtLength）、
+        高亮柱发光呼吸、增幅徽章弹出、大数字计数器、背景光斑漂移、卡片光扫
+  数据：MG.params.data = [{ label, value }]，单位 unit，标题 title / subtitle，来源 source
+  竖屏安全区：上 10%（192px）下 15%（1632px 以下）会被平台界面盖住，重要内容都在中间
+  声音：MG.sfx 跟着每个动作（柱子冒头、画线、数字滚动、徽章弹出、光扫），音量压在旁白下面
+-->
+<style>
+  :root {
+    --bg: #090d18;
+    --mint: #3cf2c2;
+    --violet: #7c5cff;
+    --gold: #ffcf3a;
+    --text: #eef2ff;
+    --dim: #8b93b0;
+    --sans: "Noto Sans SC", "Microsoft YaHei", sans-serif;
+    --num: "Bahnschrift", "DIN Alternate", "Segoe UI", sans-serif;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+  }
+
+  #stage {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    background: var(--bg);
+  }
+
+  .dots {
+    position: absolute;
+    inset: 0;
+    background-image: radial-gradient(rgba(255, 255, 255, .07) 1.6px, transparent 1.6px);
+    background-size: 36px 36px;
+  }
+
+  .blob {
+    position: absolute;
+    border-radius: 50%;
+    filter: blur(90px);
+    opacity: .55;
+  }
+
+  .kicker {
+    position: absolute;
+    left: 90px;
+    top: 232px;
+    font: 700 26px/1 var(--num);
+    letter-spacing: .3em;
+    color: var(--mint);
+  }
+
+  .title {
+    position: absolute;
+    left: 84px;
+    top: 276px;
+    font-weight: 900;
+    font-size: 100px;
+    line-height: 1.1;
+    letter-spacing: .02em;
+  }
+
+  .sub {
+    position: absolute;
+    left: 90px;
+    top: 404px;
+    font-size: 34px;
+    color: var(--dim);
+    letter-spacing: .04em;
+  }
+
+  .card {
+    position: absolute;
+    left: 60px;
+    top: 480px;
+    width: 960px;
+    height: 880px;
+    border-radius: 40px;
+    overflow: hidden;
+    background: linear-gradient(160deg, rgba(255, 255, 255, .10), rgba(255, 255, 255, .03));
+    border: 1.5px solid rgba(255, 255, 255, .14);
+    backdrop-filter: blur(24px);
+    box-shadow: 0 40px 120px rgba(0, 0, 0, .45), inset 0 1px 0 rgba(255, 255, 255, .18);
+  }
+
+  .sweep {
+    position: absolute;
+    top: -20%;
+    left: -60%;
+    width: 40%;
+    height: 140%;
+    transform: rotate(18deg);
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .16), transparent);
+  }
+
+  svg text {
+    font-family: var(--num);
+  }
+
+  .big {
+    position: absolute;
+    left: 84px;
+    top: 1392px;
+    font: 700 150px/1 var(--num);
+    color: var(--gold);
+    font-variant-numeric: tabular-nums;
+    text-shadow: 0 0 40px rgba(255, 207, 58, .35);
+  }
+
+  .bigLabel {
+    position: absolute;
+    left: 520px;
+    top: 1418px;
+    font-size: 38px;
+    font-weight: 700;
+    line-height: 1.35;
+  }
+
+  .bigLabel small {
+    display: block;
+    font-size: 28px;
+    font-weight: 500;
+    color: var(--dim);
+  }
+
+  .source {
+    position: absolute;
+    left: 90px;
+    top: 1590px;
+    font-size: 24px;
+    color: #5d6583;
+    letter-spacing: .06em;
+  }
+</style>
+
+<div id="stage">
+  <div class="blob" id="b1" style="left:-200px;top:300px;width:760px;height:760px;background:#1d6bff"></div>
+  <div class="blob" id="b2" style="left:520px;top:1100px;width:720px;height:720px;background:#7c5cff"></div>
+  <div class="dots"></div>
+  <div class="kicker" id="kicker">DATA · 01</div>
+  <div class="title" id="title"></div>
+  <div class="sub" id="sub"></div>
+  <div class="card" id="card">
+    <svg id="chart" width="960" height="880" viewBox="0 0 960 880">
+      <defs>
+        <linearGradient id="gBar" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#3cf2c2" />
+          <stop offset="1" stop-color="#7c5cff" stop-opacity=".55" />
+        </linearGradient>
+        <linearGradient id="gHi" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#ffe27a" />
+          <stop offset="1" stop-color="#ff9d2e" stop-opacity=".7" />
+        </linearGradient>
+        <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
+          <feGaussianBlur stdDeviation="14" />
+        </filter>
+        <clipPath id="plotClip">
+          <rect x="0" y="0" width="960" height="760" />
+        </clipPath>
+      </defs>
+      <g id="grid"></g>
+      <g id="bars" clip-path="url(#plotClip)"></g>
+      <g id="labels"></g>
+      <path id="trend" fill="none" stroke="#ffffff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"
+        opacity=".9" />
+      <circle id="dotGlow" r="22" fill="#ffffff" opacity="0" filter="url(#glow)" />
+      <circle id="dot" r="10" fill="#ffffff" opacity="0" />
+      <g id="badge" opacity="0">
+        <rect x="-86" y="-36" width="172" height="72" rx="36" fill="#ffcf3a" /><text id="badgeText" x="0" y="13"
+          text-anchor="middle" font-size="38" font-weight="700" fill="#1a1405"></text>
+      </g>
+    </svg>
+    <div class="sweep" id="sweep"></div>
+  </div>
+  <div class="big" id="big">+0%</div>
+  <div class="bigLabel" id="bigLabel"></div>
+  <div class="source" id="source"></div>
+</div>
+
+<script src="kb-mg://lib/gsap/dist/gsap.min.js"></script>
+<script>
+  const P = MG.params
+  const D = MG.config.duration
+  const $ = (s) => document.querySelector(s)
+  const ns = 'http://www.w3.org/2000/svg'
+  const el = (tag, attrs, parent) => {
+    const n = document.createElementNS(ns, tag)
+    for (const k in attrs) n.setAttribute(k, attrs[k])
+    parent.appendChild(n)
+    return n
+  }
+
+  // ── 数据与文案 ──
+  const data = Array.isArray(P.data) && P.data.length ? P.data : [
+    { label: '2021', value: 4.5 }, { label: '2022', value: 6.2 }, { label: '2023', value: 8.1 }, { label: '2024', value: 9.0 }, { label: '2025', value: 12.8 }
+  ]
+  const unit = P.unit ?? '亿'
+  $('#title').textContent = P.title || '五年增长近 3 倍'
+  $('#sub').textContent = P.subtitle || '某平台年度活跃用户（亿人）'
+  $('#source').textContent = P.source || '数据来源：示例数据，仅作演示'
+  const first = data[0].value, last = data[data.length - 1].value, prev = data[data.length - 2]?.value ?? first
+  const growth = Math.round(((last - first) / first) * 100)
+  $('#bigLabel').innerHTML = `${P.bigLabel || '五年增幅'}<small>${data[0].label} → ${data[data.length - 1].label}</small>`
+
+  // ── 坐标系（SVG 像素坐标，卡片内） ──
+  const L = 110, R = 920, T = 120, B = 760
+  // 纵轴上限取「好看的数」，4 等分后刻度也是整齐的（16 → 0/4/8/12/16）
+  const niceMax = (() => {
+    const m = Math.max(...data.map((d) => d.value)) * 1.12
+    const p = 10 ** Math.floor(Math.log10(m))
+    return [1, 1.2, 1.6, 2, 2.4, 3, 4, 6, 8, 10].map((k) => k * p).find((v) => v >= m)
+  })()
+  const yOf = (v) => B - (v / niceMax) * (B - T)
+  const band = (R - L) / data.length, bw = Math.min(96, band * 0.56)
+  const dec = niceMax >= 100 ? 0 : 1
+  const fmtVal = (v) => (dec ? v.toFixed(1) : Math.round(v).toLocaleString('zh-CN'))
+  const fmtAxis = (v) => (Math.abs(v - Math.round(v)) < 1e-6 ? Math.round(v).toLocaleString('zh-CN') : v.toFixed(1))
+
+  const gridLines = []
+  for (let k = 0; k <= 4; k++) {
+    const v = (niceMax / 4) * k, y = yOf(v)
+    gridLines.push(el('line', { x1: L, x2: R, y1: y, y2: y, stroke: '#ffffff', 'stroke-opacity': k === 0 ? 0.35 : 0.1, 'stroke-width': k === 0 ? 2 : 1.5, 'stroke-dasharray': k === 0 ? '' : '6 8' }, $('#grid')))
+    gridLines.push(el('text', { x: L - 22, y: y + 9, 'text-anchor': 'end', 'font-size': 26, fill: '#8b93b0' }, $('#grid')))
+    gridLines[gridLines.length - 1].textContent = fmtAxis(v)
+  }
+  const bars = data.map((d, i) => {
+    const cx = L + band * (i + 0.5)
+    const hi = i === data.length - 1
+    const glow = hi ? el('rect', { x: cx - bw / 2, y: B, width: bw, height: 0, rx: 18, fill: '#ffcf3a', filter: 'url(#glow)', opacity: 0.8 }, $('#bars')) : null
+    const rect = el('rect', { x: cx - bw / 2, y: B, width: bw, height: 20, rx: 18, fill: hi ? 'url(#gHi)' : 'url(#gBar)' }, $('#bars'))
+    const val = el('text', { x: cx, y: B - 18, 'text-anchor': 'middle', 'font-size': hi ? 40 : 32, 'font-weight': 700, fill: hi ? '#ffcf3a' : '#eef2ff', opacity: 0 }, $('#labels'))
+    const lab = el('text', { x: cx, y: B + 52, 'text-anchor': 'middle', 'font-size': 30, fill: '#8b93b0' }, $('#labels'))
+    lab.textContent = d.label
+    return { d, cx, rect, glow, val, lab, top: yOf(d.value), o: { v: 0 } }
+  })
+
+  // 趋势线：穿过各柱顶端的平滑曲线（Catmull-Rom → 三次贝塞尔）
+  const pts = bars.map((b) => [b.cx, b.top - 86])
+  let dPath = `M${pts[0][0]},${pts[0][1]}`
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = pts[i - 1] || pts[i], p1 = pts[i], p2 = pts[i + 1], p3 = pts[i + 2] || p2
+    dPath += ` C${p1[0] + (p2[0] - p0[0]) / 6},${p1[1] + (p2[1] - p0[1]) / 6} ${p2[0] - (p3[0] - p1[0]) / 6},${p2[1] - (p3[1] - p1[1]) / 6} ${p2[0]},${p2[1]}`
+  }
+  const trend = $('#trend')
+  trend.setAttribute('d', dPath)
+  const len = trend.getTotalLength()
+  // 圆线帽在 dashoffset = 全长时，线尾会留下一个圆点——开画之前先整条隐藏
+  gsap.set(trend, { strokeDasharray: len, strokeDashoffset: len, opacity: 0 })
+  const lastBar = bars[bars.length - 1]
+  gsap.set('#badge', { x: Math.min(R - 90, lastBar.cx), y: lastBar.top - 176 })
+  $('#badgeText').textContent = P.badge || `+${Math.round(((last - prev) / prev) * 100)}%`
+
+  // ── 时间线 ──
+  const tl = gsap.timeline({ paused: true, defaults: { ease: 'power3.out' } })
+  tl.from('#kicker', { x: -40, opacity: 0, duration: 0.5 }, 0.05)
+    .from('#title', { y: 70, opacity: 0, duration: 0.7, ease: 'expo.out' }, 0.1)
+    .from('#sub', { y: 30, opacity: 0, duration: 0.6 }, 0.3)
+    .from('#card', { y: 120, opacity: 0, scale: 0.94, duration: 0.9, ease: 'expo.out' }, 0.35)
+    .from(gridLines, { opacity: 0, duration: 0.4, stagger: 0.04, ease: 'power1.out' }, 0.7)
+
+  // 柱子逐根长出来，数值同步计数；柱子到顶后标签弹一下
+  bars.forEach((b, i) => {
+    const at = 1.0 + i * 0.12
+    const h = B - b.top
+    tl.to(b.o, {
+      v: 1, duration: 0.9, ease: 'power3.out',
+      onUpdate: () => {
+        const y = B - h * b.o.v
+        b.rect.setAttribute('y', y)
+        b.rect.setAttribute('height', h * b.o.v + 20)
+        if (b.glow) { b.glow.setAttribute('y', y); b.glow.setAttribute('height', h * b.o.v) }
+        b.val.setAttribute('y', y - 22)
+        b.val.textContent = fmtVal(b.d.value * b.o.v) + (i === bars.length - 1 ? unit : '')
+      }
+    }, at)
+    tl.to(b.val, { opacity: 1, duration: 0.2, ease: 'power1.out' }, at + 0.1)
+  })
+
+  // 趋势线画出 + 光点跟着线头走
+  const dot = { p: 0 }
+  const drawAt = 1.0 + bars.length * 0.12 + 0.35
+  tl.set(trend, { opacity: 0.9 }, drawAt)
+    .to(trend, { strokeDashoffset: 0, duration: 1.1, ease: 'power2.inOut' }, drawAt)
+    .to(['#dot', '#dotGlow'], { opacity: 1, duration: 0.15 }, drawAt)
+    .to(dot, {
+      p: 1, duration: 1.1, ease: 'power2.inOut',
+      onUpdate: () => {
+        const q = trend.getPointAtLength(len * dot.p)
+        for (const id of ['#dot', '#dotGlow']) { $(id).setAttribute('cx', q.x); $(id).setAttribute('cy', q.y) }
+      }
+    }, drawAt)
+    .fromTo('#badge', { opacity: 0, scale: 0.3 }, { opacity: 1, scale: 1, duration: 0.5, ease: 'back.out(2.2)', transformOrigin: '50% 50%' }, drawAt + 1.0)
+
+  // 大数字计数
+  const big = { v: 0 }
+  tl.from(['#big', '#bigLabel'], { y: 40, opacity: 0, duration: 0.6, stagger: 0.1 }, drawAt + 0.2)
+    .to(big, { v: growth, duration: 1.4, ease: 'power2.out', onUpdate: () => ($('#big').textContent = `+${Math.round(big.v)}%`) }, drawAt + 0.2)
+    .from('#source', { opacity: 0, duration: 0.5, ease: 'power1.out' }, drawAt + 0.6)
+
+  // 停留期微动：高亮柱发光呼吸、光扫一次、背景光斑漂移、整体缓推
+  if (lastBar.glow) tl.to(lastBar.glow, { opacity: 0.35, duration: 0.8, ease: 'sine.inOut', yoyo: true, repeat: 3 }, drawAt + 0.4)
+  tl.fromTo('#sweep', { left: '-60%' }, { left: '130%', duration: 1.2, ease: 'power2.inOut' }, D - 2.2)
+    .to('#b1', { x: 160, y: -120, duration: D, ease: 'sine.inOut' }, 0)
+    .to('#b2', { x: -140, y: -160, duration: D, ease: 'sine.inOut' }, 0)
+    .fromTo('#stage', { scale: 1 }, { scale: 1.03, duration: D, ease: 'sine.inOut', transformOrigin: '50% 45%' }, 0)
+
+  // ── 声音：时间都引用上面排动画用的同一个数（改动画，声音跟着走）；数据场景多半有旁白，整体压低、不放配乐 ──
+  MG.sfx('swipe-text', { at: 0.2, gain: -8 })                              // 标题上移
+  MG.sfx('whoosh-soft', { at: 0.5, gain: -12 })                            // 卡片浮上来
+  bars.forEach((b, i) => MG.sfx('bubble', { at: 1.0 + i * 0.12 + 0.05, gain: -12, pan: (b.cx / 960 - 0.5) * 0.8 })) // 每根柱子冒头一声，声像跟着柱子左右
+  MG.sfx('swipe', { at: drawAt + 0.55, gain: -12 })                        // 趋势线画过去（inOut 中间最快）
+  MG.sfx('number-roll', { at: drawAt + 0.2, gain: -12 })                   // 大数字开始滚
+  MG.sfx('pop', { at: drawAt + 1.16, gain: -6 })                           // 增幅徽章弹出（back.out(2.2) 在 31% 处到位）
+  MG.sfx('light-sweep', { at: D - 1.6, gain: -12 })                        // 卡片光扫最亮的时候
+
+  MG.add(tl)
+</script>

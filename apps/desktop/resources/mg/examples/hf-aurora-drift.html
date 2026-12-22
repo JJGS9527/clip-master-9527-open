@@ -1,0 +1,150 @@
+<!--
+  改编自 HyperFrames（Apache-2.0，HeyGen）registry/components/aurora-drift/aurora-drift.html，
+  已修改：改成 MG 场景片段（本地 GSAP、MG.add、MG.params 代替 data-composition-variables），cqw/cqh 改 vw/vh，
+  枚举 accent/mood 改成直接的十六进制颜色参数，加了可选的居中中文标题 / 副标题（空串 = 只当纯背景），
+  背景色带靠 SVG 细颗粒打散；保留「一整个正弦周期」的精确循环（t=0 与 t=时长 姿态完全一致）。
+  模板：极光漂移背景（1920×1080，5 秒，循环）
+  样子：深底之上三团柔焦极光色斑极慢地漂移，压一层暗角；可当纯背景，也可叠一行居中中文标题 + 副标题
+  参数：title 标题（空串 = 不要）/ subtitle 副标题（空串 = 不要）/ base 底色 / c1 c2 c3 三团色斑颜色 /
+        strength 色斑强度 0–1 / vignette 暗角强度 0–1 / titleColor 文字色
+-->
+<style>
+  :root {
+    --base: #050711;
+    --c1: #34d399;
+    --c2: #38bdf8;
+    --c3: #a78bfa;
+    --strength: 0.46;
+    --vignette: 0.6;
+    --title: #f8fafc;
+    --sans: "Noto Sans SC", "Microsoft YaHei", "PingFang SC", sans-serif;
+  }
+  #stage {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    background: var(--base);
+    isolation: isolate;
+  }
+  .ad-base {
+    position: absolute;
+    inset: 0;
+    background:
+      radial-gradient(ellipse at 50% 42%, color-mix(in srgb, var(--c1) 8%, var(--base)) 0%, var(--base) 68%),
+      var(--base);
+  }
+  .ad-blob {
+    position: absolute;
+    display: block;
+    border-radius: 50%;
+    filter: blur(12vmin) saturate(0.84);
+    mix-blend-mode: screen;
+    opacity: var(--strength);
+    will-change: transform;
+  }
+  .ad-blob-a {
+    width: 76vw; height: 72vh; left: -18vw; top: -22vh;
+    background: radial-gradient(ellipse at center, color-mix(in srgb, var(--c1) 88%, white) 0%, color-mix(in srgb, var(--c1) 42%, transparent) 48%, transparent 76%);
+  }
+  .ad-blob-b {
+    width: 84vw; height: 78vh; right: -28vw; top: -2vh; opacity: calc(var(--strength) * 0.82);
+    background: radial-gradient(ellipse at center, color-mix(in srgb, var(--c1) 72%, var(--c2)) 0%, color-mix(in srgb, var(--c1) 36%, transparent) 52%, transparent 78%);
+  }
+  .ad-blob-c {
+    width: 72vw; height: 74vh; left: 18vw; bottom: -34vh; opacity: calc(var(--strength) * 0.68);
+    background: radial-gradient(ellipse at center, color-mix(in srgb, var(--c1) 72%, var(--c3)) 0%, color-mix(in srgb, var(--c1) 32%, transparent) 50%, transparent 76%);
+  }
+  .ad-vignette {
+    position: absolute; inset: 0;
+    background: radial-gradient(ellipse at center, transparent 35%, rgb(0 0 0 / var(--vignette)) 100%);
+  }
+  #title-wrap {
+    position: absolute; inset: 0;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 2.4vh; text-align: center; padding: 0 8vw;
+  }
+  #title {
+    font: 800 8vmin/1.15 var(--sans); color: var(--title); letter-spacing: .02em;
+    white-space: nowrap; text-shadow: 0 .4vmin 4vmin rgba(0,0,0,.4);
+  }
+  #subtitle {
+    font: 500 3.2vmin/1.4 var(--sans); color: color-mix(in srgb, var(--title) 78%, transparent);
+    letter-spacing: .1em; white-space: nowrap;
+  }
+  #title:empty, #subtitle:empty { display: none; }
+  #grain {
+    position: absolute; inset: 0; opacity: .045; mix-blend-mode: overlay; pointer-events: none;
+  }
+</style>
+<div id="stage">
+  <div class="ad-base"></div>
+  <div class="ad-blob ad-blob-a" id="blobA"></div>
+  <div class="ad-blob ad-blob-b" id="blobB"></div>
+  <div class="ad-blob ad-blob-c" id="blobC"></div>
+  <div class="ad-vignette"></div>
+  <div id="title-wrap">
+    <div id="title"></div>
+    <div id="subtitle"></div>
+  </div>
+  <!-- 细颗粒：打散深色渐变在 H.264 里的色带 -->
+  <svg id="grain" width="100%" height="100%">
+    <filter id="gn"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" seed="4" /><feColorMatrix type="saturate" values="0" /></filter>
+    <rect width="100%" height="100%" filter="url(#gn)" />
+  </svg>
+</div>
+<script src="kb-mg://lib/gsap/dist/gsap.min.js"></script>
+<script>
+  const P = MG.params
+  const { width: W, height: H, duration: D } = MG.config
+  const $ = (s) => document.querySelector(s)
+  const css = document.documentElement.style
+  if (P.base) css.setProperty('--base', P.base)
+  if (P.c1) css.setProperty('--c1', P.c1)
+  if (P.c2) css.setProperty('--c2', P.c2)
+  if (P.c3) css.setProperty('--c3', P.c3)
+  const num = (v, d) => (Number.isFinite(Number(v)) && v !== '' && v !== null ? Number(v) : d)
+  css.setProperty('--strength', String(num(P.strength, 0.46)))
+  css.setProperty('--vignette', String(num(P.vignette, 0.6)))
+  if (P.titleColor) css.setProperty('--title', P.titleColor)
+  // 标题：空串 = 不要（当纯背景）
+  const title = P.title ?? '灵感·如极光'
+  const subtitle = P.subtitle ?? '在深夜里缓缓流动'
+  $('#title').textContent = title
+  $('#subtitle').textContent = subtitle
+  // 中文标题自适应宽度：太长就缩字号，别溢出
+  const fit = (el, maxVmin) => {
+    if (!el.textContent) return
+    const min = Math.min(W, H)
+    let px = (maxVmin / 100) * min
+    el.style.fontSize = px + 'px'
+    const limit = W * 0.84
+    for (let i = 0; i < 40 && el.scrollWidth > limit; i++) { px *= 0.96; el.style.fontSize = px + 'px' }
+  }
+  fit($('#title'), 8)
+  fit($('#subtitle'), 3.2)
+  const TAU = Math.PI * 2
+  const blobs = [
+    { el: $('#blobA'), offset: 0, x: 4.6, y: 3.2 },
+    { el: $('#blobB'), offset: TAU / 3, x: 4.1, y: 3.8 },
+    { el: $('#blobC'), offset: (TAU * 2) / 3, x: 3.6, y: 3 }
+  ]
+  const pose = (phase) => {
+    const ph = phase >= TAU ? 0 : phase
+    blobs.forEach((b) => gsap.set(b.el, {
+      x: Math.sin(ph + b.offset) * b.x + 'vw',
+      y: Math.sin(ph + b.offset + Math.PI / 2) * b.y + 'vh'
+    }))
+  }
+  pose(0)
+  const state = { phase: 0 }
+  const tl = gsap.timeline({ paused: true })
+  // 一整个正弦周期跑满时长：t=0 与 t=D 姿态完全相同，可无缝循环
+  tl.to(state, { phase: TAU, duration: D, ease: 'none', onUpdate: () => pose(state.phase) }, 0)
+  // 标题淡入后一直停留（背景循环不受影响）
+  if (title || subtitle) {
+    gsap.set(['#title', '#subtitle'], { opacity: 0, y: '1.4vh' })
+    tl.to('#title', { opacity: 1, y: 0, duration: Math.min(0.9, D * 0.25), ease: 'power2.out' }, 0.2)
+    tl.to('#subtitle', { opacity: 1, y: 0, duration: Math.min(1, D * 0.3), ease: 'power2.out' }, 0.4)
+  }
+  MG.add(tl)
+</script>

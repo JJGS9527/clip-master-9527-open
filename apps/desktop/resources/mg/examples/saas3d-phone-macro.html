@@ -1,0 +1,159 @@
+<!--
+  示例：暗场手机微距（SaaS / App 发布片，1920×1080 横屏；竖屏 1080×1920 同一份自动适配，15 秒）
+  技法：MGKit.saas3d —— 程序建模的手机（抛光钢边框 + 黑玻璃 + 灵动岛），黑屋子灯箱反射只在边框上勾细长高光；
+        镜头贴着机身走（低机位贴底边 → 左上角侧滑 → 右侧掠过屏幕），浅景深（焦点一直跟着要看的那块 UI），子帧运动模糊；
+        屏幕上的 UI 一层层「浮起来」：标签栏 → 中间「+」→ 预览画面 → 成片卡片（原位置压暗 + 软投影）；最后黑场逐词浮现标语 + 标识发光
+  参数：screens（三个镜头的手机截图：home 首页（不带标签栏）/ editor 编辑页 / ai 助手页；换成 MG.asset 拿到的用户截图就是用户自己的 App）
+        tabbar（浮起来的标签栏 png，透明底）/ lines（每个镜头角落的一句小字，可空）/ tagline（收尾标语）/ brand（品牌名）/ finish（steel 钢 / titanium 深空钛 / natural 原色钛 / white / black）
+        music（配乐风格，单独成片才给）
+  换内容：截图换成 393×852 比例的手机界面最好（别的比例按宽度铺满、从上往下显示）；layers 里的矩形是截图里那块 UI 的位置（0..1，左上原点）
+-->
+<style>
+  body { background: #000; color: #f4f5f7; font-family: "HarmonyOS Sans SC", "Noto Sans SC", "Microsoft YaHei", sans-serif; margin: 0; overflow: hidden; }
+  #gl { position: absolute; inset: 0; }
+  .line { position: absolute; left: 96px; bottom: 88px; z-index: 10; font-size: 38px; font-weight: 500; letter-spacing: .06em; color: rgba(244, 245, 247, .86); text-shadow: 0 2px 20px rgba(0, 0, 0, .8); }
+  .line small { display: block; font-size: 22px; letter-spacing: .28em; color: rgba(160, 180, 255, .75); margin-bottom: 12px; font-weight: 500; }
+  .end { position: absolute; inset: 0; z-index: 12; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  .tag { font-size: 78px; font-weight: 600; letter-spacing: .04em; color: #f4f5f7; }
+  .logo { position: absolute; display: flex; align-items: center; gap: 28px; font-size: 64px; font-weight: 700; letter-spacing: .04em; opacity: 0; }
+  .logo i { width: 104px; height: 104px; border-radius: 28px; background: linear-gradient(135deg, #4f8dff, #7b5cff); display: flex; align-items: center; justify-content: center; box-shadow: 0 0 60px rgba(100, 130, 255, .55), 0 0 140px rgba(110, 90, 255, .35); }
+  .logo i::after { content: ""; border-left: 34px solid #fff; border-top: 21px solid transparent; border-bottom: 21px solid transparent; margin-left: 9px; }
+  .portrait .line { left: 72px; bottom: 150px; font-size: 40px; }
+  .portrait .line small { font-size: 22px; }
+  .portrait .tag { font-size: 76px; text-align: center; line-height: 1.35; }
+</style>
+<canvas id="gl"></canvas>
+<div class="line" id="l0"></div>
+<div class="line" id="l1"></div>
+<div class="line" id="l2"></div>
+<div class="end"><div class="tag" id="tag"></div><div class="logo" id="logo"><i></i><span id="brand"></span></div></div>
+<script src="kb-mg://lib/gsap/dist/gsap.min.js"></script>
+<script type="module">
+  import { createStudio, wordsIn, wordsOut } from 'kb-mg://lib/mg/kit/saas3d.js'
+
+  const P = MG.params
+  const A = 'kb-mg://lib/mg/assets/saas/'
+  const W = MG.config.width
+  const H = MG.config.height
+  const portrait = H > W
+  if (portrait) document.body.classList.add('portrait')
+  const scr = Object.assign({ home: A + 'phone-home-bare.jpg', editor: A + 'phone-editor.jpg', ai: A + 'phone-ai.jpg' }, P.screens || {})
+  const tabbarUrl = P.tabbar === undefined ? A + 'phone-tabbar.png' : P.tabbar
+  const tabBaseUrl = P.tabbarBase === undefined ? (P.tabbar === undefined ? A + 'phone-tabbar-base.png' : P.tabbar) : P.tabbarBase
+  // 截图里那几块 UI 的位置（0..1，左上原点）；换截图时一起换
+  const L = Object.assign(
+    {
+      tabbar: [0.0407, 0.8897, 0.9186, 0.0798],
+      plus: [0.4313, 0.9038, 0.1374, 0.0516],
+      preview: [0, 0.1244, 1, 0.2594],
+      result: [0.1756, 0.6091, 0.7455, 0.1549]
+    },
+    P.layers || {}
+  )
+  const lines = Array.isArray(P.lines) ? P.lines : []
+  lines.slice(0, 3).forEach((l, i) => {
+    const el = document.getElementById('l' + i)
+    if (!l) return
+    const [k, t] = typeof l === 'string' ? ['', l] : [l.kicker || '', l.text || '']
+    el.innerHTML = (k ? `<small>${k}</small>` : '') + `<span class="t"></span>`
+    el.querySelector('.t').textContent = t
+  })
+  document.getElementById('tag').textContent = P.tagline || ''
+  document.getElementById('brand').textContent = P.brand || ''
+
+  const S = await createStudio('#gl', { base: 16.5, look: 'dark', dof: { aperture: 1.5 }, blur: 7, glow: 0.5, grain: 0.4, vignette: 0.6 })
+  const finish = P.finish || 'steel'
+  const F = (f) => (portrait ? f * 1.75 : f)
+  // 三个镜头三台机（一样的机身，屏幕不同；不在镜头里的藏起来）
+  const p1 = await S.phone({ screen: scr.home, finish, rotZ: -0.32, rotX: -0.08 })
+  const p2 = await S.phone({ screen: scr.editor, finish, rotY: 0.18, rotZ: 0.06 })
+  const p3 = await S.phone({ screen: scr.ai, finish, rotY: 0.32, rotX: 0.05 })
+  const tab = tabbarUrl ? await S.layer(p1, { rect: L.tabbar, screen: tabBaseUrl, crop: [16 / 393, 26 / 120, 361 / 393, 68 / 120], radius: 'pill', thickness: 0.014, hole: '#0b0c0f' }) : null
+  const plus = tabbarUrl ? await S.layer(p1, { rect: L.plus, screen: tabbarUrl, crop: [L.plus[0], (L.plus[1] * 852 - 732) / 120, L.plus[2], (L.plus[3] * 852) / 120], radius: 'pill', thickness: 0.016, hole: false, shadow: 0.9, on: tab }) : null
+  const pv = await S.layer(p2, { rect: L.preview, radius: 0.04, thickness: 0.01, hole: '#050506' })
+  const res = await S.layer(p3, { rect: L.result, radius: 0.12, thickness: 0.012, hole: '#15171c' })
+
+  const tl = S.timeline()
+  const T1 = 0
+  const T2 = 4.4
+  const T3 = 8.2
+  const T4 = 11.6
+  const END = 16.5
+
+  // ── 镜头 1：低机位贴着底边，标签栏浮起、「+」再弹高一截 ──
+  S.show(tl, p1, 0, true)
+  S.show(tl, p2, 0, false)
+  S.show(tl, p3, 0, false)
+  S.shot(tl, {
+    at: T1,
+    duration: T2 - T1,
+    from: { pos: [-0.5, -1.2, 0.84], target: [-0.24, -0.6, 0.04], fov: F(30), aperture: 1.8 },
+    to: { pos: [-0.26, -1.12, 0.78], target: [-0.14, -0.58, 0.04], fov: F(28), aperture: 1.6 },
+    ease: 'sine.inOut'
+  })
+  if (tab) {
+    S.focusOn(tl, tab.group, { at: T1 })
+    tl.fromTo(tab, { lift: 0 }, { lift: 0.05, duration: 1.3, ease: 'expo.out' }, 0.55)
+    tl.fromTo(plus, { lift: 0 }, { lift: 0.05, duration: 0.9, ease: 'back.out(2.2)' }, 1.75)
+    tl.fromTo(plus.screen, { brightness: 1 }, { brightness: 2.4, duration: 0.25, ease: 'power2.out', yoyo: true, repeat: 1 }, 1.95)
+    tl.fromTo(plus.group.scale, { x: 1, y: 1 }, { x: 1.12, y: 1.12, duration: 0.5, ease: 'back.out(3)' }, 1.8)
+    MG.sfx('whoosh-soft', { at: 0.5, gain: -12 })
+    MG.sfx('glass', { at: 1.8, gain: -10 })
+    MG.sfx('pop', { at: 1.95, gain: -14 })
+  }
+
+  // ── 镜头 2：左上角侧滑，视频预览从屏幕上浮出来 ──
+  S.show(tl, p1, T2, false)
+  S.show(tl, p2, T2, true)
+  S.shot(tl, {
+    at: T2,
+    duration: T3 - T2,
+    from: { pos: [-1.2, 0.86, 0.66], target: [-0.3, 0.4, 0], fov: F(26), aperture: 1.5 },
+    to: { pos: [-0.98, 0.7, 0.8], target: [-0.2, 0.38, 0], fov: F(25), aperture: 1.4 }
+  })
+  S.focusOn(tl, pv.group, { at: T2 })
+  tl.fromTo(pv, { lift: 0 }, { lift: 0.06, duration: 1.6, ease: 'expo.out' }, T2 + 0.7)
+  tl.fromTo(pv.screen, { brightness: 1 }, { brightness: 1.25, duration: 1.6, ease: 'sine.out' }, T2 + 0.7)
+  MG.sfx('whoosh', { at: T2 - 0.08, gain: -14 })
+  MG.sfx('reveal', { at: T2 + 0.7, gain: -12 })
+
+  // ── 镜头 3：右侧掠过屏幕，成片卡片浮起 ──
+  S.show(tl, p2, T3, false)
+  S.show(tl, p3, T3, true)
+  S.shot(tl, {
+    at: T3,
+    duration: T4 - T3,
+    from: { pos: [0.95, -0.1, 0.7], target: [0.05, -0.3, 0], fov: F(28), aperture: 1.6 },
+    to: { pos: [0.78, -0.22, 0.78], target: [0.06, -0.3, 0], fov: F(26), aperture: 1.4 }
+  })
+  S.focusOn(tl, res.group, { at: T3 })
+  tl.fromTo(res, { lift: 0 }, { lift: 0.07, duration: 1.4, ease: 'expo.out' }, T3 + 0.8)
+  tl.fromTo(res.group.rotation, { y: 0 }, { y: -0.1, duration: 2.4, ease: 'sine.inOut' }, T3 + 0.8)
+  MG.sfx('whoosh', { at: T3 - 0.08, gain: -14 })
+  MG.sfx('notify-soft', { at: T3 + 0.85, gain: -10 })
+
+  // ── 每个镜头角落一句小字 ──
+  ;[T1, T2, T3].forEach((t0, i) => {
+    const el = document.getElementById('l' + i)
+    if (!lines[i]) return
+    tl.fromTo(el, { opacity: 0, filter: 'blur(10px)', y: 14 }, { opacity: 1, filter: 'blur(0px)', y: 0, duration: 0.9, ease: 'expo.out' }, t0 + 0.9)
+    tl.to(el, { opacity: 0, filter: 'blur(8px)', duration: 0.4, ease: 'power2.in' }, [T2, T3, T4][i] - 0.45)
+  })
+  for (const id of ['l0', 'l1', 'l2']) tl.set('#' + id, { opacity: 0 }, 0)
+
+  // ── 收尾：黑场，标语逐词浮现 → 标识发光 ──
+  S.show(tl, p3, T4, false)
+  S.cut(T4)
+  let t = T4 + 0.35
+  if (P.tagline) {
+    const e = wordsIn(tl, '#tag', { at: t, stagger: 0.06, dur: 0.9, blur: 18 })
+    wordsOut(tl, '#tag', { at: e + 0.9, stagger: 0.02 })
+    MG.sfx('whoosh-soft', { at: t, gain: -12 })
+    t = e + 1.4
+  }
+  tl.fromTo('#logo', { opacity: 0, scale: 0.92, filter: 'blur(16px)' }, { opacity: 1, scale: 1, filter: 'blur(0px)', duration: 1.1, ease: 'expo.out' }, t)
+  tl.to('#logo', { opacity: 0, duration: 0.6, ease: 'power2.in' }, END - 0.6)
+  tl.set({}, {}, END)
+  MG.sfx('cinematic-hit', { at: t, gain: -6 })
+  if (P.music) MG.music({ style: P.music, gain: -6 })
+</script>

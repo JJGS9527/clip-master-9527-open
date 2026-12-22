@@ -1,0 +1,4 @@
+AI 公司图标来自 @lobehub/icons-static-svg 1.106.0（https://github.com/lobehub/lobe-icons），MIT 许可，版权 LobeHub。
+图标里的各家标志是对应公司的商标，商标权归各自所有者，这里只用来指代该公司 / 产品，不代表任何合作或背书。
+
+kb9527.png 是剪辑高手9527 自己的应用图标（apps/desktop/build/icon.png 缩到 512×512），AI 剪辑大测评的工具介绍分镜用。

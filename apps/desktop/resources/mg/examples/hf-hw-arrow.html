@@ -1,0 +1,294 @@
+<!--
+  改编自 HyperFrames（Apache-2.0，HeyGen）registry/components/hw-arrow/hw-arrow.html，
+  已修改：本地 GSAP、MG.add、MG.params 代替 CONFIG/variables、中文默认文案 + 楷体（替换 Caveat）、
+  clip 可见性改显式 tl.set(autoAlpha)、data-composition 舞台改内联、cq/px 尺寸改 vw/vmin、
+  颜色/位置/文案/姿态/材质/画出时机全部走 P，boil 抖动按 MG 虚拟时钟的 tl.time()*fps 重取（确定）、
+  时间线补齐到整段时长让 boil 抖动持续到底。
+  模板：手绘箭头指向（1920×1080，4 秒，透明叠加层）
+  样子：灰底上一张数据卡，手绘弯箭头一笔画出指向关键数字，箭尾带手写批注；箭头持续「boil」抖动到底，
+        材质可选 plain/soft/sharp/spray，姿态可选直/微弯/大弯
+  参数：tx/ty/tw/th 目标框位置尺寸（叠素材上时 showCard=false，箭头指向画面某处）/ arrowX/arrowY/arrowW/arrowH 箭头框（arrowX/arrowY 为 null = 按目标框自动放在左下方）/
+        note 手写批注（空串 = 不要）/ color 箭头颜色 / arrowStyle 直straight|微弯gentle|大弯swoop / strokeType plain|soft|sharp|spray /
+        boil off|calm|lively / drawAt 画出时刻 / showCard 是否画演示卡片 / cardTitle 卡片小标题 / cardValue 卡片大数字
+-->
+<style>
+  :root {
+    --hw-ink: #f4f2ec;
+    --hw-arrow-color: #ffb020;
+    --sans: "Noto Sans SC", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --hand: "KaiTi", "STKaiti", "楷体", "Noto Serif SC", serif;
+  }
+
+  #stage {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    font-family: var(--sans);
+  }
+
+  /* 演示卡片：叠在真实素材上时可关掉（showCard=false），只留透明箭头 */
+  #card {
+    position: absolute;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 1.4vh;
+    border-radius: 2.2vmin;
+    background: rgba(20, 23, 28, 0.82);
+    box-shadow: 0 2vh 8vh rgba(0, 0, 0, 0.4);
+    border: 0.14vmin solid rgba(255, 255, 255, 0.12);
+  }
+
+  #card .ct {
+    font: 600 2.4vmin/1 var(--sans);
+    letter-spacing: 0.16em;
+    color: #9fb0c4;
+    white-space: nowrap;
+  }
+
+  #card .cv {
+    font: 800 7.6vmin/1 var(--sans);
+    color: #fff;
+    letter-spacing: -0.02em;
+    white-space: nowrap;
+  }
+
+  .hw-arrow {
+    position: absolute;
+    pointer-events: none;
+  }
+
+  .hw-arrow svg {
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+  }
+
+  .hw-arrow path {
+    fill: none;
+    stroke: var(--hw-arrow-color);
+    stroke-width: 7;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .hw-arrow.hw-soft path {
+    filter: blur(0.6px);
+  }
+
+  #note {
+    position: absolute;
+    font-family: var(--hand);
+    font-weight: 700;
+    font-size: 4.6vmin;
+    color: var(--hw-arrow-color);
+    white-space: nowrap;
+    text-shadow: 0 0.2vmin 1.6vmin rgba(0, 0, 0, 0.5);
+  }
+</style>
+<div id="stage">
+  <div id="card">
+    <div class="ct" id="cardTitle"></div>
+    <div class="cv" id="cardValue"></div>
+  </div>
+  <div class="hw-arrow" id="hw-ar-demo"><svg>
+      <path></path>
+    </svg></div>
+  <div id="note"></div>
+</div>
+<script src="kb-mg://lib/gsap/dist/gsap.min.js"></script>
+<script>
+  (function () {
+    const P = MG.params
+    const { width: W, height: H, duration: D, fps: FPS } = MG.config
+    const $ = (s) => document.querySelector(s)
+    const num = (v, d) => (Number.isFinite(Number(v)) && v !== '' && v !== null ? Number(v) : d)
+    // ── 参数 ──
+    const showCard = P.showCard === undefined ? true : (P.showCard === true || P.showCard === 'true')
+    const tx = num(P.tx, 620), ty = num(P.ty, 430), tw = num(P.tw, 360), th = num(P.th, 220)
+    const color = P.color || '#ffb020'
+    const note = P.note ?? '看这个数'
+    const arrowStyle = ['straight', 'gentle', 'swoop'].includes(P.arrowStyle) ? P.arrowStyle : 'swoop'
+    const strokeType = ['plain', 'soft', 'sharp', 'spray'].includes(P.strokeType) ? P.strokeType : 'plain'
+    const boil = ['off', 'calm', 'lively'].includes(P.boil) ? P.boil : 'calm'
+    const drawAt = Math.max(0, num(P.drawAt, 0.4))
+    document.documentElement.style.setProperty('--hw-arrow-color', color)
+    // 演示卡片：贴在目标框上
+    const card = $('#card')
+    if (showCard) {
+      Object.assign(card.style, { left: tx + 'px', top: ty + 'px', width: tw + 'px', height: th + 'px' })
+      $('#cardTitle').textContent = P.cardTitle ?? '本月转化率'
+      $('#cardValue').textContent = P.cardValue ?? '38.6%'
+    } else {
+      card.style.display = 'none'
+    }
+    // 箭头框：默认从卡片左下方指向卡片中心区域；也可用 arrowX/Y/W/H 直接定位
+    const aw = num(P.arrowW, 420), ah = num(P.arrowH, 220)
+    const ax = num(P.arrowX, tx - aw * 0.62)
+    const ay = num(P.arrowY, ty + th - ah * 0.35)
+    const arrowEl = $('#hw-ar-demo')
+    Object.assign(arrowEl.style, { left: ax + 'px', top: ay + 'px', width: aw + 'px', height: ah + 'px' })
+    arrowEl.querySelector('svg').setAttribute('viewBox', '0 0 ' + aw + ' ' + ah)
+    if (strokeType === 'soft') arrowEl.classList.add('hw-soft')
+
+    /* ================= hw 家族运行时（自 HyperFrames 复制、GSAP 3.15 适配） ================= */
+    function hwOnUpdate(tl, fn) {
+      if (!tl.__hwRenders) {
+        tl.__hwRenders = []
+        tl.eventCallback('onUpdate', function () { for (var i = 0; i < tl.__hwRenders.length; i++) tl.__hwRenders[i]() })
+      }
+      tl.__hwRenders.push(fn); fn()
+    }
+    function hwHash(n, seed) { var x = Math.sin(n * 127.1 + (seed || 1) * 311.7) * 43758.5453; return (x - Math.floor(x)) * 2 - 1 }
+    function hwBoil(tl, target, opts) {
+      opts = opts || {}
+      var amp = opts.amp !== undefined ? opts.amp : 1.6, rot = opts.rot !== undefined ? opts.rot : 0.5
+      var fps = opts.fps || FPS, drop = opts.frameDrop || 3, seed = opts.seed || 1
+      var els = gsap.utils.toArray(target)
+      hwOnUpdate(tl, function () {
+        var step = Math.floor((tl.time() * fps) / drop)
+        for (var i = 0; i < els.length; i++) gsap.set(els[i], {
+          x: hwHash(step * 3 + i * 97, seed) * amp,
+          y: hwHash(step * 3 + 1 + i * 97, seed) * amp,
+          rotation: (opts.baseRot || 0) + hwHash(step * 3 + 2 + i * 97, seed) * rot,
+        })
+      })
+    }
+    // 家族 boil 姿态；MG 画布大，抖动幅度按原始比例放大（原始 1920 舞台里 amp≈px），保证到底有可见微动
+    function hwBoilPose(tl, target, pose, opts) {
+      opts = opts || {}
+      var poses = { calm: { amp: 2.4, rot: 0.6 }, lively: { amp: 4.0, rot: 1.0 } }
+      if (pose === 'off') return
+      var p = poses[pose] || poses.calm
+      hwBoil(tl, target, { amp: p.amp, rot: p.rot, frameDrop: 3, seed: opts.seed || 1 })
+    }
+    var LN1000 = Math.log(1000), FEELS = { snappy: { zeta: 0.9, response: 0.22 } }
+    function springEase(opts) {
+      var f = opts.feel ? FEELS[opts.feel] : opts, zeta = f.zeta, response = f.response
+      var w0 = (2 * Math.PI) / response, T = LN1000 / (zeta * w0), x
+      if (zeta < 1) {
+        var wd = w0 * Math.sqrt(1 - zeta * zeta)
+        x = function (t) { return 1 - Math.exp(-zeta * w0 * t) * (Math.cos(wd * t) + ((zeta * w0) / wd) * Math.sin(wd * t)) }
+      } else { x = function (t) { return 1 - Math.exp(-w0 * t) * (1 + w0 * t) } }
+      var xT = x(T)
+      return { ease: function (p) { return p >= 1 ? 1 : x(p * T) / xT }, duration: T }
+    }
+    // 材质矩阵 plain|soft|sharp|spray（sharp/spray 走遮罩克隆，可见纹理不动、只动 mask）
+    var hwStrokeTypes = {
+      plain: {}, soft: { blur: 0.6 }, sharp: { dash: [3.0, 1.55] },
+      spray: { coreOpacity: 0.5, coreBlur: 0.4, density: 0.16, scatter: 2.6, rMin: 1.1, rMax: 2.6 },
+    }
+    function hwStrokeApply(pathEl, type, opts) {
+      opts = opts || {}
+      var cfg = hwStrokeTypes[type]
+      if (!cfg) { type = 'plain'; cfg = hwStrokeTypes.plain }
+      var svg = pathEl.ownerSVGElement, ns = 'http://www.w3.org/2000/svg'
+      var w = parseFloat(getComputedStyle(pathEl).strokeWidth) || 7
+      if (type === 'plain') return { draw: pathEl, group: null, type: type }
+      if (type === 'soft') { pathEl.style.filter = 'blur(' + cfg.blur + 'px)'; return { draw: pathEl, group: null, type: type } }
+      var id = opts.id || 'hwsm-' + Math.abs(Math.round(hwHash((opts.seed || 1) * 13.7, 5) * 1e6))
+      var defs = svg.querySelector('defs')
+      if (!defs) { defs = document.createElementNS(ns, 'defs'); svg.insertBefore(defs, svg.firstChild) }
+      var mask = document.createElementNS(ns, 'mask')
+      mask.setAttribute('id', id); mask.setAttribute('maskUnits', 'userSpaceOnUse')
+      var clone = document.createElementNS(ns, 'path')
+      clone.setAttribute('d', pathEl.getAttribute('d')); clone.setAttribute('fill', 'none'); clone.setAttribute('stroke', '#fff')
+      clone.setAttribute('stroke-width', w * (type === 'spray' ? 2 + (cfg.scatter * 2) / w : 1.7))
+      clone.setAttribute('stroke-linecap', 'round'); clone.setAttribute('stroke-linejoin', 'round')
+      mask.appendChild(clone); defs.appendChild(mask)
+      var group = document.createElementNS(ns, 'g'); group.setAttribute('mask', 'url(#' + id + ')')
+      pathEl.parentNode.insertBefore(group, pathEl); group.appendChild(pathEl)
+      if (type === 'sharp') {
+        pathEl.setAttribute('stroke-dasharray', (cfg.dash[0] * w).toFixed(1) + ' ' + (cfg.dash[1] * w).toFixed(1))
+      } else {
+        pathEl.setAttribute('stroke-opacity', cfg.coreOpacity); pathEl.style.filter = 'blur(' + cfg.coreBlur + 'px)'
+        var len = pathEl.getTotalLength(), n = Math.round(len * cfg.density * (opts.densityScale || 1)), seed = opts.seed || 1
+        var dots = document.createElementNS(ns, 'g')
+        for (var i = 0; i < n; i++) {
+          var t = Math.min(1, Math.max(0, (i + 0.5) / n + (hwHash(i * 7, seed) * 0.35) / n))
+          var pt = pathEl.getPointAtLength(t * len), pt2 = pathEl.getPointAtLength(Math.min(len, t * len + 0.5))
+          var txx = pt2.x - pt.x, tyy = pt2.y - pt.y, tl2 = Math.hypot(txx, tyy) || 1
+          var nx = -tyy / tl2, nyv = txx / tl2
+          var off = hwHash(i * 7 + 1, seed) * (cfg.scatter + w * 0.55)
+          var r = cfg.rMin + Math.abs(hwHash(i * 7 + 2, seed)) * (cfg.rMax - cfg.rMin)
+          var c = document.createElementNS(ns, 'circle')
+          c.setAttribute('cx', (pt.x + nx * off).toFixed(1)); c.setAttribute('cy', (pt.y + nyv * off).toFixed(1))
+          c.setAttribute('r', r.toFixed(2)); c.setAttribute('fill', getComputedStyle(pathEl).stroke)
+          dots.appendChild(c)
+        }
+        group.appendChild(dots)
+      }
+      return { draw: clone, group: group, type: type }
+    }
+    function hwDrawOn(tl, applied, at, dur, opts) {
+      opts = opts || {}
+      var p = applied.draw, len = p.getTotalLength()
+      p.setAttribute('stroke-dasharray', len + ' ' + len); p.setAttribute('stroke-dashoffset', len)
+      gsap.set(p, { opacity: 0 })
+      var ease = opts.ease || 'power2.inOut'
+      tl.set(p, { opacity: 1 }, at)
+      tl.to(p, { strokeDashoffset: 0, duration: dur === undefined ? 0.7 : dur, ease: ease }, at)
+    }
+    // 箭头几何（尾在左、头在右），wobble 用 hwHash（确定）
+    function hwArrowBuild(el, seed) {
+      var svg = el.querySelector('svg')
+      var vb = svg.viewBox.baseVal, w = vb.width, h = vb.height
+      var bend = arrowStyle === 'swoop' ? 0.55 : arrowStyle === 'gentle' ? 0.28 : 0.06
+      function wob(v, n, range) { return v + hwHash(n, seed) * range }
+      var x0 = wob(4, 1, 3), y0 = wob(h * 0.72, 2, 4), x1 = wob(w - 10, 3, 4), y1 = wob(h * 0.3, 4, 4)
+      var cx1 = wob(w * 0.35, 5, 10), cy1 = wob(h * (0.72 + bend * 0.5), 6, 8)
+      var cx2 = wob(w * 0.7, 7, 10), cy2 = wob(h * (0.3 + bend), 8, 8)
+      var ang = Math.atan2(y1 - cy2, x1 - cx2)
+      function headSeg(da, len) { var a = ang + Math.PI + da; return 'M ' + x1.toFixed(1) + ' ' + y1.toFixed(1) + ' l ' + (Math.cos(a) * len).toFixed(1) + ' ' + (Math.sin(a) * len).toFixed(1) }
+      var ns = 'http://www.w3.org/2000/svg'
+      var curve = svg.querySelector('path')
+      curve.setAttribute('d', 'M ' + x0.toFixed(1) + ' ' + y0.toFixed(1) + ' C ' + cx1.toFixed(1) + ' ' + cy1.toFixed(1) + ', ' + cx2.toFixed(1) + ' ' + cy2.toFixed(1) + ', ' + x1.toFixed(1) + ' ' + y1.toFixed(1))
+      var headG = document.createElementNS(ns, 'g'), headInner = document.createElementNS(ns, 'g')
+      var head = document.createElementNS(ns, 'path')
+      head.setAttribute('d', headSeg(0.5, wob(34, 9, 6)) + ' ' + headSeg(-0.5, wob(34, 10, 6)))
+      headInner.appendChild(head); headG.appendChild(headInner); svg.appendChild(headG)
+      var applied = hwStrokeApply(curve, strokeType, { seed: seed, id: 'hw-ar-demo-sm' })
+      if (applied.group) { applied.draw.style.stroke = '#fff'; applied.draw.style.strokeWidth = applied.draw.getAttribute('stroke-width') }
+      var angDeg = (ang * 180) / Math.PI
+      gsap.set(headG, { transformOrigin: '50% 50%', rotation: angDeg, opacity: 0 })
+      gsap.set(headInner, { transformOrigin: '50% 50%', rotation: -angDeg })
+      // 箭头尾部落点（画面坐标）→ 批注贴在这里
+      return { applied: applied, headG: headG, tailX: ax + x0, tailY: ay + y0, seed: seed }
+    }
+    /* ================= 时间线 ================= */
+    var tl = gsap.timeline({ paused: true })
+    var b = hwArrowBuild(arrowEl, 3)
+    var drawEase = gsap.parseEase('power2.in')
+    var dur = 0.7
+    hwDrawOn(tl, b.applied, drawAt, dur, { ease: drawEase })
+    // 头部到达拉伸（沿行进方向；体积守恒 scaleX*scaleY≈1）
+    var dlen = b.applied.draw.getTotalLength(), eps = 1e-4
+    var v = ((drawEase(1) - drawEase(1 - eps)) / eps) * (dlen / dur)
+    var S = Math.min(0.06 * (v / 2000), 0.25)
+    var rec = springEase({ feel: 'snappy' }), st = { s: 0 }, hg = b.headG
+    hwOnUpdate(tl, function () { var along = 1 + st.s; gsap.set(hg, { scaleX: along, scaleY: 1 / along }) })
+    tl.set(hg, { opacity: 1 }, drawAt + dur)
+    tl.to(st, { s: S, duration: 2 / FPS, ease: 'power3.out' }, drawAt + dur)
+    tl.to(st, { s: 0, duration: rec.duration, ease: rec.ease }, drawAt + dur + 3 / FPS)
+    hwBoilPose(tl, arrowEl, boil, { seed: b.seed })
+    // 手写批注贴在箭尾，随箭头画出淡入上浮
+    var noteEl = $('#note')
+    if (note) {
+      noteEl.textContent = note
+      var nb = noteEl.getBoundingClientRect()
+      noteEl.style.left = (b.tailX - nb.width - 14) + 'px'
+      noteEl.style.top = (b.tailY - nb.height * 0.5) + 'px'
+      gsap.set(noteEl, { opacity: 0, y: '1.2vh' })
+      tl.to(noteEl, { opacity: 1, y: 0, duration: 0.45, ease: 'power2.out' }, drawAt + 0.2)
+    } else { noteEl.style.display = 'none' }
+    // 卡片较快入场，使 0.3s 首帧已可读
+    if (showCard) {
+      gsap.set(card, { opacity: 0, scale: 0.985, transformOrigin: '50% 50%' })
+      tl.to(card, { opacity: 1, scale: 1, duration: 0.3, ease: 'power2.out' }, 0)
+    }
+    // 把时间线补齐到整段时长，让 boil 抖动一直跑到底（否则 tl.time() 停在最后一个补间处）
+    tl.to({}, { duration: Math.max(0.01, D - tl.duration()) }, tl.duration())
+    MG.add(tl)
+  })()
+</script>

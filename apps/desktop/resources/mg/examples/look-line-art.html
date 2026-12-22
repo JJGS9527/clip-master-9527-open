@@ -1,0 +1,182 @@
+<!--
+  示例：线条动画风格片 · 一笔画出山水（1920×1080，7 秒）
+  技法：一整条 SVG 路径（三次贝塞尔 + 圆弧）从左到右一笔画出：远山 → 松树 → 河 → 小帆船 → 升起画一弯月亮 → 落回地平线收一个小圈；
+        stroke-dashoffset 按长度推进，笔头用 getPointAtLength 每帧取位置：亮点 + 光晕 + 一串往下飘散的光尘；
+        同一条路径再叠一份加粗模糊的当辉光，线条轻轻呼吸；镜头横移跟着笔头，画完拉远看全景，衬线标题淡入，月亮旁的星星闪
+  改法：文案走 MG.params（title 标题 / kicker 小字 / subtitle 一句）；配色改 :root；想画别的东西改 buildPath() 里的路径段
+  声音：起笔 light-sweep、画到船 / 月亮 sparkle、拉远 whoosh-soft、标题 reveal；配乐 chinese（params.music = false 关掉）
+-->
+<style>
+  @font-face { font-family: 'LA Serif'; src: url('kb-mg://lib/mg/styles/_shared/fonts/noto-serif-sc-500.woff2') format('woff2'); font-weight: 500; }
+  @font-face { font-family: 'LA Serif'; src: url('kb-mg://lib/mg/styles/_shared/fonts/noto-serif-sc-300.woff2') format('woff2'); font-weight: 300; }
+  @font-face { font-family: 'LA Wide'; src: url('kb-mg://lib/mg/styles/_shared/fonts/cormorant-garamond-500.woff2') format('woff2'); }
+  :root { --line: #f3c89a; --glow: #ffe2b8; --mint: #7fe0c6; --ink: #f6ead8; }
+  #stage { position: absolute; inset: 0; overflow: hidden; background: radial-gradient(ellipse 80% 75% at 50% 42%, #133336 0%, #0b2023 55%, #061214 100%); font-family: 'LA Serif', serif; }
+  svg { position: absolute; left: 0; top: 0; }
+  #grain { position: absolute; inset: 0; opacity: .07; mix-blend-mode: screen; background-size: 256px 256px; }
+  #lock { position: absolute; left: 0; right: 0; top: 690px; text-align: center; color: var(--ink); }
+  #kick { font: 500 26px/1 'LA Wide', 'LA Serif'; letter-spacing: .5em; color: rgba(243, 200, 154, .85); margin-right: -.5em; }
+  #title { margin-top: 26px; font: 500 120px/1 'LA Serif'; letter-spacing: .42em; margin-right: -.42em; white-space: nowrap; text-shadow: 0 0 40px rgba(243, 200, 154, .25); }
+  #title span { display: inline-block; }
+  #sub { margin-top: 34px; font: 300 34px/1 'LA Serif'; letter-spacing: .3em; margin-right: -.3em; color: rgba(246, 234, 216, .78); white-space: nowrap; }
+  #rule { width: 0; height: 1px; margin: 30px auto 0; background: linear-gradient(90deg, rgba(243, 200, 154, 0), var(--line), rgba(243, 200, 154, 0)); }
+</style>
+
+<div id="stage">
+  <svg id="sv" width="1920" height="1080" viewBox="0 0 1920 1080">
+    <defs>
+      <filter id="blur" x="-10%" y="-30%" width="120%" height="160%"><feGaussianBlur stdDeviation="7" /></filter>
+      <radialGradient id="halo"><stop offset="0" stop-color="#fff4dc" stop-opacity="1" /><stop offset=".25" stop-color="#ffe2b8" stop-opacity=".55" /><stop offset="1" stop-color="#ffe2b8" stop-opacity="0" /></radialGradient>
+    </defs>
+    <g id="world">
+      <g id="stars"></g>
+      <g id="ripples" stroke="#7fe0c6" stroke-width="3" stroke-linecap="round" fill="none"></g>
+      <path id="glowLine" fill="none" stroke="#f3c89a" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" filter="url(#blur)" opacity=".42" />
+      <path id="line" fill="none" stroke="#f3c89a" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" />
+      <g id="dust"></g>
+      <circle id="halo" r="46" fill="url(#halo)" />
+      <circle id="tip" r="5.5" fill="#fffaf0" />
+    </g>
+  </svg>
+  <div id="lock"><div id="kick"></div><div id="title"></div><div id="sub"></div><div id="rule"></div></div>
+  <div id="grain"></div>
+</div>
+
+<script src="kb-mg://lib/gsap/dist/gsap.min.js"></script>
+<script>
+  const P = MG.params
+  const D = MG.config.duration
+  const $ = (s) => document.querySelector(s)
+  const NS = 'http://www.w3.org/2000/svg'
+  const mk = (tag, a, parent) => { const e = document.createElementNS(NS, tag); for (const k in a) e.setAttribute(k, a[k]); if (parent) parent.appendChild(e); return e }
+
+  $('#kick').textContent = P.kicker || '一笔画 · 第 02 号'
+  $('#title').innerHTML = [...(P.title || '山水之间')].map((c) => `<span>${c}</span>`).join('')
+  $('#sub').textContent = P.subtitle || '一根线，走过山、松、河、船与月'
+
+  // ── 一笔画的路径（世界坐标，地平线 y = 760）──
+  const Y = 760
+  function buildPath() {
+    let d = `M -120 ${Y} L 200 ${Y}`
+    // 远山：小山 → 山谷 → 主峰 → 肩 → 小尖 → 下山
+    d += ` C 262 ${Y} 300 588 362 574 C 412 563 442 698 502 698 C 566 698 640 356 762 330 C 802 322 822 380 852 398 C 880 416 900 378 932 392 C 990 424 1040 ${Y} 1112 ${Y}`
+    // 松树（三层）
+    d += ` L 1146 ${Y} L 1146 712 L 1108 712 L 1150 650 L 1124 650 L 1162 590 L 1200 650 L 1174 650 L 1216 712 L 1178 712 L 1178 ${Y}`
+    // 河：六道波
+    d += ` L 1236 ${Y}`
+    for (let k = 0; k < 6; k++) { const x = 1236 + k * 100; d += ` C ${x + 25} ${Y - 15} ${x + 75} ${Y + 15} ${x + 100} ${Y}` }
+    // 小帆船：船底 → 船尾 → 桅杆 → 帆 → 回到甲板继续往右
+    d += ` C 1860 ${Y} 1872 802 1932 802 L 1998 802 C 2040 802 2052 772 2064 754 L 1958 ${Y} L 1958 594 L 2050 734 L 1964 734 L 1964 ${Y} L 2076 ${Y}`
+    // 再两道波
+    for (let k = 0; k < 2; k++) { const x = 2076 + k * 100; d += ` C ${x + 25} ${Y - 15} ${x + 75} ${Y + 15} ${x + 100} ${Y}` }
+    // 升起画月亮（外弧大、内弧小 → 一弯月牙），再落回地平线
+    const A = [2404, 376], B = [2560, 376]
+    d += ` C 2330 ${Y - 40} 2352 452 ${A[0]} ${A[1]} A 112 112 0 1 1 ${B[0]} ${B[1]} A 132 132 0 0 0 ${A[0]} ${A[1]}`
+    d += ` C 2424 520 2600 ${Y} 2720 ${Y}`
+    // 收一个小圈
+    d += ` L 2800 ${Y} C 2862 ${Y} 2882 700 2852 690 C 2820 680 2818 742 2884 ${Y} L 3020 ${Y}`
+    return d
+  }
+  const D_PATH = buildPath()
+  const line = $('#line'), glow = $('#glowLine')
+  line.setAttribute('d', D_PATH); glow.setAttribute('d', D_PATH)
+  const L = line.getTotalLength()
+  for (const p of [line, glow]) { p.setAttribute('stroke-dasharray', `${L} ${L}`); p.setAttribute('stroke-dashoffset', L) }
+  // 路径上几个关键点的长度位置（笔头到了就触发小动画）：按 x 找最近的长度
+  const lenAtX = (x) => { let lo = 0, hi = L; for (let i = 0; i < 30; i++) { const m = (lo + hi) / 2; if (line.getPointAtLength(m).x < x) lo = m; else hi = m } return lo }
+
+  // 星星：月亮附近和远山上方
+  const rS = MG.random(5), stars = []
+  for (let i = 0; i < 26; i++) {
+    const x = 300 + rS() * 2600, y = 120 + rS() * 360
+    if (Math.hypot(x - 2482, y - 300) < 170) continue
+    const s = mk('g', { transform: `translate(${x.toFixed(0)},${y.toFixed(0)})` }, $('#stars'))
+    const big = rS() < 0.25
+    if (big) { mk('path', { d: 'M0,-12 L2,-2 L12,0 L2,2 L0,12 L-2,2 L-12,0 L-2,-2 Z', fill: '#f6ead8' }, s) } else mk('circle', { r: 2 + rS() * 1.5, fill: '#f6ead8' }, s)
+    stars.push({ s, x, ph: rS() * 6.28, sp: 1.5 + rS() * 2 })
+  }
+  // 船下的水纹（画到船之后一段段出现）
+  const rip = [[1880, 830, 70], [1990, 846, 90], [1920, 862, 50], [2040, 878, 40]].map(([x, y, w]) => mk('line', { x1: x - w / 2, y1: y, x2: x + w / 2, y2: y, opacity: 0 }, $('#ripples')))
+  // 光尘
+  const dust = Array.from({ length: 14 }, (_, i) => ({ el: mk('circle', { r: 1.6 + (i % 3) * 0.9, fill: '#ffe2b8' }, $('#dust')), k: i, dx: (rS() - 0.5) * 50, dy: 20 + rS() * 60 }))
+
+  // 颗粒
+  {
+    const c = document.createElement('canvas'); c.width = c.height = 256
+    const x = c.getContext('2d'), img = x.createImageData(256, 256), r = MG.random(6)
+    for (let i = 0; i < img.data.length; i += 4) { const v = r() * 255; img.data[i] = img.data[i + 1] = img.data[i + 2] = v; img.data[i + 3] = 255 }
+    x.putImageData(img, 0, 0); $('#grain').style.backgroundImage = `url(${c.toDataURL()})`
+  }
+
+  // ── 画线进度：0.25–5.0 秒，细节处（松树、船、月亮）慢一点 ──
+  const T0 = 0.25, T1 = 5.0
+  const keyL = [[0, 0], [lenAtX(1100), 0.24], [lenAtX(1230), 0.33], [lenAtX(1840), 0.47], [lenAtX(2080), 0.6], [lenAtX(2300), 0.66], [lenAtX(2560) + 1200, 0.86], [L, 1]]
+  // keyL：[长度, 进度]，进度按时间线性，长度分段线性 → 笔速分段可调
+  const progToLen = (u) => {
+    for (let i = 1; i < keyL.length; i++) if (u <= keyL[i][1]) { const a = keyL[i - 1], b = keyL[i]; return a[0] + ((u - a[1]) / (b[1] - a[1])) * (b[0] - a[0]) }
+    return L
+  }
+  const ease = (u) => u * u * (3 - 2 * u)
+  const lenAt = (t) => progToLen(ease(Math.min(1, Math.max(0, (t - T0) / (T1 - T0)))) * 0.04 + Math.min(1, Math.max(0, (t - T0) / (T1 - T0))) * 0.96)
+  const S = { zoom: 0, tipA: 1 }
+
+  MG.onFrame((t) => {
+    const len = Math.min(L, Math.max(0, lenAt(t)))
+    for (const p of [line, glow]) p.setAttribute('stroke-dashoffset', (L - len).toFixed(1))
+    glow.setAttribute('opacity', (0.36 + 0.08 * Math.sin(t * 3)).toFixed(3))
+    const pt = line.getPointAtLength(len)
+    // 镜头：画的时候跟着笔头，最后拉远看全景
+    const camX = Math.min(1180, Math.max(0, pt.x - 1060))
+    const z = ease(S.zoom)
+    const s = 1 + (0.6 - 1) * z, tx = -camX + (90 + camX) * z, ty = 0 + 64 * z
+    $('#world').setAttribute('transform', `translate(${tx.toFixed(2)},${ty.toFixed(2)}) scale(${s.toFixed(4)})`)
+    // 笔头
+    const drawing = t > T0 && t < T1 + 0.05
+    const a = drawing ? 1 : Math.max(0, 1 - (t - T1) / 0.4) * S.tipA
+    for (const id of ['#tip', '#halo']) { const e = $(id); e.setAttribute('cx', pt.x.toFixed(1)); e.setAttribute('cy', pt.y.toFixed(1)); e.setAttribute('opacity', a.toFixed(3)) }
+    $('#halo').setAttribute('r', (40 + Math.sin(t * 9) * 5).toFixed(1))
+    // 光尘：笔头过去 0.04×k 秒的位置往下飘、变淡
+    dust.forEach((d) => {
+      const tt = t - 0.05 * (d.k + 1)
+      if (tt < T0 || !drawing) { d.el.setAttribute('opacity', 0); return }
+      const p = line.getPointAtLength(Math.max(0, lenAt(tt)))
+      const age = (d.k + 1) / dust.length
+      d.el.setAttribute('cx', (p.x + d.dx * age).toFixed(1)); d.el.setAttribute('cy', (p.y + d.dy * age).toFixed(1))
+      d.el.setAttribute('opacity', (0.9 * (1 - age)).toFixed(3))
+    })
+    // 星星：笔头经过后才亮，然后闪
+    stars.forEach((st) => {
+      const on = pt.x > st.x - 200 || t > T1
+      const v = on ? 0.35 + 0.65 * Math.abs(Math.sin(t * st.sp + st.ph)) : 0
+      st.s.setAttribute('opacity', v.toFixed(3))
+    })
+    // 水纹
+    rip.forEach((r, i) => {
+      const on = pt.x > 2070 || t > T1
+      const k = on ? Math.min(1, Math.max(0, (t - (on && pt.x > 2070 ? 0 : 0)) )) : 0
+      r.setAttribute('opacity', on ? (0.5 + 0.35 * Math.sin(t * 2.4 + i)).toFixed(3) : 0)
+      r.setAttribute('transform', `translate(${(Math.sin(t * 1.6 + i * 1.3) * 10).toFixed(1)},0)`)
+      void k
+    })
+  })
+
+  // ── 时间线 ──
+  const tl = gsap.timeline({ paused: true })
+  tl.to(S, { zoom: 1, duration: 1.3, ease: 'none' }, T1 - 0.1)
+    .from('#kick', { opacity: 0, letterSpacing: '.9em', duration: 1.0, ease: 'power3.out' }, T1 + 0.3)
+    .from('#title span', { opacity: 0, y: 26, filter: 'blur(10px)', duration: 0.9, stagger: 0.12, ease: 'power3.out' }, T1 + 0.4)
+    .from('#sub', { opacity: 0, duration: 0.8, ease: 'power2.out' }, T1 + 0.9)
+    .to('#rule', { width: 520, duration: 0.9, ease: 'power3.inOut' }, T1 + 0.9)
+  // 让时间线覆盖整段（笔画由 onFrame 推）
+  tl.to({}, { duration: 0.01 }, D - 0.01)
+
+  // ── 声音 ──
+  MG.sfx('light-sweep', { at: T0 + 0.1, gain: -12 })
+  MG.sfx('sparkle', { at: 2.7, gain: -14 })
+  MG.sfx('sparkle', { at: 3.9, gain: -12 })
+  MG.sfx('whoosh-soft', { at: T1 + 0.4, gain: -12 })
+  MG.sfx('reveal', { at: T1 + 0.5, gain: -10 })
+  if (P.music !== false) MG.music({ style: P.musicStyle || 'chinese', gain: -4 })
+
+  MG.add(tl)
+</script>

@@ -1,0 +1,294 @@
+{
+  "version": 2,
+  "name": "人像实验室",
+  "fps": 30,
+  "width": 1080,
+  "height": 1080,
+  "assets": [
+    {
+      "id": "asset_3aef6342",
+      "path": "presenter.png",
+      "name": "数字人肖像",
+      "kind": "image",
+      "durationSec": 5,
+      "durationFrames": 150,
+      "width": 1254,
+      "height": 1254,
+      "nativeFps": 25,
+      "hasAudio": false
+    },
+    {
+      "id": "asset_fb970a80",
+      "path": "kb-effect:fx-face-beauty",
+      "name": "美颜（磨皮 / 美白 / 瘦脸 / 大眼）",
+      "kind": "effect",
+      "durationSec": 3600,
+      "durationFrames": 108000,
+      "hasAudio": false
+    },
+    {
+      "id": "asset_b738409b",
+      "path": "kb-effect:fx-face-makeup",
+      "name": "日常妆（口红 + 腮红 + 眼影 + 修容 + 高光 + 亮眼）",
+      "kind": "effect",
+      "durationSec": 3600,
+      "durationFrames": 108000,
+      "hasAudio": false
+    },
+    {
+      "id": "asset_3cb2b91e",
+      "path": "kb-effect:fx-face-bigeye-mouth",
+      "name": "大眼大嘴（嘴跟着说话张合）",
+      "kind": "effect",
+      "durationSec": 3600,
+      "durationFrames": 108000,
+      "hasAudio": false
+    },
+    {
+      "id": "asset_9cffb74d",
+      "path": "kb-effect:fx-face-crooked",
+      "name": "歪嘴",
+      "kind": "effect",
+      "durationSec": 3600,
+      "durationFrames": 108000,
+      "hasAudio": false
+    },
+    {
+      "id": "asset_43315717",
+      "path": "kb-effect:fx-face-mirror-flat",
+      "name": "哈哈镜·压扁",
+      "kind": "effect",
+      "durationSec": 3600,
+      "durationFrames": 108000,
+      "hasAudio": false
+    }
+  ],
+  "timelines": [
+    {
+      "id": "tl_c9fe8ecf",
+      "name": "人像实验室",
+      "tracks": [
+        {
+          "id": "track_6ed155bc",
+          "kind": "subtitle",
+          "name": "S1",
+          "muted": false,
+          "solo": false,
+          "locked": false,
+          "audioFolded": false,
+          "fxHidden": false
+        },
+        {
+          "id": "track_9978a6fb",
+          "kind": "video",
+          "name": "V2",
+          "muted": false,
+          "solo": false,
+          "locked": false,
+          "audioFolded": false,
+          "fxHidden": false
+        },
+        {
+          "id": "track_161672eb",
+          "kind": "video",
+          "name": "V1",
+          "muted": false,
+          "solo": false,
+          "locked": false,
+          "audioFolded": false,
+          "fxHidden": false
+        },
+        {
+          "id": "track_59891af1",
+          "kind": "audio",
+          "name": "A1",
+          "muted": false,
+          "solo": false,
+          "locked": false,
+          "audioFolded": false,
+          "fxHidden": false
+        }
+      ],
+      "clips": [
+        {
+          "id": "clip_c5a9f8dd",
+          "assetId": "asset_3aef6342",
+          "trackId": "track_161672eb",
+          "startFrame": 0,
+          "inFrame": 0,
+          "outFrame": 75,
+          "volume": 1,
+          "opacity": 1,
+          "hasVideo": true,
+          "hasAudio": false
+        },
+        {
+          "id": "clip_e3b03957",
+          "assetId": "asset_3aef6342",
+          "trackId": "track_161672eb",
+          "startFrame": 75,
+          "inFrame": 0,
+          "outFrame": 75,
+          "volume": 1,
+          "opacity": 1,
+          "hasVideo": true,
+          "hasAudio": false
+        },
+        {
+          "id": "clip_b48b1d41",
+          "assetId": "asset_fb970a80",
+          "trackId": "track_9978a6fb",
+          "startFrame": 75,
+          "inFrame": 0,
+          "outFrame": 75,
+          "volume": 1,
+          "opacity": 1,
+          "hasVideo": true,
+          "hasAudio": false,
+          "effect": {
+            "id": "fx-face-beauty",
+            "durationFrames": 75,
+            "params": {
+              "smooth": 0.83,
+              "white": 0.35,
+              "rosy": 0.24,
+              "slim": 0.34,
+              "eye": 0.24,
+              "mesh": ""
+            }
+          }
+        },
+        {
+          "id": "clip_e35fff80",
+          "assetId": "asset_3aef6342",
+          "trackId": "track_161672eb",
+          "startFrame": 150,
+          "inFrame": 0,
+          "outFrame": 75,
+          "volume": 1,
+          "opacity": 1,
+          "hasVideo": true,
+          "hasAudio": false
+        },
+        {
+          "id": "clip_b4222e08",
+          "assetId": "asset_b738409b",
+          "trackId": "track_9978a6fb",
+          "startFrame": 150,
+          "inFrame": 0,
+          "outFrame": 75,
+          "volume": 1,
+          "opacity": 1,
+          "hasVideo": true,
+          "hasAudio": false,
+          "effect": {
+            "id": "fx-face-makeup",
+            "durationFrames": 75,
+            "params": {
+              "lip": 0.78,
+              "blush": 0.64,
+              "mesh": ""
+            }
+          }
+        },
+        {
+          "id": "clip_31f322ca",
+          "assetId": "asset_3aef6342",
+          "trackId": "track_161672eb",
+          "startFrame": 225,
+          "inFrame": 0,
+          "outFrame": 75,
+          "volume": 1,
+          "opacity": 1,
+          "hasVideo": true,
+          "hasAudio": false
+        },
+        {
+          "id": "clip_e9c0fa84",
+          "assetId": "asset_3cb2b91e",
+          "trackId": "track_9978a6fb",
+          "startFrame": 225,
+          "inFrame": 0,
+          "outFrame": 75,
+          "volume": 1,
+          "opacity": 1,
+          "hasVideo": true,
+          "hasAudio": false,
+          "effect": {
+            "id": "fx-face-bigeye-mouth",
+            "durationFrames": 75,
+            "params": {
+              "eye": 0.92,
+              "mouthW": 0.8,
+              "mouthH": 0.38,
+              "mesh": ""
+            }
+          }
+        },
+        {
+          "id": "clip_1cea60bb",
+          "assetId": "asset_3aef6342",
+          "trackId": "track_161672eb",
+          "startFrame": 300,
+          "inFrame": 0,
+          "outFrame": 75,
+          "volume": 1,
+          "opacity": 1,
+          "hasVideo": true,
+          "hasAudio": false
+        },
+        {
+          "id": "clip_69f0bf01",
+          "assetId": "asset_9cffb74d",
+          "trackId": "track_9978a6fb",
+          "startFrame": 300,
+          "inFrame": 0,
+          "outFrame": 75,
+          "volume": 1,
+          "opacity": 1,
+          "hasVideo": true,
+          "hasAudio": false,
+          "effect": {
+            "id": "fx-face-crooked",
+            "durationFrames": 75,
+            "params": {
+              "mesh": ""
+            }
+          }
+        },
+        {
+          "id": "clip_80aa0c18",
+          "assetId": "asset_3aef6342",
+          "trackId": "track_161672eb",
+          "startFrame": 375,
+          "inFrame": 0,
+          "outFrame": 75,
+          "volume": 1,
+          "opacity": 1,
+          "hasVideo": true,
+          "hasAudio": false
+        },
+        {
+          "id": "clip_c3512413",
+          "assetId": "asset_43315717",
+          "trackId": "track_9978a6fb",
+          "startFrame": 375,
+          "inFrame": 0,
+          "outFrame": 75,
+          "volume": 1,
+          "opacity": 1,
+          "hasVideo": true,
+          "hasAudio": false,
+          "effect": {
+            "id": "fx-face-mirror-flat",
+            "durationFrames": 75,
+            "params": {
+              "mesh": ""
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "activeTimelineId": "tl_c9fe8ecf"
+}

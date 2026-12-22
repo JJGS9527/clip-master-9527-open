@@ -1,0 +1,673 @@
+{
+  "$schema": "../../packages/plugin-sdk/schema/plugin.schema.json",
+  "id": "com.clipmaster9527.score-writer",
+  "name": "AI 乐谱",
+  "version": "0.1.0",
+  "apiVersion": 1,
+  "description": "在对话里让 AI 写五线谱、实时修改：乐谱窗口里看谱、试听，导出 MusicXML 用 MuseScore 打开继续编辑和打印",
+  "author": {
+    "name": "剪辑高手9527"
+  },
+  "main": "main.mjs",
+  "permissions": [
+    "ui.panel",
+    "files.dialog"
+  ],
+  "contributes": {
+    "panels": [
+      {
+        "id": "score",
+        "title": "乐谱",
+        "page": "panel/index.html"
+      }
+    ],
+    "content": {
+      "skills": "skills"
+    },
+    "commands": [
+      {
+        "id": "new-score",
+        "title": "新建乐谱",
+        "summary": "新建一份五线谱（曲名、调、拍号、速度、小节数、声部和乐器），成为当前乐谱并打开乐谱窗口",
+        "params": {
+          "type": "object",
+          "properties": {
+            "title": {
+              "type": "string",
+              "description": "曲名",
+              "maxLength": 60
+            },
+            "composer": {
+              "type": "string",
+              "description": "作曲者，可不填",
+              "maxLength": 40
+            },
+            "lyricist": {
+              "type": "string",
+              "description": "作词者，可不填",
+              "maxLength": 40
+            },
+            "key": {
+              "type": "string",
+              "description": "调：C G D F Bb Eb 这类是大调，Am Em Dm F#m 这类是小调",
+              "maxLength": 12,
+              "default": "C"
+            },
+            "time": {
+              "type": "string",
+              "description": "拍号：4/4 3/4 2/4 6/8 12/8 2/2",
+              "maxLength": 6,
+              "default": "4/4"
+            },
+            "tempo": {
+              "type": "integer",
+              "description": "速度：每分钟几拍（6/8 这类复拍子按附点四分算一拍）",
+              "minimum": 20,
+              "maximum": 320,
+              "default": 90
+            },
+            "tempoText": {
+              "type": "string",
+              "description": "速度文字，例如 Andante、稍慢、深情地，可不填",
+              "maxLength": 30
+            },
+            "measures": {
+              "type": "integer",
+              "description": "小节数（不含弱起），之后写到末尾后面会自动加",
+              "minimum": 1,
+              "maximum": 499,
+              "default": 8
+            },
+            "pickup": {
+              "type": "string",
+              "description": "弱起的时值：q 一拍、e 半拍、q. 一拍半；没有弱起不填",
+              "maxLength": 4
+            },
+            "instruments": {
+              "type": "array",
+              "description": "每个声部的乐器，从上到下；不填就是一个钢琴声部",
+              "maxItems": 16,
+              "items": {
+                "type": "string",
+                "enum": [
+                  "piano",
+                  "electric-piano",
+                  "organ",
+                  "harp",
+                  "guzheng",
+                  "voice",
+                  "soprano",
+                  "alto",
+                  "tenor",
+                  "bass",
+                  "violin",
+                  "viola",
+                  "cello",
+                  "contrabass",
+                  "erhu",
+                  "flute",
+                  "dizi",
+                  "oboe",
+                  "clarinet",
+                  "bassoon",
+                  "alto-sax",
+                  "tenor-sax",
+                  "trumpet",
+                  "horn",
+                  "trombone",
+                  "tuba",
+                  "guitar",
+                  "electric-guitar",
+                  "bass-guitar",
+                  "pipa"
+                ]
+              }
+            },
+            "names": {
+              "type": "array",
+              "description": "每个声部的名字（和 instruments 一一对应，例如 主旋律），不填用乐器名",
+              "maxItems": 16,
+              "items": {
+                "type": "string",
+                "maxLength": 30
+              }
+            }
+          }
+        }
+      },
+      {
+        "id": "write-measures",
+        "title": "写入小节",
+        "summary": "把音符写进当前乐谱某个声部的连续几个小节，覆盖这些小节原来的内容；每小节时值要正好填满，写法见「记谱写法」命令",
+        "menu": false,
+        "params": {
+          "type": "object",
+          "properties": {
+            "part": {
+              "type": "integer",
+              "description": "声部编号（1 是最上面）",
+              "minimum": 1,
+              "maximum": 16,
+              "default": 1
+            },
+            "staff": {
+              "type": "integer",
+              "description": "第几行谱表：钢琴类 1 上（右手）2 下（左手），其他乐器只有 1",
+              "minimum": 1,
+              "maximum": 2,
+              "default": 1
+            },
+            "voice": {
+              "type": "integer",
+              "description": "同一行谱表里的第几声部：一般 1；要独立的第二条旋律线写 2",
+              "minimum": 1,
+              "maximum": 2,
+              "default": 1
+            },
+            "start": {
+              "type": "integer",
+              "description": "从第几小节开始写（有弱起时弱起是第 0 小节）",
+              "minimum": 0,
+              "maximum": 499,
+              "default": 1
+            },
+            "music": {
+              "type": "string",
+              "description": "每小节用 | 分开，例如 C4q D4q E4q F4q | G4h. Rq",
+              "maxLength": 10000
+            }
+          },
+          "required": [
+            "music"
+          ]
+        }
+      },
+      {
+        "id": "write-chords",
+        "title": "写和弦名",
+        "summary": "在某个声部上方写和弦名（Am7、G/B、F#m7b5 这类），按小节用 | 分开，一小节几个和弦时平分或用 @ 写拍位",
+        "menu": false,
+        "params": {
+          "type": "object",
+          "properties": {
+            "part": {
+              "type": "integer",
+              "description": "写在哪个声部上方（编号，1 是最上面），一般是最上面的声部或钢琴",
+              "minimum": 1,
+              "maximum": 16,
+              "default": 1
+            },
+            "start": {
+              "type": "integer",
+              "description": "从第几小节开始",
+              "minimum": 0,
+              "maximum": 499,
+              "default": 1
+            },
+            "chords": {
+              "type": "string",
+              "description": "例如 C | Am | F G7 | C@1 G@3.5；- 清空这一小节，% 同上一小节",
+              "maxLength": 4000
+            }
+          },
+          "required": [
+            "chords"
+          ]
+        }
+      },
+      {
+        "id": "set-lyrics",
+        "title": "填歌词",
+        "summary": "把歌词按顺序配到某个声部从某小节开始的音符上：中文一字一个音，英文用连字符分音节，单独的 _ 表示这个音不配字",
+        "menu": false,
+        "params": {
+          "type": "object",
+          "properties": {
+            "part": {
+              "type": "integer",
+              "description": "声部编号（1 是最上面）",
+              "minimum": 1,
+              "maximum": 16,
+              "default": 1
+            },
+            "staff": {
+              "type": "integer",
+              "description": "第几行谱表（一般 1）",
+              "minimum": 1,
+              "maximum": 2,
+              "default": 1
+            },
+            "verse": {
+              "type": "integer",
+              "description": "第几段歌词（第二段写 2，显示在第一段下面）",
+              "minimum": 1,
+              "maximum": 6,
+              "default": 1
+            },
+            "start": {
+              "type": "integer",
+              "description": "从第几小节的第一个音开始配",
+              "minimum": 0,
+              "maximum": 499,
+              "default": 1
+            },
+            "text": {
+              "type": "string",
+              "description": "歌词，例如 一闪一闪亮晶晶 或 Twin-kle twin-kle lit-tle star",
+              "maxLength": 4000
+            },
+            "clear": {
+              "type": "boolean",
+              "description": "true = 先清掉这一段歌词的全部内容",
+              "default": false
+            }
+          },
+          "required": [
+            "text"
+          ]
+        }
+      },
+      {
+        "id": "set-measures",
+        "title": "小节设置",
+        "summary": "从某小节起改调号、拍号、速度，或给一段小节加反复记号、跳房子、双纵线、终止线、排练号、表情文字",
+        "menu": false,
+        "params": {
+          "type": "object",
+          "properties": {
+            "from": {
+              "type": "integer",
+              "description": "从第几小节（调号、拍号、速度从这一小节开始变）",
+              "minimum": 0,
+              "maximum": 499
+            },
+            "to": {
+              "type": "integer",
+              "description": "到第几小节（反复、跳房子、小节线用；不填等于 from）",
+              "minimum": 0,
+              "maximum": 499
+            },
+            "key": {
+              "type": "string",
+              "description": "新调号，例如 G、Eb、F#m；none 去掉这里的变化",
+              "maxLength": 12
+            },
+            "time": {
+              "type": "string",
+              "description": "新拍号，例如 3/4；none 去掉这里的变化",
+              "maxLength": 6
+            },
+            "tempo": {
+              "type": "integer",
+              "description": "新速度（每分钟几拍）；0 去掉这里的变化",
+              "minimum": 0,
+              "maximum": 320
+            },
+            "tempoText": {
+              "type": "string",
+              "description": "速度文字，例如 rit.、a tempo、Allegro；空字符串去掉",
+              "maxLength": 30
+            },
+            "rehearsal": {
+              "type": "string",
+              "description": "排练号或段落名，例如 A、副歌；空字符串去掉",
+              "maxLength": 20
+            },
+            "text": {
+              "type": "string",
+              "description": "表情文字，例如 dolce、渐慢；空字符串去掉",
+              "maxLength": 60
+            },
+            "barline": {
+              "type": "string",
+              "description": "to 那一小节末尾的小节线",
+              "enum": [
+                "none",
+                "double",
+                "final",
+                "dashed"
+              ]
+            },
+            "repeat": {
+              "type": "string",
+              "description": "反复：start 在 from 开头、end 在 to 末尾、both 两头都加、none 去掉",
+              "enum": [
+                "start",
+                "end",
+                "both",
+                "none"
+              ]
+            },
+            "ending": {
+              "type": "string",
+              "description": "跳房子编号，例如 1、2、1,2，范围是 from 到 to；空字符串去掉",
+              "maxLength": 8
+            },
+            "clear": {
+              "type": "boolean",
+              "description": "改拍号时内容对不上的小节先清空",
+              "default": false
+            }
+          },
+          "required": [
+            "from"
+          ]
+        }
+      },
+      {
+        "id": "edit-measures",
+        "title": "增删复制小节",
+        "summary": "插入空小节、删除小节、把一段小节复制到别处（覆盖那里的内容）、清空小节里的音符",
+        "menu": false,
+        "params": {
+          "type": "object",
+          "properties": {
+            "action": {
+              "type": "string",
+              "description": "insert 插入 / delete 删除 / copy 复制 / clear 清空",
+              "enum": [
+                "insert",
+                "delete",
+                "copy",
+                "clear"
+              ]
+            },
+            "at": {
+              "type": "integer",
+              "description": "insert：插在第几小节前面（写最后一小节 + 1 就是加在末尾）；copy：复制到第几小节",
+              "minimum": 0,
+              "maximum": 500
+            },
+            "count": {
+              "type": "integer",
+              "description": "insert：插几小节",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 1
+            },
+            "from": {
+              "type": "integer",
+              "description": "delete / copy / clear：从第几小节",
+              "minimum": 0,
+              "maximum": 499
+            },
+            "to": {
+              "type": "integer",
+              "description": "delete / copy / clear：到第几小节（不填等于 from）",
+              "minimum": 0,
+              "maximum": 499
+            },
+            "part": {
+              "type": "integer",
+              "description": "copy / clear：只动这个声部（不填是全部声部）",
+              "minimum": 1,
+              "maximum": 16
+            },
+            "staff": {
+              "type": "integer",
+              "description": "clear：只清这一行谱表",
+              "minimum": 1,
+              "maximum": 2
+            },
+            "voice": {
+              "type": "integer",
+              "description": "clear：只清这个声部（voice）",
+              "minimum": 1,
+              "maximum": 2
+            }
+          },
+          "required": [
+            "action"
+          ]
+        }
+      },
+      {
+        "id": "edit-parts",
+        "title": "声部管理",
+        "summary": "给当前乐谱加声部、删声部、改声部名、换乐器、调整声部上下顺序",
+        "menu": false,
+        "params": {
+          "type": "object",
+          "properties": {
+            "action": {
+              "type": "string",
+              "description": "add 加 / remove 删 / rename 改名 / instrument 换乐器 / move 挪位置",
+              "enum": [
+                "add",
+                "remove",
+                "rename",
+                "instrument",
+                "move"
+              ]
+            },
+            "part": {
+              "type": "integer",
+              "description": "要改的声部（编号，1 是最上面）；add 不用填",
+              "minimum": 1,
+              "maximum": 16
+            },
+            "name": {
+              "type": "string",
+              "description": "add / rename：声部名",
+              "maxLength": 30
+            },
+            "instrument": {
+              "type": "string",
+              "description": "add / instrument：乐器",
+              "enum": [
+                "piano",
+                "electric-piano",
+                "organ",
+                "harp",
+                "guzheng",
+                "voice",
+                "soprano",
+                "alto",
+                "tenor",
+                "bass",
+                "violin",
+                "viola",
+                "cello",
+                "contrabass",
+                "erhu",
+                "flute",
+                "dizi",
+                "oboe",
+                "clarinet",
+                "bassoon",
+                "alto-sax",
+                "tenor-sax",
+                "trumpet",
+                "horn",
+                "trombone",
+                "tuba",
+                "guitar",
+                "electric-guitar",
+                "bass-guitar",
+                "pipa"
+              ]
+            },
+            "position": {
+              "type": "integer",
+              "description": "add / move：放在第几个（1 是最上面）",
+              "minimum": 1,
+              "maximum": 16
+            }
+          },
+          "required": [
+            "action"
+          ]
+        }
+      },
+      {
+        "id": "transpose",
+        "title": "移调",
+        "summary": "把整首或部分小节按半音数升高或降低；整首全部声部移调时调号一起改，和弦名跟着移",
+        "menu": false,
+        "params": {
+          "type": "object",
+          "properties": {
+            "semitones": {
+              "type": "integer",
+              "description": "升高写正数、降低写负数：2 是大二度，-12 是降一个八度",
+              "minimum": -36,
+              "maximum": 36
+            },
+            "from": {
+              "type": "integer",
+              "description": "从第几小节（不填是整首）",
+              "minimum": 0,
+              "maximum": 499
+            },
+            "to": {
+              "type": "integer",
+              "description": "到第几小节",
+              "minimum": 0,
+              "maximum": 499
+            },
+            "part": {
+              "type": "integer",
+              "description": "只移这个声部（不填是全部）",
+              "minimum": 1,
+              "maximum": 16
+            }
+          },
+          "required": [
+            "semitones"
+          ]
+        }
+      },
+      {
+        "id": "read-score",
+        "title": "读取乐谱",
+        "summary": "读当前乐谱：曲名、调、拍号、速度、声部、各种变化记号，以及一段小节里各声部的音符、和弦名、歌词和检查结果",
+        "menu": false,
+        "params": {
+          "type": "object",
+          "properties": {
+            "from": {
+              "type": "integer",
+              "description": "从第几小节读（默认第一小节）",
+              "minimum": 0,
+              "maximum": 499
+            },
+            "to": {
+              "type": "integer",
+              "description": "读到第几小节（默认到最后，太长会分段）",
+              "minimum": 0,
+              "maximum": 499
+            },
+            "part": {
+              "type": "integer",
+              "description": "只读这个声部（编号，1 是最上面）",
+              "minimum": 1,
+              "maximum": 16
+            }
+          }
+        }
+      },
+      {
+        "id": "set-info",
+        "title": "改曲名和作者",
+        "summary": "改当前乐谱的曲名、作曲者、作词者",
+        "menu": false,
+        "params": {
+          "type": "object",
+          "properties": {
+            "title": {
+              "type": "string",
+              "description": "曲名",
+              "maxLength": 60
+            },
+            "composer": {
+              "type": "string",
+              "description": "作曲者",
+              "maxLength": 40
+            },
+            "lyricist": {
+              "type": "string",
+              "description": "作词者",
+              "maxLength": 40
+            }
+          }
+        }
+      },
+      {
+        "id": "undo",
+        "title": "撤销乐谱修改",
+        "summary": "撤销当前乐谱最近几步修改；redo 为 true 时重做刚撤销的",
+        "params": {
+          "type": "object",
+          "properties": {
+            "steps": {
+              "type": "integer",
+              "description": "撤销（或重做）几步",
+              "minimum": 1,
+              "maximum": 20,
+              "default": 1
+            },
+            "redo": {
+              "type": "boolean",
+              "description": "true = 重做",
+              "default": false
+            }
+          }
+        }
+      },
+      {
+        "id": "scores",
+        "title": "乐谱列表",
+        "summary": "列出保存过的乐谱，或者切换当前乐谱、删除乐谱",
+        "menu": false,
+        "params": {
+          "type": "object",
+          "properties": {
+            "action": {
+              "type": "string",
+              "description": "list 列出 / open 切换到 / delete 删除",
+              "enum": [
+                "list",
+                "open",
+                "delete"
+              ],
+              "default": "list"
+            },
+            "score": {
+              "type": "string",
+              "description": "open / delete：列表里的编号或曲名",
+              "maxLength": 60
+            }
+          }
+        }
+      },
+      {
+        "id": "export-musicxml",
+        "title": "导出 MusicXML",
+        "summary": "把当前乐谱导出成 MusicXML 文件（弹出保存对话框），可以用 MuseScore 打开继续编辑、试听和打印",
+        "params": {
+          "type": "object",
+          "properties": {}
+        }
+      },
+      {
+        "id": "notation-help",
+        "title": "记谱写法",
+        "summary": "返回本插件的记谱写法说明和例子：音高、时值、休止、和弦、连音、连线、圆滑线、力度、奏法、和弦名、歌词",
+        "menu": false,
+        "params": {
+          "type": "object",
+          "properties": {}
+        }
+      },
+      {
+        "id": "open-panel",
+        "title": "打开乐谱窗口",
+        "summary": "打开乐谱窗口（看谱、试听、撤销、导出）",
+        "params": {
+          "type": "object",
+          "properties": {}
+        }
+      }
+    ]
+  }
+}

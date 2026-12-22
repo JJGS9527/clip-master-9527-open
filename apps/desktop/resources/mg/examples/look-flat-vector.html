@@ -1,0 +1,322 @@
+<!--
+  示例：扁平矢量 MG 风格片 · 一封信折成纸飞机飞过城市（1920×1080，7 秒）
+  技法：全 SVG 扁平插画，程序生成的三层视差城市（远楼 / 彩色楼 + 窗格 / 树和路灯）、云、旋转光芒的太阳、马路和小巴士；
+        信封弹出 → 翻盖 → 信纸抽出变成纸飞机起飞，飞行路线是带时间戳的 Hermite 样条 + 中途一个筋斗圈，机身朝向跟着速度转，
+        身后虚线尾迹每帧按历史位置重画；镜头跟着飞机横移，飞过的楼窗户一格格亮起、树弹一下；
+        飞机钻进邮筒 → 邮筒压扁回弹、小旗翻起、爱心和「已送达」气泡弹出；最后四色面板从四个方向拼满屏，中间卡片定版
+  改法：文案走 MG.params（title / subtitle / delivered 送达气泡 / steps 四个面板的词）；配色改 PAL
+  声音：信封 pop、起飞 whoosh-up、筋斗 flyby、窗户亮 tap、进邮筒 thud + ding、面板 whoosh + pop、定版 success；配乐 playful（params.music = false 关掉）
+-->
+<style>
+  @font-face { font-family: 'FV Sans'; src: url('kb-mg://lib/mg/styles/_shared/fonts/noto-sans-sc-900.woff2') format('woff2'); font-weight: 900; }
+  @font-face { font-family: 'FV Sans'; src: url('kb-mg://lib/mg/styles/_shared/fonts/noto-sans-sc-700.woff2') format('woff2'); font-weight: 700; }
+  @font-face { font-family: 'FV Num'; src: url('kb-mg://lib/mg/styles/_shared/fonts/poppins-900.woff2') format('woff2'); }
+  #stage { position: absolute; inset: 0; overflow: hidden; background: #8fd3ff; font-family: 'FV Sans', sans-serif; }
+  svg { position: absolute; left: 0; top: 0; }
+  #grain { position: absolute; inset: 0; opacity: .07; mix-blend-mode: multiply; background-size: 256px 256px; }
+  #bubble { position: absolute; left: 0; top: 0; padding: 18px 30px 18px 26px; border-radius: 40px; background: #fff; color: #1d2a6b;
+    font: 900 40px/1 'FV Sans'; white-space: nowrap; display: flex; align-items: center; gap: 14px; box-shadow: 0 10px 0 rgba(29, 42, 107, .14); opacity: 0; }
+  #bubble i { width: 46px; height: 46px; border-radius: 50%; background: #2ec4a0; display: grid; place-items: center; }
+  #bubble i::after { content: ''; width: 18px; height: 10px; border: 6px solid #fff; border-top: 0; border-right: 0; transform: translateY(-3px) rotate(-45deg); }
+  .plab { position: absolute; display: flex; align-items: baseline; gap: 14px; font: 900 44px/1 'FV Sans'; color: #fff; white-space: nowrap; }
+  .plab b { font: 400 30px/1 'FV Num'; opacity: .75; }
+  #card { position: absolute; left: 510px; top: 380px; width: 900px; height: 320px; border-radius: 48px; background: #fff6ea; text-align: center;
+    box-shadow: 0 16px 0 rgba(29, 42, 107, .18); display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  #title { font: 900 116px/1 'FV Sans'; color: #1d2a6b; letter-spacing: .04em; white-space: nowrap; }
+  #title span { display: inline-block; }
+  #sub { margin-top: 26px; font: 700 34px/1 'FV Sans'; color: #ff6b4a; letter-spacing: .12em; white-space: nowrap; }
+</style>
+
+<div id="stage">
+  <svg id="sv" width="1920" height="1080" viewBox="0 0 1920 1080">
+    <g id="sun"></g>
+    <g id="clouds"></g>
+    <g id="back"></g>
+    <g id="front"></g>
+    <g id="ground"></g>
+    <g id="props"></g>
+    <path id="trail" fill="none" stroke="#fff" stroke-width="8" stroke-linecap="round" stroke-dasharray="2 20" />
+    <g id="env"></g>
+    <g id="plane"></g>
+    <g id="panels"></g>
+  </svg>
+  <div id="bubble"><i></i><span id="bubT"></span></div>
+  <div id="labs"></div>
+  <div id="card"><div id="title"></div><div id="sub"></div></div>
+  <div id="grain"></div>
+</div>
+
+<script src="kb-mg://lib/gsap/dist/gsap.min.js"></script>
+<script>
+  const P = MG.params
+  const D = MG.config.duration
+  const $ = (s) => document.querySelector(s)
+  const NS = 'http://www.w3.org/2000/svg'
+  const mk = (tag, a, parent) => { const e = document.createElementNS(NS, tag); for (const k in a) e.setAttribute(k, a[k]); if (parent) parent.appendChild(e); return e }
+  const PAL = { navy: '#1d2a6b', coral: '#ff6b4a', sun: '#ffc53d', mint: '#2ec4a0', sky: '#8fd3ff', cream: '#fff6ea', lav: '#a99bff', back: '#6fb6f0', back2: '#5aa3e6', win: '#fff3c4', winOff: '#3b4a9a' }
+  const rnd = MG.random(MG.config.seed || 7)
+  const GROUND = 820
+
+  // ── 文案 ──
+  const steps = P.steps || ['写下', '折好', '飞过', '送达']
+  $('#title').innerHTML = [...(P.title || '一句话快递')].map((c) => `<span>${c}</span>`).join('')
+  $('#sub').textContent = P.subtitle || '寄出去的每一句，都有人收到'
+  $('#bubT').textContent = P.delivered || '已送达'
+
+  // ── 太阳（屏幕固定）──
+  const sun = $('#sun')
+  sun.setAttribute('transform', 'translate(1640,190)')
+  const rays = mk('g', {}, sun)
+  for (let i = 0; i < 12; i++) mk('rect', { x: -9, y: -150, width: 18, height: 40, rx: 9, fill: PAL.sun, transform: `rotate(${i * 30})` }, rays)
+  mk('circle', { r: 96, fill: PAL.sun }, sun)
+  mk('circle', { r: 96, fill: '#ffb21e', 'clip-path': 'inset(0 0 0 50%)', opacity: 0 }, sun)
+
+  // ── 云（视差 0.25）──
+  const clouds = $('#clouds'), cloudEls = []
+  const cloud = (x, y, s) => {
+    const g = mk('g', { transform: `translate(${x},${y}) scale(${s})` }, clouds)
+    mk('rect', { x: -120, y: -10, width: 240, height: 60, rx: 30, fill: '#fff' }, g)
+    mk('circle', { cx: -40, cy: -10, r: 52, fill: '#fff' }, g)
+    mk('circle', { cx: 34, cy: -26, r: 64, fill: '#fff' }, g)
+    cloudEls.push({ g, x, y, s })
+  }
+  for (let i = 0; i < 9; i++) cloud(260 + i * 620 + rnd() * 200, 150 + rnd() * 170, 0.6 + rnd() * 0.5)
+
+  // ── 远楼（视差 0.5）──
+  const back = $('#back')
+  for (let x = 900; x < 3900; ) {
+    const w = 120 + rnd() * 140, h = 180 + rnd() * 260
+    mk('rect', { x, y: GROUND - h, width: w, height: h, fill: rnd() < 0.5 ? PAL.back : PAL.back2 }, back)
+    if (rnd() < 0.4) mk('circle', { cx: x + w / 2, cy: GROUND - h, r: w / 2, fill: PAL.back2 }, back)
+    x += w + 10 + rnd() * 30
+  }
+
+  // ── 彩色楼（视差 1）+ 窗格 ──
+  const front = $('#front'), windows = []
+  const COLS = [PAL.coral, PAL.sun, PAL.mint, PAL.navy, PAL.cream, PAL.lav]
+  let xb = 1250, ci = 0
+  while (xb < 4000) {
+    const w = 170 + Math.floor(rnd() * 4) * 30, h = 280 + Math.floor(rnd() * 6) * 50
+    const col = COLS[ci++ % COLS.length]
+    const g = mk('g', {}, front)
+    mk('rect', { x: xb, y: GROUND - h, width: w, height: h, fill: col }, g)
+    // 屋顶：平顶小塔 / 三角 / 圆顶 / 天线
+    const roof = Math.floor(rnd() * 4)
+    if (roof === 0) mk('rect', { x: xb + w * 0.3, y: GROUND - h - 30, width: w * 0.4, height: 30, fill: col }, g)
+    if (roof === 1) mk('path', { d: `M${xb},${GROUND - h} L${xb + w / 2},${GROUND - h - 70} L${xb + w},${GROUND - h} Z`, fill: col === PAL.navy ? PAL.coral : PAL.navy }, g)
+    if (roof === 2) mk('path', { d: `M${xb + 16},${GROUND - h} A${w / 2 - 16},${w / 2 - 16} 0 0 1 ${xb + w - 16},${GROUND - h} Z`, fill: col }, g)
+    if (roof === 3) { mk('rect', { x: xb + w / 2 - 3, y: GROUND - h - 70, width: 6, height: 70, fill: PAL.navy }, g); mk('circle', { cx: xb + w / 2, cy: GROUND - h - 74, r: 9, fill: PAL.coral }, g) }
+    const dark = col === PAL.navy
+    const cols = Math.max(2, Math.floor((w - 30) / 46)), rows = Math.floor((h - 60) / 62)
+    const gx = (w - cols * 46 + 16) / 2
+    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+      const round = col === PAL.lav || col === PAL.coral
+      const wx = xb + gx + c * 46, wy = GROUND - h + 34 + r * 62
+      const el = round ? mk('circle', { cx: wx + 15, cy: wy + 18, r: 13, fill: dark ? PAL.winOff : 'rgba(29,42,107,.22)' }, g)
+        : mk('rect', { x: wx, y: wy, width: 30, height: 36, rx: 6, fill: dark ? PAL.winOff : 'rgba(29,42,107,.22)' }, g)
+      windows.push({ el, x: wx, on: false, lit: rnd() < 0.62, base: dark ? PAL.winOff : 'rgba(29,42,107,.22)' })
+    }
+    // 门
+    mk('rect', { x: xb + w / 2 - 22, y: GROUND - 64, width: 44, height: 64, rx: 10, fill: dark ? PAL.sun : PAL.navy, opacity: dark ? 1 : 0.85 }, g)
+    xb += w + 26 + Math.floor(rnd() * 3) * 20
+  }
+
+  // ── 地面、马路、树、小巴士 ──
+  const ground = $('#ground')
+  mk('rect', { x: -200, y: GROUND, width: 6000, height: 300, fill: PAL.cream }, ground)
+  mk('rect', { x: -200, y: GROUND + 70, width: 6000, height: 110, fill: '#ece0cf' }, ground)
+  for (let x = -200; x < 5800; x += 120) mk('rect', { x, y: GROUND + 120, width: 60, height: 10, rx: 5, fill: '#fff' }, ground)
+  const props = $('#props'), trees = []
+  const tree = (x, s, col) => {
+    const g = mk('g', { transform: `translate(${x},${GROUND})` }, props)
+    const inner = mk('g', {}, g)
+    mk('rect', { x: -6, y: -70 * s, width: 12, height: 70 * s, rx: 6, fill: PAL.navy }, inner)
+    mk('circle', { cx: 0, cy: -100 * s, r: 52 * s, fill: col }, inner)
+    mk('circle', { cx: -22 * s, cy: -88 * s, r: 30 * s, fill: col }, inner)
+    trees.push({ inner, x })
+  }
+  tree(380, 1.1, PAL.mint); tree(520, 0.8, '#26ad8c'); tree(1180, 1, PAL.mint)
+  for (let x = 1500; x < 4000; x += 230 + rnd() * 160) tree(x, 0.7 + rnd() * 0.5, rnd() < 0.5 ? PAL.mint : '#26ad8c')
+  // 小山（开场那一屏）
+  mk('path', { d: `M-100,${GROUND} Q300,${GROUND - 300} 760,${GROUND} Z`, fill: PAL.mint, opacity: 0.55 }, $('#back'))
+  mk('path', { d: `M400,${GROUND} Q760,${GROUND - 200} 1150,${GROUND} Z`, fill: '#26ad8c', opacity: 0.5 }, $('#back'))
+  // 小巴士
+  const bus = mk('g', {}, props)
+  mk('rect', { x: 0, y: -86, width: 200, height: 70, rx: 18, fill: PAL.coral }, bus)
+  for (let i = 0; i < 4; i++) mk('rect', { x: 18 + i * 44, y: -74, width: 32, height: 26, rx: 6, fill: '#fff' }, bus)
+  for (const cx of [44, 160]) { mk('circle', { cx, cy: -16, r: 18, fill: PAL.navy }, bus); mk('circle', { cx, cy: -16, r: 7, fill: '#fff' }, bus) }
+  // 邮筒
+  const MBX = 4300
+  const mbox = mk('g', { transform: `translate(${MBX},${GROUND})` }, props)
+  const mbIn = mk('g', {}, mbox)
+  mk('rect', { x: -14, y: -150, width: 28, height: 150, fill: PAL.navy }, mbIn)
+  mk('path', { d: 'M-90,-150 L-90,-270 A90,90 0 0 1 90,-270 L90,-150 Z', fill: PAL.coral }, mbIn)
+  mk('rect', { x: -56, y: -262, width: 112, height: 16, rx: 8, fill: PAL.navy }, mbIn)
+  mk('rect', { x: -90, y: -170, width: 180, height: 20, fill: '#e2553a' }, mbIn)
+  const flag = mk('g', { transform: 'translate(90,-230)' }, mbIn)
+  mk('rect', { x: 0, y: -6, width: 70, height: 12, rx: 6, fill: PAL.navy }, flag)
+  mk('rect', { x: 50, y: -6, width: 34, height: 40, rx: 6, fill: PAL.sun }, flag)
+  const heart = mk('path', { d: 'M0,24 C-60,-14 -46,-62 -14,-62 C-4,-62 0,-54 0,-48 C0,-54 4,-62 14,-62 C46,-62 60,-14 0,24 Z', fill: PAL.coral, transform: `translate(${MBX},${GROUND - 380}) scale(0)` }, props)
+
+  // ── 信封 + 纸飞机 ──
+  const env = $('#env')
+  env.setAttribute('transform', 'translate(960,600) rotate(0)')
+  const envIn = mk('g', {}, env)
+  const letter = mk('g', {}, envIn)
+  mk('rect', { x: -150, y: -110, width: 300, height: 200, rx: 12, fill: '#fff' }, letter)
+  for (let i = 0; i < 3; i++) mk('rect', { x: -110, y: -76 + i * 40, width: i === 2 ? 140 : 220, height: 14, rx: 7, fill: '#d7ddf5' }, letter)
+  mk('rect', { x: -190, y: -120, width: 380, height: 240, rx: 22, fill: PAL.sun }, envIn)
+  mk('path', { d: 'M-190,120 L0,0 L190,120 Z', fill: '#ffb21e' }, envIn)
+  const flap = mk('path', { d: 'M-190,-120 L0,30 L190,-120 Z', fill: '#ffd56b' }, envIn)
+  const plane = $('#plane')
+  const plIn = mk('g', {}, plane)
+  mk('path', { d: 'M70,0 L-60,-44 L-26,0 Z', fill: '#fff' }, plIn)
+  mk('path', { d: 'M70,0 L-26,0 L-44,40 Z', fill: '#dde3f7' }, plIn)
+  mk('path', { d: 'M70,0 L-26,0 L-34,14 Z', fill: '#b9c3ea' }, plIn)
+
+  // ── 飞行路线：带时间戳的关键点（世界坐标），Hermite 插值；中间一个筋斗圈 ──
+  const K = [[1.05, 960, 600], [1.35, 1180, 470], [1.75, 1650, 360], [2.2, 2250, 330], [2.55, 2620, 420]]
+  const LC = [2950, 330], LR = 170, L0 = 2.62, L1 = 3.38
+  for (let i = 0; i <= 10; i++) { const th = (i / 10) * Math.PI * 2; K.push([L0 + (L1 - L0) * (i / 10), LC[0] + LR * Math.sin(th), LC[1] + LR * Math.cos(th)]) }
+  K.push([3.75, 3420, 460], [4.15, 3950, 500], [4.5, MBX - 20, GROUND - 210])
+  const tang = (i) => { const a = K[Math.max(0, i - 1)], b = K[Math.min(K.length - 1, i + 1)]; return [(b[1] - a[1]) / (b[0] - a[0] || 1), (b[2] - a[2]) / (b[0] - a[0] || 1)] }
+  function pos(t) {
+    if (t <= K[0][0]) return [K[0][1], K[0][2]]
+    if (t >= K[K.length - 1][0]) return [K[K.length - 1][1], K[K.length - 1][2]]
+    let i = 0
+    while (K[i + 1][0] < t) i++
+    const a = K[i], b = K[i + 1], h = b[0] - a[0], u = (t - a[0]) / h
+    const ma = tang(i), mb = tang(i + 1)
+    const h00 = 2 * u ** 3 - 3 * u * u + 1, h10 = u ** 3 - 2 * u * u + u, h01 = -2 * u ** 3 + 3 * u * u, h11 = u ** 3 - u * u
+    return [h00 * a[1] + h10 * h * ma[0] + h01 * b[1] + h11 * h * mb[0], h00 * a[2] + h10 * h * ma[1] + h01 * b[2] + h11 * h * mb[1]]
+  }
+  const camOf = (t) => Math.min(MBX - 980, Math.max(0, pos(t)[0] - 900))
+  const S = { plane: 0, cam: 0, trail: 1 }
+
+  // ── 收尾的四块面板（屏幕坐标）──
+  const panels = $('#panels')
+  const PCOL = [PAL.coral, PAL.mint, PAL.navy, PAL.sun]
+  const PDEF = [[0, 0, -1, 0], [960, 0, 0, -1], [0, 540, 0, 1], [960, 540, 1, 0]]
+  const pEls = PDEF.map(([x, y], i) => {
+    const g = mk('g', {}, panels)
+    mk('rect', { x, y, width: 960, height: 540, fill: PCOL[i] }, g)
+    return g
+  })
+  const icons = []
+  const icon = (i, cx, cy) => {
+    const g = mk('g', { transform: `translate(${cx},${cy})` }, pEls[i])
+    const inner = mk('g', {}, g)
+    icons.push(inner)
+    const W = '#fff6ea'
+    if (i === 0) { // 信封
+      mk('rect', { x: -110, y: -72, width: 220, height: 144, rx: 16, fill: W }, inner)
+      mk('path', { d: 'M-110,-72 L0,14 L110,-72', fill: 'none', stroke: PAL.coral, 'stroke-width': 12, 'stroke-linejoin': 'round' }, inner)
+    }
+    if (i === 1) { // 纸飞机
+      mk('path', { d: 'M110,0 L-90,-70 L-40,0 Z', fill: W }, inner); mk('path', { d: 'M110,0 L-40,0 L-66,62 Z', fill: '#d9f3ea' }, inner)
+    }
+    if (i === 2) { // 楼
+      mk('rect', { x: -100, y: -60, width: 80, height: 140, fill: W }, inner); mk('rect', { x: -10, y: -110, width: 110, height: 190, fill: PAL.sun }, inner)
+      for (let r = 0; r < 4; r++) for (let c = 0; c < 2; c++) mk('rect', { x: 8 + c * 46, y: -90 + r * 42, width: 26, height: 28, rx: 5, fill: PAL.navy }, inner)
+    }
+    if (i === 3) mk('path', { d: 'M0,70 C-150,-20 -110,-140 -36,-140 C-12,-140 0,-120 0,-104 C0,-120 12,-140 36,-140 C110,-140 150,-20 0,70 Z', fill: PAL.coral, transform: 'translate(0,30)' }, inner)
+  }
+  icon(0, 300, 250); icon(1, 1640, 250); icon(2, 300, 840); icon(3, 1640, 830)
+  $('#labs').innerHTML = steps.map((s, i) => `<div class="plab" id="lab${i}" style="${['left:96px;top:72px', 'right:96px;top:72px', 'left:96px;bottom:72px', 'right:96px;bottom:72px'][i]};${i === 3 ? 'color:#1d2a6b' : ''}"><b>0${i + 1}</b>${s}</div>`).join('')
+
+  // 颗粒
+  {
+    const c = document.createElement('canvas'); c.width = c.height = 256
+    const x = c.getContext('2d'), img = x.createImageData(256, 256), r = MG.random(2)
+    for (let i = 0; i < img.data.length; i += 4) { const v = r() * 255; img.data[i] = img.data[i + 1] = img.data[i + 2] = v; img.data[i + 3] = 255 }
+    x.putImageData(img, 0, 0); $('#grain').style.backgroundImage = `url(${c.toDataURL()})`
+  }
+
+  // ── 每帧：镜头、视差、飞机、尾迹、窗户 ──
+  MG.onFrame((t) => {
+    const cam = t < 1.2 ? 0 : camOf(t)
+    rays.setAttribute('transform', `rotate(${t * 22})`)
+    cloudEls.forEach((c) => c.g.setAttribute('transform', `translate(${c.x - cam * 0.25 + t * 14},${c.y}) scale(${c.s})`))
+    $('#back').setAttribute('transform', `translate(${-cam * 0.5},0)`)
+    for (const id of ['#front', '#ground', '#props']) $(id).setAttribute('transform', `translate(${-cam},0)`)
+    bus.setAttribute('transform', `translate(${-260 + t * 330},${GROUND + 100})`)
+    // 飞机
+    plane.setAttribute('opacity', S.plane > 0.02 ? 1 : 0)
+    $('#trail').setAttribute('visibility', S.plane > 0.02 ? 'visible' : 'hidden')
+    if (S.plane > 0) {
+      const [px, py] = pos(t), [qx, qy] = pos(t + 0.02)
+      const ang = (Math.atan2(qy - py, qx - px) * 180) / Math.PI
+      const done = t >= K[K.length - 1][0]
+      plane.setAttribute('transform', `translate(${px - cam},${py}) rotate(${done ? 50 : ang}) scale(${S.plane})`)
+      // 尾迹：过去 0.9 秒的位置
+      let d = ''
+      for (let k = 0; k <= 36; k++) {
+        const tt = t - 0.9 + (k / 36) * 0.9
+        if (tt < 1.05) continue
+        const p = pos(tt)
+        d += (d ? 'L' : 'M') + (p[0] - cam).toFixed(1) + ',' + p[1].toFixed(1)
+      }
+      $('#trail').setAttribute('d', d)
+      $('#trail').setAttribute('opacity', S.trail)
+      // 飞过的楼：窗户一格格亮起，树弹一下
+      windows.forEach((w) => { if (!w.on && w.lit && px > w.x - 60 && t > 1.3) { w.on = true; gsap.fromTo(w.el, { attr: { fill: '#fff' } }, { attr: { fill: PAL.win }, duration: 0.35 }) } })
+      trees.forEach((tr) => { if (!tr.hit && px > tr.x && t > 1.3) { tr.hit = true; gsap.fromTo(tr.inner, { scaleY: 0.8, scaleX: 1.15 }, { scaleY: 1, scaleX: 1, duration: 0.6, ease: 'elastic.out(1,0.4)', svgOrigin: '0 0' }) } })
+    }
+    // 气泡跟着邮筒
+    $('#bubble').style.transform = `translate(${MBX - cam + 120}px,${GROUND - 420}px)`
+  })
+  // 窗户的点亮是按帧号在 onFrame 里触发的一次性补间：渲染从 0 帧顺序往后推，所以是确定的
+
+  // ── 时间线 ──
+  const tl = gsap.timeline({ paused: true })
+  gsap.set(envIn, { scale: 0, svgOrigin: '0 120' })
+  gsap.set(plIn, { scale: 1 })
+  gsap.set(pEls, { opacity: 0 })
+  gsap.set(['#card'], { scale: 0, opacity: 0 })
+  gsap.set('.plab', { opacity: 0 })
+  // 0.15 信封弹出（压扁拉长）→ 0.55 翻盖 → 0.75 信纸抽出 → 1.0 信纸缩成纸飞机起飞
+  tl.to(envIn, { scale: 1, duration: 0.5, ease: 'back.out(2.2)' }, 0.15)
+    .fromTo(envIn, { scaleY: 1 }, { scaleY: 0.86, scaleX: 1.08, duration: 0.1, yoyo: true, repeat: 1, ease: 'power2.out', immediateRender: false }, 0.62)
+    .to(flap, { attr: { d: 'M-190,-120 L0,-260 L190,-120 Z' }, duration: 0.25, ease: 'power3.out' }, 0.55)
+    .to(letter, { y: -170, duration: 0.3, ease: 'power3.out' }, 0.72)
+    .to(letter, { scale: 0.2, opacity: 0, duration: 0.18, ease: 'power2.in', svgOrigin: '0 -170' }, 0.98)
+    .to(S, { plane: 1, duration: 0.25, ease: 'back.out(2)' }, 1.0)
+    .to(env, { attr: { transform: 'translate(930,1460) rotate(-14)' }, duration: 0.6, ease: 'power3.in' }, 1.05)
+    .set(env, { attr: { visibility: 'hidden' } }, 1.66)
+  // 4.5 飞机钻进邮筒：缩小消失、邮筒压扁回弹、小旗翻起、爱心 + 气泡
+  tl.to(S, { plane: 0, trail: 0, duration: 0.18, ease: 'power2.in' }, 4.42)
+    .fromTo(mbIn, { scaleY: 1, scaleX: 1 }, { scaleY: 0.82, scaleX: 1.14, duration: 0.09, ease: 'power2.out', svgOrigin: '0 0', immediateRender: false }, 4.52)
+    .to(mbIn, { scaleY: 1, scaleX: 1, duration: 0.6, ease: 'elastic.out(1,0.35)', svgOrigin: '0 0' }, 4.61)
+    .fromTo(flag, { rotation: 0 }, { rotation: -90, duration: 0.4, ease: 'back.out(3)', svgOrigin: '0 0', immediateRender: false }, 4.6)
+    .to(heart, { attr: { transform: `translate(${MBX},${GROUND - 380}) scale(1.1)` }, duration: 0.4, ease: 'back.out(3)' }, 4.62)
+    .fromTo('#bubble', { opacity: 0, scale: 0.5, transformOrigin: '0% 100%' }, { opacity: 1, scale: 1, duration: 0.4, ease: 'back.out(2.4)', immediateRender: false }, 4.7)
+  // 5.15 四块面板从四个方向拼满屏
+  PDEF.forEach(([, , dx, dy], i) => {
+    tl.fromTo(pEls[i], { opacity: 1, x: dx * 1000, y: dy * 600 }, { x: 0, y: 0, duration: 0.55, ease: 'expo.out', immediateRender: false }, 5.15 + i * 0.06)
+  })
+  tl.set('#bubble', { opacity: 0 }, 5.5)
+    .from(icons, { scale: 0, rotation: -20, duration: 0.5, ease: 'back.out(2)', stagger: 0.07, svgOrigin: '0 0' }, 5.45)
+    .to('.plab', { opacity: 1, duration: 0.3, stagger: 0.06 }, 5.5)
+    .from('.plab', { y: 20, duration: 0.4, stagger: 0.06, ease: 'power3.out' }, 5.5)
+    .to('#card', { scale: 1, opacity: 1, duration: 0.55, ease: 'back.out(1.8)' }, 5.6)
+    .from('#title span', { y: 60, opacity: 0, duration: 0.45, stagger: 0.05, ease: 'back.out(2)' }, 5.75)
+    .from('#sub', { opacity: 0, y: 16, duration: 0.4 }, 6.05)
+  // 定版里的小动作：信封翻盖、飞机上下浮、爱心跳
+  tl.to(icons[1], { y: -16, duration: 0.5, yoyo: true, repeat: 1, ease: 'sine.inOut' }, 6.0)
+    .to(icons[3], { scale: 1.15, duration: 0.14, yoyo: true, repeat: 3, ease: 'power2.out', svgOrigin: '0 0' }, 6.1)
+
+  // ── 声音 ──
+  MG.sfx('pop', { at: 0.2, gain: -6 })
+  MG.sfx('page', { at: 0.6, gain: -10 })
+  MG.sfx('whoosh-up', { at: 1.25, gain: -8 })
+  MG.sfx('flyby', { at: 3.0, gain: -10 })
+  MG.sfx('tap', { at: 1.8, gain: -16 }); MG.sfx('tap', { at: 2.3, gain: -16 }); MG.sfx('tap', { at: 3.9, gain: -16 })
+  MG.sfx('thud', { at: 4.52, gain: -6 })
+  MG.sfx('ding', { at: 4.7, gain: -6 })
+  MG.sfx('whoosh', { at: 5.3, gain: -8 })
+  MG.sfx('pop', { at: 5.5, gain: -10 })
+  MG.sfx('success', { at: 5.75, gain: -8 })
+  if (P.music !== false) MG.music({ style: P.musicStyle || 'playful', gain: -5 })
+
+  MG.add(tl)
+</script>

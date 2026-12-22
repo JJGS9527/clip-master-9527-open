@@ -1,0 +1,87 @@
+/* 抖音安装 + 扫码登录框（LoginBox.tsx）：抖音助手和自动发布两个窗口都用，样式只在 .da-login 里面生效，不改窗口自己的配色 */
+.da-login .da-card {
+  margin: 0 0 8px;
+  padding: 8px 10px;
+  border: 1px solid #34373d;
+  border-radius: 6px;
+  background: #1f2125;
+}
+
+.da-login .da-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.da-login .da-muted {
+  color: #9aa0a8;
+  font-size: 12px;
+}
+
+.da-login .da-warn {
+  margin: 6px 0;
+  padding: 6px 10px;
+  border: 1px solid #5c4a1a;
+  border-radius: 4px;
+  background: #2a2412;
+  color: #f0d58a;
+}
+
+.da-login .da-btn {
+  padding: 4px 12px;
+  border: 1px solid #34373d;
+  border-radius: 4px;
+  background: #26292e;
+  color: #e6e7e9;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.da-login .da-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.da-login .da-btn--primary {
+  border-color: #fe2c55;
+  background: #fe2c55;
+  color: #fff;
+}
+
+.da-login .da-btn--danger {
+  border-color: #6e2b2b;
+  color: #ffb4ad;
+}
+
+.da-login .da-progress {
+  height: 4px;
+  margin: 4px 0;
+  border-radius: 2px;
+  background: #26292e;
+  overflow: hidden;
+}
+
+.da-login .da-progress > div {
+  height: 100%;
+  background: #25f4ee;
+}
+
+.da-login .da-qr {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 8px 0;
+}
+
+.da-login .da-qr img {
+  width: 180px;
+  height: 180px;
+  border-radius: 6px;
+  background: #fff;
+  image-rendering: pixelated;
+}
+
+.da-login a {
+  color: #25f4ee;
+}

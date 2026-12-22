@@ -1,0 +1,113 @@
+<!--
+  示例：白板手绘讲解 · 手拿马克笔一笔一笔画出来（1920×1080，9 秒）
+  技法：MGKit.draw —— 白板背景；同一支「手 + 马克笔」依次画：手写标题（writeText）→ 大图标（Tabler 线条图标逐笔画出，sequential）
+        → 输入 / 输出小图标 + 标签 → 手绘箭头（Rough.js）；penExit: false 让笔停在原地、下一组从这里移过去（不会每组都飞出画面再飞回来）；
+        最后手绘圈注 + 荧光笔强调关键结论；线条轻微抖动
+  数据：MG.params = { title, center: { icon, label }, inputs: [{ icon, label }], outputs: [{ icon, label }], conclusion }
+  图标名是 Tabler 的英文名（5000+ 个，mg_reference topic=icons query=关键词 查）
+-->
+<style>
+  body {
+    color: #1d2230;
+    font-family: "Noto Sans SC", "Microsoft YaHei", sans-serif
+  }
+
+  #art {
+    position: absolute;
+    left: 0;
+    top: 0
+  }
+
+  .title {
+    position: absolute;
+    left: 110px;
+    top: 70px;
+    font: 700 84px "Ma Shan Zheng", "KaiTi", "STKaiti", serif;
+    color: #1d2230
+  }
+
+  .lab {
+    position: absolute;
+    font: 700 40px "Ma Shan Zheng", "KaiTi", "STKaiti", serif;
+    white-space: nowrap;
+    transform: translateX(-50%)
+  }
+
+  .concl {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 70px;
+    text-align: center;
+    font: 700 52px "Noto Sans SC", "Microsoft YaHei", sans-serif
+  }
+</style>
+<svg id="art" width="1920" height="1080"></svg>
+<div class="title" id="title"></div>
+<div class="concl"><span id="concl"></span></div>
+
+<script src="kb-mg://lib/gsap/dist/gsap.min.js"></script>
+<script src="kb-mg://lib/rough/bundled/rough.js"></script>
+<script src="kb-mg://lib/mg/kit/draw.js"></script>
+<script>
+  const P = MG.params
+  const D = MGKit.draw
+  const $ = (s) => document.querySelector(s)
+  const center = P.center || { icon: 'plant-2', label: '植物（叶绿体）' }
+  const inputs = P.inputs || [{ icon: 'sun', label: '阳光' }, { icon: 'droplet', label: '水 H₂O' }, { icon: 'cloud', label: '二氧化碳 CO₂' }]
+  const outputs = P.outputs || [{ icon: 'wind', label: '氧气 O₂' }, { icon: 'candy', label: '葡萄糖' }]
+  $('#title').textContent = P.title || '光合作用'
+  $('#concl').textContent = P.conclusion || '植物把光能变成了化学能'
+  const tl = gsap.timeline({ paused: true })
+  D.board(document.body, { type: 'white' })
+
+  MG.delay((async () => {
+    const svg = $('#art')
+    const R = D.rough(svg, { stroke: '#1d2230', strokeWidth: 4.5, roughness: 1.2 })
+    const hand = D.pen({ type: 'hand', color: '#1d2230' })
+    const labels = []
+    const label = (x, y, text) => {
+      const d = document.createElement('div')
+      d.className = 'lab'
+      d.style.left = `${x}px`
+      d.style.top = `${y}px`
+      d.textContent = text
+      document.body.appendChild(d)
+      labels.push(d)
+      return d
+    }
+    // 位置：中间大图标，左边一列输入，右边一列输出
+    const C = { x: 960, y: 520 }
+    const inY = inputs.map((_, i) => 300 + i * 230)
+    const outY = outputs.map((_, i) => 390 + i * 250)
+    const big = await D.icon(center.icon, { size: 300, color: '#2f8f4e', stroke: 1.3, parent: svg, x: C.x - 150, y: C.y - 170 })
+    const ins = await Promise.all(inputs.map((it, i) => D.icon(it.icon, { size: 120, color: '#e2583e', stroke: 1.6, parent: svg, x: 300, y: inY[i] - 70 })))
+    const outs = await Promise.all(outputs.map((it, i) => D.icon(it.icon, { size: 120, color: '#2b59c3', stroke: 1.6, parent: svg, x: 1500, y: outY[i] - 70 })))
+    const cLab = label(C.x, C.y + 150, center.label)
+    const inLabs = inputs.map((it, i) => label(360, inY[i] + 58, it.label))
+    const outLabs = outputs.map((it, i) => label(1560, outY[i] + 58, it.label))
+    const inArrows = inputs.map((_, i) => R.arrow(450, inY[i], C.x - 190, C.y - 40 + (i - 1) * 60, { bend: 0.12 }))
+    const outArrows = outputs.map((_, i) => R.arrow(C.x + 190, C.y - 30 + i * 80, 1470, outY[i], { bend: -0.12 }))
+    // 同一只手依次画：penExit: false 让笔停在原地，下一组从这里抬笔移过去（每组开头 0.3 秒是移动）
+    // 标签不用手写（手来回跑太慢）：图标画完的同时标签自己擦出来
+    let t = D.writeText(tl, '#title', { at: 0.2, duration: 0.8, pen: hand, penExit: false })
+    t = D.drawIn(tl, big, { at: t + 0.3, duration: 1.2, pen: hand, penExit: false })
+    D.writeText(tl, cLab, { at: t - 0.2, duration: 0.5 })
+    inputs.forEach((_, i) => {
+      t = D.drawIn(tl, [ins[i], inArrows[i]], { at: t + 0.3, duration: 0.8, pen: hand, penExit: false })
+      D.writeText(tl, inLabs[i], { at: t - 0.45, duration: 0.4 })
+    })
+    outputs.forEach((_, i) => {
+      const last = i === outputs.length - 1
+      t = D.drawIn(tl, [outArrows[i], outs[i]], { at: t + 0.3, duration: 0.8, pen: hand, penExit: last })
+      D.writeText(tl, outLabs[i], { at: t - 0.3, duration: 0.4 })
+    })
+    // 结论：淡入 + 荧光笔 + 圈出关键产物
+    gsap.set('.concl', { opacity: 0 })
+    tl.to('.concl', { opacity: 1, duration: 0.4 }, t + 0.4)
+    D.mark(tl, '#concl', { type: 'highlight', color: '#ffe066', at: t + 0.7, duration: 0.5 })
+    D.mark(tl, outLabs[0], { type: 'circle', color: '#e2583e', at: t + 1.2, duration: 0.5, padding: 12 })
+    D.boil(svg, { scale: 1.8 })
+    MG.add(tl)
+  })())
+</script>

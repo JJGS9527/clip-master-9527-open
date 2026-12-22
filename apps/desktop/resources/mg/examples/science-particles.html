@@ -1,0 +1,380 @@
+<!--
+  示例：科普暗场 · three.js 粒子星系（1920×1080，8 秒）
+  技法：three.js 程序化粒子（MG.random 种子）+ UnrealBloom 辉光、镜头缓推、极坐标网格、
+        DOM 标注跟着 3D 点走（每帧 project 到屏幕）、脉冲定位环、卡拉 OK 关键词字幕、HUD 比例尺与坐标跳动
+  结构：WebGL 在 MG.onFrame 里按 t 渲染；DOM 层用 GSAP 时间线（MG.add）。两者都只由时间决定
+-->
+<style>
+  :root {
+    --cyan: #6fe7ff;
+    --violet: #9d8cff;
+    --warm: #ffd9a8;
+    --text: #eaf2ff;
+    --dim: #7f8bb3;
+    --sans: "Noto Sans SC", "Microsoft YaHei", sans-serif;
+    --mono: "Bahnschrift", "Consolas", monospace;
+  }
+
+  body {
+    background: #04050b;
+    color: var(--text);
+    font-family: var(--sans);
+  }
+
+  #gl {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+
+  #ui {
+    position: absolute;
+    inset: 0;
+  }
+
+  .kicker {
+    position: absolute;
+    left: 110px;
+    top: 104px;
+    font: 600 24px/1 var(--mono);
+    letter-spacing: .34em;
+    color: var(--cyan);
+  }
+
+  .title {
+    position: absolute;
+    left: 104px;
+    top: 142px;
+    font-weight: 900;
+    font-size: 92px;
+    letter-spacing: .03em;
+    text-shadow: 0 0 30px rgba(111, 231, 255, .35);
+  }
+
+  .lead {
+    position: absolute;
+    left: 110px;
+    top: 262px;
+    font-size: 32px;
+    color: var(--dim);
+    letter-spacing: .08em;
+  }
+
+  .label {
+    position: absolute;
+    left: 0;
+    top: 0;
+  }
+
+  .label .in {
+    position: absolute;
+    left: 0;
+    top: 0;
+    transform-origin: 0 0;
+  }
+
+  .label .pin {
+    position: absolute;
+    left: -9px;
+    top: -9px;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 0 18px 6px rgba(111, 231, 255, .8);
+  }
+
+  .label .lead-line {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 120px;
+    height: 2px;
+    background: linear-gradient(90deg, rgba(255, 255, 255, .9), rgba(255, 255, 255, .2));
+    transform-origin: 0 50%;
+    transform: rotate(-32deg);
+  }
+
+  .label .tag {
+    position: absolute;
+    left: 100px;
+    top: -104px;
+    padding: 12px 22px;
+    border-radius: 40px;
+    white-space: nowrap;
+    background: rgba(12, 18, 40, .55);
+    border: 1.5px solid rgba(111, 231, 255, .55);
+    backdrop-filter: blur(10px);
+    font-size: 30px;
+    font-weight: 700;
+  }
+
+  .label .tag small {
+    display: block;
+    font: 500 18px/1.4 var(--mono);
+    letter-spacing: .2em;
+    color: var(--cyan);
+  }
+
+  .ring {
+    position: absolute;
+    left: -40px;
+    top: -40px;
+    width: 80px;
+    height: 80px;
+    border-radius: 50%;
+    border: 2px solid var(--warm);
+    opacity: 0;
+  }
+
+  .caption {
+    position: absolute;
+    left: 50%;
+    bottom: 96px;
+    padding: 18px 44px;
+    border-radius: 16px;
+    white-space: nowrap;
+    background: rgba(4, 6, 16, .55);
+    font-size: 46px;
+    font-weight: 700;
+    letter-spacing: .04em;
+  }
+
+  .caption .w {
+    opacity: .28;
+    display: inline-block;
+  }
+
+  .caption .key {
+    color: var(--cyan);
+  }
+
+  .hud {
+    position: absolute;
+    font: 600 20px/1.5 var(--mono);
+    letter-spacing: .18em;
+    color: var(--dim);
+  }
+
+  .frame {
+    position: absolute;
+    inset: 40px;
+    border: 1.5px solid rgba(127, 139, 179, .22);
+    border-radius: 6px;
+  }
+
+  .scale {
+    position: absolute;
+    right: 110px;
+    bottom: 124px;
+    width: 260px;
+    height: 14px;
+    border: 2px solid rgba(234, 242, 255, .7);
+    border-top: none;
+    transform-origin: 100% 50%;
+  }
+</style>
+
+<canvas id="gl"></canvas>
+<div id="ui">
+  <div class="frame" id="frame"></div>
+  <div class="kicker" id="kicker">SCIENCE · 02</div>
+  <div class="title" id="title"></div>
+  <div class="lead" id="lead"></div>
+  <div class="label" id="L0">
+    <div class="in">
+      <div class="lead-line"></div>
+      <div class="pin"></div>
+      <div class="tag"></div>
+    </div>
+  </div>
+  <div class="label" id="L1">
+    <div class="in">
+      <div class="lead-line"></div>
+      <div class="pin"></div>
+      <div class="tag"></div>
+    </div>
+  </div>
+  <div class="label" id="L2">
+    <div class="ring" id="ring1"></div>
+    <div class="ring" id="ring2"></div>
+    <div class="in">
+      <div class="lead-line"></div>
+      <div class="pin" style="background:#ffd9a8;box-shadow:0 0 18px 6px rgba(255,217,168,.8)"></div>
+      <div class="tag" style="border-color:rgba(255,217,168,.7)"></div>
+    </div>
+  </div>
+  <div class="caption" id="caption"></div>
+  <div class="scale" id="scale"></div>
+  <div class="hud" id="scaleText" style="right:110px;bottom:146px;text-align:right">10 万光年</div>
+  <div class="hud" id="coords" style="left:110px;bottom:62px"></div>
+  <div class="hud" style="right:110px;top:62px">EP.02 · ASTRO</div>
+</div>
+
+<script src="kb-mg://lib/gsap/dist/gsap.min.js"></script>
+<script type="module">
+  import * as THREE from 'three'
+  import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js'
+  import { RenderPass } from 'three/addons/postprocessing/RenderPass.js'
+  import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
+  import { OutputPass } from 'three/addons/postprocessing/OutputPass.js'
+
+  const { width: W, height: H, duration: D } = MG.config
+  const P = MG.params
+  const $ = (s) => document.querySelector(s)
+
+  // ── 文案 ──
+  $('#title').textContent = P.title || '星系是怎么转起来的'
+  $('#lead').textContent = P.lead || '一分钟天文课 · 银河系'
+  const labels = P.labels || [
+    { text: '核球', en: 'BULGE' },
+    { text: '旋臂', en: 'SPIRAL ARM' },
+    { text: '太阳系在这里', en: 'YOU ARE HERE' }
+  ]
+  document.querySelectorAll('.label .tag').forEach((t, i) => (t.innerHTML = `<small>${labels[i]?.en || ''}</small>${labels[i]?.text || ''}`))
+  // 字幕：每段 { text, at 秒, key 是否重点 }
+  const caps = P.caption || [
+    { text: '银河系的旋臂，', at: 3.9 },
+    { text: '其实是一道', at: 4.7 },
+    { text: '缓慢移动的', at: 5.2 },
+    { text: '「密度波」', at: 5.8, key: true }
+  ]
+  $('#caption').innerHTML = caps.map((c, i) => `<span class="w${c.key ? ' key' : ''}" data-i="${i}">${c.text}</span>`).join('')
+  // 居中用 xPercent 交给 GSAP 管（CSS 里写 translateX(-50%) 会和 GSAP 的 y 动画抢 transform）
+  gsap.set('#caption', { xPercent: -50 })
+
+  // ── three.js 场景 ──
+  const renderer = new THREE.WebGLRenderer({ canvas: $('#gl'), antialias: false, powerPreference: 'high-performance' })
+  renderer.setPixelRatio(1)
+  renderer.setSize(W, H, false)
+  const scene = new THREE.Scene()
+  // 背景色用 scene.background（走色彩管理）。只用 setClearColor 的话，经过 EffectComposer 后暗场会被提亮成灰蓝
+  scene.background = new THREE.Color('#04050b')
+  const camera = new THREE.PerspectiveCamera(48, W / H, 0.1, 400)
+  const galaxy = new THREE.Group()
+  galaxy.rotation.x = 0.42
+  scene.add(galaxy)
+
+  // 圆形粒子贴图（Canvas 生成，确定性）
+  const dotTex = (() => {
+    const c = document.createElement('canvas'); c.width = c.height = 64
+    const g = c.getContext('2d'), grd = g.createRadialGradient(32, 32, 0, 32, 32, 32)
+    grd.addColorStop(0, 'rgba(255,255,255,1)'); grd.addColorStop(0.35, 'rgba(255,255,255,.55)'); grd.addColorStop(1, 'rgba(255,255,255,0)')
+    g.fillStyle = grd; g.fillRect(0, 0, 64, 64)
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace
+    return t
+  })()
+
+  // 旋臂粒子：半径偏向中心、沿臂扭转、三次方散布（越靠近臂心越密）
+  const rnd = MG.random(11)
+  const N = 16000, ARMS = 3, RMAX = 8
+  const pos = new Float32Array(N * 3), col = new Float32Array(N * 3)
+  const cIn = new THREE.Color('#ffd3a0'), cOut = new THREE.Color('#5a70ff'), tmp = new THREE.Color()
+  for (let i = 0; i < N; i++) {
+    const r = 0.35 + Math.pow(rnd(), 1.25) * RMAX
+    const a = ((i % ARMS) / ARMS) * Math.PI * 2 + r * 0.72
+    const s = (v) => Math.pow(rnd(), 3) * (rnd() < 0.5 ? -1 : 1) * v
+    pos[i * 3] = Math.cos(a) * r + s(0.9)
+    pos[i * 3 + 1] = s(0.5) * (1 - r / (RMAX * 1.2))
+    pos[i * 3 + 2] = Math.sin(a) * r + s(0.9)
+    tmp.copy(cIn).lerp(cOut, Math.min(1, r / (RMAX * 0.8)))
+    col.set([tmp.r, tmp.g, tmp.b], i * 3)
+  }
+  const gGeo = new THREE.BufferGeometry()
+  gGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3))
+  gGeo.setAttribute('color', new THREE.BufferAttribute(col, 3))
+  const gMat = new THREE.PointsMaterial({ size: 0.065, map: dotTex, vertexColors: true, transparent: true, opacity: 0.9, depthWrite: false, blending: THREE.AdditiveBlending })
+  galaxy.add(new THREE.Points(gGeo, gMat))
+
+  // 核球：一张加色光斑（别太大太亮，加色 + 辉光叠起来很容易整片过曝）
+  const core = new THREE.Sprite(new THREE.SpriteMaterial({ map: dotTex, color: 0xffcf9a, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending }))
+  core.scale.set(2.4, 2.4, 1)
+  galaxy.add(core)
+
+  // 极坐标网格（科普感）
+  const grid = new THREE.PolarGridHelper(9, 12, 6, 96, 0x4c5a8f, 0x2a3358)
+  grid.material.transparent = true
+  grid.material.opacity = 0.28
+  galaxy.add(grid)
+
+  // 远处星空
+  const S = 2500, sp = new Float32Array(S * 3)
+  for (let i = 0; i < S; i++) {
+    const u = rnd() * 2 - 1, th = rnd() * Math.PI * 2, rr = 60 + rnd() * 80
+    sp.set([Math.sqrt(1 - u * u) * Math.cos(th) * rr, u * rr, Math.sqrt(1 - u * u) * Math.sin(th) * rr], i * 3)
+  }
+  const sGeo = new THREE.BufferGeometry()
+  sGeo.setAttribute('position', new THREE.BufferAttribute(sp, 3))
+  scene.add(new THREE.Points(sGeo, new THREE.PointsMaterial({ size: 0.5, map: dotTex, color: 0xaab6ff, transparent: true, opacity: 0.6, depthWrite: false })))
+
+  const composer = new EffectComposer(renderer)
+  composer.setPixelRatio(1)
+  composer.setSize(W, H)
+  composer.addPass(new RenderPass(scene, camera))
+  // 辉光：strength 强度 / radius 扩散 / threshold 亮度门槛（门槛太低整个背景都会发灰）
+  composer.addPass(new UnrealBloomPass(new THREE.Vector2(W, H), 0.85, 0.45, 0.2))
+  composer.addPass(new OutputPass())
+
+  // 标注锚点（星系本地坐标，跟着星系转）
+  // 位置是按「标签出现的那几秒里，投影落在画面中部、不压标题和字幕」挑的；星系转得快就要重挑
+  const anchors = [new THREE.Vector3(0, 0.2, 0), new THREE.Vector3(-4.6, 0, -0.4), new THREE.Vector3(3.9, 0, 2.2)]
+  const labelEls = ['#L0', '#L1', '#L2'].map((s) => $(s))
+  const v = new THREE.Vector3()
+  const ease = (x) => 1 - Math.pow(1 - x, 3)
+
+  MG.onFrame((t) => {
+    const k = ease(Math.min(1, t / D))
+    camera.position.set(Math.sin(t * 0.05) * 1.5, 7.2 - 2.6 * k, 17 - 6.5 * k)
+    camera.lookAt(0, -0.4, 0)
+    galaxy.rotation.y = t * 0.07
+    galaxy.updateMatrixWorld()
+    // 3D → 屏幕：DOM 标注每帧跟着点走
+    anchors.forEach((a, i) => {
+      v.copy(a).applyMatrix4(galaxy.matrixWorld).project(camera)
+      labelEls[i].style.transform = `translate(${((v.x + 1) / 2) * W}px, ${((1 - v.y) / 2) * H}px)`
+    })
+    composer.render()
+  })
+
+  // ── DOM 层时间线 ──
+  const tl = gsap.timeline({ paused: true, defaults: { ease: 'power3.out' } })
+  tl.from('#frame', { opacity: 0, scale: 1.02, duration: 1.2, ease: 'power2.out' }, 0)
+    .from('#kicker', { opacity: 0, x: -30, duration: 0.5 }, 0.2)
+    .from('#title', { opacity: 0, y: 40, filter: 'blur(12px)', duration: 0.9, ease: 'expo.out' }, 0.3)
+    .from('#lead', { opacity: 0, y: 20, duration: 0.6 }, 0.6)
+    .from('#scale', { scaleX: 0, duration: 0.8, ease: 'expo.inOut' }, 1.0)
+    .from('#scaleText', { opacity: 0, duration: 0.4 }, 1.4)
+
+    // 标注依次出现：点 → 引线 → 标签
+    ;['#L0', '#L1', '#L2'].forEach((id, i) => {
+      const at = 1.5 + i * 0.75
+      tl.from(`${id} .pin`, { scale: 0, duration: 0.35, ease: 'back.out(3)' }, at)
+        .from(`${id} .lead-line`, { scaleX: 0, duration: 0.4, ease: 'power2.out' }, at + 0.1)
+        .from(`${id} .tag`, { opacity: 0, x: -20, duration: 0.45 }, at + 0.35)
+    })
+  // 「太阳系在这里」的脉冲定位环：持续到结尾（停留期的微动）
+  for (const [id, delay] of [['#ring1', 0], ['#ring2', 0.6]]) {
+    tl.fromTo(id, { scale: 0.3, opacity: 0.9 }, { scale: 2.4, opacity: 0, duration: 1.2, ease: 'power2.out', repeat: Math.floor((D - 3.3 - delay) / 1.2) - 1 }, 3.3 + delay)
+  }
+
+  // 字幕：先整条出现（暗），再逐段点亮；重点词放大发光
+  tl.from('#caption', { opacity: 0, y: 30, duration: 0.5 }, caps[0].at - 0.4)
+  caps.forEach((c, i) => {
+    const w = document.querySelector(`#caption .w[data-i="${i}"]`)
+    tl.to(w, { opacity: 1, duration: 0.18, ease: 'power1.out' }, c.at)
+    if (c.key) tl.fromTo(w, { scale: 1 }, { scale: 1.16, textShadow: '0 0 24px rgba(111,231,255,.9)', duration: 0.35, ease: 'back.out(2.5)' }, c.at)
+  })
+
+  // HUD 坐标跳动
+  const pad = (n, l = 2) => String(Math.floor(n)).padStart(l, '0')
+  tl.to({ p: 0 }, {
+    p: 1, duration: D, ease: 'none',
+    onUpdate() {
+      const p = this.targets()[0].p
+      $('#coords').textContent = `RA 17h${pad(45 + p * 3)}m${pad((40 + p * 97) % 60)}s   DEC −29°${pad(p * 12)}′${pad((28 + p * 211) % 60)}″`
+    }
+  }, 0)
+
+  MG.add(tl)
+</script>

@@ -1,0 +1,69 @@
+<!--
+  示例：汉字书写 · 真实笔顺一笔一笔写出来（1920×1080，10 秒）
+  技法：MGKit.draw.hanzi（hanzi-writer-data 的 9000+ 字笔画数据）—— 每一笔按笔画中线描出、用笔画轮廓裁切，写出来有真实笔锋；
+        米字格 / 田字格 + 淡灰描红底字；毛笔跟着笔尖走；「第 3 笔 / 共 5 笔」计数跟着写的进度变；
+        右侧：书法大字标题、拼音、释义逐行出现；下面一行小格子接着写一个词；最后盖红色印章
+  数据：MG.params = { char: '永', phrase: '永和九年', pinyin, title, desc: [行…], seal }
+  没有笔顺数据的字（标点、字母、极生僻字）会自动用楷体淡入代替，并在提醒里说明
+-->
+<style>
+  body { color: #1a1a1a; font-family: "Noto Serif SC", "SimSun", serif }
+  #big { position: absolute; left: 150px; top: 170px }
+  #phrase { position: absolute; left: 1010px; top: 700px }
+  .count { position: absolute; left: 150px; top: 760px; width: 560px; text-align: center; font: 700 34px "Noto Sans SC", "Microsoft YaHei", sans-serif; color: #7a5a3a; font-variant-numeric: tabular-nums }
+  .count b { color: #c0392b; font-size: 44px }
+  .title { position: absolute; left: 1010px; top: 150px; font: 700 110px/1 "Ma Shan Zheng", "KaiTi", "STKaiti", serif; letter-spacing: .06em }
+  .py { position: absolute; left: 1016px; top: 290px; font: 600 44px "Times New Roman", serif; font-style: italic; color: #7a5a3a; letter-spacing: .1em }
+  .desc { position: absolute; left: 1016px; top: 370px; width: 780px; font-size: 34px; line-height: 1.8; color: #3a2e22 }
+  .seal { position: absolute; left: 1680px; top: 150px; width: 130px; height: 130px; border-radius: 12px; background: #c0392b; color: #fdf3e3; display: grid; place-items: center;
+    font: 700 52px/1.05 "Ma Shan Zheng", "KaiTi", serif; writing-mode: vertical-rl; letter-spacing: .05em; box-shadow: inset 0 0 0 6px #c0392b, inset 0 0 0 9px #fdf3e3; transform: rotate(-6deg) }
+</style>
+<div id="big"></div>
+<div class="count" id="count"></div>
+<div class="title" id="title"></div>
+<div class="py" id="py"></div>
+<div class="desc" id="desc"></div>
+<div id="phrase"></div>
+<div class="seal" id="seal"></div>
+
+<script src="kb-mg://lib/gsap/dist/gsap.min.js"></script>
+<script src="kb-mg://lib/mg/kit/draw.js"></script>
+<script>
+  const P = MG.params
+  const D = MGKit.draw
+  const $ = (s) => document.querySelector(s)
+  const ch = P.char || '永'
+  $('#title').textContent = P.title || '永字八法'
+  $('#py').textContent = P.pinyin || 'yǒng'
+  $('#seal').textContent = P.seal || '书法'
+  const desc = P.desc || ['一个「永」字，包含楷书最基本的八种笔画：', '点、横、竖、钩、提、撇、短撇、捺。', '练好这八笔，就练好了楷书的根基。']
+  $('#desc').innerHTML = desc.map((l) => `<div>${l}</div>`).join('')
+  const tl = gsap.timeline({ paused: true, defaults: { ease: 'power3.out' } })
+  D.paper(document.body, { color: '#f3ead8', grain: 0.14 })
+
+  MG.delay((async () => {
+    const big = await D.hanzi('#big', ch, { size: 560, color: '#161412', grid: 'mi', gridColor: '#c0392b', outline: 'rgba(60,40,20,.10)' })
+    const brush = D.pen({ type: 'brush', scale: 1.3 })
+    const end = big.write(tl, { at: 0.6, speed: 0.75, pen: brush })
+    // 笔画计数：按每一笔实际画到哪（draw kit 在元素上记着进度）
+    const strokes = big.chars[0].strokes
+    const count = $('#count')
+    MG.onRender(() => {
+      const done = strokes.filter((s) => s.__mgDraw && s.__mgDraw.p >= 1).length
+      const now = strokes.findIndex((s) => s.__mgDraw && s.__mgDraw.p > 0 && s.__mgDraw.p < 1)
+      const n = now >= 0 ? now + 1 : done
+      count.innerHTML = strokes.length ? `第 <b>${Math.max(1, n)}</b> 笔 / 共 ${strokes.length} 笔` : ''
+    })
+    tl.from('#count', { opacity: 0, y: 16, duration: 0.4 }, 0.5)
+    // 右侧文字
+    tl.from('#title', { opacity: 0, x: 40, duration: 0.8, ease: 'expo.out' }, 0.3)
+      .from('#py', { opacity: 0, y: 16, duration: 0.5 }, 0.6)
+      .from('#desc div', { opacity: 0, y: 20, duration: 0.5, stagger: 0.35 }, 1.0)
+    // 下面一行小格子接着写一个词（快一些）
+    const phrase = await D.hanzi('#phrase', P.phrase || '永和九年', { size: 170, color: '#161412', grid: 'tian', gridColor: '#c0392b', gap: 14 })
+    const end2 = phrase.write(tl, { at: end + 0.2, speed: 2.2 })
+    // 盖印章
+    tl.fromTo('#seal', { opacity: 0, scale: 1.8, rotate: -18 }, { opacity: 1, scale: 1, rotate: -6, duration: 0.35, ease: 'back.out(2.2)', immediateRender: true }, Math.min(end2 + 0.2, MG.config.duration - 0.9))
+    MG.add(tl)
+  })())
+</script>

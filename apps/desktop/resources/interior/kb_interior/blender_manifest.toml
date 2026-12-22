@@ -1,0 +1,16 @@
+schema_version = "1.0.0"
+id = "kb_interior"
+version = "2.1.2"
+name = "室内设计 · 刁钻的业主"
+tagline = "从图纸建立写实室内场景，编排顶面灯光、俯视改造与实景巡视"
+maintainer = "剪辑高手9527"
+type = "add-on"
+blender_version_min = "4.3.0"
+license = ["SPDX:GPL-3.0-or-later"]
+tags = ["3D View", "Animation", "Import-Export"]
+
+[permissions]
+files = "读取图纸、方案、局部样板与灯具配光，导出图纸、复核单与全景"
+
+[build]
+paths_exclude_pattern = ["__pycache__/", "*.pyc", "*.zip", ".*"]

@@ -1,0 +1,121 @@
+{
+ "id": "study-girl",
+ "label": "熬夜学习少女",
+ "desc": "趴在书桌前熬夜学习的少女，适合学习、考试、自律打卡",
+ "source": "熬夜少女学习动画帧表.png",
+ "cellW": 291,
+ "cellH": 344,
+ "count": 5,
+ "head": [
+  51,
+  7,
+  230,
+  187
+ ],
+ "facing": "right",
+ "faceOffset": 0.11,
+ "mouth": {
+  "closed": [
+   0
+  ],
+  "slight": [
+   1
+  ],
+  "small": [
+   2
+  ],
+  "big": [
+   3
+  ]
+ },
+ "blink": [
+  4,
+  4
+ ],
+ "colors": {
+  "bg1": "#efe0fb",
+  "bg2": "#d3a4f4",
+  "ring": "#ffffff",
+  "wave": "#fb923c",
+  "backdrop1": "#f7f1fb",
+  "backdrop2": "#e3cef3"
+ },
+ "analysis": {
+  "background": "alpha",
+  "rows": [
+   7,
+   7
+  ],
+  "ref": 4,
+  "clothingHue": 275,
+  "mouthBox": [
+   116,
+   121,
+   164,
+   155
+  ],
+  "eyeBox": [
+   110,
+   22,
+   219,
+   112
+  ],
+  "open": [
+   0.9,
+   1.0,
+   0.88,
+   0.97,
+   0.0
+  ],
+  "eye": [
+   0.0,
+   0.65,
+   1.0,
+   0.24,
+   0.93
+  ],
+  "pose": [
+   2.6,
+   2.0,
+   0.0,
+   2.2,
+   3.2
+  ],
+  "poseOk": [
+   true,
+   true,
+   true,
+   true,
+   true
+  ],
+  "shifts": [
+   [
+    -1,
+    0
+   ],
+   [
+    -12,
+    0
+   ],
+   [
+    0,
+    0
+   ],
+   [
+    14,
+    0
+   ],
+   [
+    -12,
+    0
+   ]
+  ],
+  "scales": [
+   1.0015,
+   1.0044,
+   1.0044,
+   1.0044,
+   0.9985
+  ]
+ }
+}

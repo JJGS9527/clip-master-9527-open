@@ -1,0 +1,311 @@
+<!--
+  示例：液态玻璃（1920×1080 横屏；竖屏 1080×1920 同一份自动适配，14 秒）
+  技法：MGKit.saas3d + three.js 透射材质（真折射 + 色散）：
+        镜头 1 深蓝波浪壁纸上一条玻璃滑块，白色圆钮带图标从左滑到右，后面的字和波浪透过玻璃被折射、边缘出彩边；
+        镜头 2 一圈半透明彩色花瓣转着绽开（叠在一起的地方颜色变深），镜头往后拉，白色圆角底板升上来变成应用图标；
+        镜头 3 三块磨砂彩色玻璃卡片（带图标和字）在空中错开转动，再合成一块，收尾标语逐词浮现。浅景深 + 运动模糊 + 辉光
+  参数：slide（滑块上的字）/ icon（圆钮图标：scissors / play / sparkles / wand）/ cards（三块卡片 [{ icon, label, color }]）/
+        petals（花瓣颜色数组）/ appLabel（图标下面的字）/ tagline / brand / music
+-->
+<style>
+  body {
+    margin: 0;
+    overflow: hidden;
+    background: #000;
+    color: #1d2a2a;
+    font-family: "HarmonyOS Sans SC", "Noto Sans SC", "Microsoft YaHei", sans-serif;
+  }
+
+  #gl {
+    position: absolute;
+    inset: 0;
+  }
+
+  .cap {
+    position: absolute;
+    left: 0;
+    right: 0;
+    z-index: 10;
+    text-align: center;
+    font-weight: 700;
+    letter-spacing: .02em;
+  }
+
+  #appLabel {
+    top: 760px;
+    font-size: 54px;
+    color: #213333;
+  }
+
+  #tag {
+    top: 820px;
+    font-size: 64px;
+    color: #1f2f2f;
+  }
+
+  .portrait #appLabel {
+    top: 1300px;
+    font-size: 64px;
+  }
+
+  .portrait #tag {
+    top: 1420px;
+    font-size: 72px;
+    padding: 0 60px;
+  }
+</style>
+<canvas id="gl"></canvas>
+<div class="cap" id="appLabel"></div>
+<div class="cap" id="tag"></div>
+<script src="kb-mg://lib/gsap/dist/gsap.min.js"></script>
+<script type="module">
+  import { createStudio, wordsIn, wordsOut } from 'kb-mg://lib/mg/kit/saas3d.js'
+  import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
+
+  const P = MG.params
+  const W = MG.config.width
+  const H = MG.config.height
+  const portrait = H > W
+  if (portrait) document.body.classList.add('portrait')
+  const F = (f) => (portrait ? f * 1.75 : f)
+  document.getElementById('appLabel').textContent = P.appLabel || ''
+  document.getElementById('tag').textContent = P.tagline || ''
+
+  const S = await createStudio('#gl', { base: 14, look: 'light', background: '#071a5c', dof: { aperture: 0.9 }, blur: 6, glow: 0.35, grain: 0.3, vignette: 0.35 })
+  const THREE = S.THREE
+  const scene = S.scene
+  scene.environmentIntensity = 1.1
+
+  // ── 小工具：canvas 画的图标 / 字贴图 ──
+  const ICON = {
+    scissors: (g, s) => { g.beginPath(); g.arc(s * 0.3, s * 0.3, s * 0.12, 0, 7); g.moveTo(s * 0.42, s * 0.7); g.arc(s * 0.3, s * 0.7, s * 0.12, 0, 7); g.stroke(); g.beginPath(); g.moveTo(s * 0.39, s * 0.38); g.lineTo(s * 0.8, s * 0.78); g.moveTo(s * 0.39, s * 0.62); g.lineTo(s * 0.8, s * 0.22); g.stroke() },
+    play: (g, s) => { g.beginPath(); g.moveTo(s * 0.36, s * 0.24); g.lineTo(s * 0.78, s * 0.5); g.lineTo(s * 0.36, s * 0.76); g.closePath(); g.fill() },
+    sparkles: (g, s) => { const st = (x, y, r) => { g.beginPath(); g.moveTo(x, y - r); g.quadraticCurveTo(x, y, x + r, y); g.quadraticCurveTo(x, y, x, y + r); g.quadraticCurveTo(x, y, x - r, y); g.quadraticCurveTo(x, y, x, y - r); g.fill() }; st(s * 0.42, s * 0.55, s * 0.3); st(s * 0.76, s * 0.26, s * 0.14) },
+    wand: (g, s) => { g.beginPath(); g.moveTo(s * 0.2, s * 0.8); g.lineTo(s * 0.68, s * 0.32); g.stroke(); g.beginPath(); g.moveTo(s * 0.62, s * 0.26); g.lineTo(s * 0.74, s * 0.38); g.stroke(); g.beginPath(); g.arc(s * 0.78, s * 0.2, s * 0.05, 0, 7); g.arc(s * 0.3, s * 0.3, s * 0.04, 0, 7); g.fill() },
+    caption: (g, s) => { g.strokeRect(s * 0.16, s * 0.24, s * 0.68, s * 0.52); g.beginPath(); g.moveTo(s * 0.28, s * 0.58); g.lineTo(s * 0.52, s * 0.58); g.moveTo(s * 0.58, s * 0.58); g.lineTo(s * 0.72, s * 0.58); g.moveTo(s * 0.28, s * 0.44); g.lineTo(s * 0.42, s * 0.44); g.moveTo(s * 0.48, s * 0.44); g.lineTo(s * 0.72, s * 0.44); g.stroke() },
+    music: (g, s) => { g.beginPath(); g.arc(s * 0.3, s * 0.72, s * 0.11, 0, 7); g.arc(s * 0.7, s * 0.64, s * 0.11, 0, 7); g.fill(); g.beginPath(); g.moveTo(s * 0.41, s * 0.72); g.lineTo(s * 0.41, s * 0.26); g.lineTo(s * 0.81, s * 0.18); g.lineTo(s * 0.81, s * 0.64); g.stroke() }
+  }
+  function tex(w, h, draw) {
+    const c = document.createElement('canvas')
+    c.width = w
+    c.height = h
+    draw(c.getContext('2d'), w, h)
+    const t = new THREE.CanvasTexture(c)
+    t.colorSpace = THREE.SRGBColorSpace
+    t.anisotropy = 8
+    return t
+  }
+  const iconTex = (name, color, size = 256) =>
+    tex(size, size, (g, s) => {
+      g.strokeStyle = g.fillStyle = color
+      g.lineWidth = s * 0.075
+      g.lineCap = g.lineJoin = 'round'
+        ; (ICON[name] || ICON.sparkles)(g, s)
+    })
+
+  // ── 镜头 1：波浪壁纸 + 玻璃滑块 ──
+  const g1 = new THREE.Group()
+  scene.add(g1)
+  const waveMat = new THREE.ShaderMaterial({
+    uniforms: { t: { value: 0 } },
+    vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
+    fragmentShader: /* glsl */ `
+      uniform float t; varying vec2 vUv;
+      // 一层一层的「沙丘」：每层一条正弦起伏的边，边上亮、往下暗，越靠前越亮越青
+      void main(){
+        vec2 p = vUv;
+        vec3 col = mix(vec3(0.01, 0.04, 0.22), vec3(0.02, 0.10, 0.45), p.y);
+        for (int i = 0; i < 6; i++) {
+          float fi = float(i);
+          float base = 0.86 - fi * 0.14;
+          float y = base + 0.07 * sin(p.x * (5.0 + fi * 0.9) + fi * 1.7 + t * (0.25 + fi * 0.05)) + 0.035 * sin(p.x * 11.0 - fi + t * 0.4);
+          float d = y - p.y;
+          float m = smoothstep(-0.004, 0.004, d);
+          vec3 c0 = mix(vec3(0.05, 0.25, 0.85), vec3(0.10, 0.75, 0.95), fi / 5.0);
+          float shade = exp(-max(d, 0.0) * 9.0);
+          vec3 c = c0 * (0.35 + 0.9 * shade) + vec3(0.6, 0.95, 1.0) * pow(shade, 14.0) * 0.6;
+          col = mix(col, c, m);
+        }
+        gl_FragColor = vec4(col * 1.05, 1.0);
+        #include <colorspace_fragment>
+      }`
+  })
+  waveMat.toneMapped = false
+  const wall = new THREE.Mesh(new THREE.PlaneGeometry(14, 8), waveMat)
+  wall.position.z = -1.2
+  g1.add(wall)
+  S.onFrame((t) => (waveMat.uniforms.t.value = t))
+  // 滑块上的字（在玻璃后面，被折射）
+  const slideText = P.slide || '滑动，开始剪辑'
+  // 不透明 + discard（透射材质只折射不透明物体）；cut = 圆钮滑过的地方字消失
+  const txtMat = new THREE.ShaderMaterial({
+    uniforms: {
+      map: {
+        value: tex(1300, 200, (g, w, h) => {
+          g.font = `600 ${h * 0.5}px "HarmonyOS Sans SC", "Noto Sans SC", sans-serif`
+          g.fillStyle = '#fff'
+          g.textAlign = 'center'
+          g.textBaseline = 'middle'
+          g.fillText(slideText, w / 2, h / 2)
+        })
+      },
+      cut: { value: 0 }
+    },
+    vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
+    fragmentShader: `uniform sampler2D map; uniform float cut; varying vec2 vUv; void main(){ vec4 c = texture2D(map, vUv); if (c.a < 0.5 || vUv.x < cut) discard; gl_FragColor = vec4(vec3(0.9, 0.95, 1.0) * 1.1, 1.0); }`
+  })
+  txtMat.toneMapped = false
+  const txt = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 0.4), txtMat)
+  txt.position.set(0.25, 0, -0.02)
+  g1.add(txt)
+  const glassMat = new THREE.MeshPhysicalMaterial({ color: '#ffffff', metalness: 0, roughness: 0.02, transmission: 1, thickness: 0.5, ior: 1.45, dispersion: 6, clearcoat: 1, clearcoatRoughness: 0.02, envMapIntensity: 1.3, specularIntensity: 1, attenuationColor: new THREE.Color('#dff3ff'), attenuationDistance: 2 })
+  const pill = new THREE.Mesh(new RoundedBoxGeometry(3.4, 0.78, 0.32, 10, 0.16), glassMat)
+  g1.add(pill)
+  // 圆钮：白色珠子 + 图标
+  const knob = new THREE.Group()
+  const bead = new THREE.Mesh(new THREE.SphereGeometry(0.31, 48, 32), new THREE.MeshPhysicalMaterial({ color: '#ffffff', roughness: 0.25, clearcoat: 1, envMapIntensity: 0.9 }))
+  bead.scale.z = 0.55
+  knob.add(bead)
+  const ic = new THREE.Mesh(new THREE.PlaneGeometry(0.32, 0.32), new THREE.MeshBasicMaterial({ map: iconTex(P.icon || 'scissors', '#2a7cf6'), transparent: true, toneMapped: false }))
+  ic.position.z = 0.18
+  knob.add(ic)
+  g1.add(knob)
+  // 竖屏：滑块整体缩小，横着放得下
+  if (portrait) pill.scale.setScalar(0.6)
+  S.track(knob)
+  S.track(pill)
+
+  // ── 镜头 2：花瓣 + 应用图标 ──
+  const g2 = new THREE.Group()
+  scene.add(g2)
+  const petalColors = Array.isArray(P.petals) && P.petals.length ? P.petals : ['#ff6b6b', '#ff9f43', '#feca57', '#9be15d', '#48c774', '#54a0ff', '#8e7cf0', '#f368e0']
+  const petalShape = new THREE.Shape()
+  petalShape.absellipse(0, 0.62, 0.36, 0.62, 0, Math.PI * 2, false, 0)
+  const petalGeo = new THREE.ShapeGeometry(petalShape, 48)
+  const bloom = new THREE.Group()
+  g2.add(bloom)
+  const petals = petalColors.map((c, i) => {
+    const pv = new THREE.Group()
+    const m = new THREE.Mesh(petalGeo, new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.72, depthWrite: false, toneMapped: false }))
+    m.position.z = i * 0.002
+    pv.add(m)
+    pv.rotation.z = (-i / petalColors.length) * Math.PI * 2
+    bloom.add(pv)
+    return pv
+  })
+  const tile = new THREE.Mesh(new RoundedBoxGeometry(3.2, 3.2, 0.2, 8, 0.6), new THREE.MeshPhysicalMaterial({ color: '#ffffff', roughness: 0.3, clearcoat: 0.6, envMapIntensity: 0.8 }))
+  tile.position.z = -0.14
+  g2.add(tile)
+  S.track(bloom)
+  S.track(tile)
+
+  // ── 镜头 3：三块磨砂玻璃卡片 ──
+  const g3 = new THREE.Group()
+  scene.add(g3)
+  const cardsP = (Array.isArray(P.cards) && P.cards.length ? P.cards : [{ icon: 'caption', label: '字幕', color: '#b8a3ff' }, { icon: 'sparkles', label: '动效', color: '#d9b8b0' }, { icon: 'music', label: '配乐', color: '#9ff0dc' }]).slice(0, 3)
+  const cards = cardsP.map((c, i) => {
+    const grp = new THREE.Group()
+    const m = new THREE.MeshPhysicalMaterial({ color: new THREE.Color(c.color).lerp(new THREE.Color('#ffffff'), 0.35), metalness: 0, roughness: 0.2, transmission: 1, thickness: 0.35, ior: 1.4, dispersion: 2, clearcoat: 1, clearcoatRoughness: 0.1, envMapIntensity: 1.2, attenuationColor: new THREE.Color(c.color), attenuationDistance: 1.6 })
+    const body = new THREE.Mesh(new RoundedBoxGeometry(1.7, 1.25, 0.14, 8, 0.07), m)
+    grp.add(body)
+    const lab = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.4, 0.9),
+      new THREE.MeshBasicMaterial({
+        transparent: true,
+        toneMapped: false,
+        map: tex(560, 360, (g, w, h) => {
+          g.strokeStyle = g.fillStyle = 'rgba(255,255,255,0.95)'
+          g.lineWidth = 14
+          g.lineCap = g.lineJoin = 'round'
+          g.save()
+          g.translate(w / 2 - 70, 40)
+            ; (ICON[c.icon] || ICON.sparkles)(g, 140)
+          g.restore()
+          g.font = `700 88px "HarmonyOS Sans SC", "Noto Sans SC", sans-serif`
+          g.textAlign = 'center'
+          g.fillText(c.label || '', w / 2, 300)
+        })
+      })
+    )
+    lab.position.z = 0.075
+    grp.add(lab)
+    g3.add(grp)
+    S.track(grp)
+    return grp
+  })
+
+  // ── 时间线 ──
+  const tl = S.timeline()
+  const T2 = 4.2
+  const T3 = 8.6
+  const END = 14
+  const vis = (g, a, b) => {
+    tl.set(g, { visible: false }, 0)
+    tl.set(g, { visible: true }, a)
+    tl.set(g, { visible: false }, b)
+  }
+  vis(g1, 0, T2)
+  vis(g2, T2, T3)
+  vis(g3, T3, END)
+  tl.set(g1, { visible: true }, 0)
+  // 底色：镜头 1 深蓝，后面浅薄荷
+  S.onFrame((t) => S.background(t < T2 ? '#071a5c' : '#d6e9e6'))
+
+  // 镜头 1：机位稍微从左下仰拍，滑块轻轻漂；圆钮从左滑到右，字被「擦掉」
+  S.shot(tl, { at: 0, duration: T2, from: { pos: [portrait ? -0.7 : -1.6, -0.5, F(4.4)], target: [portrait ? 0 : -0.3, 0, 0], fov: 30, aperture: 0.6 }, to: { pos: [portrait ? 0.5 : 0.9, -0.2, F(4.0)], target: [portrait ? 0.15 : 0.4, 0, 0], fov: 30, aperture: 0.6 } })
+  S.focusOn(tl, knob, { at: 0 })
+  tl.fromTo(pill.rotation, { x: 0.18, y: -0.32 }, { x: 0.06, y: 0.2, duration: T2, ease: 'sine.inOut' }, 0)
+  tl.fromTo(knob.position, { x: -1.3, z: 0.05 }, { x: 1.3, z: 0.05, duration: 2.2, ease: 'power3.inOut' }, 0.7)
+  // 滑块跟着自己的旋转走：圆钮 / 字挂在 pill 的坐标系里
+  pill.add(knob, txt)
+  // 字被圆钮「推走」：圆钮右边缘经过的地方字消失（圆钮 x -1.3→1.3，字从 -1.05 到 1.55）
+  S.onFrame(() => (txtMat.uniforms.cut.value = (knob.position.x + 0.3 - (0.25 - 1.3)) / 2.6))
+  tl.fromTo(bead.scale, { x: 1, y: 1 }, { x: 1.18, y: 1.18, duration: 0.25, ease: 'power2.out', yoyo: true, repeat: 1 }, 2.85)
+  MG.sfx('swipe', { at: 0.75, gain: -10 })
+  MG.sfx('glass', { at: 2.9, gain: -8 })
+
+  // 镜头 2：花瓣转着绽开，镜头拉远，白底板升上来
+  S.cut(T2)
+  S.shot(tl, { at: T2, duration: T3 - T2, from: { pos: [0.4, 0.6, F(2.0)], target: [0.2, 0.5, 0], fov: 32, aperture: 1.6 }, to: { pos: [0, 0, F(12)], target: [0, portrait ? -1.2 : -0.6, 0], fov: 30, aperture: 0.4 }, ease: 'power2.inOut' })
+  S.focusOn(tl, bloom, { at: T2 })
+  tl.fromTo(bloom.rotation, { z: -1.4 }, { z: 0, duration: T3 - T2, ease: 'expo.out' }, T2)
+  petals.forEach((pv, i) => {
+    const a = (-i / petals.length) * Math.PI * 2
+    tl.fromTo(pv.rotation, { z: a - 0.9 }, { z: a, duration: 2.4, ease: 'expo.out' }, T2 + i * 0.05)
+    tl.fromTo(pv.scale, { x: 1.6, y: 1.9 }, { x: 1, y: 1, duration: 2.6, ease: 'expo.out' }, T2 + i * 0.05)
+  })
+  tl.fromTo(tile.position, { z: -2.5 }, { z: -0.14, duration: 1.4, ease: 'expo.out' }, T2 + 1.8)
+  tl.fromTo(tile.scale, { x: 0.001, y: 0.001 }, { x: 1, y: 1, duration: 1.4, ease: 'expo.out' }, T2 + 1.8)
+  tl.fromTo(g2.rotation, { x: 0.25, y: -0.35 }, { x: 0, y: 0, duration: T3 - T2, ease: 'power2.out' }, T2)
+  MG.sfx('whoosh-soft', { at: T2, gain: -10 })
+  MG.sfx('bling', { at: T2 + 1.9, gain: -12 })
+  if (P.appLabel) {
+    wordsIn(tl, '#appLabel', { at: T2 + 2.4, stagger: 0.06, dur: 0.8, blur: 16 })
+    wordsOut(tl, '#appLabel', { at: T3 - 0.5, stagger: 0.02, dur: 0.4 })
+  }
+
+  // 镜头 3：三块卡片错开转着，最后合成一块
+  S.cut(T3)
+  S.shot(tl, { at: T3, duration: END - T3, from: { pos: [1.2, 0.5, F(5.6)], target: [0, 0.1, 0], fov: 30, aperture: 0.9 }, to: { pos: [-0.4, 0.2, F(5.0)], target: [0, 0.15, 0], fov: 30, aperture: 0.7 } })
+  S.focusOn(tl, cards[1], { at: T3 })
+  const spread = portrait ? [[-0.5, 1.1, 0.3], [0, 0, 0], [0.5, -1.1, -0.3]] : [[-1.25, 0.4, 0.4], [0, 0.3, 0], [1.25, 0.2, -0.4]]
+  cards.forEach((c, i) => {
+    const [x, y, z] = spread[i] || [0, 0, 0]
+    tl.fromTo(c.position, { x: x * 2.2, y: y - 1.6, z: z - 2 }, { x, y, z, duration: 1.4, ease: 'expo.out' }, T3 + i * 0.12)
+    tl.fromTo(c.rotation, { x: -0.6, y: 0.9, z: 0.2 }, { x: 0.1, y: -0.35 + i * 0.12, z: -0.06, duration: 1.6, ease: 'expo.out' }, T3 + i * 0.12)
+    tl.to(c.rotation, { y: 0.3 - i * 0.08, x: -0.05, duration: 2.0, ease: 'sine.inOut' }, T3 + 1.6)
+    // 合成一块
+    tl.to(c.position, { x: 0, y: portrait ? 0.4 : 0.35, z: (1 - i) * 0.02, duration: 1.0, ease: 'expo.inOut' }, T3 + 3.4)
+    tl.to(c.rotation, { x: 0, y: 0, z: 0, duration: 1.0, ease: 'expo.inOut' }, T3 + 3.4)
+  })
+  MG.sfx('whoosh', { at: T3, gain: -12 })
+  MG.sfx('glass', { at: T3 + 0.5, gain: -14 })
+  MG.sfx('glass', { at: T3 + 4.2, gain: -10 })
+  if (P.tagline) {
+    wordsIn(tl, '#tag', { at: T3 + 3.9, stagger: 0.06, dur: 0.9, blur: 18 })
+    MG.sfx('cinematic-hit', { at: T3 + 3.9, gain: -10 })
+  }
+  tl.to('#tag', { opacity: 0, filter: 'blur(10px)', duration: 0.5 }, END - 0.5)
+  tl.set({}, {}, END)
+  if (P.music) MG.music({ style: P.music, gain: -6 })
+</script>

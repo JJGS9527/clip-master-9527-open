@@ -1,0 +1,454 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://kb-plugin.local/schema/plugin.schema.json",
+  "title": "剪辑高手9527 插件清单（plugin.json，apiVersion 1）",
+  "description": "编辑器自动补全用。最终以软件和 kb-plugin validate 的校验为准（src/manifest.ts）。",
+  "type": "object",
+  "required": [
+    "id",
+    "name",
+    "version",
+    "apiVersion",
+    "author"
+  ],
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "id": {
+      "type": "string",
+      "description": "反向域名，小写，至少两段，例如 com.example.film-look。只作命名空间，不代表身份",
+      "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*(?:\\.[a-z0-9]+(?:-[a-z0-9]+)*)+$",
+      "maxLength": 80
+    },
+    "name": {
+      "type": "string",
+      "description": "插件名（最多 40 字）",
+      "maxLength": 160
+    },
+    "version": {
+      "type": "string",
+      "description": "版本号 1.2.3",
+      "pattern": "^\\d+\\.\\d+\\.\\d+(?:[-+][0-9A-Za-z.-]+)?$"
+    },
+    "apiVersion": {
+      "const": 1,
+      "description": "插件 API 大版本，当前是 1"
+    },
+    "app": {
+      "type": "string",
+      "description": "需要的软件版本，目前只认 >=x.y.z",
+      "pattern": "^>=\\s*\\d+\\.\\d+\\.\\d+$"
+    },
+    "description": {
+      "type": "string",
+      "description": "插件说明（最多 200 字）"
+    },
+    "author": {
+      "type": "object",
+      "required": [
+        "name"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "作者名（最多 60 字）"
+        },
+        "url": {
+          "type": "string",
+          "format": "uri"
+        }
+      }
+    },
+    "homepage": {
+      "type": "string",
+      "format": "uri"
+    },
+    "support": {
+      "type": "string",
+      "format": "uri"
+    },
+    "license": {
+      "type": "string",
+      "description": "许可证（开发者自定，最多 40 字）"
+    },
+    "updateUrl": {
+      "type": "string",
+      "format": "uri",
+      "pattern": "^https://",
+      "description": "返回 JSON { \"version\": \"1.2.0\", \"url\": \"https://…（下载页或插件包）\", \"notes\": \"…\" } 的地址（url 也可以写成 downloadUrl）。软件每天最多查一次，只提示有新版本，不自动下载安装"
+    },
+    "contributes": {
+      "type": "object",
+      "properties": {
+        "effects": {
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "name",
+              "shader"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9_-]{0,39}$"
+              },
+              "name": {
+                "type": "string",
+                "description": "效果名（最多 40 字）"
+              },
+              "description": {
+                "type": "string"
+              },
+              "category": {
+                "enum": [
+                  "filter",
+                  "color",
+                  "style",
+                  "crop",
+                  "mask",
+                  "key",
+                  "custom"
+                ],
+                "default": "filter"
+              },
+              "shader": {
+                "type": "string",
+                "description": "插件目录里的相对路径，.frag 或 .glsl"
+              },
+              "durationFrames": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 36000
+              },
+              "params": {
+                "type": "array",
+                "maxItems": 32,
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "key",
+                    "label",
+                    "type",
+                    "default"
+                  ],
+                  "properties": {
+                    "key": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z][A-Za-z0-9_]{0,31}$",
+                      "description": "着色器里对应 uniform u_<key>"
+                    },
+                    "label": {
+                      "type": "string"
+                    },
+                    "type": {
+                      "enum": [
+                        "range",
+                        "color",
+                        "toggle",
+                        "select"
+                      ]
+                    },
+                    "default": {},
+                    "min": {
+                      "type": "number"
+                    },
+                    "max": {
+                      "type": "number"
+                    },
+                    "step": {
+                      "type": "number",
+                      "exclusiveMinimum": 0
+                    },
+                    "unit": {
+                      "type": "string"
+                    },
+                    "options": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "value",
+                          "label"
+                        ],
+                        "properties": {
+                          "value": {
+                            "type": "string",
+                            "pattern": "^[A-Za-z0-9_-]{1,32}$"
+                          },
+                          "label": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "luts": {
+          "type": "array",
+          "maxItems": 200,
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "name",
+              "file"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9_-]{0,39}$"
+              },
+              "name": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              },
+              "file": {
+                "type": "string",
+                "description": "插件目录里的 .cube 文件（3D LUT，边长 2–65）"
+              },
+              "category": {
+                "enum": [
+                  "color",
+                  "filter",
+                  "style"
+                ],
+                "default": "color"
+              }
+            }
+          }
+        },
+        "content": {
+          "type": "object",
+          "properties": {
+            "docs": {
+              "type": "string",
+              "description": "放 EffectDoc / MotionDoc（*.json）的目录"
+            },
+            "skills": {
+              "type": "string",
+              "description": "插件技能目录：<目录>/<名字>.md 或 <目录>/<名字>/SKILL.md（同软件自定义技能的 SKILL.md；目录式技能可以带 references/*.md 引用文档）。用户看过全文、手动启用后才交给 AI"
+            }
+          }
+        },
+        "transitions": {
+          "type": "array",
+          "maxItems": 100,
+          "description": "着色器转场（gl-transitions 写法：vec4 transition(vec2 uv)）",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "name",
+              "shader"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9_-]{0,39}$"
+              },
+              "name": {
+                "type": "string",
+                "maxLength": 40
+              },
+              "description": {
+                "type": "string",
+                "maxLength": 120
+              },
+              "shader": {
+                "type": "string",
+                "description": "插件目录里的 .glsl / .frag（GLSL ES 1.00，参数写成 uniform … // = 默认值）"
+              },
+              "durationFrames": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 600,
+                "description": "默认时长（按 30fps 计的帧数，默认 18）"
+              }
+            }
+          }
+        },
+        "commands": {
+          "type": "array",
+          "maxItems": 100,
+          "description": "命令：由 main 脚本用 kb.commands.register 注册；出现在顶部「插件」菜单，也可以开放给内置 AI / MCP",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "title",
+              "summary"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9_-]{0,39}$"
+              },
+              "title": {
+                "type": "string",
+                "maxLength": 24,
+                "description": "菜单里的名字"
+              },
+              "summary": {
+                "type": "string",
+                "maxLength": 120,
+                "description": "一句话说明。开放给 AI 时，模型看到的描述就是「[第三方插件「插件名」版本，未经验证] + 这一句」"
+              },
+              "params": {
+                "type": "object",
+                "description": "参数表（JSON Schema 子集：string / number / integer / boolean / array / object；description 最长 60 字；嵌套最多三层）",
+                "properties": {
+                  "type": {
+                    "const": "object"
+                  },
+                  "properties": {
+                    "type": "object"
+                  },
+                  "required": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "ai": {
+                "type": "boolean",
+                "default": true,
+                "description": "开放给内置 AI / MCP（用户还能逐条关掉）"
+              },
+              "menu": {
+                "type": "boolean",
+                "default": true,
+                "description": "放进顶部「插件」菜单"
+              }
+            }
+          }
+        },
+        "panels": {
+          "type": "array",
+          "maxItems": 20,
+          "description": "面板（要在 permissions 里声明 ui.panel）：一个 HTML 页面，显示成软件里的一个标签页",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "title",
+              "page"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9_-]{0,39}$"
+              },
+              "title": {
+                "type": "string",
+                "maxLength": 24
+              },
+              "page": {
+                "type": "string",
+                "description": "插件目录里的 .html（不能有内联脚本，代码放 .js 用 <script src> 引用）"
+              }
+            }
+          }
+        },
+        "styles": {
+          "type": "array",
+          "maxItems": 100,
+          "description": "剪辑风格：挂在某个插件技能下面，出现在「技能 → 效果预览」里（样片 + 「用这个风格」）。要写 content.skills",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "name",
+              "description",
+              "skill"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9_-]{0,39}$",
+                "description": "风格 id；AI 那边的配方引用名是 style-<id>"
+              },
+              "name": {
+                "type": "string",
+                "maxLength": 24,
+                "description": "风格名（预览格子上的名字）"
+              },
+              "description": {
+                "type": "string",
+                "maxLength": 120,
+                "description": "一句话说明这种风格长什么样"
+              },
+              "skill": {
+                "type": "string",
+                "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+                "description": "挂在哪个插件技能下面（skills 目录里那份技能的 name）"
+              },
+              "command": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9_-]{0,39}$",
+                "description": "编排命令（contributes.commands 里的 id）：风格本身交给它做；用户选了这个风格时，导出前它必须真正跑过一次"
+              },
+              "recipe": {
+                "type": "string",
+                "description": "配方（插件目录里的 .md）：AI 按它做这个风格"
+              },
+              "preview": {
+                "type": "string",
+                "description": "样片（插件目录里的 .webm / .mp4，5–9 秒、横屏 16:9、静音）"
+              },
+              "poster": {
+                "type": "string",
+                "description": "海报（插件目录里的 .jpg / .png / .webp）"
+              },
+              "group": {
+                "type": "string",
+                "maxLength": 16,
+                "description": "预览窗口里的分组小标题"
+              }
+            }
+          }
+        }
+      }
+    },
+    "main": {
+      "type": "string",
+      "description": "脚本插件的后台脚本（.js 或 .mjs），在沙箱里运行，用全局对象 kb 调软件"
+    },
+    "permissions": {
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "anyOf": [
+          {
+            "enum": [
+              "project.read",
+              "tools.edit",
+              "tools.openWorld",
+              "files.dialog",
+              "ui.panel"
+            ]
+          },
+          {
+            "type": "string",
+            "pattern": "^net:(?:\\*\\.)?(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$"
+          }
+        ]
+      }
+    }
+  }
+}

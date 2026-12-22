@@ -1,0 +1,54 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "composite": true,
+    "noEmit": true,
+    "jsx": "react-jsx",
+    "lib": [
+      "ES2022",
+      "DOM",
+      "DOM.Iterable"
+    ],
+    "types": [],
+    "baseUrl": ".",
+    "paths": {
+      "@/*": [
+        "src/renderer/src/*"
+      ],
+      "@kb/project-schema": [
+        "../../packages/project-schema/src/index.ts"
+      ],
+      "@kb/composition-graph": [
+        "../../packages/composition-graph/src/index.ts"
+      ],
+      "@kb/preview-engine": [
+        "../../packages/preview-engine/src/index.ts"
+      ],
+      "@kb/frame-source": [
+        "../../packages/frame-source/src/index.ts"
+      ],
+      "@kb/plugin-sdk": [
+        "../../packages/plugin-sdk/src/index.ts"
+      ]
+    }
+  },
+  "include": [
+    "src/renderer/**/*.ts",
+    "src/renderer/**/*.tsx",
+    "src/preload/index.d.ts",
+    "src/shared/**/*.ts",
+    "../../packages/project-schema/src/**/*.ts",
+    "../../packages/composition-graph/src/**/*.ts",
+    "../../packages/preview-engine/src/**/*.ts",
+    "../../packages/frame-source/src/**/*.ts",
+    "../../packages/plugin-sdk/src/index.ts",
+    "../../packages/plugin-sdk/src/constants.ts",
+    "../../packages/plugin-sdk/src/cube.ts",
+    "../../packages/plugin-sdk/src/manifest.ts",
+    "../../packages/plugin-sdk/src/text.ts",
+    "../../packages/plugin-sdk/src/commandParams.ts",
+    "../../packages/plugin-sdk/src/aiTools.ts",
+    "../../packages/plugin-sdk/src/transition.ts",
+    "../../packages/plugin-sdk/src/api.ts"
+  ]
+}

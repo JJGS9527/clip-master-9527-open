@@ -1,0 +1,141 @@
+<!--
+  改编自 HyperFrames（Apache-2.0，HeyGen）registry/components/star-rating-fill/star-rating-fill.html（+ demo.html 的居中卡片舞台），
+  已修改：改成 MG 场景片段（本地 GSAP、MG.add、MG.params 代替 getVariables），cq 单位改 vw / vh / vmin，
+  加了暗场径向光 + 卡片 + 小标题 / 说明 / 角注 + 细颗粒，中文默认文案与中文字体；
+  评分号从左到右扫描填充（小数留半颗星），数值同步计数，逐颗轻弹；新增评价条数（review count）副行；停留期高亮星极轻微呼吸。
+  模板：星级评分填充（1080×1920 竖屏版，和 hf-star-rating-fill 是同一份代码、改动两边同步，4 秒）
+  样子：暗场卡片里一排灰底星，强调色从左扫过精确停在 4.7；右侧数字滚到 4.7；下面一行评价条数；停留期最后一颗高亮星轻呼吸
+  参数：rating 评分 0–5（小数留半颗星）/ starCount 星数 1–10 / showValue 显示数字 true|false /
+        title 标题 / reviews 评价条数文案（空串 = 不要）/ note 角注 / accent 强调色 / bg 背景色
+-->
+<style>
+  :root {
+    --bg: #0b0c0e;
+    --fg: #f8fafc;
+    --muted: #94a3b8;
+    --surface: #14171c;
+    --border: #343a46;
+    --accent: #ffc53d;
+    --sans: "Noto Sans SC", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --num: "Bahnschrift", "DIN Alternate", "Segoe UI", "Noto Sans SC", sans-serif;
+  }
+  body { background: var(--bg); }
+  #stage {
+    position: absolute; inset: 0; overflow: hidden;
+    background: var(--bg); font-family: var(--sans); color: var(--fg);
+  }
+  #glow {
+    position: absolute; inset: -10%;
+    background: radial-gradient(ellipse at 50% 44%, color-mix(in srgb, var(--surface) 78%, var(--accent)) 0%, var(--bg) 62%);
+  }
+  #card {
+    position: absolute; left: 16vw; top: 24vh; width: 68vw; height: 52vh;
+    border: .12vmin solid color-mix(in srgb, var(--border) 72%, transparent);
+    border-radius: 4vmin; background: color-mix(in srgb, var(--surface) 78%, transparent);
+    box-shadow: 0 4vh 10vh color-mix(in srgb, var(--bg) 64%, transparent);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3vh;
+  }
+  .kicker {
+    font: 600 2.4vmin/1.2 var(--sans); letter-spacing: .18em; color: var(--muted);
+    white-space: nowrap; text-align: center;
+  }
+  .srf-stars { --srf-count: 5; position: relative; width: min(52vw, calc(11vh * var(--srf-count))); }
+  .srf-layer { width: 100%; display: flex; align-items: center; gap: 1.4vmin; }
+  .srf-base { color: color-mix(in srgb, var(--muted) 62%, var(--surface)); }
+  .srf-fill { position: absolute; inset: 0; color: var(--accent); clip-path: inset(0 100% 0 0);
+    filter: drop-shadow(0 0 2.2vh color-mix(in srgb, var(--accent) 40%, transparent)); }
+  .srf-cell { display: block; flex: 1 1 0; min-width: 0; aspect-ratio: 1; transform-origin: center; }
+  .srf-cell svg { display: block; width: 100%; height: 100%; overflow: visible; fill: currentColor; }
+  .valrow { display: flex; align-items: baseline; gap: 1.2vmin; color: var(--accent);
+    font-family: var(--num); font-variant-numeric: tabular-nums; }
+  .valrow .num { font-size: 8vmin; font-weight: 700; line-height: 1; letter-spacing: -.02em; }
+  .valrow .max { font-size: 3.4vmin; font-weight: 600; color: color-mix(in srgb, var(--accent) 70%, var(--fg)); }
+  .reviews { font: 500 2.9vmin/1.3 var(--sans); color: color-mix(in srgb, var(--fg) 80%, var(--muted)); letter-spacing: .04em; }
+  .reviews:empty { display: none; }
+  .note {
+    position: absolute; left: 0; right: 0; bottom: 7vh; text-align: center;
+    font: 400 2.1vmin/1.4 var(--sans); color: var(--muted); letter-spacing: .08em;
+  }
+  .note:empty { display: none; }
+  #grain { position: absolute; inset: 0; opacity: .05; mix-blend-mode: overlay; pointer-events: none; }
+</style>
+<div id="stage">
+  <div id="glow"></div>
+  <div id="card">
+    <div class="kicker" id="kicker"></div>
+    <div class="srf-stars" id="stars">
+      <div class="srf-layer srf-base" id="base"></div>
+      <div class="srf-layer srf-fill" id="fill"></div>
+    </div>
+    <div class="valrow" id="valrow"><span class="num" id="value">0.0</span><span class="max" id="max">/ 5</span></div>
+    <div class="reviews" id="reviews"></div>
+  </div>
+  <div class="note" id="note"></div>
+  <svg id="grain" width="100%" height="100%">
+    <filter id="gn"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" seed="4" /><feColorMatrix type="saturate" values="0" /></filter>
+    <rect width="100%" height="100%" filter="url(#gn)" />
+  </svg>
+</div>
+<script src="kb-mg://lib/gsap/dist/gsap.min.js"></script>
+<script>
+  const P = MG.params
+  const { width: W, height: H, duration: D } = MG.config
+  const $ = (s) => document.querySelector(s)
+  const num = (v, d) => (Number.isFinite(Number(v)) && v !== '' && v !== null ? Number(v) : d)
+  const css = document.documentElement.style
+  if (P.accent) css.setProperty('--accent', P.accent)
+  if (P.bg) css.setProperty('--bg', P.bg)
+  const starCount = Math.max(1, Math.min(10, Math.round(num(P.starCount, 5))))
+  const requested = Math.max(0, Math.min(5, num(P.rating, 4.7)))
+  const rating = Math.min(requested, starCount)
+  const showValue = !(P.showValue === false || P.showValue === 'false')
+  $('#kicker').textContent = P.title ?? '用户真实评价'
+  $('#reviews').textContent = P.reviews ?? '基于 12,846 条评价 · 示例数据'
+  $('#note').textContent = P.note ?? ''
+  $('#max').textContent = '/ ' + starCount
+  if (!showValue) $('#valrow').style.display = 'none'
+  // 竖屏：卡片变窄变高
+  if (H > W) Object.assign($('#card').style, { left: '8vw', width: '84vw', top: '30vh', height: '40vh' })
+  const fillPercent = (rating / starCount) * 100
+  $('#stars').style.setProperty('--srf-count', String(starCount))
+  const STAR = 'M50 0 61.8 36.2 100 36.2 69.1 58.6 80.9 95 50 72.4 19.1 95 30.9 58.6 0 36.2 38.2 36.2Z'
+  const cell = () => `<span class="srf-cell"><svg viewBox="0 0 100 100"><path d="${STAR}"/></svg></span>`
+  $('#base').innerHTML = cell().repeat(starCount)
+  $('#fill').innerHTML = cell().repeat(starCount)
+  const baseCells = $('#base').querySelectorAll('.srf-cell')
+  const fillCells = $('#fill').querySelectorAll('.srf-cell')
+  // 时间线（原版包络：IN 固定 1.5s，OUT 固定 0.4s，中间 HOLD）
+  const IN_BASE = 1.5, OUT_BASE = 0.4
+  const scale = D < IN_BASE + OUT_BASE ? D / (IN_BASE + OUT_BASE) : 1
+  const IN = IN_BASE * scale, OUT = OUT_BASE * scale
+  const HOLD = Math.max(0, D - IN - OUT), OUT_START = IN + HOLD
+  const FILL_START = 0.2 * scale, FILL_DUR = 1.1 * scale, POP = 0.2 * scale
+  const tl = gsap.timeline({ paused: true })
+  gsap.set(['#kicker', '#reviews'], { opacity: 0, y: '1.4vh' })
+  gsap.set('#valrow', { opacity: 0 })
+  tl.to('#kicker', { opacity: 1, y: 0, duration: 0.5 * scale, ease: 'power2.out' }, 0.1 * scale)
+  tl.fromTo('#fill', { clipPath: 'inset(0 100% 0 0)' },
+    { clipPath: 'inset(0 ' + (100 - fillPercent) + '% 0 0)', duration: FILL_DUR, ease: 'power2.out' }, FILL_START)
+  if (showValue) {
+    const o = { v: 0 }
+    tl.to('#valrow', { opacity: 1, duration: 0.3 * scale, ease: 'power2.out' }, FILL_START)
+    tl.to(o, { v: rating, duration: FILL_DUR, ease: 'power2.out', onUpdate: () => ($('#value').textContent = o.v.toFixed(1)) }, FILL_START)
+  }
+  // 逐颗轻弹（跟着扫描顺序）
+  const popCount = Math.ceil(rating)
+  for (let i = 0; i < popCount; i++) {
+    const at = FILL_START + FILL_DUR * (i / Math.max(1, rating)) * 0.82
+    const targets = [baseCells[i], fillCells[i]]
+    tl.to(targets, { scale: 1.08, duration: POP * 0.45, ease: 'power2.out', transformOrigin: '50% 50%' }, at)
+    tl.to(targets, { scale: 1, duration: POP * 0.55, ease: 'power2.out' }, at + POP * 0.45)
+  }
+  tl.to('#reviews', { opacity: 1, y: 0, duration: 0.5 * scale, ease: 'power2.out' }, FILL_START + FILL_DUR * 0.7)
+  tl.from('#note', { opacity: 0, duration: 0.6 * scale, ease: 'sine.out' }, IN * 0.6)
+  // 停留期：最后一颗高亮星轻微呼吸（保持到结尾不静止）；背景光缓慢呼吸
+  const lastFill = fillCells[Math.max(0, popCount - 1)]
+  const drift = Math.max(0, HOLD - 0.25)
+  if (drift > 0.1 && lastFill) tl.to(lastFill, { scale: 1.05, duration: drift / 2, ease: 'sine.inOut', yoyo: true, repeat: 1, transformOrigin: '50% 50%' }, IN)
+  tl.fromTo('#glow', { scale: 1 }, { scale: 1.05, duration: D, ease: 'sine.inOut' }, 0)
+  if (HOLD > 0) tl.to('#stage', { opacity: 1, duration: Math.min(0.2, D) }, Math.max(0, OUT_START - 0.05))
+  MG.add(tl)
+</script>

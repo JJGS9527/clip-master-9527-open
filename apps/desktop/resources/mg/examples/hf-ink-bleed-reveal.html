@@ -1,0 +1,195 @@
+<!--
+  改编自 HyperFrames（Apache-2.0，HeyGen）registry/components/ink-bleed-reveal/ink-bleed-reveal.html，
+  已修改：改成 MG 场景片段（本地 GSAP、MG.add、MG.params 代替 variables），把原来的「mark」slot 换成我们自己设计的 A/B 全屏面板
+  （中文大标题 + 副标题 + 强调竖条，和 hf-iris-reveal 同一套 A/B 约定与参数名）；cqmin/cqw/cqh 改 px/vmin；
+  保留原版确定性水墨：固定 LCG 种子 0x1b1eedca 一次算出每团墨的参数表，每帧按 (表, 时间) 闭式定位 + 高斯模糊 + alpha 阈值 goo 链，
+  由 MG.onFrame(t) 驱动（虚拟时钟确定性）；墨团从中心晕开、合并、收缩，收缩露出下面满色的 B 面板；固定种子纸纹颗粒常驻。
+  可选 imageA / imageB：非空时才 MG.asset(名字) 当面板背景图（空则用纯色面板）。
+  模板：水墨晕染揭示（1920×1080，4 秒，A→B 转场）
+  样子：A 面板上，一团强调色水墨从中心晕开、几股墨迹像液体一样合并铺满，随后收缩消退，露出下面满色的 B 面板；全程一层静态纸纹颗粒
+  参数：kickerA/titleA/subA 与 kickerB/titleB/subB 文案（空串 = 不要）/ bgA bgB 面板底色 / accent 墨色 / textColor 文字色 /
+        blobs 墨团数 4–6 / revealAt 墨迹晕开时刻（秒）/ exit none|fade|up / imageA imageB 面板背景图素材名（空 = 用纯色）
+-->
+<style>
+  :root {
+    --accent: #6d5cff; --text: #f8fafc;
+    --bgA: #1a1626; --bgB: #14223a;
+    --sans: "Noto Sans SC", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --mono: "JetBrains Mono", Consolas, "Noto Sans SC", monospace;
+  }
+  #stage { position: absolute; inset: 0; overflow: hidden; background: var(--bgA); isolation: isolate; }
+  .panel { position: absolute; inset: 0; overflow: hidden; display: grid; place-items: center; }
+  .panel .bgimg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .panel .tint { position: absolute; inset: 0; }
+  .pA { background: var(--bgA); }
+  .pA .tint { background: linear-gradient(135deg, rgba(0,0,0,.15), rgba(0,0,0,.48)); }
+  .pB { background: var(--bgB); }
+  .pB .tint { background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 22%, transparent), rgba(0,0,0,.42)); }
+  #ink { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 3; pointer-events: none; }
+  .content { position: relative; z-index: 1; text-align: center; padding: 0 10vw; max-width: 84vw; }
+  .kicker { font: 700 2.4vmin/1 var(--mono); letter-spacing: .28em; margin-bottom: 3vh; }
+  .pA .kicker { color: color-mix(in srgb, var(--text) 62%, transparent); }
+  .pB .kicker { color: var(--accent); }
+  .title { font: 800 8.4vmin/1.16 var(--sans); color: var(--text); letter-spacing: .01em; white-space: pre-line; }
+  .sub { margin-top: 3vh; font: 500 3.2vmin/1.5 var(--sans); color: color-mix(in srgb, var(--text) 80%, transparent); letter-spacing: .06em; white-space: pre-line; }
+  .kicker:empty, .title:empty, .sub:empty { display: none; }
+  #grain { position: absolute; inset: 0; z-index: 4; opacity: .5; mix-blend-mode: multiply; pointer-events: none; }
+</style>
+<div id="stage">
+  <section class="panel pB" id="panelB">
+    <div class="tint"></div>
+    <div class="content">
+      <div class="kicker" id="kB"></div>
+      <div class="title" id="tB"></div>
+      <div class="sub" id="sB"></div>
+    </div>
+  </section>
+  <section class="panel pA" id="panelA">
+    <div class="tint"></div>
+    <div class="content">
+      <div class="kicker" id="kA"></div>
+      <div class="title" id="tA"></div>
+      <div class="sub" id="sA"></div>
+    </div>
+  </section>
+  <canvas id="ink" aria-hidden="true"></canvas>
+  <svg id="grain" width="100%" height="100%" preserveAspectRatio="none">
+    <filter id="ibr-gn" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
+      <feTurbulence type="fractalNoise" baseFrequency="0.82" numOctaves="2" seed="11" stitchTiles="stitch" result="noise" />
+      <feColorMatrix in="noise" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0.14 0.14 0.14 0 0" />
+    </filter>
+    <rect width="100%" height="100%" filter="url(#ibr-gn)" />
+  </svg>
+</div>
+<script src="kb-mg://lib/gsap/dist/gsap.min.js"></script>
+<script>
+  const P = MG.params
+  const { width: W, height: H, duration: D } = MG.config
+  const $ = (s) => document.querySelector(s)
+  const css = document.documentElement.style
+  const num = (v, d) => (Number.isFinite(Number(v)) && v !== '' && v !== null ? Number(v) : d)
+  const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v)
+  if (P.accent) css.setProperty('--accent', P.accent)
+  if (P.textColor) css.setProperty('--text', P.textColor)
+  if (P.bgA) css.setProperty('--bgA', P.bgA)
+  if (P.bgB) css.setProperty('--bgB', P.bgB)
+  $('#kA').textContent = P.kickerA ?? '章节一'
+  $('#tA').textContent = P.titleA ?? '灵感\n慢慢渗出'
+  $('#sA').textContent = P.subA ?? '像墨在宣纸上化开'
+  $('#kB').textContent = P.kickerB ?? '章节二'
+  $('#tB').textContent = P.titleB ?? '成稿\n一气呵成'
+  $('#sB').textContent = P.subB ?? '收笔即见分晓'
+  const setImg = (panelSel, name) => {
+    if (name && String(name).trim()) {
+      const url = MG.asset(String(name).trim())
+      if (url) { const img = document.createElement('img'); img.className = 'bgimg'; img.src = url; $(panelSel).insertBefore(img, $(panelSel).firstChild) }
+    }
+  }
+  setImg('#panelA', P.imageA)
+  setImg('#panelB', P.imageB)
+  const fit = (el, maxVmin, widthFrac) => {
+    if (!el.textContent) return
+    const min = Math.min(W, H); let px = (maxVmin / 100) * min; el.style.fontSize = px + 'px'
+    const limit = W * (widthFrac || 0.8)
+    for (let i = 0; i < 48 && el.scrollWidth > limit; i++) { px *= 0.96; el.style.fontSize = px + 'px' }
+  }
+  ;['#tA', '#tB'].forEach((s) => fit($(s), 8.4, 0.8))
+  ;['#sA', '#sB'].forEach((s) => fit($(s), 3.2, 0.8))
+  // 墨团数 / 时刻 / 出场
+  let blobCount = Math.round(num(P.blobs, 5)); blobCount = Math.min(6, Math.max(4, blobCount))
+  const exit = (P.exit === 'fade' || P.exit === 'up') ? P.exit : 'none'
+  // 时间包络：A 停留到 revealAt，墨迹 IN 段晕开+收缩露出 B，然后 B 停留，可选出场
+  const IN_BASE = 2.4, OUT_BASE = exit === 'none' ? 0 : 0.45
+  const revealAt = Math.max(0, Math.min(D - 0.4, num(P.revealAt, 0.5)))
+  const totalBase = revealAt + IN_BASE + OUT_BASE
+  const k = D < totalBase ? D / totalBase : 1
+  const REVEAL_AT = revealAt * k, IN = IN_BASE * k, OUT = OUT_BASE * k
+  const HOLD = Math.max(0, D - (REVEAL_AT + IN + OUT))
+  const OUT_START = REVEAL_AT + IN + HOLD
+  // 画布几何（一次定）
+  const canvas = $('#ink'), cx = W / 2, cy = H / 2, minDim = Math.min(W, H)
+  canvas.width = W; canvas.height = H
+  const ctx = canvas.getContext('2d')
+  const LOW = 3
+  const work = document.createElement('canvas')
+  work.width = Math.max(1, Math.ceil(W / LOW)); work.height = Math.max(1, Math.ceil(H / LOW))
+  const workCtx = work.getContext('2d', { willReadFrequently: true })
+  const blurLow = Math.max(2, (minDim * 0.03) / LOW)
+  // 墨色：从强调色取一个具体值
+  const probe = document.createElement('span')
+  probe.style.color = 'color-mix(in srgb, var(--accent) 82%, #0b1020)'
+  $('#stage').appendChild(probe)
+  const inkColor = getComputedStyle(probe).color || '#4b3fd0'
+  probe.remove()
+  // 固定 LCG 种子算墨团参数表（一次）
+  const blobRows = (function () {
+    let state = 0x1b1eedca
+    const next = () => { state = (Math.imul(1664525, state) + 1013904223) >>> 0; return state / 4294967296 }
+    const rows = []
+    for (let i = 0; i < blobCount; i += 1) {
+      const angle = (i / blobCount) * Math.PI * 2 + next() * 0.9
+      rows.push({
+        dirX: Math.cos(angle), dirY: Math.sin(angle),
+        spread: (0.2 + 0.2 * next()) * minDim,
+        size: (i === 0 ? 0.5 : 0.22 + 0.18 * next()) * minDim,
+        birth: i === 0 ? 0 : 0.04 + 0.3 * next(),
+        die: 0.5 + 0.16 * next(),
+        wobbleAmp: (0.02 + 0.03 * next()) * minDim,
+        wobblePhase: next() * Math.PI * 2,
+        wobbleFreq: 2 + Math.floor(next() * 3)
+      })
+    }
+    return rows
+  })()
+  const easeOutCubic = (v) => 1 - Math.pow(1 - v, 3)
+  const easeInOut = (v) => (v < 0.5 ? 2 * v * v : 1 - Math.pow(-2 * v + 2, 2) / 2)
+  // p = 墨迹进度 0..1（在 REVEAL_AT..REVEAL_AT+IN 之间）
+  const inkP = (t) => clamp01(IN > 0 ? (t - REVEAL_AT) / IN : 1)
+  const paintInk = (t) => {
+    const p = inkP(t)
+    ctx.clearRect(0, 0, canvas.width, canvas.height)
+    const layerAlpha = 1 - clamp01((p - 0.86) / 0.12)
+    if (layerAlpha === 0 || p <= 0) return
+    workCtx.filter = 'none'; workCtx.clearRect(0, 0, work.width, work.height)
+    workCtx.filter = 'blur(' + blurLow + 'px)'; workCtx.fillStyle = inkColor
+    let drew = false
+    for (const row of blobRows) {
+      const grow = easeOutCubic(clamp01((p - row.birth) / 0.34))
+      const die = easeInOut(clamp01((p - row.die) / (0.97 - row.die)))
+      const r = (row.size / 2) * grow * (1 - die)
+      if (r <= 0.01) continue
+      const reach = row.spread * grow * (1 - die)
+      const wob = Math.sin(p * Math.PI * 2 * row.wobbleFreq + row.wobblePhase) * row.wobbleAmp * grow * (1 - die)
+      const x = cx + row.dirX * reach + wob * row.dirY
+      const y = cy + row.dirY * reach - wob * row.dirX
+      workCtx.beginPath(); workCtx.arc(x / LOW, y / LOW, r / LOW, 0, Math.PI * 2); workCtx.fill(); drew = true
+    }
+    workCtx.filter = 'none'
+    if (!drew) return
+    const image = workCtx.getImageData(0, 0, work.width, work.height)
+    const data = image.data
+    for (let j = 3; j < data.length; j += 4) { const a = (data[j] / 255) * 22 - 9; data[j] = a <= 0 ? 0 : a >= 1 ? 255 : Math.round(a * 255) }
+    workCtx.putImageData(image, 0, 0)
+    ctx.globalAlpha = layerAlpha
+    ctx.drawImage(work, 0, 0, canvas.width, canvas.height)
+    ctx.globalAlpha = 1
+  }
+  // A 在墨迹铺满时（p≈0.5）交给 B：B 一直在底层，A 在其上，墨迹峰值时把 A 抹掉露出 B
+  gsap.set('#panelA', { autoAlpha: 1 })
+  gsap.set('#panelB .content', { y: '1.4vh', opacity: 0.001 })
+  const tl = gsap.timeline({ paused: true })
+  tl.to({}, { duration: D, ease: 'none' }, 0)
+  // 墨迹最浓时（约 p=0.55）A 淡出、B 内容浮现
+  const swapAt = REVEAL_AT + IN * 0.5
+  tl.to('#panelA', { autoAlpha: 0, duration: IN * 0.22, ease: 'power1.inOut' }, swapAt - IN * 0.08)
+  tl.to('#panelB .content', { y: 0, opacity: 1, duration: IN * 0.34, ease: 'power2.out' }, swapAt)
+  // 停留期 B 内容极缓上浮，保持到结尾有微动
+  if (HOLD > 0.3) tl.to('#panelB .content', { y: '-0.8vh', duration: Math.max(0.3, HOLD - 0.1), ease: 'sine.inOut' }, REVEAL_AT + IN)
+  if (exit !== 'none') {
+    tl.to('#stage', { opacity: 0, duration: OUT, ease: 'power2.in' }, OUT_START)
+    if (exit === 'up') tl.to('#stage', { y: '-6vh', duration: OUT, ease: 'power2.in' }, OUT_START)
+  }
+  paintInk(0)
+  MG.onFrame((t) => paintInk(t))
+  MG.add(tl)
+</script>

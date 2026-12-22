@@ -1,0 +1,112 @@
+{
+  "$schema": "../../schema/plugin.schema.json",
+  "id": "com.example.bold-pop-style",
+  "name": "口播字幕风格示例",
+  "version": "0.1.0",
+  "apiVersion": 1,
+  "description": "示例插件：用一份技能 + 两种剪辑风格 + 一个编排命令，给口播套字幕风格",
+  "author": {
+    "name": "示例作者"
+  },
+  "license": "MIT",
+  "main": "main.js",
+  "permissions": [
+    "project.read",
+    "tools.edit"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "id": "apply-look",
+        "title": "套用口播字幕风格",
+        "summary": "给当前时间线的口播落字幕、套上选定的字幕风格、自动强调关键词",
+        "params": {
+          "type": "object",
+          "properties": {
+            "look": {
+              "type": "string",
+              "enum": [
+                "bold-pop",
+                "calm-card",
+                "key-cards"
+              ],
+              "description": "风格：bold-pop 大字弹跳 / calm-card 白底卡片 / key-cards 重点卡片",
+              "default": "bold-pop"
+            },
+            "cardCount": {
+              "type": "integer",
+              "description": "重点卡片：最多弹几张关键词卡片",
+              "minimum": 1,
+              "maximum": 8,
+              "default": 3
+            },
+            "cardLabel": {
+              "type": "string",
+              "description": "重点卡片：卡片上方的小标签",
+              "maxLength": 8,
+              "default": "划重点"
+            },
+            "clipId": {
+              "type": "string",
+              "description": "口播片段 id，不传就用时间线上最长的有声片段",
+              "maxLength": 80
+            },
+            "accentColor": {
+              "type": "string",
+              "description": "关键词强调色，例如 #FF4D4F",
+              "maxLength": 9
+            },
+            "keywordRatio": {
+              "type": "number",
+              "description": "最多强调多少比例的字幕",
+              "minimum": 0.1,
+              "maximum": 0.6,
+              "default": 0.3
+            },
+            "dryRun": {
+              "type": "boolean",
+              "description": "true = 只返回会做什么，不改工程",
+              "default": false
+            }
+          }
+        }
+      }
+    ],
+    "content": {
+      "skills": "skills",
+      "docs": "docs"
+    },
+    "styles": [
+      {
+        "id": "bold-pop",
+        "name": "大字弹跳",
+        "description": "黄字黑边的大字幕逐句弹出，关键词放大变色",
+        "skill": "subtitle-looks",
+        "command": "apply-look",
+        "recipe": "styles/bold-pop.md",
+        "preview": "styles/bold-pop.webm",
+        "poster": "styles/bold-pop.jpg"
+      },
+      {
+        "id": "calm-card",
+        "name": "白底卡片",
+        "description": "白底卡片字幕柔和淡入，关键词加下划线",
+        "skill": "subtitle-looks",
+        "command": "apply-look",
+        "recipe": "styles/calm-card.md",
+        "preview": "styles/calm-card.webm",
+        "poster": "styles/calm-card.jpg"
+      },
+      {
+        "id": "key-cards",
+        "name": "重点卡片",
+        "description": "大字弹跳字幕，再把几个关键词做成白底卡片弹出来",
+        "skill": "subtitle-looks",
+        "command": "apply-look",
+        "recipe": "styles/key-cards.md",
+        "preview": "styles/key-cards.webm",
+        "poster": "styles/key-cards.jpg"
+      }
+    ]
+  }
+}

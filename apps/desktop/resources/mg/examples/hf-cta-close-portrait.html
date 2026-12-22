@@ -1,0 +1,95 @@
+<!--
+  改编自 HyperFrames（Apache-2.0，HeyGen）registry/components/cta-close/cta-close.html（+ demo 暗场），
+  已修改：改成 MG 场景片段（本地 GSAP、MG.add、MG.params 代替 data-composition-variables），中文默认文案与中文字体，
+  cq 单位改 vw / vh / vmin，accent 改成 hex 参数，中文按空格/「|」分词逐词落定、字号按字数自适配；加暗场径向光 + 细颗粒；原版停留完全静止会被判过早静止——改成极缓背景光呼吸 + 按钮轻微呼吸维持画面到尾（主行仍不动）；保留原版逐词落定 + 按钮单次回弹弹出 + exit。
+  模板：行动号召收尾（1080×1920 竖屏版，和 hf-cta-close 是同一份代码、改动两边同步，3.5 秒）
+  样子：暗场里一句行动文案逐词落定到画面中上部，下方一个强调色胶囊按钮带一次回弹弹出；停留时按钮与背景光轻呼吸（exit 可选淡出/上移）
+  参数：actionLine 行动文案（空格或「|」分词）/ buttonLabel 按钮文字 / accent 按钮强调色 / bg 背景色 / exit none|fade|up 出场
+-->
+<style>
+  :root {
+    --bg: #0b0c0e;
+    --fg: #f8fafc;
+    --surface: #14171c;
+    --accent: #71f5a7;
+    --sans: "Noto Sans SC", "Microsoft YaHei", "PingFang SC", sans-serif;
+  }
+  body { background: var(--bg); }
+  #stage { position: absolute; inset: 0; overflow: hidden; background: var(--bg); font-family: var(--sans); color: var(--fg); }
+  #glow { position: absolute; inset: -10%; background: radial-gradient(ellipse at 50% 44%, color-mix(in srgb, var(--surface) 82%, var(--accent)) 0%, var(--bg) 68%); }
+  .cc-clip { position: absolute; inset: 0; display: grid; place-items: center; overflow: hidden; }
+  .cc-lockup { display: flex; flex-direction: column; align-items: center; gap: 7vh; max-width: 96vw; text-align: center; }
+  .cc-action { margin: 0; color: var(--fg); font-size: var(--cc-action-size, min(10.4vw, 30vh)); font-weight: 900; line-height: 1.08; letter-spacing: 0.01em; white-space: nowrap; }
+  .cc-w { display: inline-block; will-change: transform, opacity; }
+  .cc-button { margin: 0; padding: 2.9vh 5vw; overflow: hidden; border: 0; border-radius: 999px; background: var(--accent); color: var(--bg);
+    font-size: var(--cc-button-size, min(3.4vw, 6vh)); font-weight: 800; line-height: 1; letter-spacing: 0.02em; white-space: nowrap;
+    box-shadow: 0 1.6vh 4vh color-mix(in srgb, var(--accent) 30%, transparent); transform-origin: 50% 50%; will-change: transform, opacity; }
+  #grain { position: absolute; inset: 0; opacity: .05; mix-blend-mode: overlay; pointer-events: none; }
+</style>
+<div id="stage">
+  <div id="glow"></div>
+  <div class="cc-clip">
+    <div class="cc-lockup" id="lockup">
+      <h2 class="cc-action" id="action"></h2>
+      <button class="cc-button" id="button" type="button" tabindex="-1"></button>
+    </div>
+  </div>
+  <svg id="grain" width="100%" height="100%">
+    <filter id="gn"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" seed="4" /><feColorMatrix type="saturate" values="0" /></filter>
+    <rect width="100%" height="100%" filter="url(#gn)" />
+  </svg>
+</div>
+<script src="kb-mg://lib/gsap/dist/gsap.min.js"></script>
+<script>
+  const P = MG.params
+  const { width: W, height: H, duration: D } = MG.config
+  const $ = (s) => document.querySelector(s)
+  const css = document.documentElement.style
+  if (P.accent) css.setProperty('--accent', P.accent)
+  if (P.bg) css.setProperty('--bg', P.bg)
+  const actionText = (P.actionLine == null ? '现在就开始' : String(P.actionLine).trim().replace(/\s+/g, ' '))
+  const buttonText = (P.buttonLabel == null ? '立即体验' : String(P.buttonLabel).trim().replace(/\s+/g, ' '))
+  const exit = P.exit === 'fade' || P.exit === 'up' ? P.exit : 'none'
+  const action = $('#action'), button = $('#button'), lockup = $('#lockup')
+  action.setAttribute('aria-label', actionText)
+  // 逐词落定：中文按空格/「|」切；无分隔则每字一词
+  let words = /[|\s]/.test(actionText) ? actionText.split(/\s*\|\s*|\s+/).filter((x) => x.length) : Array.from(actionText)
+  if (words.length === 0) words = [actionText]
+  const useSpace = /[|\s]/.test(actionText)
+  words.forEach((word, i) => {
+    if (i > 0 && useSpace) action.appendChild(document.createTextNode(' '))
+    const span = document.createElement('span')
+    span.className = 'cc-w'
+    span.setAttribute('aria-hidden', 'true')
+    span.textContent = word
+    action.appendChild(span)
+  })
+  const wordEls = action.querySelectorAll('.cc-w')
+  button.textContent = buttonText
+  // 字号按字数自适配（中文每字约一个 em）
+  const actionChars = Math.max(1, Array.from(actionText.replace(/\s|\|/g, '')).length)
+  const actionSize = Math.min(13, 72 / (actionChars * 0.92))
+  const buttonChars = Math.max(1, Array.from(buttonText).length)
+  const buttonSize = Math.min(3.6, 26 / (buttonChars * 0.92))
+  const aCap = H > W ? 16 : 26, bCap = H > W ? 4.4 : 6
+  css.setProperty('--cc-action-size', `min(${actionSize.toFixed(2)}vw, ${aCap}vh)`)
+  css.setProperty('--cc-button-size', `min(${buttonSize.toFixed(2)}vw, ${bCap}vh)`)
+  const IN_BASE = 1.32, OUT_BASE = exit === 'none' ? 0 : 0.45
+  const es = Math.min(1, D / (IN_BASE + OUT_BASE))
+  const WORDS_AT = 0.06 * es, WORD_DURATION = 0.62 * es, WORD_STAGGER = 0.1 * es, BUTTON_AT = 0.72 * es, BUTTON_DURATION = 0.6 * es, BUTTON_FADE = 0.22 * es
+  const OUT = OUT_BASE * es, OUT_START = D - OUT
+  const tl = gsap.timeline({ paused: true })
+  // 行动文案逐词落定
+  tl.fromTo(wordEls, { opacity: 0, y: '8vh' }, { opacity: 1, y: 0, duration: WORD_DURATION, ease: 'power3.out', stagger: WORD_STAGGER }, WORDS_AT)
+  // 胶囊按钮单次回弹弹出
+  tl.fromTo(button, { scale: 0.85, y: '3vh' }, { scale: 1, y: 0, duration: BUTTON_DURATION, ease: 'back.out(1.5)' }, BUTTON_AT)
+  tl.fromTo(button, { opacity: 0 }, { opacity: 1, duration: BUTTON_FADE, ease: 'power2.out' }, BUTTON_AT)
+  // 停留：按钮轻呼吸 + 背景光缓呼吸维持画面到尾（收尾前 0.2s 静止）
+  const holdStart = BUTTON_AT + BUTTON_DURATION
+  const breatheEnd = Math.max(holdStart, OUT_START - 0.2)
+  if (breatheEnd > holdStart) tl.to(button, { scale: 1.03, duration: (breatheEnd - holdStart) / 2, ease: 'sine.inOut', yoyo: true, repeat: 1 }, holdStart)
+  tl.fromTo('#glow', { scale: 1, opacity: 0.9 }, { scale: 1.08, opacity: 1, duration: D, ease: 'sine.inOut' }, 0)
+  if (exit === 'fade') tl.to(lockup, { opacity: 0, duration: OUT, ease: 'power2.in' }, OUT_START)
+  else if (exit === 'up') tl.to(lockup, { opacity: 0, y: '-5vh', duration: OUT, ease: 'power2.in' }, OUT_START)
+  MG.add(tl)
+</script>

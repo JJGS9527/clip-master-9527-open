@@ -1,0 +1,56 @@
+<!--
+  示例：人物关系图 · 力导向布局 + 逐个出场 + 聚焦一个人（1920×1080，8 秒）
+  技法：MGKit.diagram.network（d3-force 自动排布，结果确定：同样的数据永远同一张图）；
+        reveal：从关系最多的人开始，沿关系一个个弹出、连线画过去、关系标签淡入；按 group 分阵营上色；
+        连线可虚线（敌对 / 疏远）；focus：突出一个人和他直接相关的人，其余变淡；右侧阵营图例
+        节点可以用头像：nodes 里给 image: MG.asset('名字')（write_mg_scene 的 assets 里声明）
+  数据：MG.params = { title, nodes: [{ id, label, group, note, size }], links: [{ source, target, label, dashed }], focus: id, groups: [名称…] }
+-->
+<style>
+  body { background: radial-gradient(110% 90% at 40% 50%, #1a1f2e, #0a0c12 70%); color: #eef1f6; font-family: "Noto Sans SC", "Microsoft YaHei", sans-serif }
+  #s { position: absolute; left: 0; top: 0 }
+  .title { position: absolute; left: 90px; top: 70px; font: 900 64px "Noto Serif SC", "SimSun", serif; letter-spacing: .08em }
+  .legend { position: absolute; left: 96px; bottom: 90px; display: flex; flex-direction: column; gap: 14px; font-size: 30px }
+  .legend div { display: flex; align-items: center; gap: 12px }
+  .legend i { width: 22px; height: 22px; border-radius: 50%; display: block }
+</style>
+<svg id="s" width="1920" height="1080"></svg>
+<div class="title" id="title"></div>
+<div class="legend" id="legend"></div>
+
+<script src="kb-mg://lib/gsap/dist/gsap.min.js"></script>
+<script src="kb-mg://lib/d3/dist/d3.min.js"></script>
+<script src="kb-mg://lib/mg/kit/diagram.js"></script>
+<script>
+  const P = MG.params
+  const Dg = MGKit.diagram
+  const $ = (s) => document.querySelector(s)
+  const nodes = P.nodes || [
+    { id: 'lb', label: '刘备', group: 0, note: '蜀汉昭烈帝', size: 1.3 },
+    { id: 'gy', label: '关羽', group: 0 },
+    { id: 'zf', label: '张飞', group: 0 },
+    { id: 'zgl', label: '诸葛亮', group: 0, note: '丞相' },
+    { id: 'cc', label: '曹操', group: 1, note: '魏武帝', size: 1.2 },
+    { id: 'sq', label: '孙权', group: 2, note: '吴大帝', size: 1.2 },
+    { id: 'zy', label: '周瑜', group: 2 },
+    { id: 'lx', label: '吕布', group: 3 }
+  ]
+  const links = P.links || [
+    { source: 'lb', target: 'gy', label: '结义' }, { source: 'lb', target: 'zf', label: '结义' }, { source: 'gy', target: 'zf', label: '结义' },
+    { source: 'lb', target: 'zgl', label: '三顾茅庐' }, { source: 'lb', target: 'sq', label: '孙刘联盟' }, { source: 'sq', target: 'zy', label: '君臣' },
+    { source: 'cc', target: 'lb', label: '对手', dashed: true }, { source: 'cc', target: 'sq', label: '赤壁之战', dashed: true }, { source: 'cc', target: 'lx', label: '白门楼', dashed: true },
+    { source: 'lx', target: 'lb', label: '辕门射戟' }
+  ]
+  const groups = P.groups || ['蜀', '魏', '吴', '群雄']
+  $('#title').textContent = P.title || '三国人物关系'
+  const tl = gsap.timeline({ paused: true, defaults: { ease: 'power3.out' } })
+  tl.from('.title', { opacity: 0, y: 24, duration: 0.7 }, 0.1)
+  const net = Dg.network('#s', { nodes, links, box: [420, 70, 1440, 960], fontSize: 30, radius: 52, distance: 260, theme: 'dark' })
+  // 图例：和节点同一套配色
+  const pal = Dg.themes.dark.palette
+  $('#legend').innerHTML = groups.map((g, i) => `<div><i style="background:${pal[i % pal.length]}"></i>${g}</div>`).join('')
+  tl.from('#legend div', { opacity: 0, x: -20, duration: 0.4, stagger: 0.1 }, 0.6)
+  const end = net.reveal(tl, { at: 0.5, step: 0.22 })
+  net.focus(tl, P.focus || 'zgl', { at: Math.max(end + 0.6, 5.6), duration: 0.5 })
+  MG.add(tl)
+</script>

@@ -1,0 +1,78 @@
+/** Offline conformance tests against exactly the same reader as the desktop IPC. */
+const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const path = require('node:path')
+const { execFileSync } = require('node:child_process')
+const { zipSync, unzipSync } = require('fflate')
+const { buildSync } = require('esbuild')
+const root = path.join(__dirname,'../..')
+const sdk = path.join(root,'docs/GSmotion-1.0')
+const temp = path.join(root,'../临时文件/GSmotion-1.0')
+fs.mkdirSync(temp, { recursive: true })
+const output = fs.mkdtempSync(path.join(temp, 'spec-'))
+const reader = path.join(output,'reader.cjs')
+buildSync({ entryPoints:[path.join(root, 'apps/desktop/src/main/gsArchive.ts')], outfile:reader, bundle:true, platform:'node', target:'node22' })
+const {decodeGsArchive} = require(reader)
+const cli=(...args)=>execFileSync(process.execPath,[path.join(sdk,'gsmotion.cjs'), ...args], {windowsHide:true})
+const read = f => fs.readFileSync(f)
+const file = name => path.join(output,name+'.GSmotion')
+const results = []
+function test(label, fn) { fn(); results.push(label) }
+const md = fs.readFileSync(path.join(sdk,'GSmotion 1.0 风格包开发规范.md'),'utf8').replace(/\r/g,'')
+const examples = Array.from(md.matchAll(/\x60{3}json\n([\s\S]*?)\n\x60{3}/g), m=>JSON.parse(m[1]))
+const names=['manifest.json','Design/theme.json','AI/rules.json','Scenes/scenes.json']
+const base=Object.fromEntries(names.map((n,i)=>[n,examples[i]]))
+test('inline JSON equals shipped Minimal',()=>{
+  for (const name of names) assert.deepEqual(base[name],JSON.parse(read(path.join(sdk,'Minimal',name))))
+  assert.equal(md.match(/\x60{3}python\n([\s\S]*?)\n\x60{3}/)[1].trim(),read(path.join(sdk,'pack.py')).toString().trim().replace(/\r/g,''))
+})
+test('portable CLI deterministic rebuild and four JSON schemas',()=>{
+  const Ajv = require('ajv/dist/2020')
+  const validate=names.map((name,i)=>new Ajv({strict:false}).compile(JSON.parse(read(path.join(sdk,'schema',['manifest','theme','rules','scenes'][i]+'.schema.json')))))
+  for(const folder of ['Minimal','未来科技']) {
+    cli('pack',path.join(sdk,folder),file(folder))
+    const data=read(file(folder))
+    assert.ok(JSON.parse(cli('check',file(folder))).ok)
+    if(folder==='未来科技')assert.deepEqual(data,read(path.join(sdk,folder+'.GSmotion')))
+    const archive=unzipSync(data)
+    for(const [i,n] of names.entries()) assert.ok(validate[i](JSON.parse(Buffer.from(archive[n]).toString())),JSON.stringify(validate[i].errors))
+  }
+})
+const jsonZip=(obj,level=6)=>Buffer.from(zipSync(Object.fromEntries(Object.entries(obj).map(([k,v])=>[k,Buffer.from(JSON.stringify(v))])),{level}))
+for(const level of [0,6])test('ZIP level '+level,()=>assert.equal(decodeGsArchive(jsonZip(base,level)).manifest.id,base[names[0]].id))
+function invalid(label,mutate) {
+  test(label,()=>{
+    const v=structuredClone(base)
+    mutate(v[names[0]],v[names[1]],v[names[2]],v[names[3]],v)
+    assert.throws(()=>decodeGsArchive(jsonZip(v)))
+  })
+}
+invalid('missing entry',(_m,_t,_r,_s,v)=>delete v[names[1]])
+invalid('nested manifest',(_m,_t,_r,_s,v)=>{v['demo/manifest.json']=v[names[0]];delete v[names[0]]})
+invalid('directory traversal',(_m,_t,_r,_s,v)=>v['../file']=true)
+invalid('unlisted executable',(_m,_t,_r,_s,v)=>v['main.js']='')
+invalid('version',m=>m.formatVersion='1.1.0')
+invalid('undeclared field',m=>m.runtime=true)
+invalid('preview pair',m=>m.preview={cover:'Preview/cover.jpg',video:'Preview/demo.webm'})
+invalid('duplicate ratios',m=>m.aspectRatios.push('16:9'))
+invalid('invalid id',m=>m.id='example')
+invalid('permission',m=>m.permissions=['net'])
+invalid('palette',(_m,t)=>t.accent='blue')
+invalid('range',(_m,t)=>t.captions.scale=2)
+invalid('reference',(_m,_t,r)=>r.rules[0].scene='bad')
+invalid('missing keywords',(_m,_t,r)=>delete r.rules[2].keywords)
+invalid('duration',(_m,_t,r)=>r.rules[1].duration=0.2)
+invalid('duplicate rule',(_m,_t,r)=>r.rules.push(r.rules[0]))
+invalid('duplicate layer',(_m,_t,_r,s)=>s[0].layers.push(s[0].layers[0]))
+invalid('animation',(_m,_t,_r,s)=>s[0].layers[0].enter.preset='typewriter')
+invalid('timing',(_m,_t,_r,s)=>s[0].layers[0].enter.at=0.99)
+invalid('token',(_m,_t,_r,s)=>s[0].layers[3].text='{{path}}')
+invalid('channel',(_m,_t,_r,s)=>s[0].sounds=[{at:0,sfx:'fake',gain:-10}])
+const valid=jsonZip(base,0)
+for (const [name, at] of [['CRC',valid.indexOf(Buffer.from('Example Studio'))],['header',30],['encryption flag',6],['EOCD',valid.length-22]]) {
+  test(name,()=>{assert.ok(at>=0);const bad=Buffer.from(valid);bad[at]^=1;assert.throws(()=>decodeGsArchive(bad))})
+}
+test('truncated',()=>assert.throws(()=>decodeGsArchive(valid.subarray(0,-3))))
+const receipt={passed:results.length,results}
+fs.writeFileSync(path.join(temp,'conformance.json'),JSON.stringify(receipt,null,2))
+console.log(receipt)

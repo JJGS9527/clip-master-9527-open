@@ -1,0 +1,23 @@
+<!doctype html>
+<!--
+  改编自 mg-styles-15（MIT，Copyright (c) 2026 Vincentwei1021）demos/09-bauhaus：几何构成 / 包豪斯 · 二十拍构成 KONSTRUKTION。
+  已修改：资源路径换成本地库（kb-mg://lib/mg/styles/bauhaus/）、去掉 importmap、内联脚本挪到同目录 inline-*.js、
+         字体换成随程序分发的 OFL / Apache 字体（HarmonyOS Sans / 阿里巴巴普惠体 / 阿里妈妈数黑体 / 资源圆体 → 思源黑体），主要文字改成参数。
+  模板：几何构成 / 包豪斯（1920×1080，10 秒，原片 30 fps）。每一帧都是原片的 renderAt(t)：排版、节奏、镜头、声音都是调好的成品，只换文字。
+  样子：米色纸上的包豪斯海报按 120 BPM 一拍一拍构成：红圆、黄三角、蓝方、黑条依次砸进网格，整组旋转，竖排 BAUHAUS 逐字印出，卡片瀑布翻面再翻回，最后套印锁版
+  改不了：构成图形、FORM · FARBE · FUNKTION 和竖排的「形式 色彩 功能」
+  参数：wordmark 竖排大字（正好 7 个英文大写字母） / footer 底边小字（别太长，要在中线左边结束，最多 64 个字） / header 右上角小字（最多 48 个字） / audio 原片声音：true 要（默认）/ false 不要 / 数字 = 音量 dB（如 -10，垫在旁白下面）
+  桥接：kb-mg://lib/mg/styles/_shared/bridge.js 把 window.renderAt(t) 接到 MG 运行时（MG.onRender + MG.delay），window.__ready 当准备完成。
+-->
+<html><head>
+<script src="kb-mg://lib/mg/styles/_shared/bridge.js" data-style="bauhaus" data-size="1920x1080" data-seconds="10"></script><meta charset="utf-8">
+<title>09-bauhaus — KONSTRUKTION</title>
+<link rel="stylesheet" href="kb-mg://lib/mg/styles/bauhaus/fonts.css">
+<style>
+  html,body{margin:0;padding:0;background:#F1E9DA;overflow:hidden;width:1920px;height:1080px}
+  #out{position:absolute;left:0;top:0;width:1920px;height:1080px;display:block}
+</style>
+</head><body>
+<canvas id="out" width="1920" height="1080"></canvas>
+<script type="module" src="kb-mg://lib/mg/styles/bauhaus/film.js"></script>
+</body></html>

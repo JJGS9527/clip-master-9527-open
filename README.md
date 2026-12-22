@@ -1,0 +1,163 @@
+<div align="center">
+  <img src="docs/media/icon.png" width="88" height="88" alt="剪辑高手9527 应用图标">
+  <h1>剪辑高手9527 · 开源版</h1>
+  <p><b>ClipMaster9527 Open</b>　/　Windows x64　·　v0.1.3　·　GPL-3.0-only</p>
+  <p>多轨视频剪辑　·　声音设计　·　动画与三维合成　·　AI 协作</p>
+  <p>
+    <a href="https://jjgs9527.github.io/clip-master-9527-open/"><b>▶ 播放新版介绍片</b></a>　·　
+    <a href="#start">运行示例</a>　·　
+    <a href="docs/guide.md">窗口指南</a>　·　
+    <a href="https://jjgs9527.github.io/clip-master-9527-open/catalog.html">功能与参数目录</a>　·　
+    <a href="docs/technical.md">开发文档</a>
+  </p>
+</div>
+
+[![打开带章节的介绍片。预览包含多轨时间线、曲线、人像效果和 3D 摄像机。](docs/media/preview.gif)](https://jjgs9527.github.io/clip-master-9527-open/)
+
+<div align="center">
+  <b>《潮汐与星河》</b>　·　02:34　·　1080p　·　中文解说<br>
+  <a href="https://raw.githubusercontent.com/JJGS9527/clip-master-9527-open/main/docs/media/tour.mp4">直接播放或保存 MP4</a>　·　
+  <a href="docs/media/tour.zh-CN.srt">SRT 字幕</a>　·　
+  <a href="docs/media/tour.zh-CN.vtt">WebVTT 字幕</a>　·　
+  <a href="docs/media/SOURCES.md">素材来源与署名</a>
+</div>
+
+**剪辑高手9527** 是一款可在 Windows 上运行的桌面视频编辑器。你可以给旅行短片按音乐卡点，为教程录制屏幕和旁白，把一篇文章做成动态图解，或把人物、字幕和镜头装进可继续修改的三维场景。手工剪辑、内置对话与外部 MCP 工具操作同一份工程。
+
+开源版无需卡密，保留 **53 项通用技能**，不含剪辑师系列技能。仓库发布源码、构建脚本和三个示例模板。视频读写需要 FFmpeg，模型、云服务、宿主程序和大型素材库按功能另配。[先确认本机需要哪些组件](docs/setup.md)。
+
+### 选一章看实机操作
+
+| 时间 | 跟着视频看 | 动手试 |
+|---|---|---|
+| [00:00](https://jjgs9527.github.io/clip-master-9527-open/?t=0) | 海岸、暮色和星空如何连成一段旅行 | [三个可编辑示例](examples/README.md) |
+| [00:13](https://jjgs9527.github.io/clip-master-9527-open/?t=13.083) | 找到浪花翻白的瞬间，设出入点，排画面、旁白和音乐 | [项目](docs/guide.md#assets) · [源预览](docs/guide.md#source) · [时间轴](docs/guide.md#timeline) |
+| [00:35](https://jjgs9527.github.io/clip-master-9527-open/?t=35.417) | 让片名先快后慢地落稳，看暗部和高光 | [关键帧曲线](docs/guide.md#keyframecurve) · [示波器](docs/guide.md#scope) |
+| [00:51](https://jjgs9527.github.io/clip-master-9527-open/?t=50.75) | 一句配音如何变成分词时间和两段字幕 | [听样音](examples/line.wav) · [转写结果](docs/media/words.json) · [声音指南](docs/reference/voice.md) |
+| [01:19](https://jjgs9527.github.io/clip-master-9527-open/?t=78.583) | 虚构数字人的美颜、彩妆与五官变形 | [拖动对比](https://jjgs9527.github.io/clip-master-9527-open/#face) · [参数表](docs/reference/face.md) |
+| [01:37](https://jjgs9527.github.io/clip-master-9527-open/?t=96.625) | 动效设计、逐帧手绘、三维摄像机推近 | [动效设计](docs/guide.md#motiondesign) · [实验工作区](docs/experiments.md) |
+| [01:55](https://jjgs9527.github.io/clip-master-9527-open/?t=115.167) | 内置对话与外部工具如何读取和编辑当前工程 | [通用技能](docs/skills.md) · [MCP 工具](docs/reference/mcp.md) |
+| [02:08](https://jjgs9527.github.io/clip-master-9527-open/?t=127.875) | 检查成片，保存可重新打开的时间线 | [导出与核验](docs/guide.md#export) · [工程格式](docs/technical.md) |
+| [02:27](https://jjgs9527.github.io/clip-master-9527-open/?t=147.25) | 影像、音乐、合成声音与制作署名 | [来源说明](docs/media/SOURCES.md) · [下载记录和 SHA-256](docs/media/sources.csv) |
+
+<a id="start"></a>
+
+## 先打开一个能改的工程
+
+使用 **Windows x64、Git、Node.js 24 和 .NET Framework 的 C# 编译器**。在能写入的目录里运行下列 PowerShell 命令。`setup:ffmpeg` 会下载并核对 Windows 版 FFmpeg 和 FFprobe。
+
+```powershell
+git clone https://github.com/JJGS9527/clip-master-9527-open.git ClipMasterOpen/source
+Set-Location ClipMasterOpen/source
+npm ci
+npm run setup:ffmpeg
+npm run build
+npm run demo
+npm start
+```
+
+按 `Ctrl+O` 打开终端打印的 `人像实验室.jjgs9527`。拖到 **3.5 秒**，选中人像上方的美颜片段，调低磨皮并切换效果可见性。拖到 **8.5 秒**，看看眼睛和嘴部的比例。修改后另存一份，再打开对比。
+
+- [安装、更新和排错](docs/setup.md)　已有 FFmpeg、需要离线安装、配置模型或开发调试时从这里开始。
+- [重建片中的风景工程](examples/README.md)　从原作者处下载四段视频和音乐，生成《潮汐与星河》和《海岸推镜》。
+- [查看当前版的验证范围](docs/validation.md)　哪些流程已实机走通，哪些只核对了入口和参数。
+
+## 从窗口找到功能
+
+[![《潮汐与星河》实机工作区。左侧是项目素材，中间是节目预览，右侧是示波器，下方是多轨时间轴。](docs/media/editor.webp)](https://jjgs9527.github.io/clip-master-9527-open/#windows)
+
+[窗口指南](docs/guide.md)按 **21 个可停靠面板** 逐个说明入口、操作和检查方法，另列开始页、设置、录音、导出等独立窗口。可在「视图」里调整布局。下表的面板名可以直接点开。
+
+| 想完成的事 | 用到的面板 | 可以怎样做 |
+|---|---|---|
+| 找镜头、做选段 | [项目](docs/guide.md#assets) · [外部资产](docs/guide.md#externalassets) · [源预览](docs/guide.md#source) | 导入文件夹，组织素材和多条时间线，查看单个原片，标记入点与出点。 |
+| 排画面与声音 | [时间轴](docs/guide.md#timeline) · [节目预览](docs/guide.md#preview) · [属性](docs/guide.md#inspector) | 锁轨、吸附、分割、修剪、定格、分离音频、建立复合片段，逐帧检查叠放和声画同步。 |
+| 让镜头和文字运动 | [关键帧](docs/guide.md#keyframes) · [关键帧曲线](docs/guide.md#keyframecurve) · [示波器](docs/guide.md#scope) | 定义起止状态和缓动，通过波形、直方图等观察色彩和亮度变化。 |
+| 做包装和画面处理 | [动效](docs/guide.md#motion) · [视频效果](docs/guide.md#effects) · [贴纸动画](docs/guide.md#stickers) | 放标题、图表与贴纸，调色、抠像、遮罩、跟踪、美颜或变脸，在画面交界处加转场。 |
+| 设计自己的动画 | [动效设计](docs/guide.md#motiondesign) · [手绘动画](docs/guide.md#handanim) | 编辑动效文档并预览，或按图层与帧绘制动作，做成可复用的时间线片段。 |
+| 做声音和字幕 | [音效](docs/guide.md#sfx) · [字幕](docs/guide.md#subtitles) · [TTS](docs/guide.md#tts) · [AI 音乐](docs/guide.md#music) | 试听、录旁白、合成声音、从转写分句、强调关键词、调音量和节拍，也能处理钢琴卷帘与 MIDI。 |
+| 组织创作与交付 | [对话](docs/guide.md#chat) · [AI 画布](docs/guide.md#canvas) · [封面](docs/guide.md#cover) | 在对话里调用工具，用节点组织参考图片和生成任务，选择封面并管理图层，最后核对导出。 |
+
+### 一句解说的三种用法
+
+> 当最后一朵浪花落下，星星就亮了。
+
+[![声音工作台与时间线](docs/media/tts.webp)](docs/reference/voice.md)
+
+1. **把文字变成旁白**　在 TTS 里选语言、引擎、音色和模型。按模型调语速、情绪或描述。支持参考音频的模型可以使用本人或明确获授权的录音。介绍片中的[这句样音](examples/line.wav)由本次下载的 Kokoro 和 sherpa-onnx 离线生成，可直接导入。
+2. **把人声变成字幕和切点**　对音频执行转写，从词级时间定位停顿、重说和字幕边界。例句实测得到 [14 个带时间的字](docs/media/words.json)。回听“落下”的读音，再把“星星”对齐画面变化。转写、合成和对口型分别配置。
+3. **把声音交给角色**　在人脸片段上叠加实时口型，选择人声或手动控制。先检查开口时机，再调嘴宽、下颌和融合区域。高阶口型模式需要相应模型、缓存或宿主。
+
+[声音工作台](docs/reference/voice.md)列出本地 audio.cpp 的 **33 个模型配置**、六个已接入的云端服务及其音色和接入条件。智谱 GLM 和混元的**云端 TTS** 是预留入口。模型登记不代表已经安装，本地 GLM-TTS 模型与云端接口分开。另见 [TTS 目录](https://jjgs9527.github.io/clip-master-9527-open/catalog.html?kind=TTS) 和 [人脸与口型](docs/reference/face.md)。
+
+### 美颜、彩妆与趣味变脸
+
+[![虚构数字人的六帧预览。上排为原图、美颜、日常妆，下排为大眼大嘴、歪嘴、压扁。](docs/media/portrait.webp)](https://jjgs9527.github.io/clip-master-9527-open/#face)
+
+六帧取自同一张虚构数字人肖像的实机预览。打开[左右对比](https://jjgs9527.github.io/clip-master-9527-open/#face)，拖动分界线观察眼角、鼻翼、唇线与下巴。
+
+| 人脸分类 | 在属性面板试什么 |
+|---|---|
+| 两档美颜 | 磨皮、美白、红润、去黑眼圈、白牙、瘦脸、大眼，保留鼻翼和脸侧的明暗。 |
+| 七项彩妆 | 日常妆和口红、腮红、眼影、修容、高光、亮眼。先选颜色，再控制强度与覆盖区域。 |
+| 十九种趣味变脸 | 大眼大嘴、歪嘴、眉毛上挑、大小头、V 脸、哈哈镜等。通过五官与轮廓形变产生表情，不替换人物身份。 |
+| 一项实时口型 | 从声音驱动到可调的口腔合成。详见[七种模式与所需资源](docs/reference/face.md)。 |
+
+[展开全部 29 项的参数](https://jjgs9527.github.io/clip-master-9527-open/catalog.html?kind=视频效果&group=人脸)　·　[看每一项适合怎样调](docs/reference/face.md)
+
+### 从二维动效到三维镜头
+
+| [关键帧与曲线](docs/guide.md#keyframecurve) | [手绘帆船](docs/guide.md#handanim) |
+|---|---|
+| [![关键帧曲线编辑器](docs/media/curve.webp)](docs/media/curve.webp) | [![手绘动画画布](docs/media/hand.webp)](docs/media/hand.webp) |
+| 把片名推入画面，再调曲线让最后一段减速。 | 在独立图层画帆船，复制或重画相邻帧，再回到时间线。 |
+| **[3D 合成](docs/experiments.md)** | **[AI 画布](docs/guide.md#canvas)** |
+| [![三维场景中的海岸卡片和摄像机](docs/media/depth.webp)](docs/media/depth.webp) | [![参考图与生成节点](docs/media/canvas.webp)](docs/media/canvas.webp) |
+| 在空间中摆放画面层，移动摄像机，比较工作视口和成片取景。 | 用节点连接素材、提示与生成任务。截图仅演示节点组织，生成需配置服务。 |
+
+### 实验功能的入口和限制
+
+打开「设置 → 设置… → 实验功能」。当前版本定义 **17 项**，其中 **16 项可见**。开发环境和打包环境的默认值有区别。开关只控制入口与调用权限，外部软件、角色工程、模型和平台授权需各自准备。
+
+- **创作与辅助**　3D 合成、手绘动画、教程录屏、鼠标集群片头、水果助手、快捷工作流。
+- **角色和外部宿主**　Blender 方块人口播、MetaHuman 数字人主播、Blender 播客表情球、Blender 角色唱歌。AIR SUIT 动捕歌舞 MV 当前隐藏。
+- **直播与平台**　AI 剪辑直播、账号管理、自动发布、抖音参考视频下载、抖音助手、鼠标键盘操控。连接真实账号或允许桌面操作前先核对权限和目标窗口。
+
+[逐项看默认状态、依赖、使用步骤与关闭后的行为](docs/experiments.md)　·　[查看设置界面](docs/media/labs.webp)
+
+### 内置对话与 MCP
+
+可以先给助手一个只读任务。
+
+> 列出当前工程的时间线，找出含有“星星”的字幕，告诉我对应的画面和时间。先不要改动工程。
+
+核对结果后，再让它移动字幕或调整音乐。保存前可以重新抓取预览，手工纠正切点。外部客户端通过本机 MCP 连接，默认关闭，启用后按设置页完成鉴权。请保管好令牌，不要把真实密钥、录音或登录资料提交到仓库。
+
+- [53 项通用技能](docs/skills.md)涵盖字幕、节奏、图文、MG、专题、封面和交付自检。技能说明如何组织任务。
+- [281 项 MCP 工具快照](docs/reference/mcp.md)列出实际工具名、用途与必填参数，包含 15 项插件工具。启用的插件、实验开关和工具范围会改变可见列表。
+- [插件 SDK](packages/plugin-sdk/README.md)提供命令、样式、预览、权限与示例。[技术说明](docs/technical.md)给出工程、窗口、合成和导出的代码入口。
+
+## 翻查效果与参数
+
+[在线目录](https://jjgs9527.github.io/clip-master-9527-open/catalog.html)可按名称、内部 ID、描述和参数过滤。例如搜索 [`fx-chroma`](https://jjgs9527.github.io/clip-master-9527-open/catalog.html?q=fx-chroma) 查色度抠像，或输入 [`美颜 瘦脸`](https://jjgs9527.github.io/clip-master-9527-open/catalog.html?q=美颜%20瘦脸) 比较两档效果。每条记录可以展开检查默认值、范围、选项和显示条件。
+
+| 画面与文字 | 数量 | 工作区和工具 | 数量 |
+|---|---:|---|---:|
+| [动效](https://jjgs9527.github.io/clip-master-9527-open/catalog.html?kind=动效) | 3,315 | [可停靠面板](https://jjgs9527.github.io/clip-master-9527-open/catalog.html?kind=窗口) | 21 |
+| [视频效果](https://jjgs9527.github.io/clip-master-9527-open/catalog.html?kind=视频效果) | 3,225 | [快捷键命令](docs/reference/shortcuts.md) | 63 |
+| [贴纸](https://jjgs9527.github.io/clip-master-9527-open/catalog.html?kind=贴纸) | 1,032 | [通用技能](docs/skills.md) | 53 |
+| [转场](https://jjgs9527.github.io/clip-master-9527-open/catalog.html?kind=转场) | 357 | [MCP 工具](docs/reference/mcp.md) | 281 |
+| [字幕动画，含无动画](https://jjgs9527.github.io/clip-master-9527-open/catalog.html?kind=字幕动画) | 68 | [TTS 引擎和模型记录](docs/reference/voice.md) | 62 |
+| [实验开关，含隐藏项](docs/experiments.md) | 17 | **目录总计** | **8,494** |
+
+数量按 v0.1.3 的注册记录统计，包含预设、选项与预留入口。多个预设可能使用同一个实现。功能实测范围见[验证记录](docs/validation.md)。
+
+## 开发、反馈与许可
+
+[环境和构建](docs/setup.md)　·　[代码地图](docs/technical.md)　·　[参与开发](CONTRIBUTING.md)　·　[提交问题](https://github.com/JJGS9527/clip-master-9527-open/issues)　·　[第三方清单](THIRD-PARTY-LICENSES.txt)
+
+自有源码以 [GNU GPL 第 3 版，仅此版本](LICENSE)（`GPL-3.0-only`）发布。项目名称和标识、媒体、字体、模型、第三方库与服务的适用条款见 [NOTICE](NOTICE.md)。在自己的作品中复用第三方素材时，请保留所需署名并查看原始许可。
+
+> ‘Horizons’ by [Scott Buckley](https://www.scottbuckley.com.au/library/horizons/) - released under [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/). www.scottbuckley.com.au
+
+介绍片配乐经过截取、电平调整、混音与淡入淡出。影像来自 Pexels 的 Polina、Postcard Pictures、Dom Le Roy 和 Video Fullness。完整的拍摄者、下载页、文件散列、加工方式与出场位置见[素材来源文档](docs/media/SOURCES.md)。

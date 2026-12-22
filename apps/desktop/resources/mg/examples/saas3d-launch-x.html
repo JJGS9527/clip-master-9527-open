@@ -1,0 +1,227 @@
+<!--
+  示例：极简黑场发布（1920×1080 横屏；竖屏 1080×1920 同一份自动适配，20 秒）
+  技法：MGKit.saas3d + SVG：
+        ① 黑场一行小字逐字浮现、整体往左滑走；
+        ② 手机主屏幕微距（浅景深）：程序坞里自己的图标带一圈更新进度，进度走完交叉淡化成新图标、图标弹一下发光；
+        ③ 虚线圆转着出现，中间一个词从模糊里浮出 → 圆一分为二变两个实线圆、换词 → 圆放大出画、再换词（左右各一条虚线引线）；
+        ④ 手机正面升上来，长截图在屏幕里往下滚，转一下换到下一屏；⑤ 标识 + 品牌名
+  参数：intro（开头那行小字）/ words（三个词）/ screens（{ springboard 更新中主屏, springboardDone 更新完主屏, feed 长截图（会滚动）, next 第二屏 }）/
+        appRect（主屏里自己图标的位置，截图坐标 0..1）/ brand / finish / music
+-->
+<style>
+  body {
+    margin: 0;
+    overflow: hidden;
+    background: #000;
+    color: #f4f5f7;
+    font-family: "HarmonyOS Sans SC", "Noto Sans SC", "Microsoft YaHei", sans-serif;
+  }
+
+  #gl {
+    position: absolute;
+    inset: 0;
+  }
+
+  .sc {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 10;
+  }
+
+  #intro {
+    font-size: 40px;
+    font-weight: 500;
+    letter-spacing: .08em;
+  }
+
+  #rings {
+    position: absolute;
+    inset: 0;
+    z-index: 9;
+  }
+
+  #word {
+    font-size: 104px;
+    font-weight: 600;
+    letter-spacing: .02em;
+  }
+
+  .logo {
+    display: flex;
+    align-items: center;
+    gap: 30px;
+    font-size: 64px;
+    font-weight: 700;
+    letter-spacing: .04em;
+  }
+
+  .logo i {
+    width: 108px;
+    height: 108px;
+    border-radius: 30px;
+    background: linear-gradient(135deg, #4f8dff, #7b5cff);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 0 70px rgba(100, 130, 255, .5);
+  }
+
+  .logo i::after {
+    content: "";
+    border-left: 36px solid #fff;
+    border-top: 22px solid transparent;
+    border-bottom: 22px solid transparent;
+    margin-left: 9px;
+  }
+
+  .portrait #intro {
+    font-size: 46px;
+  }
+
+  .portrait #word {
+    font-size: 112px;
+  }
+</style>
+<canvas id="gl"></canvas>
+<svg id="rings"></svg>
+<div class="sc" id="s1">
+  <div id="intro"></div>
+</div>
+<div class="sc" id="s3">
+  <div id="word"><span id="w0"></span></div>
+</div>
+<div class="sc" id="s5">
+  <div class="logo" id="logo"><i></i><span id="brand"></span></div>
+</div>
+<script src="kb-mg://lib/gsap/dist/gsap.min.js"></script>
+<script type="module">
+  import { createStudio, wordsIn, wordsOut } from 'kb-mg://lib/mg/kit/saas3d.js'
+
+  const P = MG.params
+  const A = 'kb-mg://lib/mg/assets/saas/'
+  const W = MG.config.width
+  const H = MG.config.height
+  const portrait = H > W
+  if (portrait) document.body.classList.add('portrait')
+  const F = (f) => (portrait ? f * 1.75 : f)
+  const $ = (s) => document.querySelector(s)
+  const scr = Object.assign({ springboard: A + 'phone-springboard.jpg', springboardDone: A + 'phone-springboard-done.jpg', feed: A + 'phone-feed.jpg', next: A + 'phone-ai.jpg' }, P.screens || {})
+  const words = (Array.isArray(P.words) && P.words.length ? P.words : ['更快', '更准', '更好看']).slice(0, 3)
+  $('#intro').textContent = P.intro || ''
+  $('#brand').textContent = P.brand || ''
+
+  // ── 三维 ──
+  const S = await createStudio('#gl', { base: 20, look: 'dark', dof: { aperture: 1.4 }, blur: 7, glow: 0.55, grain: 0.4, vignette: 0.55 })
+  const finish = P.finish || 'titanium'
+  const home = await S.phone({ screen: scr.springboard, finish, rotX: -0.12 })
+  await home.screen.next(scr.springboardDone)
+  const appIcon = await S.layer(home, { imageRect: P.appRect || [0.7459, 0.8826, 0.1628, 0.0751], radius: 0.25, thickness: 0.012, hole: '#25272e', shadow: 0.9 })
+  await appIcon.screen.next(scr.springboardDone)
+  const feed = await S.phone({ screen: scr.feed, finish })
+  await feed.screen.next(scr.next)
+
+  const tl = S.timeline()
+  const T1 = 2.4
+  const T2 = 6.4
+  const T3 = 11.8
+  const T4 = 17.6
+  const END = 20
+  S.show(tl, home, 0, false)
+  S.show(tl, feed, 0, false)
+
+  // ① 一行小字逐字浮现，整体往左滑走
+  if (P.intro) {
+    const e = wordsIn(tl, '#intro', { at: 0.3, stagger: 0.05, dur: 0.6, blur: 10, y: '0.1em' })
+      ;[...$('#intro').children].forEach((_, i) => i % 2 === 0 && MG.sfx('tick', { at: 0.3 + i * 0.05, gain: -22 }))
+    tl.to('#intro', { x: -W * 0.18, opacity: 0, filter: 'blur(8px)', duration: 0.7, ease: 'power3.in' }, Math.max(e + 0.4, T1 - 0.7))
+  }
+
+  // ② 主屏幕微距：程序坞里的图标更新
+  S.show(tl, home, T1, true)
+  S.show(tl, home, T2, false)
+  S.cut(T1)
+  S.shot(tl, { at: T1, duration: T2 - T1, from: { pos: [0.02, -0.98, 0.78], target: [portrait ? 0.2 : 0.12, -0.6, 0], fov: F(26), aperture: 1.9 }, to: { pos: [0.16, -0.9, 0.62], target: [portrait ? 0.23 : 0.17, -0.6, 0], fov: F(24), aperture: 1.8 } })
+  S.focusOn(tl, appIcon.group, { at: T1 })
+  tl.fromTo(appIcon, { lift: 0 }, { lift: 0.035, duration: 0.8, ease: 'back.out(2)' }, T1 + 1.9)
+  tl.fromTo(home.screen, { mix: 0 }, { mix: 1, duration: 0.35, ease: 'power1.inOut' }, T1 + 2.0)
+  tl.fromTo(appIcon.screen, { mix: 0 }, { mix: 1, duration: 0.35, ease: 'power1.inOut' }, T1 + 2.0)
+  tl.fromTo(appIcon.screen, { brightness: 1 }, { brightness: 2.3, duration: 0.3, ease: 'power2.out', yoyo: true, repeat: 1 }, T1 + 2.1)
+  tl.fromTo(appIcon.group.scale, { x: 1, y: 1 }, { x: 1.14, y: 1.14, duration: 0.6, ease: 'back.out(3)' }, T1 + 2.0)
+  MG.sfx('whoosh-soft', { at: T1, gain: -14 })
+  MG.sfx('bling', { at: T1 + 2.05, gain: -8 })
+
+  // ③ 虚线圆 + 换词（SVG）
+  const svg = $('#rings')
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`)
+  const R = Math.min(W, H) * 0.25
+  const cx = W / 2
+  const cy = H / 2
+  svg.innerHTML = `
+    <line id="lnL" x1="0" y1="${cy}" x2="${cx - R - 30}" y2="${cy}" stroke="rgba(255,255,255,.45)" stroke-width="2" stroke-dasharray="10 12"/>
+    <line id="lnR" x1="${cx + R + 30}" y1="${cy}" x2="${W}" y2="${cy}" stroke="rgba(255,255,255,.45)" stroke-width="2" stroke-dasharray="10 12"/>
+    <circle id="c0" cx="${cx}" cy="${cy}" r="${R}" fill="none" stroke="rgba(255,255,255,.6)" stroke-width="2.5" stroke-dasharray="14 12"/>
+    <circle id="c1" cx="${cx}" cy="${cy}" r="${R}" fill="none" stroke="rgba(255,255,255,.35)" stroke-width="2"/>
+    <circle id="c2" cx="${cx}" cy="${cy}" r="${R}" fill="none" stroke="rgba(255,255,255,.35)" stroke-width="2"/>`
+  tl.set(['#c0', '#c1', '#c2', '#lnL', '#lnR'], { opacity: 0, transformOrigin: '50% 50%' }, 0)
+  let t = T2 + 0.2
+  // 圆描出来 + 转；引线从两边伸过来
+  tl.fromTo('#c0', { opacity: 0, rotate: -120, scale: 0.7, svgOrigin: `${cx} ${cy}` }, { opacity: 1, rotate: 0, scale: 1, duration: 1.4, ease: 'expo.out' }, t)
+  tl.to('#c0', { rotate: 90, duration: 4, ease: 'none', svgOrigin: `${cx} ${cy}` }, t + 1.4)
+  tl.fromTo('#lnL', { opacity: 0, x: -200 }, { opacity: 1, x: 0, duration: 1.2, ease: 'expo.out' }, t + 0.2)
+  tl.fromTo('#lnR', { opacity: 0, x: 200 }, { opacity: 1, x: 0, duration: 1.2, ease: 'expo.out' }, t + 0.2)
+  // 每帧按时间把词设对（来回拖时间线也对）
+  const wordAt = [t + 0.5, t + 2.0, t + 3.6]
+  S.onFrame((tt) => {
+    let k = -1
+    wordAt.forEach((a, i) => tt >= a - 0.002 && (k = i))
+    $('#w0').textContent = k >= 0 ? words[k] || '' : ''
+  })
+  tl.fromTo('#w0', { opacity: 0, filter: 'blur(22px)', scale: 1.08 }, { opacity: 1, filter: 'blur(0px)', scale: 1, duration: 0.9, ease: 'expo.out' }, wordAt[0])
+  MG.sfx('swipe', { at: t, gain: -14 })
+  MG.sfx('whoosh-soft', { at: wordAt[0], gain: -14 })
+  // 第二个词：虚线圆淡掉，两个实线圆左右分开
+  tl.to('#w0', { opacity: 0, filter: 'blur(14px)', duration: 0.35, ease: 'power2.in' }, wordAt[1] - 0.35)
+  tl.to('#c0', { opacity: 0, duration: 0.4 }, wordAt[1] - 0.2)
+  tl.fromTo('#c1', { opacity: 0, x: 0 }, { opacity: 1, x: -R * 0.55, duration: 0.9, ease: 'expo.out' }, wordAt[1] - 0.2)
+  tl.fromTo('#c2', { opacity: 0, x: 0 }, { opacity: 1, x: R * 0.55, duration: 0.9, ease: 'expo.out' }, wordAt[1] - 0.2)
+  tl.to(['#lnL', '#lnR'], { opacity: 0, duration: 0.4 }, wordAt[1] - 0.2)
+  tl.fromTo('#w0', { opacity: 0, filter: 'blur(22px)', scale: 1.08 }, { opacity: 1, filter: 'blur(0px)', scale: 1, duration: 0.9, ease: 'expo.out' }, wordAt[1])
+  MG.sfx('swipe', { at: wordAt[1] - 0.2, gain: -12 })
+  // 第三个词：两个圆放大出画
+  tl.to('#w0', { opacity: 0, filter: 'blur(14px)', duration: 0.35, ease: 'power2.in' }, wordAt[2] - 0.35)
+  tl.to(['#c1', '#c2'], { scale: 4, opacity: 0, duration: 0.9, ease: 'power3.in', svgOrigin: `${cx} ${cy}` }, wordAt[2] - 0.45)
+  tl.fromTo('#w0', { opacity: 0, filter: 'blur(22px)', scale: 1.08 }, { opacity: 1, filter: 'blur(0px)', scale: 1, duration: 0.9, ease: 'expo.out' }, wordAt[2])
+  MG.sfx('whoosh', { at: wordAt[2] - 0.4, gain: -12 })
+  tl.to('#w0', { opacity: 0, filter: 'blur(14px)', duration: 0.4, ease: 'power2.in' }, T3 - 0.45)
+
+  // ④ 手机正面升上来，长截图往下滚，转一下换屏
+  S.show(tl, feed, T3, true)
+  S.show(tl, feed, T4, false)
+  S.cut(T3)
+  S.shot(tl, { at: T3, duration: T4 - T3, from: { pos: [0, 0.1, F(3.3)], target: [0, 0, 0], fov: 30, aperture: 0.7 }, to: { pos: [0, 0.05, F(2.95)], target: [0, 0, 0], fov: 30, aperture: 0.7 } })
+  S.focusOn(tl, feed.anchor('center'), { at: T3 })
+  tl.fromTo(feed.group.position, { y: -2.6 }, { y: 0, duration: 1.3, ease: 'expo.out' }, T3)
+  tl.fromTo(feed.group.rotation, { x: 0.5, y: -0.25 }, { x: 0.04, y: 0.12, duration: 1.6, ease: 'expo.out' }, T3)
+  tl.fromTo(feed.screen, { scroll: 0 }, { scroll: 0.82, duration: 3.0, ease: 'power2.inOut' }, T3 + 0.8)
+  // 转一下换屏（转到侧面最窄时换）
+  tl.to(feed.group.rotation, { y: Math.PI * 2 + 0.12, duration: 1.1, ease: 'power3.inOut' }, T3 + 3.9)
+  tl.set(feed.screen, { mix: 1, scroll: 0 }, T3 + 4.3)
+  tl.set(feed.screen, { mix: 0 }, 0)
+  tl.to(feed.group.position, { y: 2.8, duration: 0.8, ease: 'power3.in' }, T4 - 0.8)
+  MG.sfx('whoosh-up', { at: T3, gain: -10 })
+  MG.sfx('swipe', { at: T3 + 0.9, gain: -16 })
+  MG.sfx('whoosh', { at: T3 + 3.9, gain: -12 })
+  MG.sfx('whoosh-soft', { at: T4 - 0.8, gain: -14 })
+
+  // ⑤ 标识
+  tl.set('#s5', { opacity: 0 }, 0)
+  tl.set('#s5', { opacity: 1 }, T4)
+  tl.fromTo('#logo', { opacity: 0, scale: 0.9, filter: 'blur(18px)' }, { opacity: 1, scale: 1, filter: 'blur(0px)', duration: 1.1, ease: 'expo.out' }, T4 + 0.1)
+  tl.to('#logo', { opacity: 0, duration: 0.5 }, END - 0.5)
+  MG.sfx('cinematic-hit', { at: T4 + 0.1, gain: -6 })
+  tl.set({}, {}, END)
+  if (P.music) MG.music({ style: P.music, gain: -6 })
+</script>
