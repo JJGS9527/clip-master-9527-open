@@ -1,5 +1,8 @@
 # 窗口指南 · 从素材到交付
 
+**[搜索 131 条窗口与工具用法](https://jjgs9527.github.io/clip-master-9527-open/windows.html)**　·　[在 GitHub 按工作流程阅读](windows.md)
+
+
 [仓库首页](../README.md) · [播放分章介绍](https://jjgs9527.github.io/clip-master-9527-open/) · [查名称和参数](https://jjgs9527.github.io/clip-master-9527-open/catalog.html) · [全部快捷命令](reference/shortcuts.md)
 
 这里按界面里的 **21 个可停靠面板** 组织。独立对话框、菜单、3D 工作区、15 项设置与外部宿主另列。面板可以切页、拖动和停靠。界面上只看见一部分很正常。先在同一组页签中切换，再去「视图」核对窗口或恢复布局。实验工具还要检查开关。

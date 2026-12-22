@@ -29,6 +29,7 @@ npm run docs:check
 ## 文档、效果与插件
 
 - [插件 SDK](packages/plugin-sdk/README.md)和[示例](packages/plugin-sdk/examples)说明命令、样式和权限。提供插件时注明其文件访问、网络、宿主或模型要求。
+- 修改[窗口手册](docs/windows.md)后运行 `npm run docs:windows`，文档检查会核对当前页面与表格是否一致。
 - 注册表有变更时检查关联文档，执行 `npm run docs:catalog`、`node scripts/build-catalog.cjs --check` 和 `npm run docs:check`。在浏览器打开 `docs/catalog.html`，确认名称、内部编号、条件和参数含义。
 - 插件或 MCP 工具范围变化后在新配置核对实际清单。更新[工具索引](docs/reference/mcp-index.json)时只包含公开定义，说明统计条件。不要复制会话或鉴权信息。
 - 新增图片、音频、字体或模型时给出作者、链接、许可、改动和复现方法。具有使用权但不允许再分发的文件，请提供原作者来源和准备方法。不要提交用户目录、缓存、安装包或大型个人素材库。

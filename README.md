@@ -6,7 +6,7 @@
   <p>
     <a href="https://jjgs9527.github.io/clip-master-9527-open/"><b>▶ 播放新版介绍片</b></a>　·　
     <a href="#start">运行示例</a>　·　
-    <a href="docs/guide.md">窗口指南</a>　·　
+    <a href="https://jjgs9527.github.io/clip-master-9527-open/windows.html">窗口指南</a>　·　
     <a href="https://jjgs9527.github.io/clip-master-9527-open/catalog.html">功能与参数目录</a>　·　
     <a href="docs/technical.md">开发文档</a>
   </p>
@@ -58,11 +58,17 @@ npm start
 
 按 `Ctrl+O` 打开终端打印的 `人像实验室.jjgs9527`。拖到 **3.5 秒**，选中人像上方的美颜片段，调低磨皮并切换效果可见性。拖到 **8.5 秒**，看看眼睛和嘴部的比例。修改后另存一份，再打开对比。
 
-- [安装、更新和排错](docs/setup.md)　已有 FFmpeg、需要离线安装、配置模型或开发调试时从这里开始。
+- [安装、构建和排错](docs/setup.md)　已有 FFmpeg、需要离线安装、配置模型或开发调试时从这里开始。
 - [重建片中的风景工程](examples/README.md)　从原作者处下载四段视频和音乐，生成《潮汐与星河》和《海岸推镜》。
 - [查看当前版的验证范围](docs/validation.md)　哪些流程已实机走通，哪些只核对了入口和参数。
 
 ## 从窗口找到功能
+
+**[搜索 131 条操作说明](https://jjgs9527.github.io/clip-master-9527-open/windows.html)**　·　[在 GitHub 阅读全表](docs/windows.md)
+
+选一项直接看入口、步骤、使用条件和对应源码。下面的关键词会自动筛出相关工具。
+
+[人脸与变脸](https://jjgs9527.github.io/clip-master-9527-open/windows.html?q=变脸)　·　[按时间配音](https://jjgs9527.github.io/clip-master-9527-open/windows.html?q=按时间配音)　·　[抠像](https://jjgs9527.github.io/clip-master-9527-open/windows.html?q=抠像)　·　[教程录屏](https://jjgs9527.github.io/clip-master-9527-open/windows.html?q=录屏)　·　[AI 试剪](https://jjgs9527.github.io/clip-master-9527-open/windows.html?q=试剪)　·　[摄像机](https://jjgs9527.github.io/clip-master-9527-open/windows.html?q=摄像机)　·　[钢琴与 MIDI](https://jjgs9527.github.io/clip-master-9527-open/windows.html?q=MIDI)　·　[插件](https://jjgs9527.github.io/clip-master-9527-open/windows.html?q=插件)
 
 [![《潮汐与星河》实机工作区。左侧是项目素材，中间是节目预览，右侧是示波器，下方是多轨时间轴。](docs/media/editor.webp)](https://jjgs9527.github.io/clip-master-9527-open/#windows)
 

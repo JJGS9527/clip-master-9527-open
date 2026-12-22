@@ -48,7 +48,7 @@ function check(from, input) {
     }
     local.add(rel)
   }
-  if (fragment && /^[a-z][\w-]*$/.test(fragment) && statSync(dst).isFile()) {
+  if (fragment && /^[a-zA-Z][\w-]*$/.test(fragment) && statSync(dst).isFile()) {
     assert.ok(read(rel).includes('id="' + fragment + '"'), '锚点不存在 ' + value)
   }
   links++

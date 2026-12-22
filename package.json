@@ -28,7 +28,8 @@
     "demo:tides": "node scripts/examples.mjs tides",
     "docs:catalog": "node scripts/build-catalog.cjs",
     "demo:depth": "node scripts/examples.mjs depth",
-    "docs:check": "node scripts/check-docs.mjs"
+    "docs:check": "node scripts/build-windows.mjs --check && node scripts/check-docs.mjs",
+    "docs:windows": "node scripts/build-windows.mjs"
   },
   "allowScripts": {
     "electron@38.8.6": true,

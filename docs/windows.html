@@ -1,0 +1,743 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0b1016">
+<title>窗口与操作手册 · 剪辑高手9527 开源版</title>
+<meta name="description" content="按任务查找 131 条操作说明，包含窗口入口、操作方法、注意事项和对应源码。">
+<meta property="og:image" content="https://jjgs9527.github.io/clip-master-9527-open/media/editor.webp">
+<link rel="icon" href="media/icon.png">
+<link rel="stylesheet" href="style.css">
+<script defer src="windows.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">跳到正文</a>
+<header><nav class="frame" aria-label="导航">
+  <a class="wordmark" href="./index.html"><img alt="" width="38" height="38" src="media/icon.png">剪辑高手<span>9527</span></a>
+  <div><a href="windows.html">窗口指南</a><a href="catalog.html">功能目录</a><a class="navrepo" href="https://github.com/JJGS9527/clip-master-9527-open">GitHub ↗</a></div>
+</nav></header>
+<main class="frame directory handbook" id="main">
+  <section class="hero">
+    <div class="eyebrow">CLIPMASTER 9527　/　窗口指南</div>
+    <div class="titlebar"><h1>从哪里<span>开始？</span></h1><a href="./index.html">← 回去看分章演示</a></div>
+    <p>展开一项，查看入口、操作步骤和注意事项。想知道一个参数能调多大，请去<a href="catalog.html">功能与参数目录</a>。</p>
+  </section>
+  <form id="finder" role="search">
+    <div class="filters">
+      <label>搜窗口、操作或源码名称<input id="lookup" type="search" placeholder="例如　抠像、按时间配音、摄像机" maxlength="160" autocomplete="off" aria-controls="worklist"></label>
+      <label>工作环节<select id="area" aria-controls="worklist"><option value="">全部环节</option>
+      <option value="0">开始、素材与剪辑</option>
+<option value="1">画面、人像与封面</option>
+<option value="2">字幕、语音与混音</option>
+<option value="3">音乐、音效与乐谱</option>
+<option value="4">动画、模板与三维合成</option>
+<option value="5">AI 对话、画布与工作流</option>
+<option value="6">录屏、直播与平台工具</option>
+<option value="7">设置、资源与诊断</option>
+<option value="8">空间镜头与外部宿主</option>
+      </select></label><button class="reset" type="reset">重置</button>
+    </div>
+    <div class="try"><span>试试看</span><button type="button">美颜</button><button type="button">变脸</button><button type="button">TTS</button><button type="button">剪气口</button><button type="button">AI 画布</button><button type="button">3D</button><button type="button">抠像</button><button type="button">录屏</button><button type="button">MIDI</button><button type="button">插件</button></div>
+  </form>
+  <div class="resultHead"><strong id="summary" role="status">131 条操作说明</strong>
+    <button id="expand" type="button">展开匹配项</button>
+  </div>
+  <div id="worklist">
+<section class="workgroup" data-area="0">
+<h2>开始、素材与剪辑 <small>17</small></h2>
+<details id="components-StartupDialog" class="workrow">
+<summary><strong>开始页与工程</strong><span>文件 → 开始页</span></summary>
+<div><p>新建项目时确认帧率、画幅和保存位置。打开最近工程后先看媒体是否在线，再播放开头和结尾。旧工程可通过「打开」读入。</p><p class="watch">首次保存旧后缀工程会写成 .jjgs9527。若已有同名文件，用另存为指定其他名称。工程通过路径引用媒体。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/components/StartupDialog.tsx">查看实现 ↗</a><a href="#components-StartupDialog">定位到此项</a></div></div>
+</details>
+<details id="components-ProjectPanel" class="workrow">
+<summary><strong>项目与时间线列表</strong><span>视图 → 项目</span></summary>
+<div><p>导入文件或文件夹，按项目组织素材。单击素材送源预览，双击可追加到时间线。切换时间线前确认当前要改的版本，双击时间线名称可重命名。</p><p class="watch">多条时间线可放不同长度或画幅的剪法。移除时间线之前检查复合片段和需要保留的版本。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/components/ProjectPanel.tsx">查看实现 ↗</a><a href="#components-ProjectPanel">定位到此项</a></div></div>
+</details>
+<details id="components-ExternalAssetsPanel" class="workrow">
+<summary><strong>外部资产</strong><span>视图 → 外部资产</span></summary>
+<div><p>配置工程以外的分类目录，浏览可用图片、音频和其他素材。选中后导入当前项目，或把可用项目拖到对应工作区。</p><p class="watch">源文件移动或外接盘断开会影响引用。导入和交付前确认路径、格式及使用权。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/components/ExternalAssetsPanel.tsx">查看实现 ↗</a><a href="#components-ExternalAssetsPanel">定位到此项</a></div></div>
+</details>
+<details id="components-TemplatePages" class="workrow">
+<summary><strong>视频模板与封面模板</strong><span>项目面板 → 模板</span></summary>
+<div><p>把常用剪法保存为视频模板，或把封面排版存为封面模板。导入 .kbtpl 时查看图片和素材是否打包，实例化后替换本次内容。</p><p class="watch">带媒体导出便于迁移，也会把实际媒体交给接收者。仅带排版或路径时，在另一台机器上要重新关联。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/components/TemplatePages.tsx">查看实现 ↗</a><a href="#components-TemplatePages">定位到此项</a></div></div>
+</details>
+<details id="components-SourcePreview" class="workrow">
+<summary><strong>源预览</strong><span>在项目中单击一份素材</span></summary>
+<div><p>独立播放原片，在需要的区段确定入点和出点。确认开始动作和最后一个完整发音后，再把这一段送进主时间线。</p><p class="watch">这里检查的是源素材。叠加标题、字幕和调色后的结果要去节目预览看。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/components/SourcePreview.tsx">查看实现 ↗</a><a href="#components-SourcePreview">定位到此项</a></div></div>
+</details>
+<details id="components-SourceWaveform" class="workrow">
+<summary><strong>源波形</strong><span>源预览 → 有声素材</span></summary>
+<div><p>先看波峰，再结合回放找句首、呼吸和结束处。缩小选段后回听两端，给辅音和尾音留出余量。</p><p class="watch">波形只表示声音变化。背景音乐也会出现波峰，分不清时先听再剪。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/components/SourceWaveform.tsx">查看实现 ↗</a><a href="#components-SourceWaveform">定位到此项</a></div></div>
+</details>
+<details id="components-Timeline" class="workrow">
+<summary><strong>时间轴与七种编辑工具</strong><span>时间线菜单或时间轴工具栏</span></summary>
+<div><p>选择、剃刀、涟漪、滚动、滑移、滑动和整体推动分别处理位置、切口、相邻边界及素材内容。打开吸附对齐标记，必要时临时关闭来微调。</p><p class="watch">涟漪会改变后续位置。先锁定需要保留的轨道，完成后检查字幕、旁白和画面是否仍然同步。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/components/Timeline.tsx">查看实现 ↗</a><a href="#components-Timeline">定位到此项</a></div></div>
+</details>
+<details id="components-TrackHead" class="workrow">
+<summary><strong>轨道头与监听</strong><span>时间轴左侧</span></summary>
+<div><p>给画面轨和声音轨分工，锁定定稿片段所在的轨道。用可见性、静音或独听排查某层画面缺失、声音重复或某段没有声音。</p><p class="watch">导出和保存前恢复目标可见性与监听状态。只听单轨得到的音量不能代表最终混音。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/components/TrackHead.tsx">查看实现 ↗</a><a href="#components-TrackHead">定位到此项</a></div></div>
+</details>
+<details id="components-Ruler" class="workrow">
+<summary><strong>时间尺、播放头与标记</strong><span>时间轴上方</span></summary>
+<div><p>在时间尺上定位片段，把重要切点和节拍留成标记。结合上一个、下一个剪辑点快速检查两侧，在不同缩放比例下确认落帧。</p><p class="watch">标记只用于定位。要真正改变音画，仍需分割、修剪或移动对应片段。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/components/Ruler.tsx">查看实现 ↗</a><a href="#components-Ruler">定位到此项</a></div></div>
+</details>
+<details id="components-Preview" class="workrow">
+<summary><strong>节目预览</strong><span>视图 → 节目预览</span></summary>
+<div><p>播放当前时间线，逐帧检查画面叠放、标题入场、字幕和人物位置。选中目标片段后核对它在预览画幅内的变换。</p><p class="watch">代理和低分辨率预览会影响细节判断。要确定边缘、色带和小字质量，请导出短片复核。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/components/Preview.tsx">查看实现 ↗</a><a href="#components-Preview">定位到此项</a></div></div>
+</details>
+<details id="components-PreviewGuides" class="workrow">
+<summary><strong>安全框与短视频遮挡预览</strong><span>节目预览 → 预览辅助</span></summary>
+<div><p>按需显示安全框、三分线和中心十字。竖屏工程还可查看短视频安全区，核对字幕与平台按钮是否重叠。</p><p class="watch">辅助标记仅供预览，不会写进导出画面。不同平台、机型和版本会改变实际遮挡。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/components/PreviewGuides.tsx">查看实现 ↗</a><a href="#components-PreviewGuides">定位到此项</a></div></div>
+</details>
+<details id="components-Inspector" class="workrow">
+<summary><strong>属性与复合片段</strong><span>选中时间线片段 → 属性</span></summary>
+<div><p>查看来源、起点、入点、出点和时长，按片段类型改不透明度、音量、变换或效果参数。将一组片段建立为复合片段，进入内部时间线继续修改。</p><p class="watch">重置某个静态参数不会自动删除关键帧。回到上一级复核总时长和遮挡，解散复合片段前先保留副本。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/components/Inspector.tsx">查看实现 ↗</a><a href="#components-Inspector">定位到此项</a></div></div>
+</details>
+<details id="components-KeyframePanel" class="workrow">
+<summary><strong>关键帧</strong><span>选中支持动画的片段 → 关键帧</span></summary>
+<div><p>在开始位置记录参数，移到结束位置再记录一次。拖动关键帧改变时机，同一时刻检查位置、缩放和透明度等多项配合。</p><p class="watch">确保播放头位于片段有效长度内。裁短片段后再次检查关键帧是否落在可见区间。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/components/KeyframePanel.tsx">查看实现 ↗</a><a href="#components-KeyframePanel">定位到此项</a></div></div>
+</details>
+<details id="components-KeyframeCurvePanel" class="workrow">
+<summary><strong>关键帧曲线</strong><span>视图 → 关键帧曲线</span></summary>
+<div><p>选中要调整的属性，在相邻关键帧间改变变化速度。观察动画起步、减速和落稳的几帧，必要时把位置和缩放分别调整。</p><p class="watch">先固定起止值，再改曲线。双向反复拖动播放头检查过冲、停顿和反向跳动。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/components/KeyframeCurvePanel.tsx">查看实现 ↗</a><a href="#components-KeyframeCurvePanel">定位到此项</a></div></div>
+</details>
+<details id="components-SpeedCurveEditor" class="workrow">
+<summary><strong>变速曲线</strong><span>速度相关参数 → 曲线编辑</span></summary>
+<div><p>拉动已有点改变局部速度，在空白处添加点，右键移除。先比较预设和自定义，再回看动作落点。</p><p class="watch">调整后检查源素材余量、最终时长与人声同步。速度曲线控制取帧节奏，和位移缓动的用途不同。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/components/SpeedCurveEditor.tsx">查看实现 ↗</a><a href="#components-SpeedCurveEditor">定位到此项</a></div></div>
+</details>
+<details id="components-ScopePanel" class="workrow">
+<summary><strong>示波器</strong><span>视图 → 示波器</span></summary>
+<div><p>同时看成片和亮度、颜色分布。用海面的白浪检查高光，用海岸暗部检查层次，再调整调色效果，比较相邻镜头。</p><p class="watch">示波器只作测量。若某层挡住画面，先关闭它再判断原片和调色各自的影响。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/components/ScopePanel.tsx">查看实现 ↗</a><a href="#components-ScopePanel">定位到此项</a></div></div>
+</details>
+<details id="components-ExportDialog" class="workrow">
+<summary><strong>导出与交付</strong><span>文件 → 导出</span></summary>
+<div><p>确认范围、画幅、帧率、编码、音频和输出路径。需要上层效果、字幕和混音时选择完整合成。先导出一小段，再查看片尾和声音。</p><p class="watch">快速导出能处理的轨道有区别。附文案与账号管理依赖默认导出目录，本地生成 .publish.json 不等于上传。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/components/ExportDialog.tsx">查看实现 ↗</a><a href="#components-ExportDialog">定位到此项</a></div></div>
+</details>
+</section>
+<section class="workgroup" data-area="1">
+<h2>画面、人像与封面 <small>16</small></h2>
+<details id="components-EffectPanel" class="workrow">
+<summary><strong>视频效果与转场</strong><span>视图 → 视频效果</span></summary>
+<div><p>按类型或名称找预设。将效果放到需要处理的画面上方并调覆盖时长，选中效果条调属性。转场放在相邻镜头交接处，两侧都检查几帧。</p><p class="watch">多画面叠放时确认处理对象。可用长度不足、效果条没覆盖播放头、作用轨不对，都可能让结果和预期不同。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/components/EffectPanel.tsx">查看实现 ↗</a><a href="#components-EffectPanel">定位到此项</a></div></div>
+</details>
+<details id="components-ColorCurveEditor" class="workrow">
+<summary><strong>RGB 调色曲线</strong><span>支持曲线的调色项 → 曲线编辑</span></summary>
+<div><p>先控制整体明暗，再针对偏色通道微调。增加控制点时保留原本的黑白端点作参照，和示波器一起检查阴影、中间调与高光。</p><p class="watch">相邻控制点过密会形成突变。人像要同时看肤色、白色物体与暗部细节。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/components/ColorCurveEditor.tsx">查看实现 ↗</a><a href="#components-ColorCurveEditor">定位到此项</a></div></div>
+</details>
+<details id="components-CornerWarpOverlay" class="workrow">
+<summary><strong>四角变形</strong><span>四角变形相关参数 → 预览控制点</span></summary>
+<div><p>把四个控制点分别对齐画面内的屏幕或纸面，按统一顺序贴合透视。调整过头时让四角回到原位再做一次。</p><p class="watch">四角相互交叉时画面容易折叠。移动镜头还要检查转头、遮挡和画面出界的位置。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/components/CornerWarpOverlay.tsx">查看实现 ↗</a><a href="#components-CornerWarpOverlay">定位到此项</a></div></div>
+</details>
+<details id="components-MeshWarpOverlay" class="workrow">
+<summary><strong>网格变形</strong><span>网格变形效果 → 节目预览</span></summary>
+<div><p>拖动局部格点，逐步推挤目标区域。先用小幅变化勾出方向，再用附近控制点把过渡做平滑。</p><p class="watch">用背景直线检查意外弯曲。人物或镜头移动时逐帧确认效果是否仍对准目标。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/components/MeshWarpOverlay.tsx">查看实现 ↗</a><a href="#components-MeshWarpOverlay">定位到此项</a></div></div>
+</details>
+<details id="components-MattingConfirmDialog" class="workrow">
+<summary><strong>视频抠像</strong><span>选择需要分离主体的素材 → 抠像</span></summary>
+<div><p>先检查源画面、主体和运行引擎。完成识别后用不同底色看发丝、衣摆、轮廓，按需微调边缘收缩、硬度与羽化。</p><p class="watch">部分内置角色已有透明版本。一般视频需要相应模型与处理时间，失败时先看引擎、编码和磁盘空间。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/components/MattingConfirmDialog.tsx">查看实现 ↗</a><a href="#components-MattingConfirmDialog">定位到此项</a></div></div>
+</details>
+<details id="components-TrackPanel" class="workrow">
+<summary><strong>跟踪和智能遮罩</strong><span>选中需要跟踪或自定义抠像的效果条 → 属性</span></summary>
+<div><p>从清晰参考帧起步。用点、框或画笔说明要保留的主体，再检查跟踪进度。有多张人脸时先选对目标，必要时重新定位。</p><p class="watch">智能主体分割需 SAM 2.1 等组件，找脸使用 YuNet。遮挡、突然转身和切镜后检查漂移，不能只看第一帧。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/components/TrackPanel.tsx">查看实现 ↗</a><a href="#components-TrackPanel">定位到此项</a></div></div>
+</details>
+<details id="components-PlanarTrackOverlay" class="workrow">
+<summary><strong>平面与人脸跟踪选区</strong><span>跟踪属性 → 预览编辑层</span></summary>
+<div><p>框出需要跟踪的平面，选择能辨认且随目标一起运动的边缘。人脸模式中点选目标后开始跟踪，逐帧检查附着物和四角位置。</p><p class="watch">大面积反光、纹理重复和遮挡会改变跟踪结果。漂移时换参考帧，按段检查。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/components/PlanarTrackOverlay.tsx">查看实现 ↗</a><a href="#components-PlanarTrackOverlay">定位到此项</a></div></div>
+</details>
+<details id="components-DoodleEditor" class="workrow">
+<summary><strong>涂鸦笔刷</strong><span>涂鸦编辑 → 笔刷设置</span></summary>
+<div><p>选择圆笔、马克笔、喷枪或霓虹等笔型，调整颜色和粗细。先试画一笔，再回到实际输出比例检查线条是否清晰。</p><p class="watch">在预览中进行的辅助标注、抠像提示和需要上片的涂鸦用途不同。以节目合成结果为准。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/components/DoodleEditor.tsx">查看实现 ↗</a><a href="#components-DoodleEditor">定位到此项</a></div></div>
+</details>
+<details id="components-FacePanel" class="workrow">
+<summary><strong>人脸识别、美颜、彩妆与变脸</strong><span>视频效果 → 人脸 → 选中上层效果条</span></summary>
+<div><p>定位到效果覆盖的时段，让程序识别下面的画面。用美颜调皮肤和五官，日常妆调整局部颜色，趣味变脸改变眼口和轮廓。识别面板可查看进度、取消或重新识别。选择实时口型时，还可指定驱动音轨。</p><p class="watch">效果位置变动后检查缓存和目标画面。趣味变脸改变比例与表情，不替换身份。逆光、遮挡和侧脸需要逐段核验。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/components/FacePanel.tsx">查看实现 ↗</a><a href="#components-FacePanel">定位到此项</a></div></div>
+</details>
+<details id="components-LipSyncDialog" class="workrow">
+<summary><strong>AI 对口型</strong><span>时间轴右键视频片段 → AI 对口型</span></summary>
+<div><p>先把配音放到与画面重叠的时间段。按情况选择实时预览，或离线使用 MuseTalk 1.5、LatentSync 1.6、TBDub。实时路径可在效果属性里调整驱动音轨。</p><p class="watch">离线流程会生成新的画面素材，配音仍保留在声音轨。分别核对模型、显存、人物授权和口型边缘，先用短句试。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/components/LipSyncDialog.tsx">查看实现 ↗</a><a href="#components-LipSyncDialog">定位到此项</a></div></div>
+</details>
+<details id="components-SpeakerChoice" class="workrow">
+<summary><strong>口型角色与个人模型选择</strong><span>口型属性 → 角色选择</span></summary>
+<div><p>在内置角色与准备好的个人模型之间切换，核对当前视频里的人物、角度和对应权重。先测试一段有闭唇音的配音。</p><p class="watch">权重缺失时可能回退到基础口型。更换人物后需要重新确认模型适配对象。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/components/SpeakerChoice.tsx">查看实现 ↗</a><a href="#components-SpeakerChoice">定位到此项</a></div></div>
+</details>
+<details id="components-SpeakerStudio" class="workrow">
+<summary><strong>个人口型模型</strong><span>口型效果 → 个人口型模型</span></summary>
+<div><p>选择获授权的原片或其他视频，给模型命名。按本机条件选择高清快速适配、独立训练或可用的动作与纹理方案，训练完成后再应用到片段。</p><p class="watch">需要单独的训练组件和模型权重。无声或原声过小时要核对画面学习选项。不要把真实人脸样本或个人模型提交到公开工程。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/components/SpeakerStudio.tsx">查看实现 ↗</a><a href="#components-SpeakerStudio">定位到此项</a></div></div>
+</details>
+<details id="components-CoverPanel" class="workrow">
+<summary><strong>封面工作区</strong><span>视图 → 封面</span></summary>
+<div><p>选定成片和目标比例，选择画面、底图与版式，按阅读顺序组织主体和文字。输出前缩小到列表缩略图大小检查识别度。</p><p class="watch">回到目标平台常见的裁切区复看一次。封面与视频正文分别检查。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/components/CoverPanel.tsx">查看实现 ↗</a><a href="#components-CoverPanel">定位到此项</a></div></div>
+</details>
+<details id="components-CoverLayersPanel" class="workrow">
+<summary><strong>封面图层</strong><span>封面 → 图层</span></summary>
+<div><p>控制底色和底图的铺法，需要自由变换时把底图转为图片图层。调整文字、图片、遮挡顺序、缩放与透明度，也可以整理用于排版的提示词。</p><p class="watch">「铺满」会裁边，「完整显示」可能露出底色。先确认图片比例，再决定是否需要额外背景。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/components/CoverLayersPanel.tsx">查看实现 ↗</a><a href="#components-CoverLayersPanel">定位到此项</a></div></div>
+</details>
+<details id="components-CoverMatteDialog" class="workrow">
+<summary><strong>封面抠图与选区</strong><span>封面图片 → 抠像工具</span></summary>
+<div><p>左键点选要保留的主体，右键或 Alt 加左键排除背景。也可框选、套索、矩形、椭圆或魔棒选区，再用保留笔和擦除笔修边。</p><p class="watch">查看叠色和透明两种预览，确认反选方向。AI 选区取决于模型，手工修补前先保留可撤销状态。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/components/CoverMatteDialog.tsx">查看实现 ↗</a><a href="#components-CoverMatteDialog">定位到此项</a></div></div>
+</details>
+<details id="components-CoverTemplateFill" class="workrow">
+<summary><strong>封面模板填空</strong><span>套用封面模板 → 填空</span></summary>
+<div><p>逐项替换模板里的图和文字。缺图时从素材库选本次图片，检查长标题换行和主体是否被边角标签覆盖。</p><p class="watch">换图后横竖比例可能不同。确认所有空位已填，再保存新的封面版本。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/components/CoverTemplateFill.tsx">查看实现 ↗</a><a href="#components-CoverTemplateFill">定位到此项</a></div></div>
+</details>
+</section>
+<section class="workgroup" data-area="2">
+<h2>字幕、语音与混音 <small>11</small></h2>
+<details id="components-SmartPauseDialog" class="workrow">
+<summary><strong>AI 剪气口</strong><span>含人声的时间线 → AI 剪气口</span></summary>
+<div><p>原声清晰时直接看波形，混有底乐时可先分离。选择本地规则或联网判断，再设置停顿阈值和保留长度。逐条回听建议删除的停顿、语气词和重说。</p><p class="watch">改变参数后重新分析。执行前检查高风险切口、其他轨道是否会随剪点移动。联网判断会涉及上下文与相应服务。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/components/SmartPauseDialog.tsx">查看实现 ↗</a><a href="#components-SmartPauseDialog">定位到此项</a></div></div>
+</details>
+<details id="components-SubtitlePanel" class="workrow">
+<summary><strong>字幕、重点词与动画</strong><span>视图 → 字幕</span></summary>
+<div><p>从转写生成或手动添加字幕，在不同字幕轨之间切换。断句后编辑文字、重点词、字体、描边和入出场动画，逐句校正起止位置。</p><p class="watch">先确认目标轨。翻译字幕、原声转写和配音稿可能有不同断句。批量处理后复读长句和跨镜头的字幕。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/components/SubtitlePanel.tsx">查看实现 ↗</a><a href="#components-SubtitlePanel">定位到此项</a></div></div>
+</details>
+<details id="components-NarrationPanel" class="workrow">
+<summary><strong>旁白录音</strong><span>音效相关入口 → 旁白录音</span></summary>
+<div><p>选择输入设备与配音轨，按需打开三秒倒数、边录边播和监听静音。先试录几个字，检查波形、输入电平和环境声。</p><p class="watch">不戴耳机时防止监听声音回录。确认系统麦克风权限、目标轨道和播放头位置。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/components/NarrationPanel.tsx">查看实现 ↗</a><a href="#components-NarrationPanel">定位到此项</a></div></div>
+</details>
+<details id="components-TtsPanel" class="workrow">
+<summary><strong>文字转语音与音色克隆</strong><span>视图 → TTS</span></summary>
+<div><p>从普通稿或参考音频开始，选择引擎、模型、语言和声音。用一段固定文本比较读音，生成成功后检查导入结果和目标音频轨。</p><p class="watch">模型对语速、情绪、音色和克隆的支持不同。试听文件不具备合成功能。个人录音只在取得授权后使用。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/components/TtsPanel.tsx">查看实现 ↗</a><a href="#components-TtsPanel">定位到此项</a></div></div>
+</details>
+<details id="components-TtsScriptEditor" class="workrow">
+<summary><strong>按时间配音</strong><span>TTS → 按时间配音</span></summary>
+<div><p>从普通台词估时或复制已有时间稿，逐条整理开始时间和文本。合成后看实测句界，回听超时、加速和难读的句子，再改台词或间隔。</p><p class="watch">估时和实测时长可能不同。让语气自然比把一整段话硬塞进一个短镜头更重要，调整后要同步检查字幕。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/components/TtsScriptEditor.tsx">查看实现 ↗</a><a href="#components-TtsScriptEditor">定位到此项</a></div></div>
+</details>
+<details id="components-TtsVoiceBank" class="workrow">
+<summary><strong>试听库与我的音色</strong><span>TTS → 音色库</span></summary>
+<div><p>用语言、标签、名称和可用性找声音。区分音色编号、参考录音与文字描述。给常用音色命名并用相同例句试听，按引擎能力设置语速或音调。</p><p class="watch">音色依赖指定引擎、账号和模型。复制编号到对话前确认当前引擎仍能识别它。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/components/TtsVoiceBank.tsx">查看实现 ↗</a><a href="#components-TtsVoiceBank">定位到此项</a></div></div>
+</details>
+<details id="components-TtsVoiceStudio" class="workrow">
+<summary><strong>云端音色复刻与音色设计</strong><span>TTS → 我的音色 → 复刻或设计</span></summary>
+<div><p>按豆包或千问的入口选择厂商。复刻时选授权样本和相符原文，设计时输入声音描述和试听文字。核对语言、降噪和服务端槽位再生成。</p><p class="watch">部分槽位需要单独购买，服务也可能限制音色期限。提交前确认音频可上传、费用和授权范围。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/components/TtsVoiceStudio.tsx">查看实现 ↗</a><a href="#components-TtsVoiceStudio">定位到此项</a></div></div>
+</details>
+<details id="components-ExplainerSound" class="workrow">
+<summary><strong>讲解配音、配乐与音效</strong><span>TTS → 讲解选声与声音编排</span></summary>
+<div><p>从成品、纯人声或文稿选择输入，用已有字幕或本次实测的配音句界确定时间。分析讲解语气，试听推荐声音和配乐，分轨放进工程。</p><p class="watch">原片已有音乐时优先保护原声。分轨后把人声放在前景，必要时降低背景音乐或删掉多余拟音。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/components/ExplainerSound.tsx">查看实现 ↗</a><a href="#components-ExplainerSound">定位到此项</a></div></div>
+</details>
+<details id="components-BeatDetectDialog" class="workrow">
+<summary><strong>节拍与强拍检测</strong><span>右键音频片段 → 节拍检测</span></summary>
+<div><p>按曲目选择 AI 每拍、AI 强拍、波峰与节奏混合、频谱通量、高频内容、能量峰值或固定 BPM。把标记与听到的鼓点对照，再决定剪辑落点。</p><p class="watch">强拍和每一拍的密度不同。弱起、变速、长静音或一首曲子里的段落切换都要单独听。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/components/BeatDetectDialog.tsx">查看实现 ↗</a><a href="#components-BeatDetectDialog">定位到此项</a></div></div>
+</details>
+<details id="components-AudioUnderstandSettings" class="workrow">
+<summary><strong>听音识别与描述模型</strong><span>设置 → 音效与模型相关选项</span></summary>
+<div><p>检查 CLAP 和音效描述模型的安装状态。相似度检索用于按声音找素材，描述模型用于生成文字，两条路径可分别配置。</p><p class="watch">模型与索引缺失时先用名称、标签和直接试听。自动描述建议人工确认后再保存。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/components/AudioUnderstandSettings.tsx">查看实现 ↗</a><a href="#components-AudioUnderstandSettings">定位到此项</a></div></div>
+</details>
+<details id="components-AudioClipLayers" class="workrow">
+<summary><strong>音频片段与监听</strong><span>时间轴 → 音频片段</span></summary>
+<div><p>利用波形定位起音、静音与尾音。把旁白、现场声、音乐和音效分轨放置，在属性里调整电平、淡入淡出和可用处理项。</p><p class="watch">分别试听单轨与全混音，给开口前和结尾留空间。最终音量要对成片复查。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/components/AudioClipLayers.tsx">查看实现 ↗</a><a href="#components-AudioClipLayers">定位到此项</a></div></div>
+</details>
+</section>
+<section class="workgroup" data-area="3">
+<h2>音乐、音效与乐谱 <small>16</small></h2>
+<details id="components-SfxPanel" class="workrow">
+<summary><strong>音效面板</strong><span>视图 → 音效</span></summary>
+<div><p>按分类与关键词找音效，点波形试听，比较时长和响度。将选中的声音放到播放头或目标轨道，移动起点使撞击或提示音准确落在动作上。</p><p class="watch">文件型音效和合成音效的来源不同。随项目迁移时要带上使用的文件。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/components/SfxPanel.tsx">查看实现 ↗</a><a href="#components-SfxPanel">定位到此项</a></div></div>
+</details>
+<details id="components-SfxEditor" class="workrow">
+<summary><strong>分层音效生成器</strong><span>音效 → 生成器</span></summary>
+<div><p>从一个模型新建声音，给各层设置起点、音高、音量与左右位置。试听叠加后再做滤波、饱和、混响、倒放或驶过效果，用随机变化比较版本。</p><p class="watch">每增加一层都可能改变峰值。声音确认后保存所选版本，以免再次随机改变听感。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/components/SfxEditor.tsx">查看实现 ↗</a><a href="#components-SfxEditor">定位到此项</a></div></div>
+</details>
+<details id="components-SfxMetaDialog" class="workrow">
+<summary><strong>音效名称与描述</strong><span>音效条目 → 编辑信息</span></summary>
+<div><p>把模糊文件名改成可搜索的名称，在描述里补充发声物体、动作、空间和尾音。保存后用关键词重新查找。</p><p class="watch">描述是检索信息。原作者、来源网址和使用许可要另外留存。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/components/SfxMetaDialog.tsx">查看实现 ↗</a><a href="#components-SfxMetaDialog">定位到此项</a></div></div>
+</details>
+<details id="components-SfxCaptionDialog" class="workrow">
+<summary><strong>让 AI 写音效描述</strong><span>音效条目右键 → 用 AI 写描述</span></summary>
+<div><p>先由听音模型识别音效，再由已配置的对话模型整理中文描述。对比原描述、试听结果和生成文字，确认后采用。</p><p class="watch">需要可用的描述与对话模型。批量生成前可先试一条，检查失败原因和文字准确性。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/components/SfxCaptionDialog.tsx">查看实现 ↗</a><a href="#components-SfxCaptionDialog">定位到此项</a></div></div>
+</details>
+<details id="components-SfxClapToggle" class="workrow">
+<summary><strong>按声音找音效</strong><span>音效库 → 按声音</span></summary>
+<div><p>启用 CLAP 后根据声音特征的相似度对照候选项。逐条试听，比较力度、远近和材质是否适合当前画面。</p><p class="watch">模型准备和建立索引需要时间。相似度只用于缩小候选范围。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/components/SfxClapToggle.tsx">查看实现 ↗</a><a href="#components-SfxClapToggle">定位到此项</a></div></div>
+</details>
+<details id="components-FreeSfxPage" class="workrow">
+<summary><strong>本地音效库</strong><span>音效 → 音效库</span></summary>
+<div><p>指定自己的音效目录，按分类查找、调节试听音量并拖入时间线。素材换位置后重新检查原文件。</p><p class="watch">界面里的库名不能代替每个文件的授权说明。公开源码没有附带整套音效原件。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/components/FreeSfxPage.tsx">查看实现 ↗</a><a href="#components-FreeSfxPage">定位到此项</a></div></div>
+</details>
+<details id="components-SoundFontSfxPage" class="workrow">
+<summary><strong>SoundFont 音色音效</strong><span>音效 → 音色音效</span></summary>
+<div><p>选择音色库和预设，用屏幕键盘试听。调整根音、和弦、力度、音长、间隔与音数，为动作制作短促的音乐提示。</p><p class="watch">先核对音色库的署名条件。隐藏库项仍会保留磁盘文件。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/components/SoundFontSfxPage.tsx">查看实现 ↗</a><a href="#components-SoundFontSfxPage">定位到此项</a></div></div>
+</details>
+<details id="components-MusicPanel" class="workrow">
+<summary><strong>AI 音乐工作区</strong><span>视图 → AI 音乐</span></summary>
+<div><p>在音乐生成、音效生成、播放器、钢琴卷帘和钢琴视频转 MIDI 间切换。需要独立窗口时浮动，编辑完成后停靠回主界面。</p><p class="watch">已有音频可以直接导入。要合成新音乐或自动分析，需要相应引擎和硬件。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/components/MusicPanel.tsx">查看实现 ↗</a><a href="#components-MusicPanel">定位到此项</a></div></div>
+</details>
+<details id="components-MusicGenerateView" class="workrow">
+<summary><strong>歌曲与纯音乐生成</strong><span>AI 音乐 → 音乐生成</span></summary>
+<div><p>选择本地或云端模型，确定是否需要歌词。纯音乐以乐器、风格和情绪为主，歌曲可以填写歌词或先生成歌词。按模型能力使用参考音频。</p><p class="watch">先看引擎是否已安装、可用语言、输入要求及费用。AI 重写歌词前保留手稿，对结果单独核查使用权。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/components/MusicGenerateView.tsx">查看实现 ↗</a><a href="#components-MusicGenerateView">定位到此项</a></div></div>
+</details>
+<details id="components-SfxGenerateView" class="workrow">
+<summary><strong>文字或画面生成音效</strong><span>AI 音乐 → 音效生成</span></summary>
+<div><p>选择支持的模型，用文字描述物件和动作，或选已有视频让声音对齐画面。先生成短段，确认响声落点，再作为独立音轨导入。</p><p class="watch">不同模型接受的输入不同。手动安装的权重需放在指定位置，云服务可能按次收费。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/components/SfxGenerateView.tsx">查看实现 ↗</a><a href="#components-SfxGenerateView">定位到此项</a></div></div>
+</details>
+<details id="components-FreeMusicPage" class="workrow">
+<summary><strong>本地曲库</strong><span>音乐或素材库 → 曲库</span></summary>
+<div><p>从配置好的文件夹试听配乐，先确定段落情绪和可用节奏，再拖到工程。用音量关键帧为旁白让位。</p><p class="watch">使用前查看作品来源、是否可改编和署名要求。示例的 Horizons 在来源文档中另列。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/components/FreeMusicPage.tsx">查看实现 ↗</a><a href="#components-FreeMusicPage">定位到此项</a></div></div>
+</details>
+<details id="components-MusicPlayerView" class="workrow">
+<summary><strong>音乐播放器</strong><span>AI 音乐 → 播放器</span></summary>
+<div><p>在候选曲目间切换和试听，比较有无前奏、主段节奏与结束方式。选定后回到工程检查片段长度和与画面切点的关系。</p><p class="watch">播放器的试听音量和工程里实际混音电平需要分别确认。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/components/MusicPlayerView.tsx">查看实现 ↗</a><a href="#components-MusicPlayerView">定位到此项</a></div></div>
+</details>
+<details id="components-PianoRollEditor" class="workrow">
+<summary><strong>钢琴卷帘</strong><span>AI 音乐 → 钢琴卷帘</span></summary>
+<div><p>在时间与音高网格中调整音符起点、音高和长度。拖动刷力度，选中一组音时只修改这一组。分轨试听旋律与和声。</p><p class="watch">导出 MIDI 后复查分轨、力度、起止和延音。MIDI 记录音符，换音源会改变实际音色。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/components/PianoRollEditor.tsx">查看实现 ↗</a><a href="#components-PianoRollEditor">定位到此项</a></div></div>
+</details>
+<details id="components-PianoRollChat" class="workrow">
+<summary><strong>AI 编曲对话</strong><span>钢琴卷帘 → AI 编曲</span></summary>
+<div><p>选择对话模型，明确调性、拍号、段落长度和修改范围。先改一小段，回到卷帘检查音符与节奏，再继续下一轮。</p><p class="watch">需要可用的对话模型。重要改动前保存版本，确认生成内容是否覆盖选区以外的音符。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/components/PianoRollChat.tsx">查看实现 ↗</a><a href="#components-PianoRollChat">定位到此项</a></div></div>
+</details>
+<details id="components-PianoVideoMidiView" class="workrow">
+<summary><strong>钢琴视频转 MIDI</strong><span>AI 音乐 → 钢琴视频转 MIDI</span></summary>
+<div><p>选择能看清键盘和落键轨迹的卷帘视频。先校准键区和判定线，用方向键逐帧观察击键，再核对识别的音高、左右手、连击和延音。</p><p class="watch">反光、缺失琴键、移动镜头和音画延迟都会影响识别。用真实音轨和手动标记复检密集段。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/components/PianoVideoMidiView.tsx">查看实现 ↗</a><a href="#components-PianoVideoMidiView">定位到此项</a></div></div>
+</details>
+<details id="score-writer-README" class="workrow">
+<summary><strong>AI 乐谱与 MusicXML</strong><span>插件 → AI 乐谱</span></summary>
+<div><p>使用已加载的乐谱插件。在对话里给出调性、拍号、乐器和小节数，按小节修改声部或和声。查看五线谱后导出 MusicXML，交给兼容软件继续排版和试听。</p><p class="watch">需要启用插件，AI 改谱还需对话模型。本版快照含 15 项乐谱插件工具，工具可见性随插件状态变化。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/plugins/score-writer/README.md">查看实现 ↗</a><a href="#score-writer-README">定位到此项</a></div></div>
+</details>
+</section>
+<section class="workgroup" data-area="4">
+<h2>动画、模板与三维合成 <small>16</small></h2>
+<details id="components-MotionPanel" class="workrow">
+<summary><strong>动效库</strong><span>视图 → 动效</span></summary>
+<div><p>从标题、图表、排版或其他分类选择合适的动效，放到上层轨道。选中后替换示例文字、图片和颜色，再控制持续帧数和入场节奏。</p><p class="watch">长标题会改变排版。替换真实数据或文字后，复看开始、稳定展示和退场三个时刻。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/components/MotionPanel.tsx">查看实现 ↗</a><a href="#components-MotionPanel">定位到此项</a></div></div>
+</details>
+<details id="components-StickerPanel" class="workrow">
+<summary><strong>贴纸动画</strong><span>视图 → 贴纸动画</span></summary>
+<div><p>找到能帮助解释画面或指向重点的贴纸，放到对应时段。调位置、缩放、颜色与可用文字项，必要时用关键帧让它跟随目标。</p><p class="watch">检查贴纸有没有挡住字幕、脸部和界面按钮。不同预设开放的选项不完全相同。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/components/StickerPanel.tsx">查看实现 ↗</a><a href="#components-StickerPanel">定位到此项</a></div></div>
+</details>
+<details id="components-MotionDesignPanel" class="workrow">
+<summary><strong>动效设计文档</strong><span>视图 → 动效设计</span></summary>
+<div><p>打开示例 tides.motion.json，观察名称、持续帧数、参数和图层。修改标题与配色后验证文档、循环预览，确认后存为动效或贴纸。</p><p class="watch">动效设计文档与外部 .motion 模板分开。手动编辑无需联网模型，使用辅助改写时再检查服务设置。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/components/MotionDesignPanel.tsx">查看实现 ↗</a><a href="#components-MotionDesignPanel">定位到此项</a></div></div>
+</details>
+<details id="components-MotionTemplatesDialog" class="workrow">
+<summary><strong>外部 .motion 模板</strong><span>素材库 → .motion 模板</span></summary>
+<div><p>查看运行环境，导入受信任的 MotionGit 模板，检查模板说明、作者提供的能力和可用资源。可把请求填入对话，补全所需内容后发送。</p><p class="watch">部分模板会运行作者脚本或外部助手，可能需要 Node、FFmpeg 转接器和兼容浏览器。先审查来源、依赖和许可。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/components/MotionTemplatesDialog.tsx">查看实现 ↗</a><a href="#components-MotionTemplatesDialog">定位到此项</a></div></div>
+</details>
+<details id="components-GsMotionDialog" class="workrow">
+<summary><strong>GSmotion 剪辑风格包</strong><span>AI 剪辑风格 → 导入 .GSmotion</span></summary>
+<div><p>导入独立风格包，先准备时间线转录或字幕。核对编排依据、主色、镜头间隔、字幕、音效和进度条选项，再尝试一段编排。</p><p class="watch">先备份已有时间线。重新编排可能替换先前生成且已手调的片段。风格包未附预览时只能查看现有说明。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/components/GsMotionDialog.tsx">查看实现 ↗</a><a href="#components-GsMotionDialog">定位到此项</a></div></div>
+</details>
+<details id="anim-AnimStudioPanel" class="workrow">
+<summary><strong>手绘动画</strong><span>实验功能 → 手绘动画</span></summary>
+<div><p>按画幅新建动画或打开旧作，确定底色、帧率、图层与循环方式。画出第一帧，复制后改变形状或位置。保存到资产并放到播放头处。</p><p class="watch">另存一份可保留原动画。画布帧率与工程帧率不同会影响动作节奏，先看一轮完整循环。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/components/anim/AnimStudioPanel.tsx">查看实现 ↗</a><a href="#anim-AnimStudioPanel">定位到此项</a></div></div>
+</details>
+<details id="components-CursorFleetDialog" class="workrow">
+<summary><strong>鼠标集群片头</strong><span>实验功能 → 鼠标片头</span></summary>
+<div><p>用当前工程的可见片段组织开场。根据展示重点选择完整窗口或仅时间线，生成后复看鼠标路径与标题出现的时机。</p><p class="watch">画面可能包含素材名、窗口和本机信息。交付前隐藏不应展示的内容。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/components/CursorFleetDialog.tsx">查看实现 ↗</a><a href="#components-CursorFleetDialog">定位到此项</a></div></div>
+</details>
+<details id="scene3d-Scene3dPage" class="workrow">
+<summary><strong>3D 合成工作区</strong><span>开启 3D 合成 → 时间线中建立或进入 3D 合成</span></summary>
+<div><p>把画面组织成独立复合片段，进入后按任务分配视口、输出画面、节点区和关键帧区。先搭出前后景，再调整摄像机。</p><p class="watch">编辑的是复合片段内部。回到上级时间线确认入点、出点、周围字幕和声音。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/components/scene3d/Scene3dPage.tsx">查看实现 ↗</a><a href="#scene3d-Scene3dPage">定位到此项</a></div></div>
+</details>
+<details id="scene3d-Scene3dLibrary" class="workrow">
+<summary><strong>3D 素材与角色</strong><span>3D 合成 → 素材库</span></summary>
+<div><p>浏览本次合成的素材、模型和文字预设。把画面拖到视口可以摆放平面，拖到节点区则先创建输入，之后再接到场景。</p><p class="watch">角色或场景入口可能指向要另配的模型和贴图。导入方式可能是原地引用，迁移时检查外部资源。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/components/scene3d/Scene3dLibrary.tsx">查看实现 ↗</a><a href="#scene3d-Scene3dLibrary">定位到此项</a></div></div>
+</details>
+<details id="scene3d-Viewport3d" class="workrow">
+<summary><strong>三维视口、摄像机与景深</strong><span>3D 合成 → 3D 视口</span></summary>
+<div><p>用 G、R、S 操作移动、旋转和缩放。小键盘 5 切透视或正交，小键盘 0 查看摄像机。按可用功能设置景深焦点和检查跟踪点。</p><p class="watch">工作视角与成片摄像机可以不同。确定构图时切回相机或看输出窗口，别把网格当成素材的一部分。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/components/scene3d/Viewport3d.tsx">查看实现 ↗</a><a href="#scene3d-Viewport3d">定位到此项</a></div></div>
+</details>
+<details id="scene3d-NodeEditor" class="workrow">
+<summary><strong>三维节点编辑器</strong><span>3D 合成 → 节点区</span></summary>
+<div><p>用 Shift+A 添加节点，按接口类型连接素材、平面、变换和输出。进入组内调整局部结构，使用 Tab 或 Esc 退出当前组。</p><p class="watch">节点位置便于阅读，画面空间位置由属性决定。输出空白时先沿连接线反查输入与时间范围。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/components/scene3d/NodeEditor.tsx">查看实现 ↗</a><a href="#scene3d-NodeEditor">定位到此项</a></div></div>
+</details>
+<details id="scene3d-NodeProps" class="workrow">
+<summary><strong>节点属性、路径与跟踪</strong><span>在 3D 合成里选择一个节点</span></summary>
+<div><p>按节点类型控制变换、颜色、路径或跟踪数据。先接好素材，执行跟踪后复看相机和离群点，再给需要的参数打关键帧。</p><p class="watch">清空路径、遮罩或跟踪数据会改变整个时段。对比处理前后的画面，及时撤销或另存工程。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/components/scene3d/NodeProps.tsx">查看实现 ↗</a><a href="#scene3d-NodeProps">定位到此项</a></div></div>
+</details>
+<details id="scene3d-FootageEditor" class="workrow">
+<summary><strong>三维素材遮罩与平面选区</strong><span>3D 节点 → 自定义抠像或平面跟踪</span></summary>
+<div><p>切到正对素材的平面视图，用框和点标出需要的主体，或定位要跟踪的平面。适配窗口后逐帧检查，完成再回到合成视口。</p><p class="watch">先看编辑底图接的是原素材还是上一个节点输出，避免在错误的画面上画遮罩。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/components/scene3d/FootageEditor.tsx">查看实现 ↗</a><a href="#scene3d-FootageEditor">定位到此项</a></div></div>
+</details>
+<details id="scene3d-MaskEditor" class="workrow">
+<summary><strong>三维路径遮罩</strong><span>3D 合成 → 遮罩编辑</span></summary>
+<div><p>沿目标轮廓逐点建立路径，调整控制点与曲线。完成时用 Enter 闭合未闭合的路径，回看边缘是否覆盖正确。</p><p class="watch">透明区域取决于路径闭合和连接方向。变换或跟踪之后要复核整个时段。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/components/scene3d/MaskEditor.tsx">查看实现 ↗</a><a href="#scene3d-MaskEditor">定位到此项</a></div></div>
+</details>
+<details id="scene3d-Scene3dKeyframes" class="workrow">
+<summary><strong>三维片段与关键帧时间线</strong><span>3D 合成 → 下方时间线</span></summary>
+<div><p>拖片段两端调整长度，拖中间改变起点。在同一时间坐标下安排标题、相机和场景的关键帧，逐帧观察推镜速度。</p><p class="watch">内部时长无法自动增加原片余量。检查外层复合片段是否留足时间。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/components/scene3d/Scene3dKeyframes.tsx">查看实现 ↗</a><a href="#scene3d-Scene3dKeyframes">定位到此项</a></div></div>
+</details>
+<details id="scene3d-OutputPreview" class="workrow">
+<summary><strong>三维输出画面</strong><span>3D 视口 → 输出画面</span></summary>
+<div><p>在视口中摆放层的同时查看成片构图。拖分隔条改变预览区域，检查裁切、相机运动和景深。</p><p class="watch">收起输出面板只改变布局。最终还要在主时间线和导出文件中复查。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/components/scene3d/OutputPreview.tsx">查看实现 ↗</a><a href="#scene3d-OutputPreview">定位到此项</a></div></div>
+</details>
+</section>
+<section class="workgroup" data-area="5">
+<h2>AI 对话、画布与工作流 <small>14</small></h2>
+<details id="components-AgentPanel" class="workrow">
+<summary><strong>对话、附件和一键任务</strong><span>视图 → 对话窗口</span></summary>
+<div><p>选择模型并说明素材范围和目标时间线。可附图片、视频、音频或文档，先看建议与工具计划，再决定是否落到工程。需要时保留或导出剪辑记录。</p><p class="watch">重试一轮之前先看已完成的编辑。发送给外部服务的附件、文字和声音应先去除无关个人信息。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/components/AgentPanel.tsx">查看实现 ↗</a><a href="#components-AgentPanel">定位到此项</a></div></div>
+</details>
+<details id="components-AgentSkillsTab" class="workrow">
+<summary><strong>通用技能、风格与自定义技能</strong><span>对话 → 技能</span></summary>
+<div><p>根据题材或工作场景选择技能，再检查风格说明与依赖。使用自己的说明时可从 Markdown 导入，确认触发词、可用工具和需要人工确认的节点。</p><p class="watch">预览表里的条目可能只有文字。导入他人提供的说明之前，检查它要求的文件访问、网络请求和对话动作。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/components/AgentSkillsTab.tsx">查看实现 ↗</a><a href="#components-AgentSkillsTab">定位到此项</a></div></div>
+</details>
+<details id="components-SkillEditorDialog" class="workrow">
+<summary><strong>技能编辑器</strong><span>对话 → 技能 → 新建或另存</span></summary>
+<div><p>填写英文标识、中文名、题材、触发词、主要工具和确认节点。先用一份小工程验证触发和结果，再保存到个人资产的技能目录。</p><p class="watch">个人技能与内置定义分开保存。确认节点应说清需要用户决定的范围，避免把修改、导出和对外操作混在一起。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/components/SkillEditorDialog.tsx">查看实现 ↗</a><a href="#components-SkillEditorDialog">定位到此项</a></div></div>
+</details>
+<details id="components-AgentProfileTab" class="workrow">
+<summary><strong>个人画像与偏好</strong><span>对话 → 画像</span></summary>
+<div><p>查看已记下的偏好，确认、修改或删除条目，设置未指定题材时的默认值。需要临时停用时可以暂停读写。</p><p class="watch">画像保存在本机。不要把真实客户信息或服务密钥作为通用偏好。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/components/AgentProfileTab.tsx">查看实现 ↗</a><a href="#components-AgentProfileTab">定位到此项</a></div></div>
+</details>
+<details id="preedit-PreEditApp" class="workrow">
+<summary><strong>试剪效果预览与确认</strong><span>对话 → 有预览步骤的试剪方案</span></summary>
+<div><p>按时间查看每张真实效果图、对应句子和计划步骤。可逐图写改动意见，再补充整体节奏要求，选择修改、确认或放弃。</p><p class="watch">只改声音或剪点的步骤可能没有效果图。确认前同时查看其他改动，正式应用后再回时间线复核。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/preedit/PreEditApp.tsx">查看实现 ↗</a><a href="#preedit-PreEditApp">定位到此项</a></div></div>
+</details>
+<details id="components-InfiniteCanvasPanel" class="workrow">
+<summary><strong>AI 画布与节点</strong><span>视图 → AI 画布</span></summary>
+<div><p>在画布组织参考图、提示和生成结果，按节点需要连接输入与输出。先核对连接方向、选择的模型和参考素材，再运行当前节点。</p><p class="watch">有节点不表示模型已就绪。外部生成可能上传输入并产生费用。流程截图仅展示组织方式。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/components/InfiniteCanvasPanel.tsx">查看实现 ↗</a><a href="#components-InfiniteCanvasPanel">定位到此项</a></div></div>
+</details>
+<details id="components-StoryboardEditors" class="workrow">
+<summary><strong>故事板、分镜与角色参考</strong><span>AI 画布 → 故事板</span></summary>
+<div><p>把原文拆成分镜，设定镜数、画面取向和全局参考。为角色、场景准备参考图，先试一镜，再按顺序生成或重做单镜。</p><p class="watch">追加与覆盖原有分镜结果不同。先保留已有图和文稿，批量出图前核对风格、模型和费用。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/components/StoryboardEditors.tsx">查看实现 ↗</a><a href="#components-StoryboardEditors">定位到此项</a></div></div>
+</details>
+<details id="components-VideoNodeParts" class="workrow">
+<summary><strong>视频生成节点</strong><span>AI 画布 → 视频节点</span></summary>
+<div><p>选择可用的生视频模型，整理输入素材、正向描述和可选的排除项，核对画幅、时长与模型限制。提交后从发起节点查看进度或生成新版本。</p><p class="watch">各平台支持的参考图、文件大小和价格不同。失败时先核对返回信息，再决定是否重试。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/components/VideoNodeParts.tsx">查看实现 ↗</a><a href="#components-VideoNodeParts">定位到此项</a></div></div>
+</details>
+<details id="components-AiEvalSetupDialog" class="workrow">
+<summary><strong>AI 剪辑大测评配置</strong><span>对话或相应工具 → AI 剪辑大测评</span></summary>
+<div><p>让参赛者使用同一份原片、同一段提示和相同等待上限。按顺序选择客户端或模型，设置比较画幅，明确原声和脚本要求。</p><p class="watch">外部客户端模式可能需要开启桌面操控并授权录屏。区分接口失败、等待超时与实际剪辑结果。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/components/AiEvalSetupDialog.tsx">查看实现 ↗</a><a href="#components-AiEvalSetupDialog">定位到此项</a></div></div>
+</details>
+<details id="components-AiEvalProgressPanel" class="workrow">
+<summary><strong>测评进度与停止</strong><span>启动 AI 剪辑大测评后</span></summary>
+<div><p>观察当前参赛者、单项耗时、总用时、追问和权限等待。必要时停止任务，回看对应的录屏、时间线和输出，记录可比较的条件。</p><p class="watch">自动操作期间可能占用键盘鼠标。先关闭无关隐私窗口，停止后核对已生成文件和外部任务。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/components/AiEvalProgressPanel.tsx">查看实现 ↗</a><a href="#components-AiEvalProgressPanel">定位到此项</a></div></div>
+</details>
+<details id="flow-QuickFlowApp" class="workrow">
+<summary><strong>快捷工作流编辑</strong><span>实验功能 → 快捷工作流</span></summary>
+<div><p>从内置工作流或个人工作流开始。复制后添加、移动和删除步骤，也可导入导出。调整内置工作流会保存到自己的副本。</p><p class="watch">导入后先核对每一步的输入、模型和输出去向。切勿把本机凭据放进可分享的工作流文件。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/flow/QuickFlowApp.tsx">查看实现 ↗</a><a href="#flow-QuickFlowApp">定位到此项</a></div></div>
+</details>
+<details id="flow-QfSettings" class="workrow">
+<summary><strong>工作流节点设置</strong><span>快捷工作流 → 选中节点</span></summary>
+<div><p>按节点能力选择样片、模型和默认音色。给重要节点选择做完不停、只在第一条停或每条都停，先试一条再批量执行。</p><p class="watch">停下来审核的范围影响后续任务。模型费用、素材权利和对外操作需单独确认。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/flow/QfSettings.tsx">查看实现 ↗</a><a href="#flow-QfSettings">定位到此项</a></div></div>
+</details>
+<details id="flow-QfRun" class="workrow">
+<summary><strong>工作流执行与复核</strong><span>快捷工作流 → 执行</span></summary>
+<div><p>从视频或文稿整理任务，核对任务名和识别到的素材。可暂停、继续、停止或重跑失败项。在审核点改文字、给出修改意见或打开对应时间线。</p><p class="watch">开始新一批前保留需要的工程和成片。重跑前检查已有结果，防止重复生成。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/flow/QfRun.tsx">查看实现 ↗</a><a href="#flow-QfRun">定位到此项</a></div></div>
+</details>
+<details id="components-McpSection" class="workrow">
+<summary><strong>外部 Agent 与 MCP</strong><span>设置 → MCP 接口</span></summary>
+<div><p>配置本机端口、工具范围和是否自动执行。启用后将地址与令牌交给受信任的本机客户端，先用 app_status 和 read_timeline 检查连接。</p><p class="watch">默认关闭。只读检查、编辑工程和付费操作权限要分开核对。不要公开令牌，使用完可停止服务。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/components/McpSection.tsx">查看实现 ↗</a><a href="#components-McpSection">定位到此项</a></div></div>
+</details>
+</section>
+<section class="workgroup" data-area="6">
+<h2>录屏、直播与平台工具 <small>11</small></h2>
+<details id="components-TutorialRecorderDialog" class="workrow">
+<summary><strong>教程录屏</strong><span>开启实验功能 → 教程</span></summary>
+<div><p>选择只录编辑器窗口或所在屏幕，决定点击推近、持续跟随鼠标、或录制原始画面。先录十秒核对字体大小、鼠标位置和回放节奏。</p><p class="watch">录整屏前关闭通知和私人窗口。录制分辨率、系统缩放和二次裁切会影响文字清晰度。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/components/TutorialRecorderDialog.tsx">查看实现 ↗</a><a href="#components-TutorialRecorderDialog">定位到此项</a></div></div>
+</details>
+<details id="components-FruitBuddyLayer" class="workrow">
+<summary><strong>水果助手</strong><span>实验功能 → 水果助手</span></summary>
+<div><p>按提示使用浮层辅助当前操作。观察正在回答、停止和步骤执行状态，遇到不合预期的结果及时停下，回到主界面核对。</p><p class="watch">开发环境也默认关闭。需要用到模型或执行工具时检查配置，不要用浮层状态代替工程结果。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/components/FruitBuddyLayer.tsx">查看实现 ↗</a><a href="#components-FruitBuddyLayer">定位到此项</a></div></div>
+</details>
+<details id="live-Studio" class="workrow">
+<summary><strong>AI 剪辑直播导播台</strong><span>开启实验功能 → AI 剪辑直播</span></summary>
+<div><p>在独立窗口选择跟拍、回看和对话来源。按竖屏画幅布置节目、窗口采集和避让区，先检查本地预览，再交给外部直播软件采集。</p><p class="watch">在导播台可用 Ctrl+Shift+H 快速遮屏。检查窗口标题、会话、私有路径和通知，窗口采集或推流需另外授权。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/live/Studio.tsx">查看实现 ↗</a><a href="#live-Studio">定位到此项</a></div></div>
+</details>
+<details id="components-LiveCommentsSection" class="workrow">
+<summary><strong>直播评论识别</strong><span>直播相关设置 → 评论识别</span></summary>
+<div><p>选择获授权的窗口和需要识别的区域，用截图测试。可以选择 PP-OCR 中文识别或 Windows 系统识别，核对换行、用户名和裁切。</p><p class="watch">来源窗口需要保持可供采集的状态。测试不要求直播。画面和文字可能包含第三方信息，不要扩大采集范围。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/components/LiveCommentsSection.tsx">查看实现 ↗</a><a href="#components-LiveCommentsSection">定位到此项</a></div></div>
+</details>
+<details id="accounts-main" class="workrow">
+<summary><strong>账号、合集与作品审批</strong><span>实验功能 → 账号管理</span></summary>
+<div><p>在独立窗口组织账号和合集，添加成片并核对对应文案、封面、标题和目标资料。逐条预览，确认后批准或退回修改。</p><p class="watch">批准只记录决定。真正上传前还要核对账号、作品重复情况、可见范围和授权。默认关闭。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/accounts/main.tsx">查看实现 ↗</a><a href="#accounts-main">定位到此项</a></div></div>
+</details>
+<details id="publish-PublishApp" class="workrow">
+<summary><strong>自动发布与平台配置</strong><span>实验功能 → 自动发布</span></summary>
+<div><p>选择视频、平台、账号与支持的浏览器或桌面入口。核对内容、标题、简介、封面、可见性、AI 说明与执行时间，先完成预览。</p><p class="watch">属于会产生外部影响的操作。关闭实验入口不会自动撤销已经安排的任务，需进入相应队列检查。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/publish/PublishApp.tsx">查看实现 ↗</a><a href="#publish-PublishApp">定位到此项</a></div></div>
+</details>
+<details id="publish-JobList" class="workrow">
+<summary><strong>发布队列与任务状态</strong><span>自动发布 → 任务列表</span></summary>
+<div><p>按任务查看目标账号、执行阶段和结果。先查已完成任务与平台回执，再决定是否处理失败项。</p><p class="watch">网络超时时实际结果可能尚未同步。重新提交之前先排除已发布，避免重复作品。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/publish/JobList.tsx">查看实现 ↗</a><a href="#publish-JobList">定位到此项</a></div></div>
+</details>
+<details id="components-DouyinReferenceDialog" class="workrow">
+<summary><strong>参考视频与学习复刻</strong><span>实验功能 → 抖音参考视频下载</span></summary>
+<div><p>输入有权使用的作品链接或分享文案，也能在允许的范围内从主页列表选择。核对保存目录、重复记录和原作品链接，必要时附到对话草稿。</p><p class="watch">仅在权利和平台许可范围内操作。附到草稿后仍需手动发送，获取参考片不代表获得再发布许可。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/components/DouyinReferenceDialog.tsx">查看实现 ↗</a><a href="#components-DouyinReferenceDialog">定位到此项</a></div></div>
+</details>
+<details id="douyin-DouyinApp" class="workrow">
+<summary><strong>抖音助手</strong><span>实验功能 → 抖音助手</span></summary>
+<div><p>连接所需组件，先检查账号和授权范围，再进入对应工作区。可按已允许的能力处理作品、搜索、评论和发布准备。</p><p class="watch">账号功能依赖平台策略和授权。查看、回复与公开发布是不同操作，执行前分别核对。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/douyin/DouyinApp.tsx">查看实现 ↗</a><a href="#douyin-DouyinApp">定位到此项</a></div></div>
+</details>
+<details id="douyin-PublishPanel" class="workrow">
+<summary><strong>抖音作品发布资料</strong><span>抖音助手 → 发到抖音</span></summary>
+<div><p>从导出目录选择视频，核对同名封面或指定封面时刻，整理标题、简介和话题。检查竖屏裁切与实际账号。</p><p class="watch">确认按钮可能把内容发送到外部平台。这里描述入口，未使用真实账号测试。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/douyin/PublishPanel.tsx">查看实现 ↗</a><a href="#douyin-PublishPanel">定位到此项</a></div></div>
+</details>
+<details id="aiEval-desktopControl" class="workrow">
+<summary><strong>Windows 鼠标键盘操控</strong><span>实验功能 → 鼠标键盘操控</span></summary>
+<div><p>在获授权的 Windows 会话内指定目标窗口。按工具能力读取控件、截图、点击、输入或录制。先验证窗口焦点和停止方式。</p><p class="watch">默认关闭。桌面动作会影响其他程序，截图可能暴露隐私。完成任务后关闭，禁止输入无关账号的凭据。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/main/aiEval/desktopControl.ts">查看实现 ↗</a><a href="#aiEval-desktopControl">定位到此项</a></div></div>
+</details>
+</section>
+<section class="workgroup" data-area="7">
+<h2>设置、资源与诊断 <small>18</small></h2>
+<details id="components-SettingsDialog" class="workrow">
+<summary><strong>设置与实验开关</strong><span>设置 → 设置…</span></summary>
+<div><p>按任务查看模型、插件、缓存、预览、字体、语言、快捷键、地图和实验功能。先理解开关会显示哪些入口，需要重启的选项按界面提示操作。</p><p class="watch">本版记录 17 个实验功能定义，其中 16 项可见。全新开发配置和打包配置的默认值不同，已保存的个人选择优先。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/components/SettingsDialog.tsx">查看实现 ↗</a><a href="#components-SettingsDialog">定位到此项</a></div></div>
+</details>
+<details id="components-ApiSettingsDialog" class="workrow">
+<summary><strong>API 配置与模型默认值</strong><span>设置 → API 配置</span></summary>
+<div><p>按厂商或能力选择服务，核对连接地址、模型 ID、必填项和可用的环境变量。文本、图片、语音与视频默认模型可按能力分别检查。</p><p class="watch">仅在本机保管密钥。模型出现在列表里不代表服务商已授权，连接成功也不保证所有操作可用。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/components/ApiSettingsDialog.tsx">查看实现 ↗</a><a href="#components-ApiSettingsDialog">定位到此项</a></div></div>
+</details>
+<details id="components-HardwareCheckDialog" class="workrow">
+<summary><strong>硬件自检</strong><span>设置 → 硬件自检</span></summary>
+<div><p>查看逐项检测结论和处理建议，有需要时运行深度检查。调整驱动、组件或路径后重新检测，对比变化。</p><p class="watch">深度检测会使用本机资源，可以取消。分享报告前去除个人目录、设备标识与密钥。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/components/HardwareCheckDialog.tsx">查看实现 ↗</a><a href="#components-HardwareCheckDialog">定位到此项</a></div></div>
+</details>
+<details id="components-EngineDownloads" class="workrow">
+<summary><strong>引擎下载</strong><span>模型与工具相关设置 → 下载引擎</span></summary>
+<div><p>确认要做的任务和本机平台，选择对应的识别、生成或分析引擎。检查安装状态和配套文件，再回到目标工作区试一次小输入。</p><p class="watch">下载可执行程序与下载权重是两件事。部分组件要求手动安装或独立授权。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/components/EngineDownloads.tsx">查看实现 ↗</a><a href="#components-EngineDownloads">定位到此项</a></div></div>
+</details>
+<details id="components-ModelBundleDialog" class="workrow">
+<summary><strong>一键下载模型</strong><span>API 配置 → 一键下载模型</span></summary>
+<div><p>比较基础和完整两档，逐项查看已装状态、体积和本机支持情况，再确认本次要下载的项目。完成后核对默认模型并保存设置。</p><p class="watch">安装会消耗网络与磁盘。已安装项可以跳过，失败项应按错误逐个处理。新默认值需要保存才生效。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/components/ModelBundleDialog.tsx">查看实现 ↗</a><a href="#components-ModelBundleDialog">定位到此项</a></div></div>
+</details>
+<details id="components-LipSyncSettings" class="workrow">
+<summary><strong>口型引擎与离线组件</strong><span>模型与工具 → 口型相关设置</span></summary>
+<div><p>分别核对实时、离线和高清处理所需的模型文件与路径。先在短句和单人正面画面上检查嘴形、融合范围和运行速度。</p><p class="watch">不同引擎有各自显卡要求与模型许可。实时、离线、个人适配的硬件与耗时不能混用估算。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/components/LipSyncSettings.tsx">查看实现 ↗</a><a href="#components-LipSyncSettings">定位到此项</a></div></div>
+</details>
+<details id="components-ExternalAssetSettings" class="workrow">
+<summary><strong>外部资产目录</strong><span>设置 → 资产或外部素材</span></summary>
+<div><p>为图片、视频、音效等资源选择实际目录。保存路径后重新检查分类，选择一项导入工程以确认读取权限。</p><p class="watch">目录索引不能代替备份。更换路径前保留原素材并检查已经引用旧位置的工程。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/components/ExternalAssetSettings.tsx">查看实现 ↗</a><a href="#components-ExternalAssetSettings">定位到此项</a></div></div>
+</details>
+<details id="components-StorageSection" class="workrow">
+<summary><strong>缓存与资产</strong><span>设置 → 缓存与资产</span></summary>
+<div><p>分别查看当前工程缓存、全局缓存和个人资产位置。确认占用与路径后再决定是否调整缓存目录。部分路径重启后生效。</p><p class="watch">缓存、用户资产、原片与导出文件用途各异。清理缓存后可能需要重建预览，操作前核对对象。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/components/StorageSection.tsx">查看实现 ↗</a><a href="#components-StorageSection">定位到此项</a></div></div>
+</details>
+<details id="components-FontSection" class="workrow">
+<summary><strong>字体与回退</strong><span>设置 → 字体</span></summary>
+<div><p>查看本机每档字体实际对应的字形，比较相同文本的宽度、粗细和换行。将字体清单与工程一起保存，便于换机复现。</p><p class="watch">缺字或回退可能改变排版。系统中可用的字体也要另查嵌入、商用与分发许可。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/components/FontSection.tsx">查看实现 ↗</a><a href="#components-FontSection">定位到此项</a></div></div>
+</details>
+<details id="components-MapDataSection" class="workrow">
+<summary><strong>地图数据</strong><span>设置 → 地图数据</span></summary>
+<div><p>核对地图资源的来源、覆盖区域与本地安装状态。用小范围示例检查地名、线条和缩放，再用于完整场景。</p><p class="watch">部分数据不随源码提供。确认所需数据文件、版本、许可证和署名条件。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/components/MapDataSection.tsx">查看实现 ↗</a><a href="#components-MapDataSection">定位到此项</a></div></div>
+</details>
+<details id="components-WebMediaSection" class="workrow">
+<summary><strong>联网素材</strong><span>设置 → 联网素材</span></summary>
+<div><p>查看媒体工具状态、保存路径和联网配置。仅在来源允许的情况下取得素材，保留原始链接和使用说明。</p><p class="watch">下载能力不会改变原作品的授权。不要把含个人凭据、签名或临时访问令牌的链接提交到公共目录。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/components/WebMediaSection.tsx">查看实现 ↗</a><a href="#components-WebMediaSection">定位到此项</a></div></div>
+</details>
+<details id="components-FavoritePreferenceSetting" class="workrow">
+<summary><strong>AI 剪辑偏好</strong><span>设置 → AI 剪辑偏好</span></summary>
+<div><p>按音乐、音效、动效、视频效果、转场、贴纸、字幕与外部素材等类别核对取用倾向。用同一段短素材比较设置前后的建议。</p><p class="watch">个人偏好影响推荐。当前工程的明确要求、素材可用性和实际授权仍需单独检查。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/components/FavoritePreferenceSetting.tsx">查看实现 ↗</a><a href="#components-FavoritePreferenceSetting">定位到此项</a></div></div>
+</details>
+<details id="components-PluginSection" class="workrow">
+<summary><strong>插件管理与权限</strong><span>设置 → 插件</span></summary>
+<div><p>查看来源、版本、说明、许可、面板与脚本权限。开发时可添加自己维护的目录。安装或更新前先读清单和执行内容。</p><p class="watch">第三方插件会引入额外代码或工作流程。只启用可信来源，并在更换插件后重新核对 MCP 工具列表。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/components/PluginSection.tsx">查看实现 ↗</a><a href="#components-PluginSection">定位到此项</a></div></div>
+</details>
+<details id="components-PluginPanel" class="workrow">
+<summary><strong>插件停靠面板</strong><span>打开已启用插件提供的窗口</span></summary>
+<div><p>按需要在主窗口停靠或变回浮动窗口。查看插件自身的操作说明，先在副本工程上试读写和导出。</p><p class="watch">窗口是否可见、插件是否启用、脚本有什么权限需要分别检查。关闭窗口不等同于卸载。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/components/PluginPanel.tsx">查看实现 ↗</a><a href="#components-PluginPanel">定位到此项</a></div></div>
+</details>
+<details id="components-ShortcutEditor" class="workrow">
+<summary><strong>快捷键修改与冲突</strong><span>设置 → 快捷键</span></summary>
+<div><p>按命令名搜索，或用组合键反查绑定。点击现有快捷键重新录制，Esc 取消。检查所在范围和冲突后保存。</p><p class="watch">文本输入框或专用工作区可能优先处理某些按键。先把焦点切回目标区域再测试。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/components/ShortcutEditor.tsx">查看实现 ↗</a><a href="#components-ShortcutEditor">定位到此项</a></div></div>
+</details>
+<details id="components-ShortcutsDialog" class="workrow">
+<summary><strong>快捷键速查</strong><span>帮助 → 快捷键</span></summary>
+<div><p>在速查窗口按分类和名称找操作。对照默认命令表确认未绑定项，需要调整时进入快捷键设置。</p><p class="watch">手册列出的是默认值。既有个人配置有可能覆盖默认键位。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/components/ShortcutsDialog.tsx">查看实现 ↗</a><a href="#components-ShortcutsDialog">定位到此项</a></div></div>
+</details>
+<details id="components-PreviewDebugHud" class="workrow">
+<summary><strong>预览日志与性能诊断</strong><span>帮助 → 打开预览日志</span></summary>
+<div><p>从概览、错误、耗时、计数与日志查找瓶颈。记录复现步骤，清零统计后分别试播放、拖动和静止，核对问题出现的确切帧。</p><p class="watch">日志可能含原片路径和工程资料。向其他人提供诊断报告前先检查内容。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/components/PreviewDebugHud.tsx">查看实现 ↗</a><a href="#components-PreviewDebugHud">定位到此项</a></div></div>
+</details>
+<details id="components-AboutDialog" class="workrow">
+<summary><strong>关于、版本与许可</strong><span>帮助 → 关于剪辑高手9527 开源版</span></summary>
+<div><p>查看当前版本、主要功能、权限和隐私说明，核对文件目录和相关第三方声明。报错时附上版本与可复现条件。</p><p class="watch">完整本地环境可能包含额外运行库。用源码根目录的 NOTICE 和各组件许可核实实际文件。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/components/AboutDialog.tsx">查看实现 ↗</a><a href="#components-AboutDialog">定位到此项</a></div></div>
+</details>
+</section>
+<section class="workgroup" data-area="8">
+<h2>空间镜头与外部宿主 <small>12</small></h2>
+<details id="components-GsStageEdit" class="workrow">
+<summary><strong>GSmotion 空间镜头编辑</strong><span>选择可编辑的空间镜头 → 编辑空间镜头</span></summary>
+<div><p>查看镜头 JSON，核对人物模式、已绑定的素材槽与跟踪状态。小幅修改后先校验，再应用到当前片段。</p><p class="watch">片段锁定、跟踪缺失或更换人物模式时需要先处理相应条件。重新分析前保留原工程。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/components/GsStageEdit.tsx">查看实现 ↗</a><a href="#components-GsStageEdit">定位到此项</a></div></div>
+</details>
+<details id="components-SaasMgSceneSection" class="workrow">
+<summary><strong>3D 产品镜头</strong><span>选中支持的产品镜头 → 属性</span></summary>
+<div><p>检查镜头允许修改的产品文字和素材输入，逐项编辑，点击重新渲染。完成后在主时间线查看屏幕内容与镜头运动。</p><p class="watch">参数改动需重新渲染后生效。专用产品截图和素材需要自行准备并有权使用。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/components/SaasMgSceneSection.tsx">查看实现 ↗</a><a href="#components-SaasMgSceneSection">定位到此项</a></div></div>
+</details>
+<details id="main-characterHostService" class="workrow">
+<summary><strong>角色主播</strong><span>内置对话 → 角色主播技能</span></summary>
+<div><p>先准备人物、配音和画幅。程序按帧绘制角色，经编码器合成画面与配音，部分流程可处理透明前景。把结果放回工程检查发音和动作节奏。</p><p class="watch">角色、立绘、透明版与声音各有使用条件。真人口型效果和独立角色渲染是两条流程。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/main/characterHostService.ts">查看实现 ↗</a><a href="#main-characterHostService">定位到此项</a></div></div>
+</details>
+<details id="main-depthService" class="workrow">
+<summary><strong>静态照片深度分析</strong><span>使用照片深度的动效或工具</span></summary>
+<div><p>选取前后景清楚的画面，配置需要的深度模型，先生成深度图再观察前后关系。检查细长边缘和主体与背景的分界。</p><p class="watch">单张照片估计出的相对深度可能有误。反光、透明背景和细小轮廓要人工检查。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/main/depthService.ts">查看实现 ↗</a><a href="#main-depthService">定位到此项</a></div></div>
+</details>
+<details id="main-colmapService" class="workrow">
+<summary><strong>实拍摄像机跟踪</strong><span>3D 合成 → 需要实拍跟踪的节点</span></summary>
+<div><p>准备同一场景中连续的实拍镜头，检查 COLMAP 引擎，运行相机求解。查看跟踪点云和随时间变化的摄像机，再把空间元素对齐参照点。</p><p class="watch">纹理不足、画面模糊、遮挡或切镜会影响求解。先用短段核对稳定性，必要时清理离群点。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/main/colmapService.ts">查看实现 ↗</a><a href="#main-colmapService">定位到此项</a></div></div>
+</details>
+<details id="main-blenderService" class="workrow">
+<summary><strong>Blender 模型与转换</strong><span>三维工作区或设置 → Blender</span></summary>
+<div><p>核对本机可执行程序和模型类型。需要转换时选择获授权的模型，按支持的路径将 .blend 转为 GLB，再检查尺寸、方向和材质。</p><p class="watch">需要兼容的 Blender。模型里引用的外部贴图、插件与特殊材质可能需要另备，导入后复查。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/main/blenderService.ts">查看实现 ↗</a><a href="#main-blenderService">定位到此项</a></div></div>
+</details>
+<details id="main-interiorService" class="workrow">
+<summary><strong>室内设计</strong><span>内置对话 → 室内设计技能</span></summary>
+<div><p>准备房间布局、尺寸、材质和镜头需求，核对室内插件、示例和可用资源。先检查空间比例和摆放，再生成需要的视图或漫游。</p><p class="watch">依赖外部渲染环境。室内资产与环境图的上游记录在 interior 扩展的 sources.json。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/main/interiorService.ts">查看实现 ↗</a><a href="#main-interiorService">定位到此项</a></div></div>
+</details>
+<details id="main-iceCubeService" class="workrow">
+<summary><strong>方块人口播</strong><span>实验功能 → 方块人口播（Blender）</span></summary>
+<div><p>检查 Blender、Ice Cube 扩展和角色皮肤。先准备短句与转写，用对应工具渲染一段，再检查动作与配音对齐。</p><p class="watch">宿主、角色和渲染时间需另行准备。开关本身不会安装 Blender。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/main/iceCubeService.ts">查看实现 ↗</a><a href="#main-iceCubeService">定位到此项</a></div></div>
+</details>
+<details id="main-metahumanService" class="workrow">
+<summary><strong>MetaHuman 数字人主播</strong><span>实验功能 → MetaHuman 数字人主播</span></summary>
+<div><p>配置虚幻引擎、宿主插件及有权使用的人物工程。检查角色列表，选择人物并提交短任务，查看状态，完成后将结果接回项目。</p><p class="watch">需要兼容的引擎与插件。角色资产和宿主工程未随源码提供，另查各自的许可与性能要求。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/main/metahumanService.ts">查看实现 ↗</a><a href="#main-metahumanService">定位到此项</a></div></div>
+</details>
+<details id="main-podcastBallService" class="workrow">
+<summary><strong>Blender 播客表情球</strong><span>实验功能 → Blender 播客表情球</span></summary>
+<div><p>选择角色工程，按不同说话人安排音频、表情、镜头和节拍。先在宿主里试演，确认取景和动作再做正式输出。</p><p class="watch">依赖 Blender、专用舞台、角色和声音采样。仓库提供相关代码，完整私人舞台和原始采样需自行准备。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/main/podcastBallService.ts">查看实现 ↗</a><a href="#main-podcastBallService">定位到此项</a></div></div>
+</details>
+<details id="main-blenderSingerService" class="workrow">
+<summary><strong>Blender 角色唱歌</strong><span>实验功能 → Blender 角色唱歌</span></summary>
+<div><p>准备歌曲、歌词与角色，核对插件和骨架。将音频准备、演唱规划、口型与动作划分为不同步骤，先试一段副歌。</p><p class="watch">使用获授权的音乐、声音与角色。模型、插件和宿主版本不匹配可能造成动作或对齐失败。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/main/blenderSingerService.ts">查看实现 ↗</a><a href="#main-blenderSingerService">定位到此项</a></div></div>
+</details>
+<details id="main-airSuitMv" class="workrow">
+<summary><strong>AIR SUIT 动捕歌舞 MV</strong><span>当前隐藏的实验定义</span></summary>
+<div><p>源码保留外部歌舞 MV 工作流、动作导入和镜头编排相关接口，便于开发者阅读。</p><p class="watch">当前设置没有开放此选项，不能按普通可用功能启动。其他可用的三维和角色入口见实验指南。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/main/airSuitMv.ts">查看实现 ↗</a><a href="#main-airSuitMv">定位到此项</a></div></div>
+</details>
+</section>
+  </div>
+  <aside class="fineprint"><h2>接下来读什么</h2>
+    <p>本手册按使用场景归类，包含面板、窗口、插件和外部流程。具体入口随素材、布局和设置变化。开发版与打包版默认值也有区别。</p>
+    <p><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/docs/windows.md">在 GitHub 阅读</a>　·　<a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/docs/guide.md">21 个面板图解</a>　·　<a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/docs/experiments.md">实验开关</a>　·　<a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/docs/reference/face.md">人脸和口型</a>　·　<a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/docs/reference/voice.md">配音和转写</a>　·　<a href="#main">回到顶部 ↑</a></p>
+  </aside>
+</main>
+<footer><div class="frame">
+  <div><b>剪辑高手9527 开源版</b>　·　ClipMaster9527 Open　·　<a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/LICENSE">GPL-3.0-only</a></div>
+  <div><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/docs/media/SOURCES.md">视频、角色、声音和字体来源</a>　·　<a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/NOTICE.md">第三方许可</a></div>
+  <p>‘Horizons’ by <a href="https://www.scottbuckley.com.au/library/horizons/">Scott Buckley</a> - released under <a href="https://creativecommons.org/licenses/by/4.0/">CC-BY 4.0</a>. www.scottbuckley.com.au<br>
+  影像来自 Pexels 的 Polina、Postcard Pictures、Dom Le Roy、Video Fullness。影像已剪辑合成，音乐经截取、调音和混音处理。</p>
+</div></footer>
+</body>
+</html>

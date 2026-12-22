@@ -35,11 +35,13 @@
 
 ## 公开目录如何生成
 
+[窗口手册](windows.md)同时供 GitHub 和网站使用。修改表格后运行 `npm run docs:windows` 生成带检索与折叠控件的静态页面。构建时检查每个实现文件及主要编辑组件是否收录。这里按使用场景计数，单项操作可能经过多个面板。
+
 [生成脚本](../scripts/build-catalog.cjs) 用 esbuild 载入公开版的窗口、效果、动画、快捷键、技能与模型定义，并合并[面板说明](reference/panels.json)、[人脸用法](reference/face-usage.json)与[实际 MCP 工具快照](reference/mcp-index.json)。每行记录类型、分类、名称、ID、说明、参数索引和文档路径。参数定义按内容去重。
 
 使用 `npm run docs:catalog` 重建，再运行 `node scripts/build-catalog.cjs --check` 和 `npm run docs:check`。MCP 工具是独立快照，插件或工具协议变更后要另行检查并更新，不能只重新运行目录生成命令。
 
-[介绍页](index.html)和[搜索页](catalog.html)可以在本地浏览器中打开，也可以把 `docs/` 作为静态网站根目录。介绍页只在开始播放时读取完整视频，较大的目录脚本仅由搜索页引入。链接到 Markdown 的部分转向 GitHub 仓库。
+[介绍页](index.html)、[窗口手册](windows.html)和[搜索页](catalog.html)可以在本地浏览器中打开，也可以把 `docs/` 作为静态网站根目录。介绍页只在开始播放时读取完整视频，较大的目录脚本仅由搜索页引入。链接到 Markdown 的部分转向 GitHub 仓库。
 
 ## 工作目录
 
