@@ -141,7 +141,7 @@ export function MenuBar({ menus, status, brand = '剪辑高手9527', accessory }
         if (menu.action && !menu.items?.length) {
           return (
             // 灰掉的按钮自己不出悬停提示（disabled 不收鼠标事件），提示挂在外面这一层上
-            <div key={menu.title} className="menubar-item-wrap" title={menu.tooltip}>
+            <div key={menu.title} className={menu.title === '支持与关注' ? 'menubar-item-wrap cm-support-menu' : 'menubar-item-wrap'} title={menu.tooltip}>
               <button
                 type="button"
                 className={`menubar-title${menu.badge ? ' menubar-title--badge' : ''}`}

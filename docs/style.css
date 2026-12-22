@@ -247,3 +247,43 @@ footer p{font-size:.8rem;max-width:100%}
   .workrow p{font-size:.95rem}
   .workgroup{margin:1.35rem 0 2rem}
 }
+
+/* 桌面下载、原生 MCP、技能画廊和版本 */
+.jump,.shelf-links{display:flex;gap:14px 28px;flex-wrap:wrap;align-items:center}
+.jump{margin:18px 0 4px;font-size:.96rem}
+.jump a{color:var(--mint)}
+.jump span{color:var(--muted)}
+.spotlight{display:grid;grid-template-columns:1fr 1.35fr;align-items:center;gap:clamp(24px,4vw,60px)}
+.spotlight p{line-height:1.8;color:#c8d7e0}
+.spotlight figure{min-width:0;margin:0}
+.spotlight video,.shelf img{display:block;width:100%;height:auto;border-radius:14px}
+.spotlight figcaption{margin-top:12px;font-size:.92rem;flex-wrap:wrap;color:var(--muted)}
+.shelf{display:block;border-radius:16px;border:1px solid var(--frame)}
+.shelf:hover{border-color:var(--mint)}
+.shelf-links{margin-top:22px}
+.version-grid,.social{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(12px,1.7vw,25px)}
+.version-grid article,.social a{padding:clamp(16px,2.4vw,32px);border-radius:17px;background:var(--base);border:1px solid var(--frame)}
+.version-grid article div{display:flex;align-items:baseline;justify-content:space-between}
+.version-grid h3,.version-grid b{font-size:clamp(1.5rem,2vw,2rem);margin:0}
+.version-grid b{color:var(--mint)}
+.version-grid article+article b{color:var(--hot)}
+.version-grid p{color:#c8d7e0}
+.social{grid-template-columns:repeat(4,minmax(0,1fr))}
+.social a{display:flex;flex-direction:column;color:var(--text);text-align:center;gap:.4rem;align-items:center;padding:clamp(9px,1.5vw,24px)}
+.social a:hover{text-decoration:none;border-color:var(--mint)}
+.social img{width:100%;height:auto;aspect-ratio:1;object-fit:contain;background:white;border-radius:9px;margin:0 auto .6rem}
+.social b{font-size:clamp(.95rem,1.6vw,1.14rem)}
+.social small,.version-grid small,.fine{color:var(--muted);font-size:.91rem}
+.fine{margin:18px 0 0}
+@media(max-width:1020px){
+ .spotlight{grid-template-columns:minmax(0,1fr)}
+ .shelf-links,.jump{gap:9px 19px}
+}
+@media(max-width:720px){
+ .version-grid{grid-template-columns:1fr}
+ .social{grid-template-columns:1fr 1fr}
+ .social small{font-size:.79rem}
+ .jump,.shelf-links{font-size:.9rem}
+ .jump span{flex-basis:100%}
+ .hero .actions{flex-wrap:wrap}
+}

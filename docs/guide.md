@@ -1,6 +1,6 @@
 # 窗口指南 · 从素材到交付
 
-**[搜索 131 条窗口与工具用法](https://jjgs9527.github.io/clip-master-9527-open/windows.html)**　·　[在 GitHub 按工作流程阅读](windows.md)
+**[搜索 132 条窗口与工具用法](https://jjgs9527.github.io/clip-master-9527-open/windows.html)**　·　[在 GitHub 按工作流程阅读](windows.md)
 
 
 [仓库首页](../README.md) · [播放分章介绍](https://jjgs9527.github.io/clip-master-9527-open/) · [查名称和参数](https://jjgs9527.github.io/clip-master-9527-open/catalog.html) · [全部快捷命令](reference/shortcuts.md)

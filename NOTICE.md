@@ -15,10 +15,19 @@
 | 图标、字体与品牌 | [应用图标](apps/desktop/build/icon.png)用于识别本项目。[标识字形来源](apps/desktop/build/logo-font/来源说明.md)、[AI 服务标志](apps/desktop/resources/mg/assets/ailogos/NOTICE.txt)、[Tabler 许可](apps/desktop/resources/visual/Tabler-LICENSE.txt)。第三方商标归各自权利人。 |
 | 本地分析模型 | [YuNet](apps/desktop/resources/mg/models/yunet/LICENSE)、[Face Mesh](apps/desktop/resources/mg/models/facemesh/README.txt)、[PP-OCRv4](apps/desktop/resources/mg/models/ppocr/README.txt)、[Beat This!](apps/desktop/resources/mg/models/beat-this/README.txt)。许可文件保留于各目录。 |
 | 介绍片与示例 | [素材和署名明细](docs/media/SOURCES.md)、[下载与校验记录](docs/media/sources.csv)、[三个示例的输入](examples/media.json)、[合成参考音色](apps/desktop/resources/mg/voices/README.md)。示例中使用的虚构数字人肖像、合成语音、界面截图与项目模板用于展示和复现本版功能。 |
+| 剪辑技能预览 | [640 条样片署名](docs/media/SHOWCASE-SOURCES.md)、[样片索引](docs/media/showcase-index.csv)与[原片下载记录](docs/media/showcase-sources.csv)。实拍素材按 [Pexels 许可](https://www.pexels.com/license/)使用，样片中的对话、图形和角色表演用于功能展示。 |
 
 **介绍片音乐**　‘Horizons’ by [Scott Buckley](https://www.scottbuckley.com.au/library/horizons/) - released under [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/). www.scottbuckley.com.au
 
+‘Convergence’ by [Scott Buckley](https://www.scottbuckley.com.au/library/convergence/) – www.scottbuckley.com.au · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+
+‘Funkorama’ by [Kevin MacLeod](https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100474) – incompetech.com · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+
 音乐经截取、调音、淡入淡出与混音。四段影像由 Polina、Postcard Pictures、Dom Le Roy、Video Fullness 在 Pexels 提供，已剪辑并与界面、文字和配音合成。作品链接、改动记录和许可见[逐项来源](docs/media/SOURCES.md)。
+
+## Windows x64 便携版
+
+[便携版](docs/portable.md)附原版 [FFmpeg](https://ffmpeg.org/) 8.1 LGPL 共享库构建和 FFprobe，以独立进程调用。二进制未经修改，许可见对应目录的 LICENSE.txt。[同版发布页](https://github.com/JJGS9527/clip-master-9527-open/releases/tag/v0.1.3)另列 FFmpeg 源码、上游构建脚本和校验清单。Electron 的许可证和 Chromium 第三方声明保留在程序目录。
 
 ## 单独取得的内容
 

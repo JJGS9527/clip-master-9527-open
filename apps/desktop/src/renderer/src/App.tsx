@@ -120,6 +120,7 @@ import { bindCommands, installShortcutDispatcher, runCommand, shortcutLabel, typ
 import { installEditorCommands } from './lib/shortcuts/editorCommands'
 import { useShortcuts } from './store/shortcutStore'
 import { ShortcutsDialog } from './components/ShortcutsDialog'
+import { CommunityDialog, publicLinks } from './components/CommunityDialog'
 import { AboutDialog } from './components/AboutDialog'
 import { TutorialRecorderDialog } from './components/TutorialRecorderDialog'
 import { openAiLive, stopAiLive } from './live/editorFeed'
@@ -309,6 +310,7 @@ export function App() {
   const setExportOpen = useEditor((s) => s.setExportOpen)
   const [apiOpen, setApiOpen] = useState(false)
   const [hardwareCheckOpen, setHardwareCheckOpen] = useState(false)
+  const [communityOpen, setCommunityOpen] = useState(false)
   const [aboutOpen, setAboutOpen] = useState(false)
   const [tutorialOpen, setTutorialOpen] = useState(false)
   const [referenceOpen, setReferenceOpen] = useState(false)
@@ -1042,6 +1044,9 @@ export function App() {
     }
   }
 
+  function viewPublicLink(url: string) {
+    void window.desktop.openExternal(url).catch(() => setStatus('浏览器无法打开链接，请访问 ' + url))
+  }
   const menus: Menu[] = [
     {
       title: '文件',
@@ -1336,6 +1341,11 @@ export function App() {
     {
       title: '帮助',
       items: [
+        { label: '支持与关注…', action: () => setCommunityOpen(true) },
+        { label: '剪辑技能样片 ↗', action: () => viewPublicLink(publicLinks.skills) },
+        { label: '原生 MCP 接入指南 ↗', action: () => viewPublicLink(publicLinks.mcp) },
+        { label: 'GitHub 开源仓库 ↗', action: () => viewPublicLink(publicLinks.project) },
+        menuDivider,
         {
           // 弹窗：全部快捷键分类列出，可搜索、可改键（原来这里只是往状态栏塞一行，一半看不到）
           label: '快捷键…',
@@ -1367,11 +1377,16 @@ export function App() {
         },
         menuDivider,
         {
-          // 软件说明、功能地图、为什么别用盗版、权限与隐私、开源致谢
+          // 软件说明、版本、权限与开源致谢
           label: '关于 剪辑高手9527 开源版…',
           action: () => setAboutOpen(true)
         }
       ]
+    },
+    {
+      title: '支持与关注',
+      tooltip: '哔哩哔哩、抖音、微信公众号、赞赏、YouTube、Instagram、X 与版本对比',
+      action: () => setCommunityOpen(true)
     }
   ]
 
@@ -1449,7 +1464,12 @@ export function App() {
       <CoverMatteDialog />
       <StartupDialog />
       <ShortcutsDialog />
-      <AboutDialog open={aboutOpen} onClose={() => setAboutOpen(false)} />
+      <AboutDialog
+        open={aboutOpen}
+        onClose={() => setAboutOpen(false)}
+        onCommunity={() => { setAboutOpen(false); setCommunityOpen(true) }}
+      />
+      {communityOpen && <CommunityDialog onClose={() => setCommunityOpen(false)} />}
       {tutorialOn ? <TutorialRecorderDialog open={tutorialOpen} onClose={() => setTutorialOpen(false)} /> : null}
       {/* 快捷工作流（实验功能）：正在跑 / 暂停 / 等确认时的横幅，跑的时候锁住编辑 */}
       <QuickFlowBanner />

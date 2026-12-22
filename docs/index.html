@@ -25,15 +25,16 @@
   <section class="hero" aria-labelledby="tit">
     <div class="eyebrow">CLIPMASTER 9527　/　WINDOWS　·　开源版</div>
     <div class="titlebar">
-      <h1 id="tit">把海浪剪到<span>星空下。</span></h1>
+      <h1 id="tit">剪辑高手<span>9527</span></h1>
       <div class="actions">
-        <a class="primary" href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/docs/setup.md">从源码启动 ↗</a>
-        <a class="secondary" href="catalog.html">查功能与参数</a>
+        <a class="primary" href="https://github.com/JJGS9527/clip-master-9527-open/releases/download/v0.1.3/ClipMaster9527Open-0.1.3-Windows-x64.zip" download>下载便携版 ↓</a>
+        <a class="secondary" href="showcase.html">看 640 条样片</a>
       </div>
     </div>
-    <p><strong>免费使用，启动即可剪辑。</strong> 跟着《潮汐与星河》走一遍多轨剪辑、配音、字幕、关键帧和 3D 合成，再用数字人试试美颜和变脸。</p>
+    <p><strong>免费使用，启动即可剪辑。</strong> 在多轨时间线上剪视频、配音、做动画与 3D 合成。也可以让 Codex、豆包电脑版、WorkBuddy 或 Claude Code 通过原生 MCP 帮你改片。</p>
+    <div class="jump"><span>Windows x64　·　v0.1.3　·　ZIP 约 973 MiB</span><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/docs/portable.md">解压与校验</a><a href="#mcp">MCP 实测</a><a href="#editions">版本对比</a><a href="#support">支持与关注</a></div>
   </section>
-  <section class="theater" aria-label="开源版视频介绍">
+  <section id="tour" class="theater" aria-label="开源版视频介绍">
     <video id="film" controls playsinline preload="metadata" poster="media/poster.webp" width="1920" height="1080" aria-label="剪辑高手9527 开源版介绍，含中文解说和画面字幕">
       <source src="media/tour.mp4" type="video/mp4">
       <a href="https://raw.githubusercontent.com/JJGS9527/clip-master-9527-open/main/docs/media/tour.mp4">下载介绍片</a>
@@ -59,13 +60,37 @@
   <p id="videoError" hidden role="status">浏览器未能播放，试试<a href="https://raw.githubusercontent.com/JJGS9527/clip-master-9527-open/main/docs/media/tour.mp4">打开原始 MP4 文件</a>。</p>
   <noscript>浏览器的播放控件可直接使用。开启 JavaScript 后可以分章跳转和切换示例。</noscript>
 
+
+  <section class="block spotlight" id="mcp" aria-labelledby="agent-head">
+    <div>
+      <div class="eyebrow">原生 MCP 服务　/　实机录屏</div>
+      <h2 id="agent-head">把「起飞」提前六帧</h2>
+      <p>让助手找到滑板腾空的画面，加字幕，再向前挪 0.2 秒。录屏里，Codex 按脚本调用编辑器，字幕从第 416 帧移到第 410 帧。选中这条字幕，你还可以接着改。</p>
+      <p>在「设置 → MCP 接口」打开服务，按客户端生成配置。可选 Codex、豆包电脑版、腾讯 WorkBuddy 或 Claude Code。服务默认关闭。</p>
+      <a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/docs/mcp.md">看四款客户端的接入步骤 ↗</a>
+    </div>
+    <figure>
+      <video controls playsinline preload="none" width="1920" height="1080" src="media/mcp/codex-demo.mp4" poster="media/mcp/final.webp" aria-label="20.5 秒无声实录，导入滑板视频并把起飞字幕提前六帧"></video>
+      <figcaption><span>00:20.5　·　Codex 实测　·　无声</span><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/docs/reference/mcp.md">工具清单 ↗</a></figcaption>
+    </figure>
+  </section>
+  <section class="block" id="skills" aria-labelledby="skill-head">
+    <div class="eyebrow">38 个剪辑技能　/　640 条样片</div>
+    <div class="titlebar"><h2 id="skill-head">让原片和成片一起播放</h2><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/docs/editing-skills.md">按技能看演示说明 ↗</a></div>
+    <p class="lead">用同一段口红试色，比较切素材、分屏、小窗等八种剪法。还可切换到实拍、动画和室内漫游。部分快切示例含闪光。</p>
+    <a class="shelf" href="showcase.html#visual-edit/split"><img src="media/skills-cover.webp" width="1800" height="696" loading="lazy" alt="打开样片播放器，对照切素材、上下分屏与圆形小窗"></a>
+    <div class="shelf-links">
+      <a href="showcase.html#beatsync/cut">音乐卡点</a><a href="showcase.html#mg-video/isometric">MG 动画</a><a href="showcase.html#vlog-edit/cinematic">电影感 Vlog</a><a href="showcase.html#other-speakers/default">去掉旁人说话</a><a href="showcase.html#interior-design/style1">室内设计</a><a href="showcase.html">全部样片 →</a>
+    </div>
+  </section>
+
   <section class="block" id="windows">
     <div class="eyebrow">01　/　工作区</div>
     <div class="titlebar">
       <h2>一条时间线，多个视角</h2>
       <a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/docs/guide.md">查看 21 个面板和其他窗口 ↗</a>
     </div>
-    <p class="lead">从原片选区到最终交付，点击截图可查看大图。找其他工具时，可以<a href="windows.html">搜索 131 条操作说明</a>。</p>
+    <p class="lead">从原片选区到最终交付，点击截图可查看大图。找其他工具时，可以<a href="windows.html">搜索 132 条操作说明</a>。</p>
     <div class="chooser" id="shots" role="group" aria-label="选择工作区">
       <button data-shot="editor" aria-pressed="true">时间轴</button>
       <button data-shot="source">源预览</button>
@@ -126,14 +151,14 @@
       <a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/docs/experiments.md"><span>实验功能　/　开关 ↗</span><b>先确认工作区，再接外部工具</b><p>了解 3D、手绘、录屏、直播、账号管理、Blender 和虚幻引擎的启动条件。</p></a>
       <a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/docs/reference/mcp.md"><span>AI　/　MCP ↗</span><b>让 AI 检查当前工程</b><p>按工作流程查看 281 项工具和必要参数。先做只读检查，再决定要修改的片段。</p></a>
       <a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/docs/skills.md"><span>对话　/　技能 ↗</span><b>把剪辑任务说清楚</b><p>浏览 53 项通用技能，给出素材、时长和交付要求，检查可继续编辑的结果。</p></a>
-      <a href="windows.html"><span>工作区　/　操作 →</span><b>找到窗口和操作入口</b><p>查找 131 条操作说明。从抠像、变速到钢琴卷帘，查看入口、步骤和注意事项。</p></a>
+      <a href="windows.html"><span>工作区　/　操作 →</span><b>找到窗口和操作入口</b><p>查找 132 条操作说明。从抠像、变速到钢琴卷帘，查看入口、步骤和注意事项。</p></a>
     </div>
     <p class="note">目录按 v0.1.3 的注册项统计，包含选项、模型、命令、隐藏和实验条目。实际可用范围取决于开关、插件、外部引擎和本机配置。</p>
   </section>
   <section class="block run">
     <div>
       <div class="eyebrow">04　/　亲手试试</div>
-      <h2>你的第一个工程</h2>
+      <h2>从源码创建示例工程</h2>
       <p>准备好 Windows x64、Node.js 24、Git 和 .NET Framework 的 C# 编译器。按顺序运行示例命令，在「文件 → 打开工程」选择终端打印的路径。</p>
       <p>想重剪片里的海岸和星空？<a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/examples/README.md">示例说明</a>列出了另需下载的 5 份原始素材。</p>
       <a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/docs/setup.md">安装、模型与常见问题 ↗</a>
@@ -146,10 +171,38 @@ npm run build
 npm run demo
 npm start</code></pre>
   </section>
+
+  <section class="block" id="editions">
+    <div class="eyebrow">版本对比　/　v0.1.3</div>
+    <div class="titlebar"><h2>哪一版适合你？</h2><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/docs/editions.md">专业版介绍与代码量统计 ↗</a></div>
+    <p class="lead">两版都能手动剪片、使用内置对话与原生 MCP，也都有 38 个剪辑技能和 15 项工具技能。「剪辑师」系列提供另外 22 套成片工作流。</p>
+    <div class="version-grid">
+      <article><div><h3>开源版</h3><b>免费</b></div><p>可直接启动，本地剪辑无须注册或激活。适合自己选镜头、搭时间线，或接入 Agent 一起剪。</p><small>53 项通用技能　·　桌面程序 1,093,000 行</small></article>
+      <article><div><h3>专业版</h3><b>¥198</b></div><p>增加 22 项剪辑师系列技能，按题材组织选段、节奏和包装。希望支持开发或使用整套工作流，可通过下方公众号咨询。</p><small>75 项内置技能　·　桌面程序 1,178,078 行</small></article>
+    </div>
+    <p class="fine">按相同源码目录计数，排除空行、注释和授权服务。代码量不代表效果或质量。两版使用第三方付费服务时，费用均由服务商另计。</p>
+  </section>
+  <section class="block" id="support">
+    <div class="eyebrow">支持与关注</div>
+    <h2>看教程，跟进更新，支持开发</h2>
+    <p class="lead">如果喜欢剪辑高手9527，可以分享项目、反馈问题、选择专业版（198 元），也可以自愿赞赏。赞赏与购买专业版相互独立。点击二维码可打开原图。</p>
+    <div class="social">
+      <a href="media/community/bilibili.png"><img width="250" height="250" loading="lazy" alt="用哔哩哔哩扫码" src="media/community/bilibili.png"><b>哔哩哔哩</b><small>剪辑教程和作品</small></a>
+      <a href="media/community/douyin.png"><img width="250" height="250" loading="lazy" alt="用抖音扫码" src="media/community/douyin.png"><b>抖音</b><small>AZU66150011</small></a>
+      <a href="media/community/wechat.jpg"><img width="250" height="250" loading="lazy" alt="微信扫码关注公众号" src="media/community/wechat.jpg"><b>微信公众号</b><small>更新与版本咨询</small></a>
+      <a href="media/community/support.png"><img width="250" height="250" loading="lazy" alt="微信赞赏码" src="media/community/support.png"><b>赞赏作者</b><small>自愿支持开发</small></a>
+    </div>
+    <div class="shelf-links">
+      <a href="https://space.bilibili.com/508715752">哔哩哔哩 ↗</a>
+      <a href="https://youtube.com/@daiyude3d?si=EH11Kf9OsTDPoGa3">YouTube · @daiyude3d ↗</a>
+      <a href="https://www.instagram.com/jianjigaoshou9527">Instagram · @jianjigaoshou9527 ↗</a>
+      <a href="https://x.com/3DDaiyu">X · @3DDaiyu ↗</a>
+    </div>
+  </section>
 </main>
 <footer><div class="frame">
   <div><b>剪辑高手9527 开源版</b>　·　ClipMaster9527 Open　·　<a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/LICENSE">GPL-3.0-only</a></div>
-  <div><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/docs/media/SOURCES.md">视频、角色、声音和字体来源</a>　·　<a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/NOTICE.md">第三方许可</a></div>
+  <div><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/docs/media/SOURCES.md">介绍片素材</a>　·　<a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/docs/media/SHOWCASE-SOURCES.md">剪辑样片素材</a>　·　<a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/NOTICE.md">第三方许可</a></div>
   <p>‘Horizons’ by <a href="https://www.scottbuckley.com.au/library/horizons/">Scott Buckley</a> - released under <a href="https://creativecommons.org/licenses/by/4.0/">CC-BY 4.0</a>. www.scottbuckley.com.au<br>
   影像来自 Pexels 的 Polina、Postcard Pictures、Dom Le Roy、Video Fullness。影像已剪辑合成，音乐经截取、调音和混音处理。</p>
 </div></footer>

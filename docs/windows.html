@@ -6,7 +6,7 @@
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#0b1016">
 <title>窗口与操作手册 · 剪辑高手9527 开源版</title>
-<meta name="description" content="按任务查找 131 条操作说明，包含窗口入口、操作方法、注意事项和对应源码。">
+<meta name="description" content="按任务查找 132 条操作说明，包含窗口入口、操作方法、注意事项和对应源码。">
 <meta property="og:image" content="https://jjgs9527.github.io/clip-master-9527-open/media/editor.webp">
 <link rel="icon" href="media/icon.png">
 <link rel="stylesheet" href="style.css">
@@ -41,7 +41,7 @@
     </div>
     <div class="try"><span>试试看</span><button type="button">美颜</button><button type="button">变脸</button><button type="button">TTS</button><button type="button">剪气口</button><button type="button">AI 画布</button><button type="button">3D</button><button type="button">抠像</button><button type="button">录屏</button><button type="button">MIDI</button><button type="button">插件</button></div>
   </form>
-  <div class="resultHead"><strong id="summary" role="status">131 条操作说明</strong>
+  <div class="resultHead"><strong id="summary" role="status">132 条操作说明</strong>
     <button id="expand" type="button">展开匹配项</button>
   </div>
   <div id="worklist">
@@ -572,7 +572,7 @@
 </details>
 </section>
 <section class="workgroup" data-area="7">
-<h2>设置、资源与诊断 <small>18</small></h2>
+<h2>设置、资源与诊断 <small>19</small></h2>
 <details id="components-SettingsDialog" class="workrow">
 <summary><strong>设置与实验开关</strong><span>设置 → 设置…</span></summary>
 <div><p>按任务查看模型、插件、缓存、预览、字体、语言、快捷键、地图和实验功能。先理解开关会显示哪些入口，需要重启的选项按界面提示操作。</p><p class="watch">本版记录 17 个实验功能定义，其中 16 项可见。全新开发配置和打包配置的默认值不同，已保存的个人选择优先。</p>
@@ -658,6 +658,11 @@
 <div><p>从概览、错误、耗时、计数与日志查找瓶颈。记录复现步骤，清零统计后分别试播放、拖动和静止，核对问题出现的确切帧。</p><p class="watch">日志可能含原片路径和工程资料。向其他人提供诊断报告前先检查内容。</p>
 <div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/components/PreviewDebugHud.tsx">查看实现 ↗</a><a href="#components-PreviewDebugHud">定位到此项</a></div></div>
 </details>
+<details id="components-CommunityDialog" class="workrow">
+<summary><strong>支持与关注</strong><span>菜单栏 → 支持与关注。窄屏用帮助 → 支持与关注，或从关于进入</span></summary>
+<div><p>选择哔哩哔哩、抖音、公众号或赞赏图片放大扫码。也可打开 X、Instagram、YouTube、剪辑技能样片、版本对比和 MCP 指南。按 Esc 先退回缩略图，再退出窗口。</p><p class="watch">外部链接用系统浏览器打开。开源版免费，微信赞赏自愿，专业版购买请通过公众号咨询。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/components/CommunityDialog.tsx">查看实现 ↗</a><a href="#components-CommunityDialog">定位到此项</a></div></div>
+</details>
 <details id="components-AboutDialog" class="workrow">
 <summary><strong>关于、版本与许可</strong><span>帮助 → 关于剪辑高手9527 开源版</span></summary>
 <div><p>查看当前版本、主要功能、权限和隐私说明，核对文件目录和相关第三方声明。报错时附上版本与可复现条件。</p><p class="watch">完整本地环境可能包含额外运行库。用源码根目录的 NOTICE 和各组件许可核实实际文件。</p>
@@ -735,7 +740,7 @@
 </main>
 <footer><div class="frame">
   <div><b>剪辑高手9527 开源版</b>　·　ClipMaster9527 Open　·　<a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/LICENSE">GPL-3.0-only</a></div>
-  <div><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/docs/media/SOURCES.md">视频、角色、声音和字体来源</a>　·　<a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/NOTICE.md">第三方许可</a></div>
+  <div><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/docs/media/SOURCES.md">介绍片素材</a>　·　<a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/docs/media/SHOWCASE-SOURCES.md">剪辑样片素材</a>　·　<a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/NOTICE.md">第三方许可</a></div>
   <p>‘Horizons’ by <a href="https://www.scottbuckley.com.au/library/horizons/">Scott Buckley</a> - released under <a href="https://creativecommons.org/licenses/by/4.0/">CC-BY 4.0</a>. www.scottbuckley.com.au<br>
   影像来自 Pexels 的 Polina、Postcard Pictures、Dom Le Roy、Video Fullness。影像已剪辑合成，音乐经截取、调音和混音处理。</p>
 </div></footer>

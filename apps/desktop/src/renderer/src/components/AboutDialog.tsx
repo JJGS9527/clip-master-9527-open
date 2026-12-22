@@ -19,6 +19,10 @@ const FEATURES: Array<{ title: string; desc: string }> = [
       '结构性的改动（删减、重排、整片调色）默认先出方案等你点头，花钱和不可逆的操作必须你确认。'
   },
   {
+    title: '原生 MCP 服务',
+    desc: '在设置中开启本机 MCP 服务。支持 MCP 的 Codex、豆包电脑版、WorkBuddy、Claude Code 等客户端可连接编辑器，读取工程、安排镜头、调整字幕并检查预览。可用功能取决于客户端版本和授权。'
+  },
+  {
     title: '转写与按文字剪辑',
     desc:
       '本地 Whisper 做词级转写（不出网、不花钱），再按文字剪：口播、访谈、Vlog、课程里说错、重复和拖长的停顿剪掉，' +
@@ -58,7 +62,7 @@ const FEATURES: Array<{ title: string; desc: string }> = [
   }
 ]
 
-export function AboutDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function AboutDialog({ open, onClose, onCommunity }: { open: boolean; onClose: () => void; onCommunity: () => void }) {
   const [section, setSection] = useState('about')
   /** 「查看完整许可清单」的结果提示 */
   const [notice, setNotice] = useState('')
@@ -132,6 +136,10 @@ export function AboutDialog({ open, onClose }: { open: boolean; onClose: () => v
                   内置 AI 助手和外部 MCP 客户端可以操作时间线。生成的片段、关键帧和分镜可继续手动调整。
                   转写、配音和图像处理可按需安装本地模型，也可以自行配置在线服务。
                 </p>
+                <p className="hint">
+                  开源版免费使用，启动即可剪辑。「剪辑师」系列技能为专业版专属。可选云服务使用自己的账号，费用由服务商收取。
+                </p>
+                <button type="button" className="btn" onClick={onCommunity}>支持与关注 · 查看版本对比</button>
                 <h4 className="settings-subtitle">版本与许可</h4>
                 <p className="hint">ClipMaster9527 Open · {OPEN_APP_VERSION}</p>
                 <p className="hint">

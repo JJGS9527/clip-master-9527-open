@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="zh-CN" translate="no">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#0a1016">
+  <title>剪辑技能样片 · 剪辑高手9527 开源版</title>
+  <meta name="description" content="38 个剪辑技能，640 条可播放样片。对照原片看八种画面设计，按名字查找片头、动画、节奏、角色和室内设计示例。">
+  <meta property="og:image" content="https://jjgs9527.github.io/clip-master-9527-open/media/skills-cover.webp">
+  <link rel="icon" href="media/icon.png">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="showcase.css">
+  <script defer src="showcase-data.js"></script>
+  <script defer src="showcase.js"></script>
+</head>
+<body class="show">
+<a class="skip" href="#screen">跳到播放器</a>
+<header><nav class="frame" aria-label="导航">
+  <a class="wordmark" href="index.html"><img alt="" width="38" height="38" src="media/icon.png">剪辑高手<span>9527</span></a>
+  <div><a href="index.html#tour">介绍片</a><a href="windows.html">窗口指南</a><a href="catalog.html">功能目录</a><a class="navrepo" href="https://github.com/JJGS9527/clip-master-9527-open">GitHub ↗</a></div>
+</nav></header>
+<main class="frame">
+  <div class="top">
+    <div><p class="kicker">剪辑高手 9527　/　开源版</p>
+      <h1>剪辑技能样片</h1></div>
+    <div class="topinfo"><p><b>38</b> 个剪辑技能　<b>640</b> 条样片</p><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/docs/editing-skills.md">制作方法与技能索引 ↗</a></div>
+  </div>
+  <noscript>样片检索需要 JavaScript。也可以在 <a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/docs/editing-skills.md">剪辑技能索引</a> 里查看各组视频。</noscript>
+  <div class="rack">
+    <aside aria-label="找剪辑技能" id="skills">
+      <label class="search"><span aria-hidden="true"></span><input type="search" id="query" aria-label="搜索剪辑技能和样式" placeholder="试试「玻璃球」「卡点」" autocomplete="off"></label>
+      <select id="choose" aria-label="选择剪辑技能"></select>
+      <div id="groups" aria-label="技能列表"></div>
+      <p class="noresult" id="empty" role="status" hidden>没有匹配的样片。<button type="button" id="reset">清空搜索</button></p>
+    </aside>
+    <section aria-labelledby="skill" id="workspace">
+      <div class="skillbar">
+        <div><span id="number"></span><h2 id="skill"></h2></div>
+        <a id="share" href="#">复制样片链接</a>
+      </div>
+      <div id="quick" aria-label="选择样式"></div>
+      <p id="sensitive" hidden>含快速切换或闪光，光敏感者请谨慎播放。</p>
+      <div id="workspace-inner">
+        <div class="watch" id="screen" tabindex="-1">
+          <div class="stage" id="stage">
+            <div id="pair" hidden><video id="raw" playsinline muted preload="none" aria-label="原片对照"></video><span>原片</span></div>
+            <div id="view"><video id="video" preload="none" playsinline controls aria-label="剪辑效果"></video><span id="after" hidden>剪后</span></div>
+          </div>
+          <p id="playerror" role="alert" hidden>视频加载失败。请重试，或使用下方的 MP4 链接直接打开。</p>
+          <div class="toolbar">
+            <div><button type="button" id="prev" aria-label="上一条样片" title="上一条">←</button>
+            <span id="ordinal"></span>
+            <button type="button" id="next" aria-label="下一条样片" title="下一条">→</button></div>
+            <div>
+              <button type="button" id="sync" aria-pressed="true">原片对照</button>
+              <button type="button" id="repeat" aria-pressed="false">循环</button>
+              <label><span class="sr">播放速度</span><select id="speed" aria-label="播放速度">
+                <option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="0.75">0.75×</option><option value="1" selected>1×</option><option value="1.5">1.5×</option>
+              </select></label>
+            </div>
+          </div>
+        </div>
+        <div class="about">
+          <p class="kicker" id="type"></p>
+          <h3 id="now" aria-live="polite"></h3>
+          <p id="detail"></p>
+          <div id="meta"></div>
+          <p id="lesson"></p>
+          <div class="more"><a id="file" href="#screen" target="_blank" rel="noopener">打开 MP4 ↗</a><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/docs/media/SOURCES.md">素材来源 ↗</a></div>
+          <details id="facts"><summary>技能标识与素材</summary><code id="slug"></code><p id="hint"></p><div id="credits"></div></details>
+        </div>
+      </div>
+      <div id="samplesHead"><h3>切换样式 <span id="amount"></span></h3><select id="family" aria-label="按样式分组筛选"></select></div>
+      <div id="samples"></div>
+      <p id="pending" role="status"></p>
+    </section>
+  </div>
+</main>
+<footer class="frame">
+  <p>只列「剪辑技能」中的 37 个风格技能与 1 个行业技能。开源版有 53 项通用技能。</p>
+  <a href="index.html#editions">版本对比</a>　<a href="index.html#support">支持与关注</a>　<a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/docs/mcp.md">用 MCP 调用</a>
+</footer>
+</body>
+</html>

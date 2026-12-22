@@ -29,7 +29,9 @@
     "docs:catalog": "node scripts/build-catalog.cjs",
     "demo:depth": "node scripts/examples.mjs depth",
     "docs:check": "node scripts/build-windows.mjs --check && node scripts/check-docs.mjs",
-    "docs:windows": "node scripts/build-windows.mjs"
+    "docs:windows": "node scripts/build-windows.mjs",
+    "stage:previews": "node scripts/stage-open-previews.mjs",
+    "dist:open": "npm run build && node scripts/package-open.mjs"
   },
   "allowScripts": {
     "electron@38.8.6": true,

@@ -2,7 +2,9 @@
 
 [仓库首页](../../README.md) · [窗口指南](../guide.md) · [可搜索的完整目录](https://jjgs9527.github.io/clip-master-9527-open/catalog.html)
 
-## 先建立只读连接
+[从 Codex、豆包、腾讯 WorkBuddy 或 Claude Code 连接编辑器](../mcp.md) · [查看滑板实测](../mcp.md#trial)
+
+## 先试只读调用
 
 1. 打开「设置 → 设置… → MCP 接口（外部 Agent）」。新配置默认关闭。启动后照界面给出的服务地址和令牌配置客户端。默认回环端口是 `39528`。令牌留在本机，不写入工程、截图或仓库。
 2. 保留操作确认和付费确认。用 `tools/list` 检查当前会话的清单，再试 `app_status`、`list_assets` 和 `read_timeline`。未提供令牌的测试请求返回 HTTP 401。

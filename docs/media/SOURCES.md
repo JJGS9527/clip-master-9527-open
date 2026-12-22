@@ -4,6 +4,8 @@
 
 本片为本次开源发布重新制作。2026 年 12 月 22 日晚下载素材，23 日完成剪辑、合成与复核，时间按 UTC+8 记录。成片 02:34.250，1920 × 1080，24 fps，H.264 / AAC 立体声，共 3,702 帧、9 章。动态预览、封面与站点截图取自同一批制作文件。
 
+[查看 38 个剪辑技能的 640 条样片和素材出处](SHOWCASE-SOURCES.md)　·　[本次软件内清亮女声样句](clear-female.wav)　·　[参考声音记录](../../apps/desktop/resources/mg/voices/README.md)
+
 ## 四段影像
 
 四段均为本次从 Pexels 新下载的原始素材，没有使用旧样片。请到下方作者页核对版本与 [Pexels License](https://www.pexels.com/license/)。链接指向作品详情页。[CSV](sources.csv) 另列当时实际下载的文件地址、时间、字节数与 SHA-256。仓库提供编辑后的介绍片和部分界面画面，原始素材请从来源获取。
@@ -54,3 +56,8 @@ npm run demo:depth -- "D:\素材\潮汐"
 [GPL-3.0-only](../../LICENSE) 是项目自有源码的许可证。音乐、第三方影像、字体、模型、商标及其他组件按各自来源和许可使用。作者署名不代表作者参与开发或为产品背书。完整软件资源说明见 [NOTICE](../../NOTICE.md)。
 
 介绍片 SHA-256 为 `8f3551c2f29a7b630027009eed769ff47bfcf5349a8dd6d69d886c84c147253c`。
+
+## 原生 MCP 实测与支持入口
+
+- [滑板上轨、字幕移动实录](mcp/codex-demo.mp4)和[接入教程](../mcp.md)来自开源版实机操作。以 24 fps 保留连续采集的时序，按原帧间隔补帧，裁去最后的本机保存路径。演示素材为 [Ali Alcántara · Man Jumping on Skateboard on Pavement in Park](https://www.pexels.com/video/man-jumping-on-skateboard-on-pavement-in-park-13184992/)，按 [Pexels 许可](https://www.pexels.com/license/)用于剪辑与操作示范。下载的原片 SHA-256 为 `d50aee2d096475a0dc18e2cf832055508e1757a394575753a137d61b81f096e3`。实录 SHA-256 为 `317c3fb79dc987a656514ff394d1ce1a0ade3f9aa0036bfdd73dd0168800cf9a`。
+- 四张二维码由项目作者提供，用于展示哔哩哔哩、抖音、公众号和自愿赞赏入口。以[版本与支持页](../editions.md)中的原图为准。所有社交链接均由项目作者指定。

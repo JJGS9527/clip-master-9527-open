@@ -4,7 +4,9 @@
 
 按任务查找技能。在内置对话里选择技能，或用 MCP 的 `load_skill` 输入下表的技能标识。`list_styles` 可查询支撑该技能的风格。风格确定后，再按工作流给出素材和时间范围。
 
-公开源码中的预览表登记了 716 组分项预览和 7 组总览。表格列出每项引用的组合数，每组对应一个视频和一张封面。大型预览媒体库未随仓库提供，缺少媒体时请先看技能和风格的文字说明。「表情包剪辑」沿用原版的文字说明，未附单独样片。
+**[进入 38 个剪辑技能的 640 条可播放样片](https://jjgs9527.github.io/clip-master-9527-open/showcase.html)**　·　[按技能查具体示例](editing-skills.md)　·　[素材来源](media/SHOWCASE-SOURCES.md)
+
+下表的预览数来自开发用注册表，含 716 组分项预览和 7 组总览，覆盖全部技能。本次单独制作了剪辑技能的 639 条注册样片，另为「表情包剪辑」增加 1 条，合计 640 条。15 项工具技能参见下表的文字说明。
 
 ## 剪辑、语音与交付
 
@@ -66,7 +68,7 @@
 | 时钟剪辑 | `koubo-clock` | 57 | 经典扫盘、45° 扫盘、60° 扫盘 |
 | 同词快切片头 | `koubo-match-cut-intro` | 9 | 经典混合、书页、屏幕 |
 | 微信聊天剪辑 | `koubo-wechat-chat` | 2 | 微信浅色、深色模式 |
-| 表情包剪辑 | `koubo-meme-edit` | 0 | 文字说明 |
+| 表情包剪辑 | `koubo-meme-edit` | 0 | [另制演示](https://jjgs9527.github.io/clip-master-9527-open/showcase.html#meme-edit/reaction) |
 | 色彩分割遮罩卡点 | `koubo-color-split-beats` | 4 | 暗调黑白、素黑白、弹出 + 发光边 |
 | 几何块遮罩卡点 | `koubo-shape-mask-beats` | 3 | 丰富（默认）、参考片原样、随机 |
 | 万物生长 | `koubo-grow-beats` | 3 | 近处先长、远处先长、碎块六层 |

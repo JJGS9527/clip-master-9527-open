@@ -1,0 +1,64 @@
+.cm-support {
+  box-sizing: border-box;
+  width: min(816px, 95vw);
+  padding: 0;
+  max-height: min(92vh, 990px);
+  border-radius: 15px;
+  border: 1px solid #36414b;
+  background: #161a21;
+  color: #f3f6fb;
+  font-size: 14px;
+  box-shadow: 0 24px 84px #0009;
+  margin: auto;
+  text-align: left;
+}
+.cm-support::backdrop { background: #050711ae; }
+.cm-support__inner { padding: 20px 24px 16px; }
+.cm-support__head, .cm-support__links, .cm-support__docs { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.cm-support__head { justify-content:space-between; }
+.cm-support h2, .cm-support h3, .cm-support p { margin:0; line-height:1.65; }
+.cm-support h2 { font-size:21px; }
+.cm-support h3 { font-size:15px; margin-bottom:4px; }
+.cm-support p { color:#c2cbd7; }
+.cm-support button {
+  color:inherit;
+  background:#252c36;
+  border:1px solid #394553;
+  font:inherit;
+  padding:7px 11px;
+  border-radius:7px;
+  cursor:pointer;
+}
+.cm-support button:hover { background:#303c49; color:#fff; border-color:#8c9dad; }
+.cm-support button:focus-visible { outline:2px solid #ffac62; outline-offset:2px; }
+.cm-support__head button { color:#bec9d6; font-size:13px; }
+.cm-support p.cm-support__lead { margin:6px 0 18px; }
+.cm-support__cards { display:grid; grid-template-columns:repeat(4, 1fr); gap:12px; }
+.cm-support__cards button { display:flex; flex-direction:column; gap:6px; align-items:center; padding:8px; min-width:0; }
+.cm-support__cards img { width:100%; aspect-ratio:1; object-fit:contain; background:white; border-radius:4px; }
+.cm-support__cards span { color:#b1becf; font-size:12px; }
+.cm-support__links { margin:14px 0 18px; }
+.cm-support__links button { flex:1 1 max-content; }
+.cm-support section { padding:12px 16px; border:1px solid #644938; background:#29231f; border-radius:10px; }
+.cm-support strong { color:#ffb16b; }
+.cm-support__docs { margin-top:12px; justify-content:space-between; }
+.cm-support__docs button { padding:6px; background:none; color:#9ed3ff; border-color:transparent; font-size:13px; }
+.cm-support__scan { display:grid; justify-items:center; gap:14px; margin:14px 0 6px; }
+.cm-support__scan img { width:min(61vh, 640px, 78vw); aspect-ratio:1; border-radius:6px; object-fit:contain; }
+.cm-support .cm-support__error { color:#ffac88; margin-top:6px; overflow-wrap:anywhere; user-select:text; }
+@media (max-width:650px) { .cm-support__cards { grid-template-columns:1fr 1fr; } }
+/* 保持窄窗口的“帮助 → 支持与关注”入口，给工作区切换按钮留出宽度。 */
+.menubar .menubar-brand { min-width:0; overflow:hidden; flex-shrink:1; }
+@media (max-width:2000px) {
+  .menubar:has(> .menubar-item-wrap:nth-child(16)) .menubar-title { padding-inline:8px; }
+  .menubar:has(> .menubar-item-wrap:nth-child(16)) .menubar-brand { display:none; }
+}
+@media (max-width:1700px) {
+  .menubar:has(> .menubar-item-wrap:nth-child(16)) .menubar-title { padding-inline:4px; }
+}
+@media (max-width:1500px) {
+  .menubar:has(> .menubar-item-wrap:nth-child(16)) .menubar-title { padding-inline:3px; }
+}
+@media (max-width:1310px) {
+  .menubar .menubar-item-wrap.cm-support-menu { display:none; }
+}

@@ -61,6 +61,7 @@ function candidates(): string[] {
   const fromEnv = process.env.KB_OPEN_SKILL_PREVIEW_DIR?.trim()
   if (fromEnv) out.push(fromEnv)
   if (app.isPackaged) out.push(join(process.resourcesPath, ...DIR_PARTS))
+  else out.push(join(app.getAppPath(), 'out', 'open-previews'))
   try {
     out.push(join(dirname(resolveLibRoot()), ...DIR_PARTS))
   } catch {
@@ -88,13 +89,15 @@ function scan(dir: string): SkillPreviewItem[] {
   const mains = new Map<string, Clip>()
   const styleClips = new Map<string, Map<string, Clip>>()
   for (const name of names) {
-    const match = /^(.+)\.webm$/i.exec(name)
+    const match = /^(.+)\.(webm|mp4)$/i.exec(name)
     if (!match) continue
     const base = match[1]
     const styled = STYLE_RE.exec(base)
     if (!styled && !SLUG_RE.test(base)) continue
     const video = join(dir, name)
-    const poster = join(dir, `${base}.jpg`)
+    const jpg = join(dir, base + '.jpg')
+    const webp = join(dir, base + '.webp')
+    const poster = match[2].toLowerCase() === 'mp4' && existsSync(webp) ? webp : existsSync(jpg) ? jpg : webp
     let bytes = 0
     try {
       bytes = statSync(video).size

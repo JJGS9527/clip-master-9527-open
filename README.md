@@ -2,9 +2,14 @@
   <img src="docs/media/icon.png" width="88" height="88" alt="剪辑高手9527 应用图标">
   <h1>剪辑高手9527 · 开源版</h1>
   <p><b>ClipMaster9527 Open</b>　/　Windows x64　·　v0.1.3　·　GPL-3.0-only</p>
-  <p>多轨视频剪辑　·　声音设计　·　动画与三维合成　·　AI 协作</p>
+  <p>多轨剪辑　·　声音设计　·　动画与三维合成　·　原生 MCP 服务</p>
+  <p><a href="https://github.com/JJGS9527/clip-master-9527-open/releases/download/v0.1.3/ClipMaster9527Open-0.1.3-Windows-x64.zip"><b>↓ 下载 Windows x64 便携版</b></a>　·　<a href="docs/portable.md">解压与启动</a>　·　<a href="https://github.com/JJGS9527/clip-master-9527-open/releases/tag/v0.1.3">校验和源码</a></p>
   <p>
+    <a href="https://jjgs9527.github.io/clip-master-9527-open/showcase.html"><b>640 条剪辑样片</b></a>　·　
     <a href="https://jjgs9527.github.io/clip-master-9527-open/"><b>▶ 播放新版介绍片</b></a>　·　
+    <a href="#agent">Agent 实测</a>　·　
+    <a href="#editions">版本对比</a>　·　
+    <a href="#support">支持与关注</a>　·　
     <a href="#start">运行示例</a>　·　
     <a href="https://jjgs9527.github.io/clip-master-9527-open/windows.html">窗口指南</a>　·　
     <a href="https://jjgs9527.github.io/clip-master-9527-open/catalog.html">功能与参数目录</a>　·　
@@ -22,19 +27,43 @@
   <a href="docs/media/SOURCES.md">素材来源与署名</a>
 </div>
 
-**剪辑高手9527** 是一款可在 Windows 上运行的桌面视频编辑器。你可以给旅行短片按音乐卡点，为教程录制屏幕和旁白，把一篇文章做成动态图解，或把人物、字幕和镜头装进可继续修改的三维场景。手工剪辑、内置对话与外部 MCP 工具操作同一份工程。
+**剪辑高手9527** 是一款可在 Windows 上运行的桌面视频编辑器。你可以给旅行短片按音乐卡点，为教程录制屏幕和旁白，把一篇文章做成动态图解，或把人物、字幕和镜头装进可继续修改的三维场景。手工剪辑、内置对话和通过原生 MCP 接入的助手，共用同一条时间线。
 
-**开源版免费使用，启动后即可剪辑。** 本地剪辑无需注册、购买或激活。
+**开源版免费使用，启动后即可剪辑。** 本地剪辑没有注册、购买或激活步骤。
 
 | 你关心的事 | 开源版 |
 | --- | --- |
 | 卡密验证 | **无** |
 | 内置技能 | [37 组剪辑风格、1 组行业剪辑技能、15 项工具技能](docs/skills.md)，共 53 项 |
 | 剪辑师系列技能 | 专业版专属 |
-| 原生 MCP 服务 | 随编辑器提供，可选开启。连接令牌只用于保护本机工程 |
+| 原生 MCP 服务 | 内置，可选开启。[连接 Codex、豆包、腾讯 WorkBuddy、Claude Code](docs/mcp.md) |
 | 可选云服务 | 使用自己的服务商账号和密钥，费用由所选服务商按用量或套餐收取 |
 
-仓库提供源码、构建脚本和三个示例模板。视频读写需要 FFmpeg。模型、外部程序和素材库可按需安装。[查看组件清单和启动步骤](docs/setup.md)。
+[Windows 便携版](https://github.com/JJGS9527/clip-master-9527-open/releases/download/v0.1.3/ClipMaster9527Open-0.1.3-Windows-x64.zip)已含 FFmpeg 和技能预览。完整解压后双击 `ClipMaster9527Open.exe` 即可启动。大型模型、外部宿主和扩展素材按需安装。[查看组件清单](docs/setup.md)　·　[从源码构建](#start)
+
+## 一段试色，八种剪法
+
+[![切素材、上下分屏与圆形小窗等剪法。点击打开剪辑技能播放器。](docs/media/skills-cover.webp)](https://jjgs9527.github.io/clip-master-9527-open/showcase.html#visual-edit/split)
+
+看口红的颜色，[切到上妆特写](https://jjgs9527.github.io/clip-master-9527-open/showcase.html#visual-edit/broll)。看手法，[上面示范、下面讲解](https://jjgs9527.github.io/clip-master-9527-open/showcase.html#visual-edit/split)。想让近景铺满屏幕，也可以把讲解者放进[圆形小窗](https://jjgs9527.github.io/clip-master-9527-open/showcase.html#visual-edit/pip)。打开播放器就能让原片和成片停在同一帧上比。
+
+[**38 个剪辑技能，640 条样片**](https://jjgs9527.github.io/clip-master-9527-open/showcase.html)　·　[按技能查找](docs/editing-skills.md)　·　[素材出处](docs/media/SHOWCASE-SOURCES.md)
+
+从[动态图解](https://jjgs9527.github.io/clip-master-9527-open/showcase.html#mg-video/isometric)、[卡点](https://jjgs9527.github.io/clip-master-9527-open/showcase.html#beatsync/cut)、[慢动作](https://jjgs9527.github.io/clip-master-9527-open/showcase.html#slowmo-vlog/hand)到[旁人说话的剪前剪后](https://jjgs9527.github.io/clip-master-9527-open/showcase.html#other-speakers/default)和[室内漫游](https://jjgs9527.github.io/clip-master-9527-open/showcase.html#interior-design/style1)，每个剪辑技能都可直接观看。部分示例包含快速切换和闪光。
+
+<a id="agent"></a>
+
+## 让 Codex、豆包、WorkBuddy 或 Claude Code 进剪辑台
+
+编辑器内置 **原生 MCP 服务**。在「设置 → MCP 接口（外部 Agent）」开启后，助手可以读取工程、导入素材、剪片、写字幕、抓取合成画面，还能把改动留在时间线上，交给你继续剪。
+
+> 找到滑板腾空的瞬间，加上「起飞」。把这条字幕提前 6 帧，保留原来的时长，再给我看改完的画面。
+
+[![点击播放 Codex 实机操作。素材已上轨，选中的字幕起点为 410 帧，画面中可以看到“起飞”。](docs/media/mcp/final.webp)](https://raw.githubusercontent.com/JJGS9527/clip-master-9527-open/main/docs/media/mcp/codex-demo.mp4)
+
+**[▶ 看 20.5 秒实机录屏](https://raw.githubusercontent.com/JJGS9527/clip-master-9527-open/main/docs/media/mcp/codex-demo.mp4)**　·　[四款客户端接入教程](docs/mcp.md)　·　[MCP 工具和参数](docs/reference/mcp.md)
+
+这次用 Codex 客户端按脚本调用工具，字幕起点从 416 帧变为 410 帧，在 30 fps 工程里提前了 0.2 秒。HTTP 和 STDIO 两种连接均已实测。完整列表随插件变化，开发环境实测 281 项，便携版新配置实测 266 项。豆包电脑版、腾讯 WorkBuddy 和 Claude Code 已核对配置模板。接口默认关闭，访问令牌只用于本机连接鉴权。
 
 ### 选一章看实机操作
 
@@ -74,7 +103,7 @@ npm start
 
 ## 从窗口找到功能
 
-**[搜索 131 条操作说明](https://jjgs9527.github.io/clip-master-9527-open/windows.html)**　·　[在 GitHub 阅读全表](docs/windows.md)
+**[搜索 132 条操作说明](https://jjgs9527.github.io/clip-master-9527-open/windows.html)**　·　[在 GitHub 阅读全表](docs/windows.md)
 
 选一项直接看入口、步骤、使用条件和对应源码。下面的关键词会自动筛出相关工具。
 
@@ -167,6 +196,40 @@ npm start
 | [实验开关，含隐藏项](docs/experiments.md) | 17 | **目录总计** | **8,494** |
 
 数量按 v0.1.3 的注册记录统计，包含预设、选项与预留入口。多个预设可能使用同一个实现。功能实测范围见[验证记录](docs/validation.md)。
+
+<a id="editions"></a>
+
+## 开源版和专业版
+
+| 版本 | 软件价格 | 卡密验证 | 两版共有技能 | 剪辑师系列 | 桌面程序代码 |
+|---|---:|:---:|---:|---:|---:|
+| 开源版 | **免费** | **无** | 53 项 | 0 项 | 1,093,000 行 |
+| 专业版 | **198 元** | 有 | 53 项 | 22 项 | 1,178,078 行 |
+
+两个版本都提供剪辑、音视频处理、动画、三维合成和原生 MCP 服务。专业版多出 22 项「剪辑师」系列技能，提供更多成套风格编排。以上代码量按相同桌面程序范围统计，排除空行、注释、依赖、模型与授权服务。详见[版本介绍、分项统计与复算方法](docs/editions.md)。
+
+<a id="support"></a>
+
+## 支持与关注
+
+喜欢剪辑高手，可以点星、[提交反馈](https://github.com/JJGS9527/clip-master-9527-open/issues)，也可以选购 **198 元专业版** 支持开发。购买请通过公众号咨询，微信赞赏完全自愿。点击图片可放大扫码。
+
+<table>
+<tr>
+  <th>哔哩哔哩</th><th>抖音</th><th>微信公众号</th><th>微信赞赏</th>
+</tr>
+<tr>
+  <td><a href="docs/media/community/bilibili.png"><img width="205" src="docs/media/community/bilibili.png" alt="用哔哩哔哩扫描，打开 UID 508715752"></a></td>
+  <td><a href="docs/media/community/douyin.png"><img width="205" src="docs/media/community/douyin.png" alt="用抖音扫描，剪辑高手9527，抖音号 AZU66150011"></a></td>
+  <td><a href="docs/media/community/wechat.jpg"><img width="205" src="docs/media/community/wechat.jpg" alt="用微信扫描，关注公众号并咨询专业版"></a></td>
+  <td><a href="docs/media/community/support.png"><img width="205" src="docs/media/community/support.png" alt="微信赞赏剪辑高手9527的作者，自愿支持"></a></td>
+</tr>
+<tr>
+  <td><a href="https://space.bilibili.com/508715752">视频与教程 ↗</a></td><td>AZU66150011</td><td>更新与版本咨询</td><td>自愿支持开发</td>
+</tr>
+</table>
+
+[哔哩哔哩](https://space.bilibili.com/508715752)　·　[YouTube · @daiyude3d](https://youtube.com/@daiyude3d?si=EH11Kf9OsTDPoGa3)　·　[Instagram · @jianjigaoshou9527](https://www.instagram.com/jianjigaoshou9527)　·　[X · @3DDaiyu](https://x.com/3DDaiyu)
 
 ## 开发、反馈与许可
 
