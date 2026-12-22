@@ -67,13 +67,20 @@ const attribution = read('docs/media/SOURCES.md')
 assert.ok(attribution.includes(hash(intro)), '介绍片校验码已变化')
 assert.equal(hash('apps/desktop/build/icon.png'), hash('docs/media/icon.png'), '网站标志已过期')
 const chapters = [...main.matchAll(/data-t="([\d.]+)"/g)].map(m => +m[1])
-assert.equal(chapters.length, 9)
+assert.equal(chapters.length, 15)
 assert.equal(chapters[0], 0)
+for (const t of chapters) {
+  assert.ok(t < 626.875 && read('README.md').includes('?t=' + t + ')'), '章节链接不同步 ' + t)
+}
+const cutList = read('docs/media/tour-shots.csv').trim().split(/\r?\n/).slice(1)
+assert.equal(cutList.length, 97)
+assert.equal(new Set(cutList.map(line => line.split(',')[2])).size, 38)
+assert.equal(new Set(cutList.filter(line => line.split(',')[2] === '1').map(line => line.split(',')[5])).size, 8)
 assert.ok(chapters.every((t, i) => !i || t > chapters[i - 1]))
 const srt = read('docs/media/tour.zh-CN.srt').trim().split(/\n\n+/)
 const vtt = read('docs/media/tour.zh-CN.vtt').trim().split(/\n\n+/)
 assert.equal(vtt.shift(), 'WEBVTT')
-assert.equal(srt.length, 40)
+assert.equal(srt.length, 206)
 assert.equal(vtt.length, srt.length)
 let stop = 0
 for (const [i, block] of srt.entries()) {
@@ -81,7 +88,7 @@ for (const [i, block] of srt.entries()) {
   assert.equal(Number(id), i + 1)
   assert.equal([cue.replaceAll(',', '.'), ...lines].join('\n'), vtt[i])
   const [a, b] = cue.split(' --> ').map(t => t.replace(',','.').split(':').reduce((s,n) => s*60 + Number(n), 0))
-  assert.ok(a >= stop && b > a && b <= 154.25 && lines.join('').trim(), '时间有误 ' + id)
+  assert.ok(a >= stop && b > a && b <= 626.875 && lines.join('').trim(), '时间有误 ' + id)
   stop = b
 }
 

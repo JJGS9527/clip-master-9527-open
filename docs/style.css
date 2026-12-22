@@ -50,17 +50,17 @@ nav a{color:var(--text)}
 .secondary:hover,.chooser button:hover,.pager button:enabled:hover,.try button:hover,.reset:hover{border-color:var(--mint);color:var(--mint);text-decoration:none}
 .theater{display:grid;grid-template-columns:minmax(0,1fr) clamp(305px,24vw,350px);align-items:center;background:var(--base);border:1px solid var(--frame);border-radius:16px;overflow:hidden}
 video{width:100%;background:#020407;aspect-ratio:16/9;object-fit:contain;min-height:100%}
-.chapters{padding:clamp(14px,1.5vw,22px);align-self:stretch;display:flex;flex-direction:column}
+.chapters{padding:clamp(10px,1.1vw,16px);align-self:stretch;display:flex;flex-direction:column}
 .chapterHeading{margin:0 .8rem .6rem;padding-bottom:.75rem;border-bottom:1px solid var(--frame)}
 .chapterHeading h2{font-size:1.1rem;letter-spacing:0}
 .chapterHeading span,time{font:500 .86rem/1.4 var(--mono);color:var(--muted)}
-.chapters ol{display:grid;grid-template-rows:repeat(9,1fr);flex:1;gap:2px;padding:0;margin:0;list-style:none}
-.chapters button{display:flex;width:100%;height:100%;gap:.95rem;align-items:center;font-weight:500;font-size:clamp(.87rem,1.1vw,1rem);padding:.36rem .8rem;border-radius:7px;line-height:1.4}
+.chapters ol{display:grid;grid-template-rows:repeat(15,minmax(28px,1fr));flex:1;gap:2px;padding:0;margin:0;list-style:none}
+.chapters button{display:flex;width:100%;height:100%;gap:.95rem;align-items:center;font-weight:500;font-size:clamp(.84rem,1.03vw,.97rem);padding:.23rem .63rem;border-radius:7px;line-height:1.4}
 .chapters button:hover{background:#21303d}
 .chapters button[aria-current=true]{background:#233a3e;color:var(--mint)}
 .chapters button[aria-current=true] time{color:inherit}
 .filmLinks{font-size:.94rem;padding:16px 0;flex-wrap:wrap;color:var(--muted)}
-.filmLinks>div{gap:1.25rem}
+.filmLinks>div{flex-wrap:wrap;gap:.6rem 1.05rem}
 .block{padding:clamp(38px,5vw,72px) 0;border-top:1px solid var(--frame)}
 #videoError{color:var(--hot);margin-bottom:20px}
 #windows{margin-top:clamp(16px,2.4vw,40px)}
@@ -98,14 +98,14 @@ footer p{font-size:.8rem;max-width:100%}
 @media(max-width:1130px){
   .theater{grid-template-columns:minmax(0,1fr) 280px}
   .chapters{padding:.6rem}
-  .chapters button{padding:.35rem .65rem;gap:.72rem}
+  .chapters button{padding:.2rem .62rem;gap:.72rem}
   .chapterHeading{margin:.4rem .65rem}
   .reading{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
-@media(max-width:950px){
+@media(max-width:1120px){
   .theater{display:block}
   .chapters ol{grid-template-columns:repeat(3,1fr);grid-template-rows:auto}
-  .chapters button{padding:.65rem;gap:.5rem}
+  .chapters button{padding:.65rem;gap:.5rem;min-height:43px}
   .actions{font-size:.94rem}
   .titlebar,.filmLinks{flex-wrap:wrap}
   .run,.compare{grid-template-columns:1fr}

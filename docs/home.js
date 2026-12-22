@@ -6,18 +6,30 @@ const chapters = [...document.querySelectorAll('#chapters button')]
 const currentTime = Number(new URLSearchParams(location.search).get('t'))
 const reportError = () => { byId('videoError').hidden = false }
 
+// Only scroll the chapter strip on narrow screens. Leave the page and video in place.
+function revealChapter() {
+  const strip = byId('chapters')
+  const active = strip.querySelector('[aria-current]')
+  if (!active || strip.scrollWidth <= strip.clientWidth) return
+  const item = active.getBoundingClientRect()
+  const view = strip.getBoundingClientRect()
+  if (item.left < view.left || item.right > view.right) strip.scrollLeft += item.left - view.left
+}
+window.addEventListener('resize', revealChapter)
 function highlight() {
   let at = 0
   for (let i = 0; i < chapters.length; i++) {
     if (film.currentTime + .0001 >= Number(chapters[i].dataset.t)) at = i
   }
+  if (chapters[at].hasAttribute('aria-current')) return
   chapters.forEach((el, i) => {
     if (i === at) el.setAttribute('aria-current', 'true')
     else el.removeAttribute('aria-current')
   })
+  revealChapter()
 }
 function jump(time, play) {
-  if (!Number.isFinite(time) || time < 0 || time >= 154.25) return
+  if (!Number.isFinite(time) || time < 0 || time >= (Number.isFinite(film.duration) ? film.duration : 626.875)) return
   film.currentTime = time
   if (play) film.play().catch(err => {
     if (err.name !== 'AbortError' && err.name !== 'NotAllowedError') reportError()
@@ -37,7 +49,10 @@ film.addEventListener('error', reportError)
 film.querySelector('source').addEventListener('error', reportError)
 film.addEventListener('timeupdate', highlight)
 film.addEventListener('seeked', highlight)
-if (currentTime > 0) jump(currentTime, false)
+if (currentTime > 0) {
+  if (film.readyState >= 1) jump(currentTime, false)
+  else film.addEventListener('loadedmetadata', () => jump(currentTime, false), { once: true })
+}
 highlight()
 
 const views = {

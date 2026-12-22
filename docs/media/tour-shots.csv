@@ -1,0 +1,98 @@
+片中起点,片中终点（不含）,技能号,技能名称,样式,样片编号,样片起点秒,选取秒数,Pexels ID,网页版样片,声音
+02:45.542,02:48.917,1,画面设计,上下分屏,visual-edit--split,0.76,3.375,3182018 / 8999389,https://jjgs9527.github.io/clip-master-9527-open/showcase.html#visual-edit/split,解说
+02:48.917,02:52.500,1,画面设计,圆头像,visual-edit--pip,0.7083,3.5833,8479081 / 8999389,https://jjgs9527.github.io/clip-master-9527-open/showcase.html#visual-edit/pip,解说
+02:52.500,02:57.750,1,画面设计,切素材,visual-edit--broll,0,5.0,8479081 / 8999389,https://jjgs9527.github.io/clip-master-9527-open/showcase.html#visual-edit/broll,解说
+02:57.750,03:00.500,1,画面设计,上下分屏,visual-edit--split,0.76,2.75,3182018 / 8999389,https://jjgs9527.github.io/clip-master-9527-open/showcase.html#visual-edit/split,解说
+03:00.500,03:02.833,1,画面设计,圆头像,visual-edit--pip,0.76,2.3333,8479081 / 8999389,https://jjgs9527.github.io/clip-master-9527-open/showcase.html#visual-edit/pip,解说
+03:02.833,03:07.292,1,画面设计,换背景,visual-edit--backdrop,0,4.4583,8999389 / 9583995,https://jjgs9527.github.io/clip-master-9527-open/showcase.html#visual-edit/backdrop,解说
+03:07.292,03:11.083,1,画面设计,字在人后,visual-edit--behind,0.6042,3.7917,8999389,https://jjgs9527.github.io/clip-master-9527-open/showcase.html#visual-edit/behind,解说
+03:11.083,03:14.875,1,画面设计,压暗描边,visual-edit--spotlight,0.6042,3.7917,8999389,https://jjgs9527.github.io/clip-master-9527-open/showcase.html#visual-edit/spotlight,解说
+03:14.875,03:17.958,1,画面设计,推近,visual-edit--punch,0.76,3.0833,8999389,https://jjgs9527.github.io/clip-master-9527-open/showcase.html#visual-edit/punch,解说
+03:17.958,03:23.500,1,画面设计,包装卡片,visual-edit--card,0,5.0,8999389,https://jjgs9527.github.io/clip-master-9527-open/showcase.html#visual-edit/card,解说
+03:23.500,03:27.500,2,画面包装,调色,packaging--grade,0.587,4.0,8999389,https://jjgs9527.github.io/clip-master-9527-open/showcase.html#packaging/grade,解说
+03:27.500,03:29.125,2,画面包装,人名条,packaging--lower,1.822,1.625,8999389,https://jjgs9527.github.io/clip-master-9527-open/showcase.html#packaging/lower,解说
+03:29.125,03:30.917,2,画面包装,贴纸,packaging--sticker,1.7353,1.7917,8999389,https://jjgs9527.github.io/clip-master-9527-open/showcase.html#packaging/sticker,解说
+03:30.917,03:32.292,2,画面包装,转场,packaging--transition,1.785,1.375,6342224 / 8999389,https://jjgs9527.github.io/clip-master-9527-open/showcase.html#packaging/transition,解说
+03:32.292,03:33.667,2,画面包装,花字,packaging--fancy,1.952,1.375,8999389,https://jjgs9527.github.io/clip-master-9527-open/showcase.html#packaging/fancy,解说
+03:33.667,03:35.708,2,画面包装,视觉打断,packaging--punch,0.2713,2.0417,8999389,https://jjgs9527.github.io/clip-master-9527-open/showcase.html#packaging/punch,解说
+03:35.708,03:40.792,3,卡点与节奏打断,硬切卡点,beatsync--cut,0,5.0833,5155841 / 5156724 / 6951580 / 13184992,https://jjgs9527.github.io/clip-master-9527-open/showcase.html#beatsync/cut,卡点音乐
+03:40.792,03:42.583,3,卡点与节奏打断,推镜冲击,beatsync--punch,1.8,1.7917,5155841 / 5156724 / 6951580 / 13184992,https://jjgs9527.github.io/clip-master-9527-open/showcase.html#beatsync/punch,卡点音乐
+03:42.583,03:46.625,3,卡点与节奏打断,黑场蓄力,beatsync--black,0.6,4.0417,5155841 / 5156724 / 6951580 / 13184992,https://jjgs9527.github.io/clip-master-9527-open/showcase.html#beatsync/black,卡点音乐
+03:46.625,03:49.833,4,网感包装,撕版缩图,wanggan--torn,0.8317,3.2083,8479081 / 8999389,https://jjgs9527.github.io/clip-master-9527-open/showcase.html#wanggan/torn,解说
+03:49.833,03:52.000,4,网感包装,字绕人转,wanggan--orbit,1.3733,2.1667,8999389,https://jjgs9527.github.io/clip-master-9527-open/showcase.html#wanggan/orbit,解说
+03:52.000,03:53.792,4,网感包装,毛玻璃托盘,wanggan--list-tray,2.4013,1.7917,6706925 / 7297815 / 8479081 / 8999389,https://jjgs9527.github.io/clip-master-9527-open/showcase.html#wanggan/list-tray,解说
+03:53.792,03:55.208,4,网感包装,泡泡,wanggan--list-bubbles,2.5963,1.4167,6706925 / 7297815 / 8479081 / 8999389,https://jjgs9527.github.io/clip-master-9527-open/showcase.html#wanggan/list-bubbles,解说
+03:55.208,03:56.667,4,网感包装,照片卡轮播,wanggan--list-carousel,2.5747,1.4583,6706925 / 7297815 / 8479081 / 8999389,https://jjgs9527.github.io/clip-master-9527-open/showcase.html#wanggan/list-carousel,解说
+03:56.667,04:02.333,5,MG 动画,扁平矢量,mg-video--flat-vector,1.3333,5.6667,6047749 / 10391627 / 12433098,https://jjgs9527.github.io/clip-master-9527-open/showcase.html#mg-video/flat-vector,解说
+04:02.333,04:03.958,5,MG 动画,逐帧手绘,mg-video--cel-boil,4.488,1.625,6047749 / 10391627 / 12433098,https://jjgs9527.github.io/clip-master-9527-open/showcase.html#mg-video/cel-boil,解说
+04:03.958,04:05.667,5,MG 动画,拼贴剪贴,mg-video--collage,4.4447,1.7083,6047749 / 10391627 / 12433098,https://jjgs9527.github.io/clip-master-9527-open/showcase.html#mg-video/collage,解说
+04:05.667,04:08.833,5,MG 动画,像素风,mg-video--pixel,4.5203,3.1667,6047749 / 10391627 / 12433098,https://jjgs9527.github.io/clip-master-9527-open/showcase.html#mg-video/pixel,解说
+04:08.833,04:10.708,6,图文短片,复古拼贴,reel-style--scrapbook,1.025,1.875,5155841 / 13184992,https://jjgs9527.github.io/clip-master-9527-open/showcase.html#reel-style/scrapbook,解说
+04:10.708,04:12.333,6,图文短片,深红抠像,reel-style--crimson,1.155,1.625,5155841 / 13184992,https://jjgs9527.github.io/clip-master-9527-open/showcase.html#reel-style/crimson,解说
+04:12.333,04:15.333,7,动态文字,旋转词块,kinetic-type--block,1.773,3.0,,https://jjgs9527.github.io/clip-master-9527-open/showcase.html#kinetic-type/block,解说
+04:15.333,04:18.250,7,动态文字,文字隧道,kinetic-type--tunnel,1.4833,2.9167,,https://jjgs9527.github.io/clip-master-9527-open/showcase.html#kinetic-type/tunnel,解说
+04:18.250,04:21.875,8,回忆录与相册,3D 相册,memoir--gallery3d,4.282,3.625,4909396 / 10391627 / 16110126,https://jjgs9527.github.io/clip-master-9527-open/showcase.html#memoir/gallery3d,解说
+04:21.875,04:23.917,8,回忆录与相册,拍立得叠放,memoir--polaroid,4.1053,2.0417,4909396 / 10391627 / 16110126,https://jjgs9527.github.io/clip-master-9527-open/showcase.html#memoir/polaroid,解说
+04:23.917,04:26.625,8,回忆录与相册,时光轴,memoir--timeline,4.0917,2.7083,4909396 / 10391627 / 16110126,https://jjgs9527.github.io/clip-master-9527-open/showcase.html#memoir/timeline,解说
+04:26.625,04:30.417,9,角色主播,橘子,character-host--orange,0,3.0833,,https://jjgs9527.github.io/clip-master-9527-open/showcase.html#character-host/orange,解说
+04:30.417,04:32.625,9,角色主播,方块人女生,character-host--block-female,0.1847,2.2083,,https://jjgs9527.github.io/clip-master-9527-open/showcase.html#character-host/block-female,解说
+04:32.625,04:35.500,9,角色主播,草帽绘本主播（全身序列帧）,character-host--storybook-guide,0,2.875,,https://jjgs9527.github.io/clip-master-9527-open/showcase.html#character-host/storybook-guide,解说
+04:35.500,04:40.292,10,题材化包装,美妆,genre-packaging--beauty,0,4.7917,8479081 / 8999389,https://jjgs9527.github.io/clip-master-9527-open/showcase.html#genre-packaging/beauty,解说
+04:40.292,04:41.625,10,题材化包装,Vlog,genre-packaging--vlog,2.7,1.3333,6047749,https://jjgs9527.github.io/clip-master-9527-open/showcase.html#genre-packaging/vlog,解说
+04:41.625,04:42.833,10,题材化包装,房产装修,genre-packaging--home,1.2047,1.2083,8478621 / 9583995,https://jjgs9527.github.io/clip-master-9527-open/showcase.html#genre-packaging/home,解说
+04:42.833,04:45.500,10,题材化包装,美食,genre-packaging--food,0.4463,2.6667,13736548,https://jjgs9527.github.io/clip-master-9527-open/showcase.html#genre-packaging/food,解说
+04:45.500,04:48.417,11,地图与纪录片,路线地图,history-doc--route,4.4833,2.9167,,https://jjgs9527.github.io/clip-master-9527-open/showcase.html#history-doc/route,解说
+04:48.417,04:50.167,11,地图与纪录片,时间轴,history-doc--timeline,5.09,1.75,,https://jjgs9527.github.io/clip-master-9527-open/showcase.html#history-doc/timeline,解说
+04:50.167,04:52.083,11,地图与纪录片,调查板,history-doc--board,2.0033,1.9167,6047749 / 9495914 / 10391627 / 16110126,https://jjgs9527.github.io/clip-master-9527-open/showcase.html#history-doc/board,解说
+04:52.083,04:55.083,11,地图与纪录片,地球飞线,history-doc--globe,5.0,3.0,,https://jjgs9527.github.io/clip-master-9527-open/showcase.html#history-doc/globe,解说
+04:55.083,04:58.500,12,数据图解,双轴组合图,finance-doc--combo,4.2233,3.4167,,https://jjgs9527.github.io/clip-master-9527-open/showcase.html#finance-doc/combo,解说
+04:58.500,05:00.750,12,数据图解,排名动态条形图,finance-doc--race,4.33,2.25,,https://jjgs9527.github.io/clip-master-9527-open/showcase.html#finance-doc/race,解说
+05:00.750,05:02.583,12,数据图解,多序列折线图,finance-doc--line,4.2137,1.8333,,https://jjgs9527.github.io/clip-master-9527-open/showcase.html#finance-doc/line,解说
+05:02.583,05:04.875,12,数据图解,大数字,finance-doc--count,2.4753,2.2917,,https://jjgs9527.github.io/clip-master-9527-open/showcase.html#finance-doc/count,解说
+05:04.875,05:13.250,13,书本开场,棕色皮革,book-intro--leather-brown,0,5.7083,10391627,https://jjgs9527.github.io/clip-master-9527-open/showcase.html#book-intro/leather-brown,解说
+05:13.250,05:15.750,14,创意片头,经典旁轴,intro--vf-classic,0.867,2.5,3044715 / 3182018 / 7205862 / 8479081 / 12433098 / 12433101,https://jjgs9527.github.io/clip-master-9527-open/showcase.html#intro/vf-classic,解说
+05:15.750,05:18.333,14,创意片头,散落翻面,intro--pz-scatter-flip,1.4,2.5833,5644364 / 6602217 / 7432572 / 9583995 / 12433098 / 12433101 / 13736548 / 18137309,https://jjgs9527.github.io/clip-master-9527-open/showcase.html#intro/pz-scatter-flip,解说
+05:18.333,05:22.042,14,创意片头,发牌翻面,intro--cd-deal,0.9047,3.7083,3044715 / 3182018 / 6342224 / 7205862 / 8020524 / 8479081 / 12433098 / 12433101,https://jjgs9527.github.io/clip-master-9527-open/showcase.html#intro/cd-deal,解说
+05:22.042,05:24.708,15,麻将转场,平移揭幕,mahjong--mj-slide,1.1133,2.6667,6047749 / 9495914 / 16110126,https://jjgs9527.github.io/clip-master-9527-open/showcase.html#mahjong/mj-slide,解说
+05:24.708,05:26.583,15,麻将转场,翻牌亮面,mahjong--mj-flip,2.192,1.875,6047749 / 9495914 / 16110126,https://jjgs9527.github.io/clip-master-9527-open/showcase.html#mahjong/mj-flip,解说
+05:26.583,05:28.917,16,玻璃球,多画面环,glass--gl-ring-media,1.7867,2.3333,3044715 / 3182018 / 8479081 / 12433098 / 12433101 / 16916660,https://jjgs9527.github.io/clip-master-9527-open/showcase.html#glass/gl-ring-media,解说
+05:28.917,05:31.125,16,玻璃球,画面星环,glass--gl-star-media,1.8517,2.2083,16093165 / 16110126,https://jjgs9527.github.io/clip-master-9527-open/showcase.html#glass/gl-star-media,解说
+05:31.125,05:33.333,17,瓷器与金属展台,前翻换装,porcelain--pc-flip,1.3517,2.2083,15526546 / 16093165 / 16916660,https://jjgs9527.github.io/clip-master-9527-open/showcase.html#porcelain/pc-flip,解说
+05:33.333,05:35.125,17,瓷器与金属展台,旋转变身,porcelain--pc-spin,3.4013,1.7917,15526546 / 16093165 / 16916660,https://jjgs9527.github.io/clip-master-9527-open/showcase.html#porcelain/pc-spin,解说
+05:35.125,05:39.208,18,时钟剪辑,经典扫盘,clock--ck-sweep,1.3767,4.0833,3044715 / 6047749 / 9495914 / 10391627 / 13184992 / 16110126,https://jjgs9527.github.io/clip-master-9527-open/showcase.html#clock/ck-sweep,解说
+05:39.208,05:43.042,19,同词快切片头,书页,match-cut-intro--books,0,3.8333,13184992,https://jjgs9527.github.io/clip-master-9527-open/showcase.html#match-cut-intro/books,解说
+05:43.042,05:47.000,19,同词快切片头,浏览器文章,match-cut-intro--browser,0,3.9583,13184992,https://jjgs9527.github.io/clip-master-9527-open/showcase.html#match-cut-intro/browser,解说
+05:47.000,05:50.417,20,聊天剪辑,微信浅色,wechat-chat--light,1.5833,3.4167,3182018 / 8479081 / 8999389,https://jjgs9527.github.io/clip-master-9527-open/showcase.html#wechat-chat/light,解说
+05:50.417,05:52.625,20,聊天剪辑,深色模式,wechat-chat--dark,2.6847,2.2083,3182018 / 8479081 / 8999389,https://jjgs9527.github.io/clip-master-9527-open/showcase.html#wechat-chat/dark,解说
+05:52.625,05:56.875,21,表情包剪辑,反应镜头,meme-edit--reaction,0.3167,4.25,,https://jjgs9527.github.io/clip-master-9527-open/showcase.html#meme-edit/reaction,解说
+05:56.875,06:00.333,22,色彩分割遮罩卡点,暗调黑白,color-split-beats--moody,3.0,3.4583,9495914 / 10391627 / 16110126,https://jjgs9527.github.io/clip-master-9527-open/showcase.html#color-split-beats/moody,卡点音乐
+06:00.333,06:02.792,22,色彩分割遮罩卡点,弹出 + 发光边,color-split-beats--pop,3.0,2.4583,9495914 / 10391627 / 16110126,https://jjgs9527.github.io/clip-master-9527-open/showcase.html#color-split-beats/pop,卡点音乐
+06:02.792,06:06.125,23,几何块遮罩卡点,丰富（默认）,shape-mask-beats--rich,0,3.3333,3044715 / 4909396 / 5155841 / 6951580 / 9495914 / 10391627 / 13184992 / 16110126,https://jjgs9527.github.io/clip-master-9527-open/showcase.html#shape-mask-beats/rich,卡点音乐
+06:06.125,06:09.333,24,万物生长,近处先长,grow-beats--near,0,3.2083,9495914 / 10391627 / 16110126,https://jjgs9527.github.io/clip-master-9527-open/showcase.html#grow-beats/near,卡点音乐
+06:09.333,06:12.000,25,蒙版快切片头,丰富（默认）,mask-cut-opener--rich,1.8,2.6667,3044715 / 4909396 / 5155841 / 6951580 / 9495914 / 10391627 / 13184992 / 16110126,https://jjgs9527.github.io/clip-master-9527-open/showcase.html#mask-cut-opener/rich,卡点音乐
+06:12.000,06:13.625,26,小窗卡点,四窗弹出,pip-window-beats--pop,0,1.3333,3044715 / 4909396 / 5155841 / 6951580 / 9495914 / 10391627 / 13184992 / 16110126,https://jjgs9527.github.io/clip-master-9527-open/showcase.html#pip-window-beats/pop,卡点音乐
+06:13.625,06:16.042,26,小窗卡点,蒙版展开,pip-window-beats--expand,0,1.3333,3044715 / 4909396 / 5155841 / 6951580 / 9495914 / 10391627 / 13184992 / 16110126,https://jjgs9527.github.io/clip-master-9527-open/showcase.html#pip-window-beats/expand,卡点音乐
+06:16.042,06:20.542,27,卡片式口播,科普,talk-cards--science,0,4.5,10391627,https://jjgs9527.github.io/clip-master-9527-open/showcase.html#talk-cards/science,解说
+06:20.542,06:23.208,28,运动口播,知识科普,motion-talk--knowledge,0.9463,2.6667,6047749 / 10391627,https://jjgs9527.github.io/clip-master-9527-open/showcase.html#motion-talk/knowledge,解说
+06:23.208,06:26.125,28,运动口播,好物种草,motion-talk--goods,0.8163,2.9167,8479081 / 8999389 / 10391627,https://jjgs9527.github.io/clip-master-9527-open/showcase.html#motion-talk/goods,解说
+06:26.125,06:28.750,29,产品细节展示,美妆彩妆,detail-show--beauty,0.968,2.625,3182018 / 5103216 / 7297815 / 8479081 / 8999389 / 12433101,https://jjgs9527.github.io/clip-master-9527-open/showcase.html#detail-show/beauty,解说
+06:28.750,06:30.875,29,产品细节展示,护肤,detail-show--skincare,1.228,2.125,6706925 / 6767705 / 7297815 / 8558300 / 12433101,https://jjgs9527.github.io/clip-master-9527-open/showcase.html#detail-show/skincare,解说
+06:30.875,06:33.708,30,穿搭与探店展示,穿搭讲解,outfit-show--fashion,0.6937,2.8333,5901093 / 6342224 / 8020524 / 8276000 / 8477511 / 16916660 / 18623770,https://jjgs9527.github.io/clip-master-9527-open/showcase.html#outfit-show/fashion,解说
+06:33.708,06:35.958,30,穿搭与探店展示,穿搭展示（无口播）,outfit-show--lookbook,1.163,2.25,7973502 / 8478621 / 8764747 / 15526546 / 16093165 / 16916660 / 18623770,https://jjgs9527.github.io/clip-master-9527-open/showcase.html#outfit-show/lookbook,解说
+06:35.958,06:38.250,31,电脑窗口,活力橙,pc-window--a-orange,1.4753,2.2917,8479081,https://jjgs9527.github.io/clip-master-9527-open/showcase.html#pc-window/a-orange,解说
+06:38.250,06:40.125,31,电脑窗口,暗夜荧光,pc-window--a-neon,1.692,1.875,8999389,https://jjgs9527.github.io/clip-master-9527-open/showcase.html#pc-window/a-neon,解说
+06:40.125,06:42.917,32,抠像入场,底边探出,matte-preroll--peek,0.8983,2.7917,8477511 / 16916660,https://jjgs9527.github.io/clip-master-9527-open/showcase.html#matte-preroll/peek,解说
+06:42.917,06:45.375,32,抠像入场,驶入,matte-preroll--slide,0.9217,2.4583,8477511 / 16916660,https://jjgs9527.github.io/clip-master-9527-open/showcase.html#matte-preroll/slide,解说
+06:45.375,06:49.042,33,升格慢动作,TAKE MY HAND,slowmo-vlog--hand,1.2933,3.6667,17539328,https://jjgs9527.github.io/clip-master-9527-open/showcase.html#slowmo-vlog/hand,解说
+06:49.042,06:50.917,34,Vlog 剪辑,普通 vlog,vlog-edit--daily,1.858,1.875,4909396 / 5155841 / 10391627 / 16110126,https://jjgs9527.github.io/clip-master-9527-open/showcase.html#vlog-edit/daily,解说
+06:50.917,06:52.375,34,Vlog 剪辑,无口播字幕 vlog,vlog-edit--silent,1.0747,1.4583,4909396 / 10391627 / 16110126,https://jjgs9527.github.io/clip-master-9527-open/showcase.html#vlog-edit/silent,解说
+06:52.375,06:54.042,34,Vlog 剪辑,电影感 vlog,vlog-edit--cinematic,0.9663,1.6667,10391627 / 16110126,https://jjgs9527.github.io/clip-master-9527-open/showcase.html#vlog-edit/cinematic,解说
+06:54.042,07:02.667,35,去掉旁人说话,去掉旁人说话,other-speakers--default,0,8.625,,https://jjgs9527.github.io/clip-master-9527-open/showcase.html#other-speakers/default,解说
+07:02.667,07:15.542,35,去掉旁人说话,去掉旁人说话,other-speakers--default,0,12.875,,https://jjgs9527.github.io/clip-master-9527-open/showcase.html#other-speakers/default,人声剪前剪后
+07:15.542,07:17.458,36,黑框眼镜球,白色办公室口播,glasses-ball--style1,3.1703,1.9167,,https://jjgs9527.github.io/clip-master-9527-open/showcase.html#glasses-ball/style1,解说
+07:17.458,07:18.833,36,黑框眼镜球,互动猜谜,glasses-ball--style3,1.285,1.375,,https://jjgs9527.github.io/clip-master-9527-open/showcase.html#glasses-ball/style3,解说
+07:18.833,07:20.250,36,黑框眼镜球,反转小剧场,glasses-ball--style4,1.2633,1.4167,,https://jjgs9527.github.io/clip-master-9527-open/showcase.html#glasses-ball/style4,解说
+07:20.250,07:24.167,37,室内设计,刁钻的业主,interior-design--style1,2.7,3.9167,,https://jjgs9527.github.io/clip-master-9527-open/showcase.html#interior-design/style1,解说
+07:24.167,07:27.750,38,GSmotion 剪辑风格,光迹实验室,gsmotion--lightlab,0,3.5833,,https://jjgs9527.github.io/clip-master-9527-open/showcase.html#gsmotion/lightlab,解说
+07:27.750,07:30.708,38,GSmotion 剪辑风格,真话印社,gsmotion--press,0,2.9583,,https://jjgs9527.github.io/clip-master-9527-open/showcase.html#gsmotion/press,解说
+07:30.708,07:34.125,38,GSmotion 剪辑风格,未来科技,gsmotion--future,0,3.4167,13184992,https://jjgs9527.github.io/clip-master-9527-open/showcase.html#gsmotion/future,解说

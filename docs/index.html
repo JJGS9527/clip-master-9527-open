@@ -6,9 +6,9 @@
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#0b1016">
 <title>视频与交互演示 · 剪辑高手9527 开源版</title>
-<meta name="description" content="剪辑高手9527 开源版是一款 Windows 多轨视频剪辑与动画创作工具。观看 9 章实机介绍，试用人像对比，查找 TTS、3D、MCP 和实验功能。">
+<meta name="description" content="剪辑高手9527 开源版是一款 Windows 多轨视频剪辑与动画创作工具。观看 15 章中文演示，比较 38 个剪辑技能的 640 条样片，试用人像对比，查找 TTS、3D、原生 MCP 和实验功能。">
 <meta property="og:title" content="视频与交互演示 · 剪辑高手9527 开源版">
-<meta property="og:description" content="剪辑高手9527 开源版是一款 Windows 多轨视频剪辑与动画创作工具。观看 9 章实机介绍，试用人像对比，查找 TTS、3D、MCP 和实验功能。">
+<meta property="og:description" content="剪辑高手9527 开源版是一款 Windows 多轨视频剪辑与动画创作工具。观看 15 章中文演示，比较 38 个剪辑技能的 640 条样片，试用人像对比，查找 TTS、3D、原生 MCP 和实验功能。">
 <meta property="og:image" content="https://jjgs9527.github.io/clip-master-9527-open/media/poster.webp">
 <link rel="icon" href="media/icon.png">
 <link rel="stylesheet" href="style.css">
@@ -35,29 +35,35 @@
     <div class="jump"><span>Windows x64　·　v0.1.3　·　ZIP 约 973 MiB</span><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/docs/portable.md">解压与校验</a><a href="#mcp">MCP 实测</a><a href="#editions">版本对比</a><a href="#support">支持与关注</a></div>
   </section>
   <section id="tour" class="theater" aria-label="开源版视频介绍">
-    <video id="film" controls playsinline preload="metadata" poster="media/poster.webp" width="1920" height="1080" aria-label="剪辑高手9527 开源版介绍，含中文解说和画面字幕">
+    <video id="film" controls playsinline preload="metadata" poster="media/poster.webp" width="1280" height="720" aria-label="从第一剪到成片，含中文解说与画面字幕，个别示例含快切和闪光">
       <source src="media/tour.mp4" type="video/mp4">
       <a href="https://raw.githubusercontent.com/JJGS9527/clip-master-9527-open/main/docs/media/tour.mp4">下载介绍片</a>
     </video>
     <div class="chapters">
-      <div class="chapterHeading"><h2>选一章播放</h2><span>02:34</span></div>
+      <div class="chapterHeading"><h2>选一章播放</h2><span>10:27</span></div>
       <ol id="chapters">
-        <li><button data-t="0"><time>00:00</time>潮汐与星河</button></li>
-        <li><button data-t="13.083"><time>00:13</time>导入、预览与多轨剪辑</button></li>
-        <li><button data-t="35.417"><time>00:35</time>关键帧、曲线与示波器</button></li>
-        <li><button data-t="50.75"><time>00:51</time>文字转语音与字幕</button></li>
-        <li><button data-t="78.583"><time>01:19</time>美颜、彩妆与趣味变脸</button></li>
-        <li><button data-t="96.625"><time>01:37</time>动效、手绘和 3D 合成</button></li>
-        <li><button data-t="115.167"><time>01:55</time>内置对话与 MCP</button></li>
-        <li><button data-t="127.875"><time>02:08</time>导出与可编辑工程</button></li>
-        <li><button data-t="147.25"><time>02:27</time>素材与制作署名</button></li>
+        <li><button data-t="0"><time>00:00</time>同一段素材，换一种剪法</button></li>
+        <li><button data-t="20.5"><time>00:20</time>原生 MCP 与助手实测</button></li>
+        <li><button data-t="68.7083"><time>01:08</time>从空白工程到多轨剪辑</button></li>
+        <li><button data-t="116.1667"><time>01:56</time>转写、字幕与清亮女声</button></li>
+        <li><button data-t="165.5417"><time>02:45</time>画面设计的八种剪法</button></li>
+        <li><button data-t="215.7083"><time>03:35</time>卡点、图解与动态文字</button></li>
+        <li><button data-t="266.625"><time>04:26</time>角色、地图与数据</button></li>
+        <li><button data-t="304.875"><time>05:04</time>片头、转场与聊天</button></li>
+        <li><button data-t="356.875"><time>05:56</time>节奏、遮罩与产品</button></li>
+        <li><button data-t="405.375"><time>06:45</time>Vlog、人声与三维</button></li>
+        <li><button data-t="463.1667"><time>07:43</time>美颜、妆容与变脸</button></li>
+        <li><button data-t="492.625"><time>08:12</time>三维合成与手绘</button></li>
+        <li><button data-t="519.4167"><time>08:39</time>实验功能与导出</button></li>
+        <li><button data-t="559.0417"><time>09:19</time>两个版本与代码量</button></li>
+        <li><button data-t="586.375"><time>09:46</time>支持与关注</button></li>
       </ol>
     </div>
   </section>
-  <div class="filmLinks"><span>1080p　·　中文解说　·　画面内含字幕</span>
-    <div><a href="media/tour.mp4" download>下载 MP4</a><a href="media/tour.zh-CN.srt" download>中文字幕</a><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/docs/media/SOURCES.md">素材来源 ↗</a></div>
+  <div class="filmLinks"><span>软件内「清亮女声」解说　·　含中文字幕、快切和闪光</span>
+    <div><a href="https://github.com/JJGS9527/clip-master-9527-open/releases/download/v0.1.3/ClipMaster9527Open-0.1.3-Tour-1080p.mp4">下载 1080p</a><a href="media/tour.mp4" download>保存 720p</a><a href="media/tour.zh-CN.srt" download>SRT 字幕</a><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/docs/media/SOURCES.md">素材来源 ↗</a></div>
   </div>
-  <p id="videoError" hidden role="status">浏览器未能播放，试试<a href="https://raw.githubusercontent.com/JJGS9527/clip-master-9527-open/main/docs/media/tour.mp4">打开原始 MP4 文件</a>。</p>
+  <p id="videoError" hidden role="status">浏览器未能播放，试试<a href="https://raw.githubusercontent.com/JJGS9527/clip-master-9527-open/main/docs/media/tour.mp4">打开网页版 MP4 文件</a>。</p>
   <noscript>浏览器的播放控件可直接使用。开启 JavaScript 后可以分章跳转和切换示例。</noscript>
 
 

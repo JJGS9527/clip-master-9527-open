@@ -17,11 +17,12 @@
   </p>
 </div>
 
-[![打开带章节的介绍片。预览包含多轨时间线、曲线、人像效果和 3D 摄像机。](docs/media/preview.gif)](https://jjgs9527.github.io/clip-master-9527-open/)
+[![点开《从第一剪到成片》。预览包括同素材分屏、Codex 实机操控、时间线、滑板卡点、角色动画与美颜。](docs/media/preview.gif)](https://jjgs9527.github.io/clip-master-9527-open/)
 
 <div align="center">
-  <b>《潮汐与星河》</b>　·　02:34　·　1080p　·　中文解说<br>
-  <a href="https://raw.githubusercontent.com/JJGS9527/clip-master-9527-open/main/docs/media/tour.mp4">直接播放或保存 MP4</a>　·　
+  <a href="https://jjgs9527.github.io/clip-master-9527-open/"><b>▶ 从第一剪到成片</b></a>　·　10:27　·　15 章　·　软件内「清亮女声」解说<br>
+  <a href="https://github.com/JJGS9527/clip-master-9527-open/releases/download/v0.1.3/ClipMaster9527Open-0.1.3-Tour-1080p.mp4">下载 1080p（340 MiB）</a>　·　
+  <a href="https://raw.githubusercontent.com/JJGS9527/clip-master-9527-open/main/docs/media/tour.mp4">保存 720p（82 MiB）</a>　·　
   <a href="docs/media/tour.zh-CN.srt">SRT 字幕</a>　·　
   <a href="docs/media/tour.zh-CN.vtt">WebVTT 字幕</a>　·　
   <a href="docs/media/SOURCES.md">素材来源与署名</a>
@@ -29,7 +30,7 @@
 
 **剪辑高手9527** 是一款可在 Windows 上运行的桌面视频编辑器。你可以给旅行短片按音乐卡点，为教程录制屏幕和旁白，把一篇文章做成动态图解，或把人物、字幕和镜头装进可继续修改的三维场景。手工剪辑、内置对话和通过原生 MCP 接入的助手，共用同一条时间线。
 
-**开源版免费使用，启动后即可剪辑。** 本地剪辑没有注册、购买或激活步骤。
+**开源版免费使用，无需注册或输入卡密。** [查看源码、历史与便携包的核查记录](docs/validation.md#activation-check)。
 
 | 你关心的事 | 开源版 |
 | --- | --- |
@@ -67,17 +68,25 @@
 
 ### 选一章看实机操作
 
-| 时间 | 跟着视频看 | 动手试 |
-|---|---|---|
-| [00:00](https://jjgs9527.github.io/clip-master-9527-open/?t=0) | 海岸、暮色和星空如何连成一段旅行 | [三个可编辑示例](examples/README.md) |
-| [00:13](https://jjgs9527.github.io/clip-master-9527-open/?t=13.083) | 找到浪花翻白的瞬间，设出入点，排画面、旁白和音乐 | [项目](docs/guide.md#assets) · [源预览](docs/guide.md#source) · [时间轴](docs/guide.md#timeline) |
-| [00:35](https://jjgs9527.github.io/clip-master-9527-open/?t=35.417) | 让片名先快后慢地落稳，看暗部和高光 | [关键帧曲线](docs/guide.md#keyframecurve) · [示波器](docs/guide.md#scope) |
-| [00:51](https://jjgs9527.github.io/clip-master-9527-open/?t=50.75) | 一句配音如何变成分词时间和两段字幕 | [听样音](examples/line.wav) · [转写结果](docs/media/words.json) · [声音指南](docs/reference/voice.md) |
-| [01:19](https://jjgs9527.github.io/clip-master-9527-open/?t=78.583) | 虚构数字人的美颜、彩妆与五官变形 | [拖动对比](https://jjgs9527.github.io/clip-master-9527-open/#face) · [参数表](docs/reference/face.md) |
-| [01:37](https://jjgs9527.github.io/clip-master-9527-open/?t=96.625) | 动效设计、逐帧手绘、三维摄像机推近 | [动效设计](docs/guide.md#motiondesign) · [实验工作区](docs/experiments.md) |
-| [01:55](https://jjgs9527.github.io/clip-master-9527-open/?t=115.167) | 内置对话与外部工具如何读取和编辑当前工程 | [通用技能](docs/skills.md) · [MCP 工具](docs/reference/mcp.md) |
-| [02:08](https://jjgs9527.github.io/clip-master-9527-open/?t=127.875) | 检查成片，保存可重新打开的时间线 | [导出与核验](docs/guide.md#export) · [工程格式](docs/technical.md) |
-| [02:27](https://jjgs9527.github.io/clip-master-9527-open/?t=147.25) | 影像、音乐、合成声音与制作署名 | [来源说明](docs/media/SOURCES.md) · [下载记录和 SHA-256](docs/media/sources.csv) |
+点击时间从对应镜头开始。部分卡点与转场示例含快切和闪光。
+
+| 起点 | 这一章看什么 | 跟着试 |
+| --- | --- | --- |
+| [00:00](https://jjgs9527.github.io/clip-master-9527-open/?t=0) | 把同一段上妆素材剪成分屏、特写和圆头像 | [八种剪法](https://jjgs9527.github.io/clip-master-9527-open/showcase.html#visual-edit/split) |
+| [00:20](https://jjgs9527.github.io/clip-master-9527-open/?t=20.5) | 让 Codex 导入滑板片段，把「起飞」提前六帧 | [原生 MCP 接入](docs/mcp.md) |
+| [01:08](https://jjgs9527.github.io/clip-master-9527-open/?t=68.7083) | 从空白工程铺出多轨，给冲浪镜头加推近曲线 | [时间轴](docs/guide.md#timeline) · [关键帧](docs/guide.md#keyframecurve) |
+| [01:56](https://jjgs9527.github.io/clip-master-9527-open/?t=116.1667) | 按词找字幕，听清亮女声，移动钢琴卷帘里的一个音 | [试听女声](docs/media/clear-female.wav) · [声音指南](docs/reference/voice.md) |
+| [02:45](https://jjgs9527.github.io/clip-master-9527-open/?t=165.5417) | 逐个看技能 1 的八种样式，比较构图、视线和节奏 | [逐镜记录](docs/media/tour-shots.csv) |
+| [03:35](https://jjgs9527.github.io/clip-master-9527-open/?t=215.7083) | 让滑板落在鼓点上，再把信息做成图解和文字动画 | [滑板卡点](https://jjgs9527.github.io/clip-master-9527-open/showcase.html#beatsync/cut) |
+| [04:26](https://jjgs9527.github.io/clip-master-9527-open/?t=266.625) | 用角色、地图和数据解释一段故事 | [动态图解](https://jjgs9527.github.io/clip-master-9527-open/showcase.html#mg-video/isometric) |
+| [05:04](https://jjgs9527.github.io/clip-master-9527-open/?t=304.875) | 做片头、过渡镜头和聊天对话 | [按技能查找](docs/editing-skills.md) |
+| [05:56](https://jjgs9527.github.io/clip-master-9527-open/?t=356.875) | 用节拍控制遮罩、小窗和商品特写 | [浏览样片](https://jjgs9527.github.io/clip-master-9527-open/showcase.html) |
+| [06:45](https://jjgs9527.github.io/clip-master-9527-open/?t=405.375) | 剪一段 Vlog，听旁人插话剪前剪后，再看室内漫游 | [人声对照](https://jjgs9527.github.io/clip-master-9527-open/showcase.html#other-speakers/default) · [室内设计](https://jjgs9527.github.io/clip-master-9527-open/showcase.html#interior-design/style1) |
+| [07:43](https://jjgs9527.github.io/clip-master-9527-open/?t=463.1667) | 对照同一张人像的美颜、妆容与趣味变脸 | [拖动对比](https://jjgs9527.github.io/clip-master-9527-open/#face) · [参数](docs/reference/face.md) |
+| [08:12](https://jjgs9527.github.io/clip-master-9527-open/?t=492.625) | 跟随摄像机看空间层次，再看逐帧手绘和动效 | [动效设计](docs/guide.md#motiondesign) · [重建示例](examples/README.md) |
+| [08:39](https://jjgs9527.github.io/clip-master-9527-open/?t=519.4167) | 辨认需另配组件的实验功能，检查画面并导出 | [实验功能](docs/experiments.md) · [导出](docs/guide.md#export) |
+| [09:19](https://jjgs9527.github.io/clip-master-9527-open/?t=559.0417) | 对照通用技能、剪辑师系列技能与代码规模 | [两个版本的区别](docs/editions.md) |
+| [09:46](https://jjgs9527.github.io/clip-master-9527-open/?t=586.375) | 了解 198 元专业版、关注入口和作者署名 | [支持与关注](#support) · [素材记录](docs/media/SOURCES.md) |
 
 <a id="start"></a>
 
@@ -129,7 +138,7 @@ npm start
 
 [![声音工作台与时间线](docs/media/tts.webp)](docs/reference/voice.md)
 
-1. **把文字变成旁白**　在 TTS 里选语言、引擎、音色和模型。按模型调语速、情绪或描述。支持参考音频的模型可以使用本人或明确获授权的录音。介绍片中的[这句样音](examples/line.wav)由本次下载的 Kokoro 和 sherpa-onnx 离线生成，可直接导入。
+1. **把文字变成旁白**　在 TTS 里选语言、引擎、音色和模型。按模型调语速、情绪或描述。支持参考音频的模型可以使用本人或明确获授权的录音。介绍片的[清亮女声](docs/media/clear-female.wav)由软件调用本地 VoxCPM2 生成。另有[风景工程的 Kokoro 示例](examples/line.wav)，可以导入同一条时间线试听差别。
 2. **把人声变成字幕和切点**　对音频执行转写，从词级时间定位停顿、重说和字幕边界。例句实测得到 [14 个带时间的字](docs/media/words.json)。回听“落下”的读音，再把“星星”对齐画面变化。转写、合成和对口型分别配置。
 3. **把声音交给角色**　在人脸片段上叠加实时口型，选择人声或手动控制。先检查开口时机，再调嘴宽、下颌和融合区域。高阶口型模式需要相应模型、缓存或宿主。
 
