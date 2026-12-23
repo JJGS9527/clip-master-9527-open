@@ -11,12 +11,12 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/JJGS9527/clip-master-9527-open/releases/tag/v0.1.3">v0.1.3</a> · <a href="LICENSE">GPL-3.0-only</a> · <a href="docs/portable.md">解压与校验</a>
+  <a href="https://github.com/JJGS9527/clip-master-9527-open/releases/tag/v0.1.3">v0.1.3</a> · <a href="LICENSE"><code>GPL-3.0-only</code></a> · <a href="docs/portable.md">解压与校验</a>
 </p>
 
-**剪辑高手9527 开源版**（ClipMaster9527 Open）是免费的 Windows x64 多轨视频编辑器。你可以手动剪片、配音、做动画，也能通过 [原生 MCP](#agent) 让 AI 调整镜头和字幕，再回到时间线上精修。
+**剪辑高手9527 开源版**（ClipMaster9527 Open）是免费的 Windows x64 多轨视频编辑器。你可以手动剪片、配音、做动画，也能通过 [`原生 MCP`](#agent) 让 Codex 等 AI 助手调整镜头和字幕，再回到时间线上精修。
 
-[**下载便携版**](https://github.com/JJGS9527/clip-master-9527-open/releases/download/v0.1.3/ClipMaster9527Open-0.1.3-Windows-x64.zip) 后完整解压，双击 `ClipMaster9527Open.exe`。**无需注册，无需卡密。** 包内有 FFmpeg 和 [640 条剪辑样片](#samples)。大型模型和外部软件[按需配置](docs/setup.md)，选用付费云服务时由服务商计费。
+[**下载便携版**](https://github.com/JJGS9527/clip-master-9527-open/releases/download/v0.1.3/ClipMaster9527Open-0.1.3-Windows-x64.zip) 后完整解压，双击 `ClipMaster9527Open.exe`，`无需注册，无需卡密`。包内含 FFmpeg 和 [640 条剪辑样片](#samples)。大型模型和外部软件[按需配置](docs/setup.md)。付费云服务由服务商单独收费。
 
 <p align="center">
   <a href="#workbench">功能手册</a>　<a href="#editions">版本对比</a>　<a href="#support">支持与关注</a>　<a href="#start">源码</a>
@@ -55,7 +55,7 @@
 
 <a id="agent"></a>
 
-## 用原生 MCP 连接 AI 助手
+## 用 `原生 MCP` 连接 AI 助手
 
 > 把「起飞」这条字幕提前 6 帧，时长不变。别动视频轨，改完给我看一帧预览。
 
@@ -224,11 +224,14 @@ v0.1.3 中有 17 项实验功能定义，设置里可见 16 项。便携版使�
 
 <a href="docs/editions.md"><picture><source media="(max-width: 640px)" srcset="docs/media/readme/edition-small.webp"><img src="docs/media/readme/edition.webp" width="100%" alt="开源版免费，53 项技能，桌面程序 1,093,000 行。专业版 198 元，75 项技能，1,178,078 行。点击查看分项对比。"></picture></a>
 
-两版都有多轨剪辑、字幕与配音、人像处理、动画、三维合成和原生 MCP。**开源版免费，无需卡密**，包含 38 个剪辑技能和 15 个工具技能。**专业版 198 元**，使用卡密激活，另有 22 项「剪辑师」系列技能，能按题材编排选段、镜头和字幕节奏。
+两个版本都支持多轨剪辑、字幕与配音、人像处理、动画、三维合成和 `原生 MCP`。
+
+- **开源版**　`免费，无需卡密`。包含 38 个剪辑技能和 15 个工具技能。
+- **专业版**　`198 元，卡密激活`。在这 53 项技能的基础上，增加 22 项「剪辑师」系列技能，能按题材安排选段、镜头和字幕节奏。
 
 按相同范围统计桌面程序源码，开源版 **1,093,000 行**，专业版 **1,178,078 行**，相差 85,078 行。统计排除了注释、空行、依赖、模型和授权服务。
 
-[版本与代码统计](docs/editions.md#size) · [通用技能](docs/skills.md) · [卡密核查记录](docs/validation.md#activation-check)
+[版本与代码统计](docs/editions.md#size) · [通用技能](docs/skills.md) · [开源版验证记录](docs/validation.md#activation-check)
 
 <a id="support"></a>
 
@@ -245,7 +248,9 @@ v0.1.3 中有 17 项实验功能定义，设置里可见 16 项。便携版使�
 
 [哔哩哔哩](https://space.bilibili.com/508715752) · [YouTube](https://youtube.com/@daiyude3d?si=EH11Kf9OsTDPoGa3) · [Instagram](https://www.instagram.com/jianjigaoshou9527) · [X](https://x.com/3DDaiyu)
 
-如果剪辑高手帮你剪出了喜欢的作品，欢迎给项目点个 Star、分享给朋友，或[提出改进建议](https://github.com/JJGS9527/clip-master-9527-open/issues)。也可以选购 **198 元专业版** 支持开发，购买事宜请通过微信公众号咨询。微信赞赏完全自愿，与购买专业版分开。
+喜欢剪辑高手，欢迎给项目点个 Star，或[提出改进建议](https://github.com/JJGS9527/clip-master-9527-open/issues)。
+
+你也可以选购 **专业版（198 元）** 支持开发。`购买请咨询微信公众号`。`微信赞赏仅用于自愿支持`。
 
 <a id="start"></a>
 
@@ -269,7 +274,7 @@ npm start
 
 ### 许可与素材来源
 
-项目自有源码采用 [GPL-3.0-only](LICENSE)。标识、媒体、字体、模型、第三方库和服务的适用条款见 [NOTICE](NOTICE.md) 与 [第三方许可清单](THIRD-PARTY-LICENSES.txt)。
+项目自有源码采用 [`GPL-3.0-only`](LICENSE)。标识、媒体、字体、模型、第三方库和服务的适用条款见 [NOTICE](NOTICE.md) 与 [第三方许可清单](THIRD-PARTY-LICENSES.txt)。
 
 > ‘Horizons’ by [Scott Buckley](https://www.scottbuckley.com.au/library/horizons/) - released under [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/). www.scottbuckley.com.au
 
