@@ -211,44 +211,64 @@ export type AvatarFrameInput = {
   t: number
 }
 
-/**
- * 声音符号：窗外斜上角三道放射状的圆头短线（像「喊话」的那三笔）。
- * 静的时候就在那儿；说话时按响度一下下往外弹（离窗更远、变长），每一道各自小幅抖。
- *
- * @param sx 画在哪一侧：1 = 右上，-1 = 左上
- * @param sy 1 = 往上（默认），-1 = 往下（小窗贴着画面顶边时，往上会出画）
- */
-function paintBurst(ctx: CanvasRenderingContext2D, win: WindowBox, sx: 1 | -1, sy: 1 | -1, color: string, level: number, t: number, shake: number): void {
+/** 先按最响的一拍给三笔留足空间。方向只取决于窗口和内容槽，不随每帧的音量翻转。 */
+export function avatarBurst(
+  width: number, height: number, place: AvatarPlacement, side: 1 | -1, level: number, t: number, shake: number
+): { width: number; rays: { x: number; y: number; endX: number; endY: number }[] } {
+  const { win, slot } = place
   const span = Math.min(win.w, win.h)
-  // 放射中心和起点：圆窗从圆心往外，矩形窗从靠近那个上角的位置往外
-  const ox = win.shape === 'circle' ? win.cx : win.cx + sx * (win.w / 2 - win.radius)
-  const oy = win.shape === 'circle' ? win.cy : win.cy - sy * (win.h / 2 - win.radius)
-  const base = win.shape === 'circle' ? win.w / 2 : win.radius
-  const gap = span * 0.07
-  // 三道线的方向（和水平线的夹角，往上为正）：上面那道最长
-  const angles = [62, 40, 18]
-  const lens = [0.17, 0.145, 0.12]
+  const left = slot && slot.x + slot.w <= win.cx ? slot.x + slot.w : 0
+  const right = slot && slot.x >= win.cx ? slot.x : width
+  const top = slot && slot.y + slot.h <= win.cy ? slot.y + slot.h : 0
+  const bottom = slot && slot.y >= win.cy ? slot.y : height
+  const space = (sign: number) => sign > 0 ? right - win.cx : win.cx - left
+  const sx = space(side) < win.w / 2 + span * 0.15 && space(-side) > space(side) ? -side : side
+  const sy = win.cy - top < win.h / 2 + span * 0.36 && bottom - win.cy > win.cy - top ? 1 : -1
+  const base = win.radius
+  const ox = win.cx + sx * (win.w / 2 - base)
+  const oy = win.cy + sy * (win.h / 2 - base)
+  const lineWidth = Math.max(2, span * 0.052)
+  const margin = lineWidth / 2 + Math.max(1, span * 0.015)
+  const roomX = (sx > 0 ? right - ox : ox - left) - margin
+  const roomY = (sy > 0 ? bottom - oy : oy - top) - margin
+  // 宽银幕的大窗常常只有左右有空间。竖版、方版及嵌入则同时考虑两个轴。
+  const reach = base + span * 0.37
+  const rad = Math.PI / 180
+  const ceiling = Math.asin(Math.min(1, Math.max(0, roomY / reach))) / rad
+  const floor = Math.acos(Math.min(1, Math.max(0, roomX / reach))) / rad
+  const mid = Math.atan2(roomY, roomX) / rad
+  const center = ceiling - floor >= 36
+    ? Math.max(floor + 18, Math.min(40, ceiling - 18))
+    : Math.max(19, Math.min(71, mid))
+  const spread = Math.min(22, Math.max(11, Math.min(center - 4, 86 - center)))
+  const jit = shake * level
+  const rays = [0.17, 0.145, 0.12].map((lens, i) => {
+    const beat = (0.5 + 0.5 * Math.sin(t * 11 - i * 0.9)) ** 2
+    const out = level * (0.45 + 0.55 * beat)
+    const angle = (center + spread * (1 - i) + jit * 2 * Math.sin(t * 33 + i * 2.3)) * rad
+    const dx = Math.cos(angle), dy = Math.sin(angle)
+    const reachPx = Math.min(roomX / dx, roomY / dy)
+    const scale = Math.max(0, Math.min(1, (reachPx - base) / (span * (0.145 + lens * 1.35))))
+    const start = base + span * scale * (0.07 * (1 + 0.9 * out) + jit * 0.006 * Math.sin(t * 41 + i))
+    const end = start + span * lens * (1 + 0.35 * out) * scale
+    return { x: ox + sx * dx * start, y: oy + sy * dy * start, endX: ox + sx * dx * end, endY: oy + sy * dy * end }
+  })
+  return { width: lineWidth, rays }
+}
+
+function paintBurst(ctx: CanvasRenderingContext2D, place: AvatarPlacement, sx: 1 | -1, color: string, level: number, t: number, shake: number): void {
+  const burst = avatarBurst(ctx.canvas.width, ctx.canvas.height, place, sx, level, t, shake)
   ctx.save()
   ctx.strokeStyle = color
   ctx.lineCap = 'round'
-  // 粗短的圆头笔画（参考图那种），不是细线
-  ctx.lineWidth = Math.max(4, span * 0.052)
-  angles.forEach((deg, i) => {
-    // 一拍一拍往外弹：起得快落得慢的脉冲，三道错开一点
-    const beat = Math.pow(0.5 + 0.5 * Math.sin(t * 11 - i * 0.9), 2)
-    const out = level * (0.45 + 0.55 * beat)
-    const jit = shake * level
-    const a = ((deg + jit * 4 * Math.sin(t * 33 + i * 2.3)) * Math.PI) / 180
-    const dx = Math.cos(a) * sx
-    const dy = -Math.sin(a) * sy
-    const r0 = base + gap * (1 + 0.9 * out) + jit * span * 0.006 * Math.sin(t * 41 + i)
-    const len = span * lens[i] * (1 + 0.35 * out)
-    ctx.globalAlpha = 0.78 + 0.22 * Math.min(1, level * 1.5)
+  ctx.lineWidth = burst.width
+  ctx.globalAlpha = 0.78 + 0.22 * Math.min(1, level * 1.5)
+  for (const ray of burst.rays) {
     ctx.beginPath()
-    ctx.moveTo(ox + dx * r0, oy + dy * r0)
-    ctx.lineTo(ox + dx * (r0 + len), oy + dy * (r0 + len))
+    ctx.moveTo(ray.x, ray.y)
+    ctx.lineTo(ray.endX, ray.endY)
     ctx.stroke()
-  })
+  }
   ctx.restore()
 }
 
@@ -268,8 +288,7 @@ export function paintAvatarFrame(ctx: CanvasRenderingContext2D, input: AvatarFra
   if (look.waves !== 'none') {
     // 正脸的角色没有朝向：放在内容那一侧（角落小窗另一侧贴着画面边，会出画）；全屏居中放右边
     const sx: 1 | -1 = look.waves === 'left' ? -1 : look.waves === 'right' ? 1 : def.facing === 'front' ? (want === 'left' ? -1 : 1) : faceDir
-    const sy: 1 | -1 = win.cy - win.h / 2 < span * 0.3 ? -1 : 1
-    paintBurst(ctx, win, sx, sy, look.colors.wave, level, t, look.shake)
+    paintBurst(ctx, place, sx, look.colors.wave, level, t, look.shake)
   }
   // 阴影 + 窗口底色
   ctx.save()

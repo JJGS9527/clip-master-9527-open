@@ -2750,7 +2750,7 @@ ${COMMON_PRINCIPLES}
     slug: 'character-host',
     name: '角色主播（不露脸口播 / 讲解 / 科普）',
     description:
-      '用草帽绘本全身序列帧角色、水果角色或方块人代替真人出镜：写好口播稿 → make_character_talk 出一条角色对口型、有表情手势的口播 → 当主画面套剪辑风格包装。用户说「水果 / 方块人当主播」「不露脸」「虚拟主播讲解 / 科普」时用。',
+      '27 个角色各有独立风格与样片。用 make_avatar_host 让 19 位二维头像按配音对口型，支持居中、分栏和角落小窗。水果、方块人或全身绘本角色用 make_character_talk，可继续编排一整段讲解。',
     scenarios: ['全身序列帧主播', '透明绘本主播', '角色主播', '虚拟主播', '卡通主播', '不露脸', '代替真人', '水果主播', '方块人主播', '方块人讲解', '科普主播', '讲解主播', '数字人口播', '头像小窗', '圆形头像', '小窗主播', '卡通头像'],
     tools: ['make_character_talk', 'make_avatar_host', 'generate_voiceover', 'get_transcript', 'capture_preview', 'read_timeline', 'export_video', 'make_talk_cards', 'list_assets'],
     checkpoints: ['口播稿（第一版先给用户看，确认了再出片）', '选哪个角色、什么景别、套什么风格'],
@@ -2762,7 +2762,7 @@ ${COMMON_PRINCIPLES}
 - 方块人（软件自带的，不用装 Blender）：block-female 女生 / block-male 男生 —— 有身子和胳膊，挥手、点头、摇头、鞠躬、比心、鼓掌都做得出来，适合教程、口播、知识分享。skinAssetId 可以换自己的 Minecraft 皮肤（64×64 PNG）。
 - 用户点名「Blender 方块人 / Ice Cube」才用 make_icecube_talk（慢、要装 Blender）。
 - **头像小窗**（卡通序列图做的 19 个角色：卡通男孩 / 狐狸 / 熊猫 / 柯基 / 粉耳兔 / 小黄鸡 / 小鸭 / 毛毛虫 / 乌龟 / 长发女主播 / 直播女生 / 绿夹克男生 / 白兔 / 深夜码字主播 / 熬夜学习少女 / 耳机狗主播 / 粉卫衣少女 / 蓝卫衣猫咪 / 橘猫，
-  id 和适合的题材见 make_avatar_host 的 character；用户点名了就用点名的，没点名按题材挑）：用户说「头像小窗 / 圆形头像 / 小窗主播 / 卡通头像讲解」时用 make_avatar_host。
+  id 和适合的题材见 make_avatar_host 的 character；每个角色都有独立预览。已选择风格时沿用所选角色 ID 和配方，禁止换成默认男孩。未指定时按题材挑）：用户说「头像小窗 / 圆形头像 / 小窗主播 / 卡通头像讲解」时用 make_avatar_host。
   角色在小窗里对口型，窗外斜上角三道放射短线（声音符号）说话时往外弹、抖，角色在窗里跟着说话抖（小窗不动），闭嘴时眨眼；
   侧脸的角色自动镜像成看向内容那一边（小窗在右、内容在左就朝左），不用自己判断。按用户的说法定：
   - window：「圆形 / 圆窗 / 圆头像」→ circle（默认）；「方形 / 矩形 / 卡片小窗」→ rect（角色身子底边贴着小窗底边）；

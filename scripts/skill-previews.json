@@ -999,55 +999,190 @@
         "id": "orange",
         "name": "橘子",
         "desc": "全身：橘子主播对口型、有表情手势，套卡片式口播包装",
-        "hint": "character: orange"
+        "hint": "character: orange",
+        "group": "水果主播"
       },
       {
         "id": "apple",
         "name": "苹果",
         "desc": "苹果主播边走边讲（运动口播），套动效包装",
-        "hint": "character: apple"
+        "hint": "character: apple",
+        "group": "水果主播"
       },
       {
         "id": "strawberry",
         "name": "草莓",
         "desc": "特写：草莓主播，卡片式口播包装",
-        "hint": "character: strawberry"
+        "hint": "character: strawberry",
+        "group": "水果主播"
       },
       {
         "id": "banana",
         "name": "香蕉",
         "desc": "横屏半身：香蕉主播，卡片式口播包装",
-        "hint": "character: banana"
+        "hint": "character: banana",
+        "group": "水果主播"
       },
       {
         "id": "dragonfruit",
         "name": "火龙果",
         "desc": "横屏全身透明底，火龙果主播与内容分区排版",
-        "hint": "character: dragonfruit"
+        "hint": "character: dragonfruit",
+        "group": "水果主播"
       },
       {
         "id": "block-female",
         "name": "方块人女生",
         "desc": "横屏分区排版，Blender 方块人女生出镜",
-        "hint": "character: block-female"
+        "hint": "character: block-female",
+        "group": "全身主播"
       },
       {
         "id": "storybook-guide",
         "name": "草帽绘本主播（全身序列帧）",
         "desc": "透明全身角色迈步、挥手、说话，转到背面再转回。",
-        "hint": "make_character_talk character: storybook-guide"
+        "hint": "make_character_talk character: storybook-guide",
+        "group": "全身主播"
       },
       {
         "id": "storybook-girl",
         "name": "贝雷帽绘本主播（女生全身）",
         "desc": "短发女生小叶配音驱动口型，走路、转身、挥手、指向，支持透明导出。",
-        "hint": "make_character_talk character: storybook-girl"
+        "hint": "make_character_talk character: storybook-girl",
+        "group": "全身主播"
       },
       {
         "id": "avatar-cartoon-boy",
-        "name": "头像小窗（19 个卡通角色）",
-        "desc": "卡通男孩、狐狸、熊猫等 19 个卡通角色在圆形 / 矩形小窗里说话，窗外的声音符号跟着声音往外弹，角色看向内容那边；叠在内容上、嵌进内容或全屏居中",
-        "hint": "make_avatar_host character: cartoon-boy"
+        "name": "卡通男孩",
+        "desc": "黑卷发、蓝色连帽衫的卡通男孩，笑眯眯，适合科普、讲解、知识分享",
+        "hint": "make_avatar_host character: cartoon-boy",
+        "group": "二维头像主播"
+      },
+      {
+        "id": "avatar-fox",
+        "name": "狐狸",
+        "desc": "棕外套、绿围巾的橘色小狐狸，机灵，适合故事、种草、轻松讲解",
+        "hint": "make_avatar_host character: fox",
+        "group": "二维头像主播"
+      },
+      {
+        "id": "avatar-panda",
+        "name": "熊猫",
+        "desc": "穿红色卫衣的熊猫，憨厚亲切，适合国风、美食、生活分享",
+        "hint": "make_avatar_host character: panda",
+        "group": "二维头像主播"
+      },
+      {
+        "id": "avatar-corgi",
+        "name": "柯基",
+        "desc": "蓝白条纹衫的柯基，活泼，适合萌宠、日常、种草",
+        "hint": "make_avatar_host character: corgi",
+        "group": "二维头像主播"
+      },
+      {
+        "id": "avatar-bunny",
+        "name": "粉耳兔",
+        "desc": "黄色连帽衫的粉耳朵小兔，温柔，适合情感、育儿、生活小贴士",
+        "hint": "make_avatar_host character: bunny",
+        "group": "二维头像主播"
+      },
+      {
+        "id": "avatar-chick",
+        "name": "小黄鸡",
+        "desc": "戴绿围巾的小黄鸡，元气，适合儿童、早安、轻科普",
+        "hint": "make_avatar_host character: chick",
+        "group": "二维头像主播"
+      },
+      {
+        "id": "avatar-duck",
+        "name": "小鸭",
+        "desc": "穿蓝色水手服的小黄鸭，可爱，适合旅行、日常、儿童内容",
+        "hint": "make_avatar_host character: duck",
+        "group": "二维头像主播"
+      },
+      {
+        "id": "avatar-caterpillar",
+        "name": "毛毛虫",
+        "desc": "戴紫围巾的绿色毛毛虫，呆萌，适合自然科普、成长故事",
+        "hint": "make_avatar_host character: caterpillar",
+        "group": "二维头像主播"
+      },
+      {
+        "id": "avatar-turtle",
+        "name": "乌龟",
+        "desc": "穿红色卫衣的小乌龟，慢条斯理，适合知识科普、慢生活",
+        "hint": "make_avatar_host character: turtle",
+        "group": "二维头像主播"
+      },
+      {
+        "id": "avatar-host-girl",
+        "name": "长发女主播",
+        "desc": "棕色长发、气质温柔的女主播，适合美妆、情感、生活方式",
+        "hint": "make_avatar_host character: host-girl",
+        "group": "二维头像主播"
+      },
+      {
+        "id": "avatar-stream-girl",
+        "name": "直播女生",
+        "desc": "黑长发、蓝外套的动漫女生，亲切，适合直播切片、知识分享",
+        "hint": "make_avatar_host character: stream-girl",
+        "group": "二维头像主播"
+      },
+      {
+        "id": "avatar-jacket-boy",
+        "name": "绿夹克男生",
+        "desc": "穿绿色夹克的动漫男生，干练，适合科技、数码、职场",
+        "hint": "make_avatar_host character: jacket-boy",
+        "group": "二维头像主播"
+      },
+      {
+        "id": "avatar-white-bunny",
+        "name": "白兔",
+        "desc": "红围巾、黄衣服的大白兔，软萌，适合儿童、节日、祝福",
+        "hint": "make_avatar_host character: white-bunny",
+        "group": "二维头像主播"
+      },
+      {
+        "id": "avatar-night-writer",
+        "name": "深夜码字主播",
+        "desc": "戴耳机坐在键盘前的深夜主播，适合编程、写作、学习陪伴",
+        "hint": "make_avatar_host character: night-writer",
+        "group": "二维头像主播"
+      },
+      {
+        "id": "avatar-study-girl",
+        "name": "熬夜学习少女",
+        "desc": "趴在书桌前熬夜学习的少女，适合学习、考试、自律打卡",
+        "hint": "make_avatar_host character: study-girl",
+        "group": "二维头像主播"
+      },
+      {
+        "id": "avatar-dog-host",
+        "name": "耳机狗主播",
+        "desc": "戴耳机、蓝卫衣的小狗主播，热情，适合电台、播客、直播",
+        "hint": "make_avatar_host character: dog-host",
+        "group": "二维头像主播"
+      },
+      {
+        "id": "avatar-pink-girl",
+        "name": "粉卫衣少女",
+        "desc": "棕色长卷发、粉色连帽衫的少女，甜美，适合穿搭、美妆、日常",
+        "hint": "make_avatar_host character: pink-girl",
+        "group": "二维头像主播"
+      },
+      {
+        "id": "avatar-blue-cat",
+        "name": "蓝卫衣猫咪",
+        "desc": "灰白花纹、蓝卫衣的小猫，乖巧，适合萌宠、生活、知识分享",
+        "hint": "make_avatar_host character: blue-cat",
+        "group": "二维头像主播"
+      },
+      {
+        "id": "avatar-orange-cat",
+        "name": "橘猫",
+        "desc": "蓝色连帽衫的大橘猫，憨萌，适合美食、搞笑、日常吐槽",
+        "hint": "make_avatar_host character: orange-cat",
+        "group": "二维头像主播"
       }
     ]
   },

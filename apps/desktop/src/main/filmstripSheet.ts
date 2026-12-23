@@ -148,7 +148,9 @@ export async function buildFilmstripSheet(request: FilmstripSheetRequest): Promi
        * `tile` 在输入帧不够填满网格时，剩下的格子用底色补 —— 所以 `cells` 要按
        * 真实帧数算（planGrid 已经按 floor 算了），渲染端也会把格号夹在 cells-1 内。
        */
-      const filter = `fps=1/${intervalSec},scale=${cellW}:${cellH},tile=${cols}x${rows}`
+      // Transparent VP9 cut-outs can decode to limited-range YUV. MJPEG expects
+      // full range. Convert before tiling and keep odd cell widths pixel-accurate.
+      const filter = `fps=1/${intervalSec},scale=${cellW}:${cellH}:out_range=full,format=yuvj444p,tile=${cols}x${rows}`
       try {
         await runFfmpeg(
           ['-v', 'error', '-i', filePath, '-vf', filter, '-frames:v', '1', '-q:v', '5', '-y', sheetPath],

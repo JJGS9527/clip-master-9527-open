@@ -25,7 +25,8 @@ const known = [
 ]
 
 const absolute = /(?:file:\/{3}|(?<![\w:/\\-]))[a-z]:(?:\\{1,4}(?![nrt]\s)|\/(?!\/))(?=[^"'<>|\\/\r\n])[^"'\x60+<>|\r\n,;}]{0,210}|(?<![\w:/\\])\/(?:home|Users)\/[\w.-]+\/[^"'\x60<>\s]{1,170}/gi
-const workstation = /(?:[a-z]:(?:\\{1,4}|\/)Users(?:\\{1,4}|\/)(?!Public\b|Default\b)[^\\/"\x27\x60$<>]{1,32}(?:\\{1,4}|\/)|DHS_Build|[a-z]:(?:\\{1,4}|\/)kb-lipsync)/gi
+// 账号名单字母 x 是文档里的虚构账号（见 known 里 paths.ts 那条），不当作开发机账号；它仍要命中 known 才放行
+const workstation = /(?:[a-z]:(?:\\{1,4}|\/)Users(?:\\{1,4}|\/)(?!Public\b|Default\b|x(?:\\{1,4}|\/))[^\\/"\x27\x60$<>]{1,32}(?:\\{1,4}|\/)|DHS_Build|[a-z]:(?:\\{1,4}|\/)kb-lipsync)/gi
 // Emscripten 把 Wasm 二进制放进无插值的 JS 模板字符串。指令字节 r: 后的 \0 是 NUL。
 // 仅排除已验证模块内的这个转义，模块之外、普通路径和开发机标记仍照常检查。
 function embeddedWasm(source, label) {
@@ -35,7 +36,7 @@ function embeddedWasm(source, label) {
   const ranges = []
   function visit(node) {
     if (ts.isNoSubstitutionTemplateLiteral(node) && node.text.startsWith('\0asm') &&
-        WebAssembly.validate(Buffer.from(node.text, 'latin1'))) ranges.push([node.getStart(file), node.end])
+      WebAssembly.validate(Buffer.from(node.text, 'latin1'))) ranges.push([node.getStart(file), node.end])
     ts.forEachChild(node, visit)
   }
   visit(file)

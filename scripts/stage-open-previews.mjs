@@ -44,7 +44,19 @@ for (const { skill, slug, samples: items } of groups) {
     return { id, name: title, desc: description, portrait, hint, group }
   })
 }
-assert.equal(samples.size, 640)
+assert.equal(samples.size, 658)
+const avatars = styles['character-host'].filter(item => item.id.startsWith('avatar-'))
+assert.equal(avatars.length, 19)
+for (const item of avatars) {
+  const def = registry['character-host'].styles.find(row => row.id === item.id)
+  assert.equal(item.name, def.name)
+  assert.equal(item.group, def.group)
+  assert.equal(item.hint, 'make_avatar_host character: ' + item.id.slice(7))
+}
+for (const column of [0, 1]) {
+  const digests = avatars.map(item => hashes.get('media/skills/character-host/' + item.id + '.mp4')[column])
+  assert.equal(new Set(digests).size, avatars.length, '每位二维角色都需要独立视频和封面')
+}
 assert.equal(hashes.size, samples.size)
 if (!process.argv.includes('--check')) {
   for (const dir of [dirname(dest), dest]) {
@@ -59,7 +71,7 @@ if (!process.argv.includes('--check')) {
   for (const [src, file] of files) copyFileSync(src, join(dest, file))
   writeFileSync(join(dest, 'styles.json'), JSON.stringify({version:1, skills:styles}, null, 2))
   writeFileSync(join(dest, '素材说明.txt'), [
-    '剪辑高手9527 开源版 · 38 个剪辑技能，640 条样片。',
+    '剪辑高手9527 开源版 · 38 个剪辑技能，658 条样片。',
     '视频使用本次下载的 Pexels 镜头、软件自带的角色、图形和原创配音。三维与 AI 功能使用时需另配相应插件或模型。',
     '部分样片含快速切换和闪光。卡点配乐 Funkorama © Kevin MacLeod (incompetech.com)，CC BY 4.0，节选、裁切和混音。',
     'https://creativecommons.org/licenses/by/4.0/',

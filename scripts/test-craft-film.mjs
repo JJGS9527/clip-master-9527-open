@@ -1,7 +1,7 @@
 // Offline regression. Loads the actual renderer, project schema and tool catalog without a UI,
 // credentials, preview media or network. Fixture footage is virtual here; real exports use Electron.
 import assert from 'node:assert/strict'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { createRequire } from 'node:module'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -24,6 +24,8 @@ const bundle = buildSync({
     "export {pickTemplates,stateGeom,talkCardFrameAt} from '../../../../../../packages/preview-engine/src/talkCardLayout'",
     "export {motionGeom,motionFrameAt} from '../../../../../../packages/preview-engine/src/motionTalkLayout'",
     "export {composedLines} from '../../../../../../packages/preview-engine/src/motionLib/filmLettering'",
+    "export {placeAvatar, avatarBurst} from './avatarWindow'",
+    "export {AVATAR_ORDER, avatarWindowFor} from './avatarOrder'",
     "export * from './craft/insert'",
     "export * from './craft/native'",
     "export * from './craft/director'",
@@ -566,7 +568,54 @@ for(const [W,H] of [[1080,1920],[720,1520],[1920,1080],[1080,1080]]){
     assert.ok(p.mediaMix>0 && p.mediaMix<1,'missing crossfade at '+W+'x'+H)
   }
 }
-assert.equal(full,639)
+const hostRows = m.optionsOf('character-host')
+const avatarRows = hostRows.filter(row => row.id.startsWith('avatar-'))
+const media = resolve(base,'../assets/avatar-hosts')
+const hosted = readdirSync(media,{withFileTypes:true}).filter(entry=>entry.isDirectory()).map(entry=>entry.name)
+assert.equal(new Set(m.AVATAR_ORDER).size,m.AVATAR_ORDER.length)
+assert.deepEqual(new Set(hosted),new Set(m.AVATAR_ORDER),'Every 2D host needs a dedicated preview')
+assert.deepEqual(avatarRows.map(row=>row.id),m.AVATAR_ORDER.map(id=>'avatar-'+id))
+assert.equal(m.AVATAR_ORDER[0],'cartoon-boy')
+assert.equal(new Set(avatarRows.map(row=>row.name)).size,hosted.length)
+for(const row of avatarRows){
+ const id = row.id.slice(7)
+ const source = JSON.parse(readFileSync(resolve(media,id,'meta.json'),'utf8'))
+ assert.equal(source.id,id)
+ assert.equal(row.name,source.label)
+ assert.equal(row.desc,source.desc)
+ assert.equal(row.hint,'make_avatar_host character: '+id)
+ assert.equal(row.group,'二维头像主播')
+ assert.ok(readFileSync(resolve(media,id,'atlas.png')).length>1024)
+ const chosen=cases.find(q=>q.skill==='character-host'&&q.style===row.id)
+ assert.equal(chosen.tool,'make_avatar_host')
+ assert.equal(chosen.params.character,id)
+ assert.equal(m.optionsOf('character-host').filter(item=>item.id===row.id).length,1)
+}
+// The sound marks have round ends. Check the stroke radius and the content slot, including peak levels.
+for(const [W,H] of [[1280,720],[720,1280],[600,600],[540,1140],[375,664],[1920,810]]) {
+ for(const shape of ['circle','rect'])for(const layout of ['center','embed','overlay']){
+  for(const corner of ['bottom-left','bottom-right','top-left','top-right']){
+   for(const size of [.08,.54,.7,.9])for(const side of [-1,1]){
+    const place = m.placeAvatar(W,H,shape,layout,{size,corner,side: W>=H ? (corner.endsWith('left')?'left':'right') : (corner.startsWith('top')?'top':'bottom')})
+    const s = place.slot
+    for(const t of [0,.35,1.7,2.5,3.1])for(const level of [0,.5,1]){
+     const { width, rays } = m.avatarBurst(W,H,place,side,level,t,2)
+     assert.equal(rays.length,3)
+     const r=width/2
+     for(const ray of rays){
+      const info=()=>JSON.stringify({W,H,shape,layout,corner,size,side,ray,r,t,level,s})
+      assert.ok(Math.hypot(ray.endX-ray.x,ray.endY-ray.y)>0.5,info())
+      for(const [x,y] of [[ray.x,ray.y],[ray.endX,ray.endY]]){
+       assert.ok(x>r&&x<W-r&&y>r&&y<H-r,info())
+       assert.ok(!s||x+r<s.x||x-r>s.x+s.w||y+r<s.y||y-r>s.y+s.h,info())
+      }
+     }
+    }
+   }
+  }
+ }
+}
+assert.equal(full,638+hosted.length)
 assert.equal(local,full)
 assert.equal(utilities,78)
 assert.ok(focuses>0)

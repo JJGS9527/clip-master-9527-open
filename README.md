@@ -5,9 +5,9 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/JJGS9527/clip-master-9527-open/releases/download/v0.1.3/ClipMaster9527Open-0.1.3-Windows-x64.zip"><picture><source media="(max-width: 640px)" srcset="docs/media/readme/download-small.webp"><img src="docs/media/readme/download.webp" width="32%" alt="下载 Windows x64 便携版，约 973 MiB"></picture></a>
+  <a href="https://github.com/JJGS9527/clip-master-9527-open/releases/download/v0.1.4/ClipMaster9527Open-0.1.4-Windows-x64.zip"><picture><source media="(max-width: 640px)" srcset="docs/media/readme/download-small.webp"><img src="docs/media/readme/download.webp" width="32%" alt="下载 Windows x64 便携版，约 1 GiB"></picture></a>
   <a href="https://jjgs9527.github.io/clip-master-9527-open/film/"><picture><source media="(max-width: 640px)" srcset="docs/media/readme/film-small.webp"><img src="docs/media/readme/film.webp" width="32%" alt="播放开源宣传片《下一帧交给你》，2 分 20 秒，1080p"></picture></a>
-  <a href="https://jjgs9527.github.io/clip-master-9527-open/showcase.html"><picture><source media="(max-width: 640px)" srcset="docs/media/readme/clips-small.webp"><img src="docs/media/readme/clips.webp" width="32%" alt="浏览 38 个剪辑技能的 640 条样片"></picture></a>
+  <a href="https://jjgs9527.github.io/clip-master-9527-open/showcase.html"><picture><source media="(max-width: 640px)" srcset="docs/media/readme/clips-small.webp"><img src="docs/media/readme/clips.webp" width="32%" alt="浏览 38 个剪辑技能的 658 条样片"></picture></a>
 </p>
 
 <p align="center">
@@ -15,12 +15,12 @@
 </p>
 
 <p align="center">
-  <a href="https://jjgs9527.github.io/clip-master-9527-open/">中文主页</a> · <a href="https://github.com/JJGS9527/clip-master-9527-open/releases/tag/v0.1.3">v0.1.3</a> · <a href="LICENSE"><code>GPL-3.0-only</code></a>
+  <a href="https://jjgs9527.github.io/clip-master-9527-open/">中文主页</a> · <a href="https://github.com/JJGS9527/clip-master-9527-open/releases/tag/v0.1.4">v0.1.4</a> · <a href="LICENSE"><code>GPL-3.0-only</code></a>
 </p>
 
 **剪辑高手9527 开源版**（ClipMaster9527 Open）是免费的 Windows x64 多轨视频编辑器。你可以手动剪片、配音、做动画，也能通过 [`原生 MCP`](#agent) 让 Codex 等 AI 助手调整镜头和字幕，再回到时间线上精修。
 
-[**下载便携版**](https://github.com/JJGS9527/clip-master-9527-open/releases/download/v0.1.3/ClipMaster9527Open-0.1.3-Windows-x64.zip) 后[完整解压](docs/portable.md)，双击 `ClipMaster9527Open.exe`，`无需注册，无需卡密`。包内含 FFmpeg 和 [640 条剪辑样片](#samples)。大型模型和外部软件[按需配置](docs/setup.md)。付费云服务由服务商单独收费。
+[**下载便携版**](https://github.com/JJGS9527/clip-master-9527-open/releases/download/v0.1.4/ClipMaster9527Open-0.1.4-Windows-x64.zip) 后[完整解压](docs/portable.md)，双击 `ClipMaster9527Open.exe`，`无需注册，无需卡密`。包内含 FFmpeg 和 [658 条剪辑样片](#samples)。大型模型和外部软件[按需配置](docs/setup.md)。付费云服务由服务商单独收费。
 
 <p align="center">
   <a href="#workbench">功能手册</a>　<a href="#editions">版本对比</a>　<a href="#support">支持与关注</a>　<a href="#start">源码</a>
@@ -88,7 +88,7 @@
 
 Codex 的 HTTP 和 STDIO 连接均已实测，滑板示例走 HTTP。豆包电脑版、WorkBuddy 和 Claude Code 已核对配置模板，尚未逐一联机测试。演示脚本指定了调用顺序和切点。
 
-开发环境完整模式列出 [281 项工具](docs/reference/mcp.md)，全新便携版配置列出 266 项。插件、实验开关与工具范围会影响清单。可先用 `read_timeline` 读取编排，再用 `capture_preview` 查看合成帧。
+开发环境完整模式列出 [282 项工具](docs/reference/mcp.md)。插件、实验开关与工具范围会影响清单。可先用 `read_timeline` 读取编排，再用 `capture_preview` 查看合成帧。
 
 服务默认关闭。连接令牌仅用于本机鉴权，请保存在本机。[连接与权限](docs/mcp.md)　·　[工具参数 JSON](docs/reference/mcp-index.json)
 
@@ -119,7 +119,11 @@ Codex 的 HTTP 和 STDIO 连接均已实测，滑板示例走 HTTP。豆包电�
   <a href="https://jjgs9527.github.io/clip-master-9527-open/showcase.html#interior-design/style1"><picture><source media="(max-width: 700px)" srcset="docs/media/readme/sample-room-small.webp"><img src="docs/media/readme/sample-room.webp" width="32%" alt="播放室内漫游"></picture></a>
 </p>
 
-[**浏览 38 个剪辑技能的 640 条样片**](https://jjgs9527.github.io/clip-master-9527-open/showcase.html)　·　[技能索引](docs/editing-skills.md)　·　[素材来源与署名](docs/media/SHOWCASE-SOURCES.md)
+[**试听 19 位二维主播**](https://jjgs9527.github.io/clip-master-9527-open/showcase.html#character-host/avatar-cartoon-boy)　·　[从一个效果剪成一段视频](docs/skill-film.md)
+
+角色主播里可以分别选择卡通男孩、狐狸、耳机狗、橘猫等角色。先听一段，再用自己的配音试剪。需要把一个效果延伸到整段视频时，选择「成片编排」。只想处理某个镜头时，选择「单独使用」。
+
+[**浏览 38 个剪辑技能的 658 条样片**](https://jjgs9527.github.io/clip-master-9527-open/showcase.html)　·　[技能索引](docs/editing-skills.md)　·　[素材来源与署名](docs/media/SHOWCASE-SOURCES.md)
 
 在软件里打开 `对话 → 技能与任务`。37 组剪辑风格和 1 组行业剪辑技能都有样片，另有 15 项工具技能负责转写、整理和交付等任务。部分样片含快切与闪光。
 
@@ -204,7 +208,7 @@ Codex 的 HTTP 和 STDIO 连接均已实测，滑板示例走 HTTP。豆包电�
 
 [动效设计](docs/guide.md#motiondesign)可以制作可复用的标题、图表和动画。[AI 画布](docs/guide.md#canvas)用节点连接参考图、提示词和生成任务。图中演示节点组织，实际生成需要配置服务。
 
-v0.1.3 中有 17 项实验功能定义，设置里可见 16 项。便携版使用全新配置时默认关闭。插件、模型、外部宿主、角色工程和平台授权按功能准备。
+v0.1.4 中有 17 项实验功能定义，设置里可见 16 项。便携版使用全新配置时默认关闭。插件、模型、外部宿主、角色工程和平台授权按功能准备。
 
 - **创作与辅助**　3D 合成、手绘动画、教程录屏、鼠标集群片头、水果助手、快捷工作流。
 - **角色动画**　Blender 方块人口播、MetaHuman 数字人主播、Blender 播客表情球、Blender 角色唱歌。AIR SUIT 动捕歌舞 MV 目前隐藏。
@@ -215,20 +219,20 @@ v0.1.3 中有 17 项实验功能定义，设置里可见 16 项。便携版使�
 </details>
 
 <details>
-<summary>动效、转场和参数 · 8,494 条记录</summary>
+<summary>动效、转场和参数 · 8,496 条记录</summary>
 
 [在线目录](https://jjgs9527.github.io/clip-master-9527-open/catalog.html)能按名称、说明和参数筛选。试试查[色度抠像](https://jjgs9527.github.io/clip-master-9527-open/catalog.html?q=fx-chroma)，或比较[两档美颜的瘦脸参数](https://jjgs9527.github.io/clip-master-9527-open/catalog.html?q=美颜%20瘦脸)。展开条目可看默认值、范围、选项和显示条件。
 
 | 画面与文字 | 登记数 | 工作区与工具 | 登记数 |
 |---|---:|---|---:|
-| [动效](https://jjgs9527.github.io/clip-master-9527-open/catalog.html?kind=动效) | 3,315 | [可停靠面板](docs/guide.md) | 21 |
+| [动效](https://jjgs9527.github.io/clip-master-9527-open/catalog.html?kind=动效) | 3,316 | [可停靠面板](docs/guide.md) | 21 |
 | [视频效果](https://jjgs9527.github.io/clip-master-9527-open/catalog.html?kind=视频效果) | 3,225 | [快捷键命令](docs/reference/shortcuts.md) | 63 |
 | [贴纸](https://jjgs9527.github.io/clip-master-9527-open/catalog.html?kind=贴纸) | 1,032 | [通用技能](docs/skills.md) | 53 |
-| [转场](https://jjgs9527.github.io/clip-master-9527-open/catalog.html?kind=转场) | 357 | [MCP 工具](docs/reference/mcp.md) | 281 |
+| [转场](https://jjgs9527.github.io/clip-master-9527-open/catalog.html?kind=转场) | 357 | [MCP 工具](docs/reference/mcp.md) | 282 |
 | [字幕动画](https://jjgs9527.github.io/clip-master-9527-open/catalog.html?kind=字幕动画) | 68 | [TTS 引擎和模型](docs/reference/voice.md) | 62 |
-| [实验功能](docs/experiments.md) | 17 | **共计** | **8,494** |
+| [实验功能](docs/experiments.md) | 17 | **共计** | **8,496** |
 
-按 v0.1.3 的注册记录统计，包含预设、无动画选项、隐藏项与预留入口。多个预设可能共用同一个实现。[查看实测范围](docs/validation.md)
+按 v0.1.4 的注册记录统计，包含预设、无动画选项、隐藏项与预留入口。多个预设可能共用同一个实现。[查看实测范围](docs/validation.md)
 
 </details>
 

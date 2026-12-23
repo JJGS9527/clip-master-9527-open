@@ -3,8 +3,10 @@
  *
  * 每个角色一个目录 assets/avatar-hosts/<id>/：atlas.png（横排的透明帧，已对齐，身子的切口贴着格子底边）+ meta.json
  * （格子大小、头的范围、朝向、嘴型 / 眨眼 → 帧号、配色）。都由 scripts/avatar-hosts/cut_sheet.py 生成，
- * 这里按目录自动收进来 —— 加新角色只要在 scripts/avatar-hosts/characters.json 里加一条再跑 `cut_sheet.py --all`，不用改代码。
+ * 角色按目录收集。新增角色时同步 avatarOrder、单独样片和风格目录，缺少分项会在目录测试中报错。
  */
+
+import { AVATAR_ORDER as ORDER } from './avatarOrder'
 
 export type AvatarHostDef = {
   id: string
@@ -35,9 +37,6 @@ type Meta = Omit<AvatarHostDef, 'atlas'>
 
 const metas = import.meta.glob<Meta>('../assets/avatar-hosts/*/meta.json', { eager: true, import: 'default' })
 const atlases = import.meta.glob<string>('../assets/avatar-hosts/*/atlas.png', { eager: true, import: 'default', query: '?url' })
-
-/** 角色显示顺序：卡通男孩打头（默认），其余按 characters.json 的顺序（这里按 id 列一遍，没列的排后面） */
-const ORDER = ['cartoon-boy', 'fox', 'panda', 'corgi', 'bunny', 'chick', 'duck', 'caterpillar', 'turtle', 'host-girl', 'stream-girl', 'jacket-boy', 'white-bunny', 'night-writer', 'study-girl', 'dog-host', 'pink-girl', 'blue-cat', 'orange-cat']
 
 export const AVATAR_HOSTS: AvatarHostDef[] = Object.entries(metas)
   .map(([path, meta]) => {

@@ -14,7 +14,7 @@
 
 ## 如何读这张表
 
-内置表有 **255 个工具定义**。这次以全量模式对开源版新配置执行 `tools/list` 获得 **281 项**，其中 15 项来自乐谱插件。MCP 还包含工程和会话管理等入口，两份表的统计范围不同。模式、插件、实验开关和外部运行库都会影响实际执行。隐藏条目不会因为列入列表而自动可用。
+内置表有 **256 个工具定义**。这次以全量模式对开源版新配置执行 `tools/list` 获得 **282 项**，其中 15 项来自乐谱插件。MCP 还包含工程和会话管理等入口，两份表的统计范围不同。模式、插件、实验开关和外部运行库都会影响实际执行。隐藏条目不会因为列入列表而自动可用。
 
 表内给出必填字段和用途摘要。点击站点目录里的名称可查看参数类型、选项与简述，调用前仍应以本机返回的 `inputSchema` 为准。账号、评论、发帖、桌面控制和付费服务需要独立授权。这里仅检查了注册信息，未执行对外发布或付费请求。
 
@@ -136,7 +136,8 @@
 | 名称 | 必填参数 | 用途 |
 |---|---|---|
 | `list_styles` | — | 列出剪辑风格（软件里「技能 → 效果预览」那些：MG / 字幕 / 版式模板、第三方插件提供的风格）。不传 skill：列出有风格的技能和各自的风格数；传 skill：列出这个技能的每种风格（编号、名字、一句话说明、有没有编排工具）。只读。 |
-| `pick_style` | — | 用户点名要某一种剪辑风格时调它（相当于软件里点「用这个风格」）：记下这个风格，返回这种风格的硬要求和配方位置。之后 export_video 会核对：风格的编排工具一次都没真正落地（只 dryRun 不算）就先挡回来一次。 |
+| `pick_style` | — | 通过技能 ID 和风格 ID 锁定方案。用 `scope` 选择成片编排或单独使用，传 `clear:true` 可以取消。 |
+| `compose_skill_film` | `skill`、`style` | [编排一段完整视频](../skill-film.md)。用 `plan` 预排，按提示完成主体后用 `apply` 落轨，`review` 核对结果，`remove` 撤回本次新增图层。 |
 | `plan_visual_edit` | — | 口播成片的「画面设计」：逐句决定画面上发生什么，整片一起排节奏 —— 这是口播不再是「一张脸从头讲到尾」的那一步，语音剪辑和字幕定稿后、加包装之前做。 |
 | `apply_visual_edit` | `items` | 把画面设计一次落地（一步撤销）。items 传 plan_visual_edit 返回的「方案」数组（改过的也行，每条至少要 technique + startSec/endSec 或 quote）。 |
 | `cutout_asset` | `assetId` | 把素材库里的一张图 / 一段视频抠成透明素材、作为新素材入库（原素材不动，不碰时间线）。 |
@@ -162,7 +163,7 @@
 | `mg_reference` | `topic` | MG 场景写法参考：topic = studio（分镜模式 compose_mg_scene：主题 / 版式 / 全部组件和参数、写法示例；name=组件名或主题名看详情，query=按用途找组件）/ runtime（运行时 API 与确定… |
 | `mg_data` | `action` | MG 场景用的地图数据包（不随软件分发，要下载到本机，之后离线用）：china = 中国省级行政区划 + 南海诸岛（国内发布、画中国全国地图必须用它）；china-city = 中国地级市边界；history = 世界历史疆域（按年份，公元前写负数… |
 | `list_param_keyframes` | — | 读取某片段所有参数的关键帧轨道（片段内相对帧、时间线绝对帧、值、插值类型）。 |
-| `set_param_keyframes` | `key` | 写入某个参数的关键帧轨道（AI 控制"参数随时间变化"）。参数名可用 describe_effect 查；ease 可选 ease/linear/easeIn/easeOut/hold。传 clear=true 或空数组=清空回到静态值。 |
+| `set_param_keyframes` | `key` | 按帧或秒写入一条参数轨。支持 `ease`、`linear`、`easeIn`、`easeOut`、`hold`。清空时请传 `clear:true`。参数校验失败会保留原值。 |
 | `describe_effect` | `effectId` | 读取单个视频效果的完整 API：每个参数的 key/名称/类型/范围/步长/默认值/单位/可选项/时间角色，以及时间语义 timing（mode=static/phases/segments、entry/hold/exit 参数名、perSegme… |
 | `edit_transition` | `clipId` | 改 / 删已经加上的转场（转场挂在画面片段的入点或出点上）：action=remove 删掉（为它让出的帧会还回去）；不传 action 时按 durationSec 改时长、align 改对齐（center 横跨剪切点 / start 剪切点之后… |
 | `add_transition` | `transitionId` | 在两段画面的交接点上加转场。转场不是片段，它挂在剪切点上、不占轨道空间。默认挂到指定片段（不传 clipId 用选中片段）的出点，也就是它和下一段的交接处；用 startSeconds 可以指向别的交接点，落点会吸附到最近的那个。 |
@@ -259,7 +260,7 @@
 | `make_character_talk` | — | 角色主播出镜（代替真人出镜的口播 / 讲解 / 科普主播；一次做完）：一段文案 → 软件里的水果角色（3D合成那六只）或方块人（软件自带，不是 Blender 那个）对着镜头说话的口播视频，放上时间线。 |
 | `make_metahuman_talk` | — | MetaHuman 写实数字人出镜（代替真人出镜的口播 / 讲解主播；一次做完）：一段文案 → 虚幻引擎里的 MetaHuman 对着镜头说话的口播视频，放上时间线。 |
 | `make_glasses_ball_style1` | — | 黑框眼镜球 · 风格1「白色办公室口播」（新建一条时间线一次做完，一整条是一个 3D合成，WebGL2 实时渲染）：红色的黑框眼镜球（默认叫小讲师，稿子里自我介绍「我是小讲师」；hostName 可改）坐在办公桌后面讲话，白色无缝影棚（地面… |
-| `make_avatar_host` | — | 头像小窗主播（角色主播的「头像小窗」风格）：卡通角色（卡通序列图做的）在小窗里对口型说话 —— 窗外斜上角三道放射短线（声音符号）说话时往外弹、抖，角色在窗里跟着说话抖（小窗不动），闭嘴时眨眼；侧脸的角色自动镜像成看向内容那一边。 |
+| `make_avatar_host` | — | 19 位二维角色可单独选择。传 `character` 指定角色，传 `text` 或 `audioAssetId` 驱动口型。支持圆窗或圆角方窗，以及居中、分栏和叠加三种构图。 |
 | `air_suit_mv` | `operation` | 隐藏条目。当前实验功能列表不提供启用入口。 |
 | `make_blender_singer` | — | Blender 角色唱歌（实验功能，接本软件的 Blender 插件「角色主播」；一次做完）：Blender 里的三维 Rigify 角色（默认 Main.blend 里那位圆滚滚的眼镜大叔）站在舞台上唱一首歌，渲染成视频导入素材库。 |
 | `plan_blender_singer` | — | Blender 角色唱歌的方案（不渲染）：和 make_blender_singer 一样写歌词 / 生成歌 / 逐字对齐 / 找节拍，整理成插件认识的表演方案 JSON 返回（plan，同时存成文件 planPath）。 |

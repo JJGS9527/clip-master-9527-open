@@ -1,6 +1,6 @@
 {
   "name": "clip-master-9527-open",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "private": true,
   "description": "剪辑高手9527 开源版 · 多轨视频剪辑与动画创作",
   "workspaces": [

@@ -215,13 +215,29 @@
   {
     "group": "样式与动效",
     "name": "pick_style",
-    "description": "用户点名要某一种剪辑风格时调它（相当于软件里点「用这个风格」）：记下这个风格，返回这种风格的硬要求和配方位置。之后 export_video 会核对：风格的编排工具一次都没真正落地（只 dryRun 不算）就先挡回来一次。用户改主意不要风格了传 clear:true。",
+    "description": "用户点名要某一种剪辑风格时调它（相当于软件里点「用这个风格」）：记下这个风格，返回这种风格的硬要求和配方位置。导出时核对当前风格。成片编排要有真实可见的时间线结果，单纯预排或重复导出不能通过复核。用户取消风格时传 clear:true。",
     "params": [
       {
         "key": "skill",
         "label": "技能 slug",
         "type": "string",
         "required": false
+      },
+      {
+        "key": "scope",
+        "label": "选择范围。film 编排成片，single 仅执行所选效果。",
+        "type": "string",
+        "required": false,
+        "options": [
+          {
+            "value": "film",
+            "label": "film"
+          },
+          {
+            "value": "single",
+            "label": "single"
+          }
+        ]
       },
       {
         "key": "style",
@@ -232,6 +248,199 @@
       {
         "key": "clear",
         "label": "true = 取消已选的风格",
+        "type": "boolean",
+        "required": false
+      }
+    ]
+  },
+  {
+    "group": "样式与动效",
+    "name": "compose_skill_film",
+    "description": "把 list_styles 中支持成片的内置风格按原片编排成片。默认 plan 仅读转录、真实切点和素材画面分析，返回开场、展开、收尾与原生工具参数。如果要求先生成主体，先用返回的原生工具真实落轨，复杂场景等待渲染。按相同输入用 apply 写入可编辑图层，一步撤销。重复不会叠层。review 核对当前工程并给出抽帧点。remove 只撤本次补充层，保留原生主体。不切换工程或自动导出。",
+    "params": [
+      {
+        "key": "skill",
+        "label": "内置技能 slug，先用 pick_style 锁定准确范围",
+        "type": "string",
+        "required": true
+      },
+      {
+        "key": "style",
+        "label": "本技能下的准确风格 ID",
+        "type": "string",
+        "required": true
+      },
+      {
+        "key": "mode",
+        "label": "操作阶段",
+        "type": "string",
+        "required": false,
+        "options": [
+          {
+            "value": "plan",
+            "label": "plan"
+          },
+          {
+            "value": "apply",
+            "label": "apply"
+          },
+          {
+            "value": "review",
+            "label": "review"
+          },
+          {
+            "value": "remove",
+            "label": "remove"
+          }
+        ]
+      },
+      {
+        "key": "clipId",
+        "label": "指定一个主片段。不传时选当前时间线中有原声转录的主轨",
+        "type": "string",
+        "required": false
+      },
+      {
+        "key": "startSec",
+        "label": "时间线上绝对秒，含起点",
+        "type": "number",
+        "required": false
+      },
+      {
+        "key": "endSec",
+        "label": "时间线上绝对秒，不含终点",
+        "type": "number",
+        "required": false
+      },
+      {
+        "key": "title",
+        "label": "开场短句，原生场景标题由原工具绘制",
+        "type": "string",
+        "required": false
+      },
+      {
+        "key": "ending",
+        "label": "回应开场的真实结论或问题",
+        "type": "string",
+        "required": false
+      },
+      {
+        "key": "byline",
+        "label": "副题或真实署名，人名条必填",
+        "type": "string",
+        "required": false
+      },
+      {
+        "key": "personIds",
+        "label": "专用人像的素材 ID，和背景分开。玻璃人像款指定一位，瓷器变装款按出场顺序指定两到四套造型。",
+        "type": "array",
+        "required": false
+      },
+      {
+        "key": "pace",
+        "label": "节奏倍率，默认 1。影响分镜密度，不改原声速度",
+        "type": "number",
+        "required": false
+      },
+      {
+        "key": "accent",
+        "label": "强调色 #RRGGBB",
+        "type": "string",
+        "required": false
+      },
+      {
+        "key": "font",
+        "label": "字体类型",
+        "type": "string",
+        "required": false,
+        "options": [
+          {
+            "value": "sans",
+            "label": "sans"
+          },
+          {
+            "value": "serif",
+            "label": "serif"
+          },
+          {
+            "value": "mono",
+            "label": "mono"
+          },
+          {
+            "value": "kai",
+            "label": "kai"
+          },
+          {
+            "value": "round",
+            "label": "round"
+          },
+          {
+            "value": "cond",
+            "label": "cond"
+          },
+          {
+            "value": "impact",
+            "label": "impact"
+          }
+        ]
+      },
+      {
+        "key": "cues",
+        "label": "明确的镜头锚点，atSec 是时间线绝对秒。原话意群尽量完整，不要把每个词做成一次剪点。",
+        "type": "array",
+        "required": false
+      },
+      {
+        "key": "materials",
+        "label": "已导入的实拍或演示素材。atSec 指时间线入点，match 指原话，fromSec 指素材内部起点。原生布局的槽位直接交给原生工具。",
+        "type": "array",
+        "required": false
+      },
+      {
+        "key": "list",
+        "label": "清单或扇形卡的 2 到 6 条真实内容，可指定图片素材 ID",
+        "type": "array",
+        "required": false
+      },
+      {
+        "key": "autoMaterials",
+        "label": "默认在有画面分析、镜头摘要的项目素材中找匹配",
+        "type": "boolean",
+        "required": false
+      },
+      {
+        "key": "beats",
+        "label": "实际检测的节拍，时间线绝对秒",
+        "type": "array",
+        "required": false
+      },
+      {
+        "key": "musicId",
+        "label": "可选，已导入的配乐音频 ID，检查授权和已有音乐轨",
+        "type": "string",
+        "required": false
+      },
+      {
+        "key": "musicGain",
+        "label": "线性音量，默认 0.105",
+        "type": "number",
+        "required": false
+      },
+      {
+        "key": "runId",
+        "label": "复核、局部移除或替换的本次编排 ID",
+        "type": "string",
+        "required": false
+      },
+      {
+        "key": "replace",
+        "label": "明确需要重新编排同一风格和范围时使用，默认不重复",
+        "type": "boolean",
+        "required": false
+      },
+      {
+        "key": "dryRun",
+        "label": "true 只预排，不会写入或移除",
         "type": "boolean",
         "required": false
       }
@@ -6849,7 +7058,7 @@
   {
     "group": "样式与动效",
     "name": "set_param_keyframes",
-    "description": "写入某个参数的关键帧轨道（AI 控制\"参数随时间变化\"）。参数名可用 describe_effect 查；ease 可选 ease/linear/easeIn/easeOut/hold。传 clear=true 或空数组=清空回到静态值。",
+    "description": "按片段内相对帧或秒数写入关键帧。缓动支持 ease、easeIn、easeOut、linear 和 hold。时间冲突、越界、空数组和其他缓动会触发错误，并保留旧值。只有显式传 clear=true 才会清空。",
     "params": [
       {
         "key": "clipId",
@@ -6871,13 +7080,13 @@
       },
       {
         "key": "pointsSec",
-        "label": "同上但用秒：[[秒, 值], …] 或 [{sec, value}, …]",
+        "label": "同上但用秒：[[秒, 值, 缓动?], …] 或 [{sec, value, ease?}, …]",
         "type": "array",
         "required": false
       },
       {
         "key": "clear",
-        "label": "true = 清空该参数的关键帧",
+        "label": "清空已有关键帧，传 true 后恢复静态值。",
         "type": "boolean",
         "required": false
       }
@@ -14336,7 +14545,7 @@
   {
     "group": "三维与角色",
     "name": "make_avatar_host",
-    "description": "**头像小窗主播**（角色主播的「头像小窗」风格）：卡通角色（卡通序列图做的）在小窗里对口型说话 —— 窗外斜上角三道放射短线（声音符号）说话时往外弹、抖，角色在窗里跟着说话抖（小窗不动），闭嘴时眨眼；侧脸的角色自动镜像成看向内容那一边。一次做完：配音（同 generate_voiceover，顺手铺字幕）→ 逐帧渲染 → 放上时间线。 按用户的说法挑：window 圆形小窗 circle（「圆形头像 / 圆窗」，默认）/ 矩形小窗 rect（「方形 / 矩形 / 卡片小窗」，角色身子底边贴着小窗底边）；layout 叠在内容上 overlay（角落小窗，默认）/ 嵌进内容 embed（内容缩进一个槽、小窗占旁边一栏，各占一块不重叠；下面要先有内容）/ 全屏中间 center（整屏底色 + 中间大窗）。 配音片段留在时间线上（小窗视频不带声）。已有配音传 audioAssetId。画幅跟工程。",
+    "description": "二维头像主播。每个角色有独立的预览和调用标识。选择角色后传入对应的 character。可用现有配音或新文案驱动口型、表情和声波。用 layout 选择居中、嵌入分栏或角落叠加。",
     "params": [
       {
         "key": "text",
@@ -14352,7 +14561,7 @@
       },
       {
         "key": "character",
-        "label": "谁出镜（按题材挑）：cartoon-boy 卡通男孩（默认，科普讲解）/ fox 狐狸（故事种草）/ panda 熊猫（国风美食）/ corgi 柯基（萌宠日常）/ bunny 粉耳兔（情感育儿）/ chick 小黄鸡（儿童早安）/ duck 小鸭（旅行儿童）/ caterpillar 毛毛虫（自然科普）/ turtle 乌龟（慢生活科普）/ host-girl 长发女主播（美妆情感）/ stream-girl 直播女生（知识分享）/ jacket-boy 绿夹克男生（科技…",
+        "label": "谁出镜（按题材挑）：cartoon-boy 卡通男孩（默认，科普讲解）/ fox 狐狸（故事种草）/ panda 熊猫（国风美食）/ corgi 柯基（萌宠日常）/ bunny 粉耳兔（情感育儿）/ chick 小黄鸡（儿童早安）/ duck 小鸭（旅行儿童）/ caterpillar 毛毛虫（自然科普）/ turtle 乌龟（慢生活科普）/ host-girl 长发女主播（美妆情感）/ stream-girl 直播女生（知识分享）/ jacket-boy 绿夹克男生（科技数码职场）/ white-bunny 白兔（节日祝福）/ night-writer 深夜码字主播（编程写作）/ study-girl 熬夜学习少女（学习打卡）/ dog-host 耳机狗主播（电台播客）/ pink-girl 粉卫衣少女（穿搭日常）/ blue-cat 蓝卫衣猫咪（萌宠生活）/ orange-cat 橘猫（美食搞笑）",
         "type": "string",
         "required": false,
         "options": [

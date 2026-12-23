@@ -49,3 +49,11 @@
 - 需要重新编排时，传原范围、相同风格、返回的 `runId` 和 `replace=true`。只清除本次补充的图层可以用 `mode="remove"`。这会保留原片和原生工具生成的主体，原生主体的调整仍在原工具或时间线上完成。
 - 导出提示不完整时，检查是否选错风格、隐藏了轨道、移走了主体、剪出空白或没有完成真实落轨。重复调用导出不会修复缺项。用户取消所选风格时才用 `pick_style` 的 `{"clear":true}`。
 - 维护目录时用 `node scripts/sync-craft-catalog.mjs --check` 核对条目标识，用 `node scripts/test-craft-film.mjs` 检查配方、编排与回退。它们不能替代实机出片。
+
+## 单独选择二维主播
+
+打开「角色主播」，在「二维头像主播」分组里搜索名字或点「听配音」。每张卡片使用对应角色的口型、配音和动作。切换角色或重新筛选时，之前的试听会停止。卡通男孩沿用原有的 `avatar-cartoon-boy`。
+
+以橘猫为例，先将一条完整配音放到时间线。调用 `pick_style` 时传入 `{"skill":"character-host","style":"avatar-orange-cat","scope":"film"}`。用同一组技能和风格标识调用 `compose_skill_film`，按 `plan` 返回的参数执行 `make_avatar_host`。核对 `character` 是 `orange-cat`。确认角色已在画面轨出现后再执行 `apply` 和 `review`。
+
+只有配音时默认用居中构图。已有完整底片时可把人物放在角落，或用分栏给内容留出空间。配音保留在原音轨，角色动画本身不重复附带声音。使用自己的配音无需安装示例中的合成音色。

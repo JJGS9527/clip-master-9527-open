@@ -2,7 +2,7 @@
 
 [仓库首页](../README.md) · [三个示例](../examples/README.md) · [窗口指南](guide.md) · [技术说明](technical.md) · [验证记录](validation.md)
 
-**直接使用**　[下载并解压 Windows x64 便携版](portable.md)，从目录里的 `ClipMaster9527Open.exe` 启动。已经含 FFmpeg 和 640 条剪辑技能样片。下面的 Node.js、Git 和编译器用于开发与构建。
+**直接使用**　[下载并解压 Windows x64 便携版](portable.md)，从目录里的 `ClipMaster9527Open.exe` 启动。已经含 FFmpeg 和 658 条剪辑技能样片。下面的 Node.js、Git 和编译器用于开发与构建。
 
 **从源码运行**　这里从一个新目录开始。推荐把仓库放在独立父目录的 `source` 子目录中。应用把模型、示例工程、临时文件和用户配置放在仓库旁边。这样克隆代码和更新版本时，可以单独保留个人资料。
 
@@ -81,7 +81,7 @@ npm start
 | 以图搜图和语义匹配 | 可选 `npm run models:clip`。脚本从 [Xenova/clip-vit-base-patch32 的固定版本](https://huggingface.co/Xenova/clip-vit-base-patch32/tree/6b7c523703ae26e39be4b03774966f8571c7f523) 获取 `onnx/text_model_quantized.onnx`、`onnx/vision_model_quantized.onnx` 和 `tokenizer.json`，逐个校验后放到 `库/visual-clip/`，三项在同一层。完整镜头分析还可能需要 Python、视觉工具和其他模型。 |
 | 从音频生成字幕 | 本地方案需要 Whisper 等引擎和对应模型，云端识别使用服务商自己的配置。先用 [line.wav](../examples/line.wav) 检查语言、断句和时间。 |
 | 从文字合成旁白 | 安装 audio.cpp 与所选模型，或配置已支持的云端服务。参考音频和试听文件无法代替合成引擎。见 [TTS 清单](reference/voice.md)。 |
-| 音乐、音效与技能预览 | 可配置自己的素材目录。在仓库根目录执行 `npm run stage:previews`，校验并安装 640 条剪辑技能样片。旧版整套曲库、音效库和工具技能预览需另备。已有文件可导入，生成功能需对应引擎。 |
+| 音乐、音效与技能预览 | 可配置自己的素材目录。在仓库根目录执行 `npm run stage:previews`，校验并安装 658 条剪辑技能样片。旧版整套曲库、音效库和工具技能预览需另备。已有文件可导入，生成功能需对应引擎。 |
 | AI 对话、AI 画布与云端工具 | 按提供方设置接口、模型及个人密钥。使用云服务前审查会发送的文本、图片、声音和费用。不要把密钥写进工程或提交到 Git。 |
 | Blender、虚幻引擎、数字人和高级生成 | 需要兼容版本、插件、角色文件、舞台、宿主和可用算力。开关与条件见 [实验功能](experiments.md)。 |
 | 外部客户端 | 在「设置 → MCP 接口」单独启用。本机回环服务默认使用端口 `39528`。不要公开令牌或把服务直接暴露在公网。见 [MCP 操作说明](reference/mcp.md)。 |

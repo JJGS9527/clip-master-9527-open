@@ -5,6 +5,7 @@ import { live, overlaps } from './evidence'
 import { isVisualTechnique, VISUAL_TECHNIQUES } from '../visualEditPlan'
 import { contentFields } from './sceneContent'
 import { speakerCard } from './speakerCard'
+import { avatarWindowFor } from '../avatarOrder'
 import { resolveGlassStyle, glassNeeds, GLASS_MAX_MEDIA } from '../../../../shared/glassType'
 import { resolvePorcelainStyle, porcelainNeeds } from '../../../../shared/porcelainType'
 import { resolveIntroStyle, INTRO_MAX_MEDIA } from '../../../../shared/introType'
@@ -335,6 +336,24 @@ export function nativePlan(project: Project, recipe: Recipe, plan: Plan, args: I
       missing.push('需先将所选声音区间合为独立配音，否则可能重复播放裁去的声音。')
     }
     warnings.push('检查配音轨是否已存在，避免同一声音播放两次。')
+    if (tool === 'make_avatar_host') {
+      // No footage under a transparent window would leave the rest of the frame black.
+      const tl = project.timelines.find(t => t.id === project.activeTimelineId)
+      const spans = (tl?.clips ?? []).filter(c => c.hasVideo && tl && live(tl, c, timelineAssets.get(c.assetId)) &&
+        overlaps(c, plan.start, plan.end) && ['video', 'image'].includes(timelineAssets.get(c.assetId)?.kind ?? ''))
+        .sort((a, b) => a.startFrame - b.startFrame)
+      let covered = plan.start
+      for (const c of spans) {
+        if (c.startFrame > covered) break
+        covered = Math.max(covered, clipEndFrame(c))
+      }
+      const window = avatarWindowFor(String(params.character))
+      const hasFootage = covered >= plan.end
+      if (!hasFootage && spans.length) warnings.push('底片存在空档，已选居中主播。补齐底片后可改成叠加小窗。')
+      return draft({ audioAssetId: sound?.assetId, startSec, window,
+        ...(hasFootage ? { layout: 'overlay' } : { layout: 'center', size: window === 'rect' ? 0.785 : 0.702 })
+      }, 'prepare')
+    }
     return draft({ audioAssetId: sound?.assetId, startSec }, 'prepare')
   }
   if (recipe.slug === 'glasses-ball') {

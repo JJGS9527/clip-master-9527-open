@@ -96,7 +96,7 @@ writeFileSync(join(docs,'源码与更新.txt'), [
   'https://github.com/FFmpeg-Builds/FFmpeg-Builds/tree/c749f2e6531ef8ff4b83c5babe7af739d5243aa6'
 ].join('\r\n'))
 const all = readdirSync(pkg, {recursive:true})
-assert.equal(all.filter(n => n.startsWith(['resources','素材','技能预览',''].join(sep)) && n.endsWith('.mp4')).length,640)
+assert.equal(all.filter(n => n.startsWith(['resources','素材','技能预览',''].join(sep)) && n.endsWith('.mp4')).length,658)
 for (const f of all) {
   assert(!/(?:^|[\\/])(?:用户数据|\.env(?:\..*)?|\.git|\.npmrc|\.kb-resource-secret)(?:$|[\\/])|\.(p12|pfx|key|pem)$/i.test(f),f)
   assert(!lstatSync(join(pkg,f)).isSymbolicLink(),f)

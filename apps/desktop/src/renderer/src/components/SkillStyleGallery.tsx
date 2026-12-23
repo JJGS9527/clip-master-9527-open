@@ -41,7 +41,9 @@ export function galleryStyles(skill: AgentSkill, item?: SkillPreviewItem): Skill
     if (maintained.length) {
       const media = new Map(list.map(row => [row.id, row]))
       const declared = new Set(maintained.map(o => o.id))
-      return [...maintained.map(o => ({ ...o, ...media.get(o.id) })), ...list.filter(s => !declared.has(s.id))]
+      return [...maintained.map(o => skill.slug === 'character-host'
+        ? { ...media.get(o.id), ...o } // An older preview index may still call the boy a collection.
+        : { ...o, ...media.get(o.id) }), ...list.filter(s => !declared.has(s.id))]
     }
   }
   for (const ref of skill.refs ?? []) {
@@ -76,6 +78,7 @@ function GalleryTile({
   single,
   useLabel,
   useHint,
+  audio,
   onUse,
   copy
 }: {
@@ -84,14 +87,19 @@ function GalleryTile({
   single: boolean
   useLabel?: string
   useHint?: string
+  audio?: { enabled: boolean; change: (key: string) => void }
   onUse?: () => void
   /** 「复制」：这种风格的用法（拿去豆包等 AI 工具） */
   copy?: { text: () => string; what: string }
 }): ReactElement {
   const hostRef = useRef<HTMLDivElement>(null)
+  const player = useRef<HTMLVideoElement>(null)
   const [visible, setVisible] = useState(false)
   const [playing, setPlaying] = useState(false)
   const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    if (audio?.enabled && (failed || !visible)) audio.change('')
+  }, [visible, failed, audio])
 
   useEffect(() => {
     const host = hostRef.current
@@ -126,7 +134,8 @@ function GalleryTile({
               <video
                 className={`skill-preview__video${playing ? ' is-playing' : ''}`}
                 src={window.desktop.toMediaUrl(clip.video)}
-                muted
+                ref={player}
+                muted={!audio?.enabled}
                 loop
                 playsInline
                 autoPlay
@@ -145,6 +154,16 @@ function GalleryTile({
           {clip.desc ? <em title={clip.desc}>{clip.desc}</em> : null}
           {onUse || copy ? (
             <div className="skill-gallery__acts">
+              {audio && clip.video && !failed && (
+                <button type="button" className="btn btn--mini" aria-pressed={audio.enabled}
+                  title={audio.enabled ? '关闭配音' : '从头试听' + clip.name + '的配音'}
+                  onClick={() => {
+                    if (player.current && !audio.enabled) player.current.currentTime = 0
+                    audio.change(audio.enabled ? '' : clip.key)
+                  }}>
+                  {audio.enabled ? '静音' : '听配音'}
+                </button>
+              )}
               {onUse ? (
                 <button type="button" className="btn btn--mini" onClick={onUse} title={useHint || `锁定这个技能，并在输入框里填上「${styleLine({ ...clip, id: clip.key })}」，切回对话页，补上要做的内容再发送`}>
                   {useLabel ?? '用这个风格'}
@@ -179,6 +198,7 @@ export function SkillStyleGallery({
 }): ReactElement {
   const closeRef = useRef<HTMLButtonElement>(null)
   const [body, setBody] = useState<HTMLDivElement | null>(null)
+  const [listening, setListening] = useState('')
   const [maximized, toggleMaximized] = useMaximized('dialog:skill-gallery')
 
   useEffect(() => {
@@ -208,6 +228,7 @@ export function SkillStyleGallery({
   })
   const [category, setCategory] = useState('')
   useEffect(() => { if (body) body.scrollTop = 0 }, [body, search, category])
+  useEffect(() => { setListening('') }, [skill.slug, search, category])
   const choices = galleryStyles(skill, item)
   const query = search.trim().toLowerCase()
   const styles = choices.filter(s => (!category || s.group === category) && (!query ||
@@ -246,7 +267,7 @@ export function SkillStyleGallery({
                 ? single ? '工作流预览' : choices.length + ' 种选择 · ' + (portrait ? '竖屏' : '画面') + '预览'
                 : single
                 ? '这个技能只有一套做法，没有风格之分'
-                : `${clips.length} 种风格${missing ? `（${missing} 种还没有样片）` : ''} · ${portrait ? '竖屏原速预览' : '效果预览'}（静音循环） · 点「用这个风格」会锁定技能并把风格填进输入框`}
+                : `${clips.length} 种风格${missing ? `（${missing} 种还没有样片）` : ''} · ${portrait ? '竖屏原速预览' : '效果预览'}${skill.slug === 'character-host' ? '，二维头像可点「听配音」单独试听' : '（静音循环）'} · 点「用这个风格」会锁定技能并把风格填进输入框`}
             </span>
           </div>
           <span className="win-head-tools">
@@ -284,6 +305,8 @@ export function SkillStyleGallery({
                 root={body}
                 single={single}
                 useHint={style && skill.source === 'builtin' ? selectionLine(skill.slug, style.id, scope) : undefined}
+                audio={skill.slug === 'character-host' && clip.key.startsWith('avatar-')
+                  ? { enabled: listening === clip.key, change: setListening } : undefined}
                 useLabel={task ? '使用此选项' : profile ? scope === 'film' ? '用它做成片' : '单独使用' : undefined}
                 onUse={
                   style && (!style.pending || (!profile && !task))

@@ -1,4 +1,4 @@
-# 38 个剪辑技能 · 640 条实拍与动画样片
+# 38 个剪辑技能 · 658 条实拍与动画样片
 
 [进入样片播放器](https://jjgs9527.github.io/clip-master-9527-open/showcase.html)　·　[回看 53 项通用技能](skills.md)　·　[素材、音乐和校验记录](media/SHOWCASE-SOURCES.md)
 
@@ -23,7 +23,7 @@
 
 ## 从技能进入样片
 
-点技能名先看第一条，再在播放器内切换具体样式。每组各有短片，可暂停、拖动和循环。数字表示**本次发布的样片数**。技能 21 的表情包示例为单独制作，其余 639 条按样式或总览登记。
+点技能名先看第一条，再在播放器内切换具体样式。每组各有短片，可暂停、拖动和循环。数字表示**本次发布的样片数**。点开[成片编排说明](skill-film.md)，可按阶段检查口播、素材和版式。
 
 | 序号 | 剪辑技能 | 样片数 | 观看建议 |
 |---:|---|---:|---|
@@ -35,7 +35,7 @@
 | 6 | [图文短片](https://jjgs9527.github.io/clip-master-9527-open/showcase.html#reel-style/scrapbook) | 7 | 同一组滑板照片，分别用剪贴、黑白、留白或大色块来排字。注意标题何时接过画面的主导位置。 |
 | 7 | [动态文字](https://jjgs9527.github.io/clip-master-9527-open/showcase.html#kinetic-type/block) | 8 | 词块可以旋转、推远或沿路径移动。比较字数、停留时间和镜头速度，挑一套适合朗读节奏的排法。 |
 | 8 | [回忆录与相册](https://jjgs9527.github.io/clip-master-9527-open/showcase.html#memoir/gallery3d) | 6 | 比较照片在三维空间、拍立得、胶片和时间轴里的出场顺序。适合旅行、活动回顾和相册开场。 |
-| 9 | [角色主播](https://jjgs9527.github.io/clip-master-9527-open/showcase.html#character-host/orange) | 9 | 让水果、方块人或绘本角色说同一句话。打开声音，对照角色的嘴型、表情和动作，看看谁更适合讲解。 |
+| 9 | [角色主播](https://jjgs9527.github.io/clip-master-9527-open/showcase.html#character-host/orange) | 27 | 先听概念讲解，再听电台、故事和日常对白。19 位二维头像各有自己的口型和台词，还能挑选水果、方块人和绘本角色。 |
 | 10 | [题材化包装](https://jjgs9527.github.io/clip-master-9527-open/showcase.html#genre-packaging/beauty) | 17 | 美妆、家居、美食、旅行等题材分别搭配实拍素材。把注意力放在标题、重点词和画面的相对位置上。 |
 | 11 | [地图与纪录片](https://jjgs9527.github.io/clip-master-9527-open/showcase.html#history-doc/route) | 4 | 用路线、时间轴、调查板和地球飞线组织一段旅行。对比地点、先后顺序和线索分别适合怎样讲。 |
 | 12 | [数据图解](https://jjgs9527.github.io/clip-master-9527-open/showcase.html#finance-doc/combo) | 5 | 用一组演示数据对照双轴图、动态排名、折线和大数字。地图适合看分布，柱线组合适合看两种单位。 |

@@ -1,4 +1,4 @@
-# 640 条剪辑技能样片的素材来源
+# 658 条剪辑技能样片的素材来源
 
 [按技能看样片](https://jjgs9527.github.io/clip-master-9527-open/showcase.html)　·　[样片编号与视频散列](showcase-index.csv)　·　[下载清单与原件散列](showcase-sources.csv)　·　[介绍片素材](SOURCES.md)
 
@@ -18,6 +18,7 @@
 
 ## 配音、音乐和音效
 
+- **19 位二维主播**　角色使用软件自带的序列图。各段台词为本次独立编写，使用 [Kokoro v1.1-zh](https://huggingface.co/hexgrad/Kokoro-82M-v1.1-zh) 在本地合成配音。音色编号见样片索引。口型由软件读取配音与逐字时间生成，未使用实拍底片。
 - **清亮女声**　通过剪辑高手的本地配音接口合成，使用 `VoxCPM2` 和软件内置的[参考音色](../../apps/desktop/resources/mg/voices/README.md)。角色对白与讲解使用独立音轨。说话人分离演示中插话由 [Kokoro v1.1-zh](https://huggingface.co/hexgrad/Kokoro-82M-v1.1-zh) 的音色 96 合成。所有演示对白均为示例，不代表画面中人物的真实讲话。
 - **卡点配乐**　[Funkorama](https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100474) by Kevin MacLeod (incompetech.com)，[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)。从下载的录音中选段、分析鼓点，按各段节奏变速，调整音量并淡入淡出。用于技能 3、22 至 26。
 - **五球口技**　[Producer Space · Vocal Percussion FX](https://archive.org/details/producer-space-cc0-sample-library)，[CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)。将单音裁切、调音、滤波并编排成五个声部。其余小球短片含项目合成的拨弦、打击乐、拟音与角色对白。
@@ -25,4 +26,4 @@
 
 ## 播放与核验
 
-每条网页样片为 H.264 MP4，分辨率 768 × 432 或 432 × 768，封面为 WebP。素材下载和验收时间以 UTC+8 记录。公开版的 640 条样片合计约 67 分 50 秒，逐条解码核对过 98,069 个视频帧。视频、封面和原始素材分别使用独立的散列列，`npm run stage:previews` 会校验全部 1,280 个样片文件后再复制到本地预览目录。
+网页样片为 H.264 MP4，分辨率 768 × 432、432 × 768 或 1280 × 720，封面为 WebP。素材下载和验收时间以 UTC+8 记录。公开版的 658 条样片合计约 69 分 51 秒，逐条解码核对过 101,742 个视频帧。视频、封面和原始素材分别使用独立的散列列，`npm run stage:previews` 会校验全部 1,316 个样片文件后再复制到本地预览目录。

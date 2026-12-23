@@ -4,9 +4,9 @@
 
 按任务查找技能。在内置对话里选择技能，或用 MCP 的 `load_skill` 输入下表的技能标识。`list_styles` 可查询支撑该技能的风格。风格确定后，再按工作流给出素材和时间范围。
 
-**[进入 38 个剪辑技能的 640 条可播放样片](https://jjgs9527.github.io/clip-master-9527-open/showcase.html)**　·　[按技能查具体示例](editing-skills.md)　·　[素材来源](media/SHOWCASE-SOURCES.md)
+**[进入 38 个剪辑技能的 658 条可播放样片](https://jjgs9527.github.io/clip-master-9527-open/showcase.html)**　·　[按技能查具体示例](editing-skills.md)　·　[素材来源](media/SHOWCASE-SOURCES.md)
 
-下表的预览数来自开发用注册表，含 716 组分项预览和 7 组总览，覆盖全部技能。本次单独制作了剪辑技能的 639 条注册样片，另为「表情包剪辑」增加 1 条，合计 640 条。15 项工具技能参见下表的文字说明。
+开发用注册表共有 735 个分项和 7 个总览。公开样片页收录 38 项技能的 658 条视频。成片编排和单独使用的操作顺序见[剪辑指南](skill-film.md)。
 
 ## 剪辑、语音与交付
 
@@ -40,7 +40,7 @@
 | 病毒式图文片 | `koubo-reel-style` | 7 | 复古拼贴、深红抠像、纪录黑白 |
 | 动态文字 | `koubo-kinetic-type` | 8 | 旋转词块、鱼眼词流、文字隧道 |
 | 回忆录 | `koubo-memoir` | 6 | 3D 相册、拍立得叠放、胶片回放 |
-| 角色主播 | `character-host` | 9 | 橘子、苹果、草莓 |
+| 角色主播 | `character-host` | 27 | 水果、全身角色、19 位二维头像 |
 | 文章重制版 | `article-remake` | 4 | 深度长文、口播稿、资讯稿 |
 | 题材化包装 | `genre-packaging` | 17 | 美妆、Vlog、财经 |
 | GSmotion 剪辑风格 | `koubo-gsmotion` | 3 | 光迹实验室、真话印社、未来科技 |
@@ -68,7 +68,7 @@
 | 时钟剪辑 | `koubo-clock` | 57 | 经典扫盘、45° 扫盘、60° 扫盘 |
 | 同词快切片头 | `koubo-match-cut-intro` | 9 | 经典混合、书页、屏幕 |
 | 微信聊天剪辑 | `koubo-wechat-chat` | 2 | 微信浅色、深色模式 |
-| 表情包剪辑 | `koubo-meme-edit` | 0 | [另制演示](https://jjgs9527.github.io/clip-master-9527-open/showcase.html#meme-edit/reaction) |
+| 表情包剪辑 | `koubo-meme-edit` | 1 | [反应镜头](https://jjgs9527.github.io/clip-master-9527-open/showcase.html#meme-edit/reaction) |
 | 色彩分割遮罩卡点 | `koubo-color-split-beats` | 4 | 暗调黑白、素黑白、弹出 + 发光边 |
 | 几何块遮罩卡点 | `koubo-shape-mask-beats` | 3 | 丰富（默认）、参考片原样、随机 |
 | 万物生长 | `koubo-grow-beats` | 3 | 近处先长、远处先长、碎块六层 |
