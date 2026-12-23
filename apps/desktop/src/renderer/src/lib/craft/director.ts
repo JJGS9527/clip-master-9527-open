@@ -182,7 +182,10 @@ function sourceCuts(tl: Timeline, project: Project, args: Input, recipe: Recipe)
     }
   }
   host.sort((a, b) => a.startFrame - b.startFrame)
-  const coverage = host.length ? host : native
+  // A 3D presenter can enter before the first spoken line and hold for
+  // several seconds after it. Keep those frames even if the audio has ASR.
+  const wholeScene = recipe.slug === 'glasses-ball' && !args.clipId && native.length > 0
+  const coverage = wholeScene ? native : host.length ? host : native
   // An inserted opener has its own track. Prefix it only when it actually touches the selected run.
   const leading = recipe.profile.form === 'intro' && coverage.length ? native.filter(c =>
     clipEndFrame(c) >= coverage[0].startFrame - 1 && c.startFrame < coverage[0].startFrame) : []
@@ -191,7 +194,7 @@ function sourceCuts(tl: Timeline, project: Project, args: Input, recipe: Recipe)
   const end = Math.min(to, Math.max(...coverage.map(clipEndFrame)))
   if (end - start < fps * 3) throw Error('整片至少需要 3 秒可见内容，更短的区间请单独使用该效果')
   if (to !== Infinity && to > end + 1) throw Error('结束时间超过主片段，请核对目标范围')
-  return { start, end, host: coverage, native: native.filter(c => overlaps(c, start, end)) }
+  return { start, end, host: wholeScene && host.length ? host : coverage, native: native.filter(c => overlaps(c, start, end)) }
 }
 
 

@@ -20,6 +20,7 @@ const bundle = buildSync({
     "export * from './craft/sceneContent'",
     "export * from './speechWords'",
     "export * from './kineticLayout'",
+    "export {quoteParts,hasGsTerm} from './gsDirector'",
     "export {pickTemplates,stateGeom,talkCardFrameAt} from '../../../../../../packages/preview-engine/src/talkCardLayout'",
     "export {motionGeom,motionFrameAt} from '../../../../../../packages/preview-engine/src/motionTalkLayout'",
     "export {composedLines} from '../../../../../../packages/preview-engine/src/motionLib/filmLettering'",
@@ -415,6 +416,49 @@ for (const [width, height] of [[1280, 720], [720, 1280]]) {
     }
   }
 }
+// A new top-level production is intentional for the ball series. A user
+// switching tabs mid-call must still never attribute one timeline to another.
+const newParent = json(original)
+const parent = { ...json(tl(original)), id:'ball-a', name:'课堂', clips:[clip('scene-shot','V1','detail',225)] }
+newParent.timelines.push(parent)
+newParent.activeTimelineId=parent.id
+const gain=JSON.stringify({ok:true,timelineId:parent.id})
+const ballTool='make_glasses_ball_style1'
+for (const [args, result] of [[{},'{"ok":true}'],[{},'{"ok":true,"timelineId":"tl"}'],[{dryRun:true},gain]]) {
+  assert.equal(m.recordNative(original,newParent,ballTool,args,result),newParent)
+}
+const attached=m.recordNative(original,newParent,ballTool,{},gain)
+assert.equal(tl(attached).filmSources.length,1)
+assert.equal(tl(attached).filmSources[0].clips[0].id,'scene-shot')
+assert.deepEqual(tl(original).filmSources,attached.timelines[0].filmSources)
+const nest={...newParent,activeTimelineId:'tl2'}
+const nested=m.recordNative(original,nest,ballTool,{},gain)
+assert.equal(nested.activeTimelineId,'tl2')
+assert.equal(nested.timelines.find(t=>t.id===parent.id).filmSources.length,1)
+assert.equal(m.recordNative(original,newParent,'make_book_intro',{},gain),newParent)
+const madeBall=ok(attached,{skill:'glasses-ball',style:'style1',title:'老师来了',ending:'再试一次'}).result
+assert.equal(madeBall.nativePlan.state,'placed')
+assert.equal(madeBall.shots.at(-1).endSec,7.5)
+const two=json(original)
+tl(two).clips=[clip('a','V1','voice',210),clip('b','V1','voice',510,{startFrame:210,inFrame:210,outFrame:720})]
+const matteAsk=style=>ok(two,{...cueArgs,skill:'koubo-matte-preroll',style}).result.nativePlan
+assert.equal(matteAsk('out').args.clipId,'a')
+assert.equal(matteAsk('out').args.atSec,7)
+assert.equal(matteAsk('hard').args.clipId,'b')
+assert.equal(matteAsk('window').args.shape,'roundrect')
+assert.equal(matteAsk('window').args.box.length,4)
+tl(two).clips[1].startFrame+=12
+assert.equal(matteAsk('out').state,'needsInput')
+const match=needs('koubo-matte-preroll','lock',cueArgs).nativePlan
+assert.deepEqual(match.args.switchSec,[4,12])
+assert.equal(m.hasGsTerm('friends are afraid','AI'),false)
+assert.equal(m.hasGsTerm('剪辑 AI 工具','ai'),true)
+assert.equal(m.hasGsTerm('AI剪辑风格','ai'),true)
+assert.equal(m.hasGsTerm('找一张图片','图片'),true)
+assert.deepEqual(m.quoteParts('Your product is everything. In other words…'),
+  {headline:'Your product',focus:'is everything',tail:''})
+const q=m.quoteParts('旧衣服为什么会起球？')
+assert.equal(q.headline+q.focus+q.tail,'旧衣服为什么会起球')
 const glass = opener('koubo-glass','gl-star')
 assert.equal(glass.state,'needsInput')
 assert.ok(glass.missing.some(t=>t.includes('personIds')))

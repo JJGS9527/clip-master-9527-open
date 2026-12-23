@@ -1,4 +1,4 @@
-import type { Project } from '@kb/project-schema'
+import { clipEndFrame, type Project } from '@kb/project-schema'
 import { width, type Input, type Plan, type Shot } from './director'
 import type { Recipe } from './recipe'
 import { live, overlaps } from './evidence'
@@ -298,13 +298,29 @@ export function nativePlan(project: Project, recipe: Recipe, plan: Plan, args: I
   }
   if (tool === 'matte_preroll') {
     checkHost()
-    check(plan.host.length >= 2, '请选择至少包含一个真实切口的范围')
-    return draft({ clipId: plan.host[1]?.id, atSec: plan.host[1] ? at(plan.host[1].startFrame) : startSec })
+    const pics = plan.host.filter(c => c.hasVideo && ['image', 'video'].includes(timelineAssets.get(c.assetId)?.kind ?? ''))
+    const b = pics.findIndex((c, i) => i > 0 && Math.abs(c.startFrame - clipEndFrame(pics[i - 1])) <= 1 &&
+      c.startFrame > plan.start && c.startFrame < plan.end)
+    if (b < 1) {
+      missing.push('请选择同一画面轨道上前后相接的两个镜头，范围内必须有真实切口')
+      return draft({})
+    }
+    const out = params.side === 'out'
+    const pivot = pics[out ? b - 1 : b]
+    const cut = out ? clipEndFrame(pivot) : pivot.startFrame
+    const portrait = project.width < project.height
+    const box = portrait ? [0.14, 0.08, 0.86, 0.71] : [0.29, 0.07, 0.71, 0.88]
+    if (params.subject === 'window') warnings.push('几何窗已按画幅预留头顶和字幕空间。请根据实际人物位置复核 box。')
+    return draft({ clipId: pivot.id, atSec: at(cut),
+      ...(params.subject === 'window' ? { shape: 'roundrect', box } : {}) })
   }
   if (tool === 'matte_lock_swap') {
     checkHost()
     check(clips.length >= 2, '至少提供两段同一构图下的背景')
-    return draft({ ...span, backgrounds: clips.map(c => ({ assetId: c.asset, inSec: c.inSec })) })
+    const points = cuts.map(({ shot }) => at(shot.a))
+    check(!!clipId, '锁定换景需指定一条连续的主画面，请选择 clipId')
+    return draft({ ...span, backgrounds: clips.map(c => ({ assetId: c.asset, inSec: c.inSec })),
+      switchSec: points.filter(t => t > startSec), fromStart: points[0] === startSec })
   }
   if (tool === 'make_strobe_loop') {
     if (!cuts.length) check(plan.host.length > 1, '请分别指定拍点上的两个来源')
@@ -321,7 +337,27 @@ export function nativePlan(project: Project, recipe: Recipe, plan: Plan, args: I
     warnings.push('检查配音轨是否已存在，避免同一声音播放两次。')
     return draft({ audioAssetId: sound?.assetId, startSec }, 'prepare')
   }
-  // Bespoke games and spatial models require the user's own constraints.
+  if (recipe.slug === 'glasses-ball') {
+    const style = recipe.option.id
+    if (style === 'style1' || style === 'style8') {
+      const id = plan.host[0]?.assetId
+      const voice = timelineAssets.get(id)
+      const whole = voice?.kind === 'audio' && plan.host.length === 1 && plan.host[0].inFrame === 0 &&
+        plan.host[0].outFrame === voice.durationFrames && plan.start === plan.host[0].startFrame &&
+        plan.end === clipEndFrame(plan.host[0])
+      check(whole, '请使用完整的独立配音素材，或把正文交给原生工具。不要把视频的全部声音重复贴到新时间线上。')
+      if (style === 'style8') check(endSec - startSec <= 60, '表情球口播单条不超过 60 秒，请先分段')
+      return draft({ title, ...(whole ? { audioAssetId: id } : {}), ...(style === 'style1' ? { open: false } : {}) })
+    }
+    if (style === 'style2') missing.push('提供实际成片 contestants 或实测目录 evalDir，并在看片后补充逐条点评。')
+    if (style === 'style9') missing.push('选定本期课程，在原生工具中填写 lesson 为 addition 或 ren。')
+    if (['style3', 'style4', 'style5', 'style6'].includes(style)) {
+      warnings.push('先核对预排返回的可选题目与台词时间窗，确认 variant 和本期声音后制作。')
+    }
+    if (style === 'style7') warnings.push('五球口技使用分声部原声，请核对起始小节和拍数。')
+    return draft({ title })
+  }
+  // Spatial models require the user's actual dimensions.
   missing.push(recipe.slug === 'interior-design' ? '请按户型图、建筑尺寸与动线填写场景参数。' :
     '先读本玩法配方，确定规则、角色与声音，再提供本期完整脚本。')
   return draft({}, 'prepare')

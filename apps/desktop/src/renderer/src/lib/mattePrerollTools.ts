@@ -623,6 +623,14 @@ async function prerollTool(args: Raw, deps: MattePrerollDeps): Promise<AgentTool
   if (!plans.length) return fail(skipped.join('；') || '一个目标都排不出来')
   if (skipped.length) notes.push(...skipped)
 
+  for (const p of plans) {
+    if (p.subject !== 'window') continue
+    const box = p.prompt.box
+    if (!box || box[2] <= box[0] || box[3] <= box[1]) {
+      return fail('第 ' + p.n + ' 个几何窗需要有效的 box [左,上,右,下]，坐标范围 0–1，右下角要大于左上角')
+    }
+  }
+
   const winOf = (p: TargetPlan): { from: number; to: number } => (side === 'in' ? { from: cut - p.lead, to: cut } : { from: cut, to: cut + p.lead })
   const describe = plans.map((p) => {
     const w = winOf(p)
@@ -635,7 +643,7 @@ async function prerollTool(args: Raw, deps: MattePrerollDeps): Promise<AgentTool
             ? `几何窗（${p.prompt.shape ?? 'rect'}）`
             : `物体（SAM：${p.prompt.points ? `${p.prompt.points.length} 个点` : p.prompt.box ? '框选' : '人脸'}）`,
       时间: `${r2(w.from / fps)}–${r2(w.to / fps)} 秒（${p.lead} 帧）`,
-      同步: p.sync === 'live' ? '活的（B 提前开始播）' : p.sync === 'short' ? '活的（提前量缩短）' : '时间错位',
+      同步: p.sync === 'live' ? (side === 'out' ? '活的（A 延续到切点之后）' : '活的（B 提前开始播）') : p.sync === 'short' ? '活的（提前量缩短）' : '时间错位',
       入场: p.look.enter ? str(p.look.enter.enter) || 'pop' : 'pop 硬出现',
       ...(p.look.fill ? { 剪影: p.look.fill } : {}),
       ...(p.look.stroke ? { 描边: `${p.look.stroke.width}px ${p.look.stroke.color}` } : {}),

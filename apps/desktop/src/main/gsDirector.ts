@@ -17,7 +17,9 @@ export async function directGs(raw:unknown){
   const config=(await loadApiSettings()).providers.llama
   const files=scanLlamaFiles(config.fields)
   const model=files.find(v=>/^qwen3-4b-instruct/i.test(v.id))??files.find(v=>/^qwen3-(8b|14b)/i.test(v.id))??files.find(v=>!v.mmproj)
-  if(!model)throw Error('没有可用的本机对话模型')
+  // A machine without a local model is an expected configuration. Let the
+  // renderer distinguish this from malformed output or a failed inference.
+  if(!model)return {model:'rules',shots:[] as GsDecision[]}
   const server=await ensureLlamaServer({...config.fields,ctxSize:String(Math.max(8192,Math.min(16384,Number(config.fields.ctxSize)||12288)))},model.id)
   if(!server.ok)throw Error(server.message)
   if(req.analysis){

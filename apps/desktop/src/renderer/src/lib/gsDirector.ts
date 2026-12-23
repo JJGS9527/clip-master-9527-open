@@ -19,6 +19,10 @@ export async function askDirector(lines:string[],d:Director,digest:string,progre
       progress?.('正在构思镜头 '+(i+1)+' / '+lines.length)
       const part=await window.desktop.gsDirect({lines:lines.slice(i,i+10).map(v=>v.slice(0,320)),choices,analysis:d.analysis,context:d.analysis?(lines.slice(0,2).join(' ').slice(0,100)+' '+lines.slice(Math.max(0,i-2),i+10).join(' ').slice(0,210)):lines.slice(Math.max(0,i-2),i).join(' ').slice(-320),
         brief:d.brief,create:!!d.atelier,topic:decisions[0]?.concept?.subject})
+      if(part.model==='rules'&&!part.shots.length){
+        if(program)throw Error('此风格包的编排程序需要本机对话模型。请先选择模型，或用 picks 指定镜头。')
+        return {model:'rules',decisions:[],warning:'没有可用的本机对话模型。本次使用风格包原生镜头、匹配的插画和同期原话排版，未生成专属插画。'}
+      }
       decisions.push(...part.shots)
       model=part.model
     }
@@ -26,7 +30,7 @@ export async function askDirector(lines:string[],d:Director,digest:string,progre
     recent={input,result}
     return result
   }catch(e){
-    if(d.atelier)throw Error('即时绘制没有完成，未写入时间线。请检查本机对话与绘图模型。'+String(e).slice(0,260))
+    if(program||d.atelier)throw Error('即时绘制没有完成，未写入时间线。请检查本机对话与绘图模型。'+String(e).slice(0,260))
     return {model:'rules',decisions:[],warning:'本机模型不可用，已按包内规则编排。'+String(e).slice(0,240)}
   }
 }
@@ -56,6 +60,41 @@ function plain(v:string,src:string,def:string){
     [...t.matchAll(/\d+(?:[.]\d+)?/g)].some(m=>!src.includes(m[0])))return def
   return [...t].slice(0,/\p{Script=Han}/u.test(t)?11:28).join('')
 }
+/** Match whole Latin terms ("AI" is not part of "afraid"). Chinese terms
+ * do not require a space between adjacent words. */
+export function hasGsTerm(input:string,term:string){
+  const text=input.toLowerCase(), key=term.trim().toLowerCase()
+  if(!key)return false
+  for(let i=text.indexOf(key);i>=0;i=text.indexOf(key,i+1)){
+    if(/^[a-z0-9]/.test(key)&&/[a-z0-9]/.test(text[i-1]??''))continue
+    if(/[a-z0-9]$/.test(key)&&/[a-z0-9]/.test(text[i+key.length]??''))continue
+    return true
+  }
+  return false
+}
+
+/** Keep the words of one sentence in order across the three existing text
+ * slots. Use native text colors and motion. A short sentence can omit a slot. */
+export function quoteParts(value:string) {
+  const clean=cleanGsText(value.replace(/[{}<>|]/gu,' ')).trim()
+  const sentences=clean.split(/[,，。！？!?；;\n]|(?<!\d)\.|\.(?!\d)/u).map(v=>v.trim()).filter(Boolean)
+  const first=sentences.find(v=>v.length>3)??sentences[0]??clean
+  const han=/\p{Script=Han}/u.test(first)
+  const words=han?Array.from(first):first.split(/\s+/u)
+  const parts=words.slice(0,han?21:10)
+  const join=(a:string[])=>a.join(han?'':' ').trim()
+  // For dense ASR, stop at a whole word instead of truncating in its middle.
+  const take=(n:number)=>{
+    const a=parts.splice(0,n)
+    while(a.length>1&&join(a).length>(han?10:23))parts.unshift(a.pop()!)
+    return join(a)
+  }
+  const limit=han?7:3
+  const headline=parts.length>1?take(Math.min(limit,Math.floor(parts.length/2))):''
+  const focus=take(parts.length<=limit?parts.length:Math.min(limit,Math.ceil(parts.length/2)))
+  const tail=take(limit)
+  return {headline,focus,tail}
+}
 export function arrange(pack:GsPackage,cuts:ReturnType<typeof groupDirector>,ratio:number,hostRatio:number,
     mode:'auto'|'animation',direction?:Direction){
   const d=pack.rules.director!,lib=d.catalog
@@ -65,13 +104,21 @@ export function arrange(pack:GsPackage,cuts:ReturnType<typeof groupDirector>,rat
   let hosts=0,last='',prior=-1,absent=0
   return cuts.map((cut,i)=>{
     const pick=direction?.decisions[i],input=cut.text.toLowerCase()
-    const matches=lib.map((a,index)=>({index,weight:a.terms.reduce((v,t)=>v+(input.includes(t.toLowerCase())?t.length:0),0)}))
+    const matches=lib.map((a,index)=>({index,weight:a.terms.reduce((v,t)=>v+(hasGsTerm(input,t)?t.length:0),0)}))
       .filter(p=>p.weight>0).sort((a,b)=>b.weight-a.weight)
+    const offline = !pick && direction?.model === 'rules'
+    const copy = offline && !matches.length ? quoteParts(cut.text) : undefined
+    const quote = copy?.focus ?? ''
     const primary=lib[pick?.art??-1]?pick!.art:matches[0]?.index??(i*7)%lib.length
     const second=lib[pick?.next??-1]&&pick!.next!==primary?pick!.next:
       matches.find(p=>p.index!==primary)?.index??((primary+1+i%(lib.length-1))%lib.length)
-    const phrases=cut.text.split(/[\s，。！？!?]+/).filter(Boolean)
-    const short=(v:string)=>[...v].slice(0,/\p{Script=Han}/u.test(v)?8:22).join('')
+    const phrases=cut.text.split(offline ? /[,，。！？!?;；\n]|\.(?:\s|$)/u : /[\s，。！？!?]+/u).map(v=>v.trim()).filter(Boolean)
+    const short=(v:string)=>{
+      if(offline && /^[a-z0-9]/i.test(v) && v.length>22) {
+        return v.slice(0,23).replace(/\s+\S*$/u,'').trim().slice(0,22)
+      }
+      return [...v].slice(0,/\p{Script=Han}/u.test(v)?8:22).join('')
+    }
     const concept=pick?.concept
     const complete=phrases.filter(p=>p.length>=3&&p.length<=12).sort((a,b)=>Math.abs(a.length-6)-Math.abs(b.length-6))
     const title=plain(pick?.headline||'',cut.text,concept?complete[0]||concept.subject:short(phrases[0]||cut.text))
@@ -85,7 +132,8 @@ export function arrange(pack:GsPackage,cuts:ReturnType<typeof groupDirector>,rat
     let action=pick?.action??actions[i%actions.length]
     if(action===last||prior===primary&&action==='solo')action=actions.find((a,k)=>a!==last&&k>=i%4)??'swap'
     const split=!!(d.atelier&&concept&&!solo&&layout==='tall'&&(!face||kind==='inset'))
-    const temp=(split&&find('inset'))||(face&&find(kind))||find(action)||find('solo')!
+    const single = offline && matches.length < 2
+    const temp=(split&&find('inset'))||(face&&find(kind))||(single&&find('solo'))||find(action)||find('solo')!
     const isHost=temp.kind==='host'||temp.kind==='inset'
     hosts=isHost&&!split?hosts+1:0;absent=isHost&&!split?0:absent+1;prior=primary;last=temp.kind
     const rule=pack.rules.rules.find(r=>r.scene===temp.scene)!
@@ -93,9 +141,19 @@ export function arrange(pack:GsPackage,cuts:ReturnType<typeof groupDirector>,rat
     const fit=Math.min(1.12,ratio/temp.base)
     const scale=ratio>=1.22?fit:Math.min(1,fit)
     const attrs={primary:lib[primary],secondary:lib[second]}
+    const lead=stage.objects.find(o=>o.id==='lead')?.draw.find(a=>a.op==='text')
+    const textFill=lead?.op==='text'&&lead.fill==='$ink'?'$ink':'$accent'
     const objects:GsStage['objects']=[]
     for(const o of stage.objects){
-      const icon=o.id==='primary'||o.id==='secondary'?attrs[o.id]:undefined
+      // Keep native typography, movement and rendering. Use a word on the
+      // existing animated plane only when there is no matching illustration.
+      if (o.id === 'secondary' && single) continue
+      if (copy && ((!copy.tail && ['meaning','tag'].includes(o.id)) || (!copy.headline && o.id==='lead'))) continue
+      const icon = !quote && (o.id==='primary'||o.id==='secondary') ? attrs[o.id] : undefined
+      if (o.id === 'primary' && quote) {
+        o.name='原话重点'
+        o.draw=[{op:'text',text:quote,x:0,y:0,size:68,maxWidth:284,fill:textFill,weight:900,font:'sans'}]
+      }
       if(icon){
         o.draw=structuredClone(icon.draw)
         o.name=icon.name
@@ -130,7 +188,7 @@ export function arrange(pack:GsPackage,cuts:ReturnType<typeof groupDirector>,rat
         focus:title,art:concept.subject,secondary:created.secondary,action:isHost?temp.kind:concept.staging,
         invention:created.report},stage}
     }
-    return {shot:{...cut,rule:rule.id,scene:temp.scene,label:detail,focus:title,art:lib[primary].name,
-      secondary:lib[second].name,action:temp.kind},stage}
+    return {shot:{...cut,rule:rule.id,scene:temp.scene,label:copy?.tail ?? detail,focus:copy?.headline ?? title,art:quote || lib[primary].name,
+      secondary:single?'':lib[second].name,action:temp.kind},stage}
   })
 }

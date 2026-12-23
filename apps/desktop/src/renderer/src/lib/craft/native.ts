@@ -55,13 +55,20 @@ function accepts(r: Recipe, args: Dict, result: Dict) {
 /** Track the actual renderer result, not a tool name in chat. Only metadata is persisted.
  * No render is launched here and no native scene is silently regenerated on retry. */
 export function recordNative(before: Project, after: Project, tool: string, args: Dict, raw: string): Project {
-  if (before.activeTimelineId !== after.activeTimelineId) return after
   if (!/^(?:make_|apply_visual_edit$|write_mg_scene$|render_mg_scene$|matte_|gsmotion_apply$)/.test(tool)) return after
   const result = json(raw)
   if (!result || result.ok !== true || (Array.isArray(result.运行时报错) && result.运行时报错.length) ||
     (result.渲染 as Dict | undefined)?.ok === false || result.dryRun || result.后台任务 || result.落点被避让 || args.dryRun === true || args.dryRun === 'true' ||
     ['remove', 'templates', 'arrangements', 'sentences', 'plan', 'list', 'preview'].includes(String(args.mode))) return after
-  const tl = getTimeline(after)
+  // These tools deliberately make a new parent timeline (and may then open
+  // the nested 3D scene). Only accept the exact, newly created parent ID.
+  // A manual tab switch or a stale result can never claim an existing cut.
+  const created = /^make_glasses_ball_style[1-9]$/.test(tool) && typeof result.timelineId === 'string'
+  const parent = created ? after.timelines.find(t => t.id === result.timelineId) : undefined
+  if (created && (!parent || before.timelines.some(t => t.id === parent.id) ||
+    !after.timelines.some(t => t.id === before.activeTimelineId))) return after
+  if (!parent && before.activeTimelineId !== after.activeTimelineId) return after
+  const tl = parent ?? getTimeline(after)
   const sceneId = String(result.sceneId ?? args.sceneId ?? '')
   const key = tl.id + '/' + sceneId
   const version = result.版本 ?? result.version
