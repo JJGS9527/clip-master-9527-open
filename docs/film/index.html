@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#090a0c">
+<meta name="description" content="剪辑高手9527 开源宣传片。让 Codex 通过原生 MCP 移动六帧，再从多轨剪辑、逐字字幕、配音走到动效与导出。">
+<title>下一帧 交给你 · 剪辑高手 9527</title>
+<link rel="icon" href="icon.png">
+<style>
+:root{color-scheme:dark;--ink:#f4f5f7;--dim:#aaaeb8;--line:#27292f;--tone:#ff954b}
+*{box-sizing:border-box}
+body{margin:0;background:#090a0c;color:var(--ink);font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}
+a{color:inherit;text-decoration:none}button{font:inherit;border:0;background:transparent;cursor:pointer;color:inherit}
+button,a{touch-action:manipulation}button:focus-visible,a:focus-visible,summary:focus-visible{outline:2px solid var(--tone);outline-offset:3px}a:hover{color:var(--tone)}
+.wrap{width:min(94%,1536px);margin:0 auto}
+header,header a,.wordmark,nav,.switch,.headline,.bar,.links,.titlebar,footer{display:flex;align-items:center}
+header,.headline,.bar,.titlebar,footer{justify-content:space-between}
+header{min-height:76px;border-bottom:1px solid var(--line);gap:12px}
+.wordmark{font-weight:740;gap:10px;font-size:19px;letter-spacing:-.6px;white-space:nowrap}
+.wordmark img{width:42px;height:42px}
+.wordmark b{color:var(--tone)}
+nav{font-size:14px;gap:30px;color:#dadae1}
+nav .get{color:#0a0b0d;background:#f5f5f7;font-weight:635;padding:10px 18px;border-radius:28px}
+nav .get:hover{background:#ffab71}
+.headline{margin:clamp(22px,3.4vw,52px) 0 25px;gap:20px}
+.titlemark{color:var(--dim);font-size:13px;font-weight:630;letter-spacing:1.3px}
+h1{font-size:clamp(34px,3.45vw,59px);letter-spacing:-.057em;line-height:1.24;margin:8px 0 0;font-weight:750}
+h1 em{font-style:normal;color:var(--tone)}
+.switch{background:#1c1d21;padding:4px;border-radius:30px;gap:4px}
+.switch button{color:#c8cad2;font-weight:550;padding:10px 19px;display:flex;gap:9px;align-items:baseline;border-radius:25px;font-size:14px;white-space:nowrap}
+.switch button span,.time{font-variant-numeric:tabular-nums;font-family:ui-monospace,Consolas,monospace;opacity:.8;font-size:.88em}
+.switch button[aria-pressed=true]{color:#0c0d11;background:#f7f7f8}
+.stage{display:grid;grid-template-columns:minmax(0,1fr) clamp(284px,24vw,348px);gap:30px}
+.frame{overflow:hidden;aspect-ratio:16/9;background:#000;border-radius:16px;position:relative;isolation:isolate;box-shadow:0 0 0 1px #ffffff12}
+video{display:block;width:100%;height:100%;background:black;object-fit:contain}
+#play{position:absolute;inset:0;display:grid;place-items:center;width:100%;height:100%;padding:0}
+#play[hidden]{display:none}
+#play i{display:grid;place-items:center;width:clamp(56px,5.6vw,88px);aspect-ratio:1;border-radius:100%;background:#ffffffeb;color:#0a0a0b;box-shadow:0 5px 40px #0006;transition:transform .22s}
+#play:hover i{transform:scale(1.06)}
+#play svg{height:35%;margin-left:6px}
+.bar{margin:18px 1px 0;gap:18px;flex-wrap:wrap}
+#now{font-size:17px;font-weight:640}
+.links{font-size:13px;color:var(--dim);gap:21px}
+.summary{font-size:15px;line-height:1.85;color:#bcc0c9;margin:14px 0 0;max-width:58em}
+.aside{position:relative}
+.playlist{position:absolute;inset:0;display:flex;flex-direction:column}
+.titlebar{padding:2px 0 15px;border-bottom:1px solid var(--line)}
+.titlebar h2{font-size:18px;letter-spacing:-.03em;margin:0}
+.titlebar output{color:var(--dim);font-size:13px}
+#list{list-style:none;margin:8px 0 0;padding:0;overflow-y:auto;scrollbar-width:thin;scrollbar-color:#37393f #0c0d0e}
+#list button{display:flex;align-items:baseline;width:100%;gap:16px;text-align:left;font-size:14px;padding:14px 9px 14px 6px;line-height:1.45;color:#c8cad1;border-radius:8px}
+#list .time{width:46px;flex-shrink:0;color:#989da7}
+#list button:hover{background:#ffffff0d;color:#fff}
+#list button[aria-current=true]{color:var(--tone);font-weight:630}
+#list button[aria-current=true] .time{color:inherit;opacity:1}
+details{margin-top:32px;border-block:1px solid var(--line)}
+summary{cursor:pointer;padding:19px 2px;color:#d3d4da;font-size:15px;font-weight:530}
+#copy{max-width:66em;color:#c0c3ca;padding:0 16px 19px;font-size:16px;line-height:1.95}
+#copy p{margin:9px 0}
+footer{gap:14px;flex-wrap:wrap;font-size:13px;color:var(--dim);padding:20px 0 42px}
+#notice{display:none;margin:10px 0;color:#ffb581}
+@media(max-width:930px){
+.stage{display:block}.playlist{position:relative}.aside{margin-top:24px}
+#list{display:grid;grid-template-columns:1fr 1fr;overflow:visible;column-gap:15px}#list button{gap:5px}
+.headline{margin-bottom:20px}.summary{font-size:14px}.bar{gap:10px}.wordmark{font-size:16px}.wordmark img{width:36px;height:36px}
+}
+@media(max-width:620px){
+.wrap{width:92%}header{min-height:65px}.wordmark{gap:6px;font-size:15px}.wordmark img{width:32px;height:32px}
+nav{gap:13px;font-size:12px}nav .get{padding:8px 12px}.headline{display:block;margin:20px 0 14px}
+h1{margin:6px 0 13px}.titlemark{font-size:11px}.switch{width:max-content}.switch button{font-size:13px;padding:8px 17px}
+#list{display:block}#list button{padding-block:13px}.frame{border-radius:10px}.bar{display:block}.links{margin-top:13px}
+#now{font-size:16px}.summary{font-size:14px}footer{font-size:12px}#copy{padding:0 0 16px}details{margin-top:15px}
+}
+@media(max-width:370px){nav .get{padding:8px}.wordmark{font-size:13px}nav{gap:8px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+<a class="wordmark" href="https://github.com/JJGS9527/clip-master-9527-open"><img src="icon.png" alt=""><span>剪辑高手 <b>9527</b></span></a>
+<nav aria-label="项目"><a href="https://github.com/JJGS9527/clip-master-9527-open">GitHub ↗</a><a class="get" href="https://github.com/JJGS9527/clip-master-9527-open/releases/tag/v0.1.3">下载便携版</a></nav>
+</header>
+<main>
+<div class="headline">
+<div><div class="titlemark">剪辑高手 9527 · 开源宣传片</div><h1>下一帧 <em>交给你</em></h1></div>
+<div class="switch" role="group" aria-label="选择影片"><button aria-pressed="true" data-which="0">正片 <span>02:20</span></button><button aria-pressed="false" data-which="1">预告 <span>00:30</span></button></div>
+</div>
+<div class="stage">
+<section>
+<div class="frame">
+<video id="film" controls preload="metadata" playsinline poster="cover.webp" aria-label="剪辑高手开源宣传片，含中文配音和字幕" src="full.mp4">请使用支持 H.264 的播放器。</video>
+<button id="play" aria-label="播放影片"><i><svg viewBox="0 0 36 40" aria-hidden="true"><path fill="currentColor" d="M3 4Q3 -1 8 2L33 17Q38 20 33 23L8 38Q3 41 3 36Z"/></svg></i></button>
+</div>
+<div id="notice" role="alert">当前播放器无法打开影片，请使用下方「下载视频」在本地播放。</div>
+<div class="bar"><span id="now" aria-live="polite"></span><div class="links"><a id="download" href="full.mp4" download>下载视频 ↓</a><a id="sub" href="full.srt" download>中文字幕 ↓</a><a href="credits.html">素材来源 ↗</a></div></div>
+<p class="summary" id="intro"></p>
+</section>
+<aside class="aside" aria-label="章节">
+<div class="playlist"><div class="titlebar"><h2>影片章节</h2><output id="count"></output></div><ol id="list"></ol></div>
+</aside>
+</div>
+<details><summary>阅读配音全文</summary><div id="copy"></div></details>
+</main>
+<footer><span>剪辑高手 9527 · v0.1.3　 Windows x64　 GPL-3.0-only</span><a href="https://jjgs9527.github.io/clip-master-9527-open/showcase.html">浏览 640 条剪辑样片 ↗</a></footer>
+</div>
+<script>
+const cuts=[{"src": "full.mp4", "srt": "full.srt", "chapters": [[0.0, "我开源了我的剪辑软件"], [5.0, "一块滑板的六帧之差"], [17.0, "原生 MCP 与 Codex"], [25.5, "多轨与关键帧"], [39.5, "转写、停顿与逐字字幕"], [52.5, "清亮女声与钢琴卷帘"], [64.0, "一段素材的八种剪法"], [72.5, "卡点、图解与室内漫游"], [82.5, "53 项技能与 640 条样片"], [93.5, "美颜、彩妆、变脸与实时口型"], [102.5, "AI 画布、手绘与 3D 合成"], [115.5, "调色、混音、视频与工程"], [121.5, "从画面到源码"], [127.0, "GitHub 与便携版"]], "intro": "把「起飞」提前六帧，视频别动。看 Codex 调用原生 MCP，再看多轨剪辑、逐字转写、配音与 3D 合成。", "lines": ["我开源了我的剪辑软件。剪辑高手，九五二七。", "看这块滑板。你会在哪一帧，打出起飞这两个字？", "我想让它，早一点。", "把起飞提前六帧，视频别动。", "六帧。只差零点二秒。", "刚才，是我让 Codex 通过原生的 MCP 服务，直接改了时间线。", "它剪过的每一个片段，你都能接着剪。", "这一拍，我想切到海上。", "海浪，配乐，旁白。各有一条轨道。", "拉一条曲线，让镜头慢慢推近。浪花落下的时候，切。", "剪一段访谈，试试从文字下手。找到说了两遍的那句话，听一听，留下更好的那一遍。", "停顿留多长，由你决定。字幕，跟着每个字走。", "写下几行字，就能生成配音。你现在听到的，就是软件里的清亮女声。", "还缺点儿音乐？试着写下这几个音。", "同一段试色，怎么剪？放大细节，让它和人像同框。或者，让字，躲到人身后。", "滑板落地，正好踩在鼓点上。", "让一座小岛，变成动态图解。", "再跟着镜头，走进未来的家。", "三十八个剪辑技能，六百四十条样片。先看效果，再选剪法。", "十五个工具技能，从整理素材，到生成字幕，都能搭把手。", "人像，轻轻修一下。换个妆。或者，放开玩。", "还可以让画面里的人，跟着配音开口。", "在 AI 画布上，连起参考图和提示词，先把下一个镜头想清楚。", "打开实验功能。画一艘小船，让它动起来。再把镜头，推进三维空间。", "调好颜色，听一遍混音。导出成片，留下能继续改的工程。", "现在，从这一帧，到剪出这一帧的代码，你都可以改。", "我把源代码和便携版，都放在了 GitHub。下载，解压，打开就能剪。", "开源版免费，无需注册，无需卡密。", "下一帧，交给你。"]}, {"src": "trailer.mp4", "srt": "trailer.srt", "chapters": [[0, "我开源了我的剪辑软件"], [5, "提前六帧"], [9.5, "原生 MCP 与 Codex"], [14.5, "38 个剪辑技能"], [20, "源码与便携版"]], "intro": "30 秒看一次文字指令剪辑，再看同一段试色的不同剪法。开源版免费，无需注册，无需卡密。大型模型和外部服务可按需配置。", "lines": ["我开源了我的剪辑软件。剪辑高手，九五二七。", "把起飞提前六帧，视频别动。", "刚才，是我让 Codex 通过原生的 MCP 服务，直接改了时间线。", "三十八个剪辑技能，六百四十条样片。先看效果，再选剪法。", "我把源代码和便携版，都放在了 GitHub。", "开源版免费，无需注册，无需卡密。", "下一帧，交给你。"]}];
+const q=s=>document.querySelector(s);
+const media=q('#film'),play=q('#play'),list=q('#list'),notice=q('#notice');
+let which=0,active=-1,chapters=[];
+function begin(){play.hidden=true;media.controls=true;const a=media.play();if(a)a.catch(e=>{if(e.name==='AbortError')return;play.hidden=false;notice.style.display='block'})}
+function follow(){
+ const at=media.currentTime||0;
+ let ci=0;
+ for(let k=0;k<chapters.length;k++)if(at+.012>=chapters[k][0])ci=k;
+ if(active===ci)return;
+ active=ci;
+ const menu=list.querySelectorAll('button');
+ menu.forEach((b,i)=>b.setAttribute('aria-current',i===ci?'true':'false'));
+ q('#now').textContent=chapters[ci][1];q('#count').textContent=(ci+1)+' / '+menu.length;
+ if(window.innerWidth>930){
+  const it=menu[ci];const r=it.getBoundingClientRect(),a=list.getBoundingClientRect();
+  if(r.bottom>a.bottom-4||r.top<a.top)list.scrollTop+=r.top-a.top-list.clientHeight*.28;
+ }
+}
+function choose(id,run=false){
+ const movie=cuts[id];const switchMedia=which!==id;
+ which=id;active=-1;chapters=movie.chapters;notice.style.display='none';
+ document.querySelectorAll('[data-which]').forEach(b=>b.setAttribute('aria-pressed',Number(b.dataset.which)===id?'true':'false'));
+ if(switchMedia){media.pause();media.src=movie.src;media.load()}
+ media.controls=false;play.hidden=false;
+ q('#download').href=movie.src;q('#sub').href=movie.srt;q('#intro').textContent=movie.intro;
+ q('#copy').replaceChildren(...movie.lines.map(t=>{let p=document.createElement('p');p.textContent=t;return p}));
+ list.replaceChildren(...chapters.map(([t,title])=>{
+  let li=document.createElement('li'),b=document.createElement('button'),tm=document.createElement('span'),tag=document.createElement('span');
+  tm.className='time';tm.textContent=String(Math.floor(t/60)).padStart(2,'0')+':'+String(Math.floor(t%60)).padStart(2,'0');
+  tag.textContent=title;b.append(tm,tag);li.append(b);
+  b.onclick=()=>{media.currentTime=t;begin();follow();if(innerWidth<931)media.scrollIntoView({block:'center'})};
+  return li;
+ }));
+ list.scrollTop=0;follow();if(run)begin();
+}
+q('#play').onclick=begin;
+document.querySelectorAll('[data-which]').forEach(b=>b.onclick=()=>{let i=Number(b.dataset.which);if(i!==which)choose(i,true);else if(media.paused)begin()});
+media.addEventListener('timeupdate',follow);media.addEventListener('seeking',follow);
+media.addEventListener('play',()=>{play.hidden=true;notice.style.display='none';media.controls=true});
+media.addEventListener('error',()=>{notice.style.display='block'});
+media.addEventListener('ended',()=>{play.hidden=false;media.controls=false});
+window.addEventListener('hashchange',()=>{const n=location.hash==='#trailer'?1:0;if(n!==which)choose(n)});
+choose(location.hash==='#trailer'?1:0);
+</script>
+</body>
+</html>

@@ -3,7 +3,8 @@
 const byId = id => document.getElementById(id)
 const film = byId('film')
 const chapters = [...document.querySelectorAll('#chapters button')]
-const currentTime = Number(new URLSearchParams(location.search).get('t'))
+const chapterParam = new URLSearchParams(location.search).get('t')
+const currentTime = Number(chapterParam)
 const reportError = () => { byId('videoError').hidden = false }
 
 // Only scroll the chapter strip on narrow screens. Leave the page and video in place.
@@ -49,6 +50,10 @@ film.addEventListener('error', reportError)
 film.querySelector('source').addEventListener('error', reportError)
 film.addEventListener('timeupdate', highlight)
 film.addEventListener('seeked', highlight)
+// A shared tour link should still open on the tutorial below the new film.
+if (chapterParam && !location.hash && chapters.some(el => Number(el.dataset.t) === currentTime)) {
+  byId('tour').scrollIntoView({block: 'start'})
+}
 if (currentTime > 0) {
   if (film.readyState >= 1) jump(currentTime, false)
   else film.addEventListener('loadedmetadata', () => jump(currentTime, false), { once: true })

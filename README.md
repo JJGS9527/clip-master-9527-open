@@ -6,8 +6,12 @@
 
 <p align="center">
   <a href="https://github.com/JJGS9527/clip-master-9527-open/releases/download/v0.1.3/ClipMaster9527Open-0.1.3-Windows-x64.zip"><picture><source media="(max-width: 640px)" srcset="docs/media/readme/download-small.webp"><img src="docs/media/readme/download.webp" width="32%" alt="下载 Windows x64 便携版，约 973 MiB"></picture></a>
-  <a href="https://jjgs9527.github.io/clip-master-9527-open/#tour"><picture><source media="(max-width: 640px)" srcset="docs/media/readme/film-small.webp"><img src="docs/media/readme/film.webp" width="32%" alt="播放《从第一剪到成片》，10 分 27 秒，15 章"></picture></a>
+  <a href="https://jjgs9527.github.io/clip-master-9527-open/film/"><picture><source media="(max-width: 640px)" srcset="docs/media/readme/film-small.webp"><img src="docs/media/readme/film.webp" width="32%" alt="播放开源宣传片《下一帧交给你》，2 分 20 秒，1080p"></picture></a>
   <a href="https://jjgs9527.github.io/clip-master-9527-open/showcase.html"><picture><source media="(max-width: 640px)" srcset="docs/media/readme/clips-small.webp"><img src="docs/media/readme/clips.webp" width="32%" alt="浏览 38 个剪辑技能的 640 条样片"></picture></a>
+</p>
+
+<p align="center">
+  <a href="https://jjgs9527.github.io/clip-master-9527-open/film/"><b>《下一帧交给你》正片 02:20</b></a> · <a href="https://jjgs9527.github.io/clip-master-9527-open/film/#trailer">预告 00:30</a> · <a href="https://jjgs9527.github.io/clip-master-9527-open/#tour">操作演示 10:27</a>
 </p>
 
 <p align="center">
@@ -22,8 +26,18 @@
   <a href="#workbench">功能手册</a>　<a href="#editions">版本对比</a>　<a href="#support">支持与关注</a>　<a href="#start">源码</a>
 </p>
 
+<a id="film"></a>
+
+## 下一帧 交给你
+
+[![观看开源宣传片《下一帧交给你》，2 分 20 秒，含中文配音和字幕](docs/film/cover.webp)](https://jjgs9527.github.io/clip-master-9527-open/film/)
+
+滑板刚刚离地，「起飞」两个字应该什么时候出现？看 Codex 通过原生 MCP 把字幕提前六帧，画面保持原样。再用同一段试色对比八种剪法，听听剪辑高手的「清亮女声」如何给这支片子配音。
+
+[**观看正片**](https://jjgs9527.github.io/clip-master-9527-open/film/)　·　[30 秒预告](https://jjgs9527.github.io/clip-master-9527-open/film/#trailer)　·　[MP4 下载](https://jjgs9527.github.io/clip-master-9527-open/film/full.mp4)　·　[中文字幕](docs/film/full.srt)　·　[素材与配音来源](docs/film/credits.md)
+
 <details>
-<summary><b>16 秒动图预览与 15 章视频目录</b></summary>
+<summary><b>操作演示《从第一剪到成片》 · 10 分 27 秒 · 展开查看 15 章目录和 16 秒动图</b></summary>
 
 [![《从第一剪到成片》无声预览，含分屏、滑板卡点、人像和三维动画。点击播放有声版。](docs/media/preview.gif)](https://jjgs9527.github.io/clip-master-9527-open/#tour)
 

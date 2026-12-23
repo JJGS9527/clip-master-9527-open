@@ -1,8 +1,10 @@
 # 《从第一剪到成片》素材与制作记录
 
-[播放 15 章介绍片](https://jjgs9527.github.io/clip-master-9527-open/)　·　[下载 1080p](https://github.com/JJGS9527/clip-master-9527-open/releases/download/v0.1.3/ClipMaster9527Open-0.1.3-Tour-1080p.mp4)　·　[中文字幕](tour.zh-CN.srt)　·　[逐镜头清单](tour-shots.csv)　·　[回到仓库](../../README.md)
+[播放 15 章操作演示](https://jjgs9527.github.io/clip-master-9527-open/#tour)　·　[下载 1080p](https://github.com/JJGS9527/clip-master-9527-open/releases/download/v0.1.3/ClipMaster9527Open-0.1.3-Tour-1080p.mp4)　·　[中文字幕](tour.zh-CN.srt)　·　[逐镜头清单](tour-shots.csv)　·　[回到仓库](../../README.md)
 
 剪辑高手9527 开源版介绍片，第二版。2026 年 12 月 22 日至 23 日制作，时间按 UTC+8 记录。两版输出共用一条 24 fps 时间线，片长 10:26.875，15,045 帧，206 条字幕。下载版 1920 × 1080，网页版 1280 × 720，均为 H.264 和 48 kHz AAC 立体声，内嵌 15 个章节。视频已带画面字幕，另备 [SRT](tour.zh-CN.srt) 和 [WebVTT](tour.zh-CN.vtt)。个别片头、卡点示例有快切和闪光。
+
+如需核对 2 分 20 秒宣传片或 30 秒预告，请看[《下一帧交给你》素材与配音来源](../film/credits.md)。
 
 ## 如何从画面查到原片
 
