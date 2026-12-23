@@ -158,7 +158,7 @@ Codex 的 HTTP 和 STDIO 连接均已实测，滑板示例走 HTTP。豆包电�
 
 <a href="https://raw.githubusercontent.com/JJGS9527/clip-master-9527-open/main/examples/line.wav"><picture><source media="(max-width: 640px)" srcset="docs/media/readme/voice-small.webp"><img src="docs/media/readme/voice.webp" width="100%" alt="同一句旁白的 Kokoro 样例波形与 Whisper 字词时间。落下在 2.23 秒结束，星星从 2.62 秒开始。点击打开图中音频。"></picture></a>
 
-[试听清亮女声](https://jjgs9527.github.io/clip-master-9527-open/media/clear-female.wav)　·　[Kokoro 旁白](https://raw.githubusercontent.com/JJGS9527/clip-master-9527-open/main/examples/line.wav)　·　[字词时间](docs/media/words.json)
+[试听清亮女声](https://jjgs9527.github.io/clip-master-9527-open/media/clear-female.wav)　·　[Kokoro 旁白](https://raw.githubusercontent.com/JJGS9527/clip-master-9527-open/main/examples/line.wav)　·　[字词时间](docs/media/words.json)　·　[配套音效与音乐](#audio-resources)
 
 试着在旁白说到第一个「星」字时切到夜空。图中这句旁白由 Kokoro 合成，用 Whisper 转写后，「落下」在 **2.23 秒**结束，「星星」在 **2.62 秒**开始。中间的 **0.39 秒** 可以留给浪声。介绍片的女声由剪辑台里的 VoxCPM2 合成。
 
@@ -250,6 +250,12 @@ v0.1.3 中有 17 项实验功能定义，设置里可见 16 项。便携版使�
 <a id="support"></a>
 
 ## 支持与关注
+
+<a id="audio-resources"></a>
+
+> **抖音粉丝群配套素材**　[无版权音效与音乐（飞书表格）](https://my.feishu.cn/sheets/K5zrsnqLLhrR3NtBpKtcCL0zn9f?from=from_copylink&sheet=0NARaZ)
+>
+> 使用前请核对所选素材的授权范围和署名要求。
 
 在哔哩哔哩和抖音看**视频与教程**。点击卡片可放大原图，用对应应用扫码。
 
