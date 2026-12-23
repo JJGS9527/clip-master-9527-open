@@ -19,6 +19,7 @@ const bundle = buildSync({
     "export * from './craft/compose'",
     "export * from './craft/sceneContent'",
     "export * from './speechWords'",
+    "export * from './kineticLayout'",
     "export {pickTemplates,stateGeom,talkCardFrameAt} from '../../../../../../packages/preview-engine/src/talkCardLayout'",
     "export {motionGeom,motionFrameAt} from '../../../../../../packages/preview-engine/src/motionTalkLayout'",
     "export {composedLines} from '../../../../../../packages/preview-engine/src/motionLib/filmLettering'",
@@ -368,6 +369,52 @@ assert.equal(visual.args.items[0].startSec,12)
 assert.ok(visual.warnings.some(w=>w.includes('短镜头')))
 const tooShort=opener('koubo-visual-edit','pip',{materials:[{assetId:'detail',atSec:4,lengthSec:1}]})
 assert.equal(tooShort.state,'needsInput')
+const reel = opener('koubo-reel-style','scrapbook')
+const reelImages = reel.args.shots.flatMap(s=>s.items).filter(i=>i.kind==='sticker')
+assert.deepEqual(reelImages.map(x=>reel.args.assets[x.asset]), ['detail','closeup'])
+assert.equal(m.joinSpeech(['Don',"'t",'ask']),"Don't ask")
+const rapid=[
+  {text:"Don't",at:0,end:0.04,phrase:0,emph:1},
+  {text:'ask',at:0.04,end:0.35,phrase:0,emph:2},
+  {text:'again',at:0.35,end:0.72,phrase:0,emph:0}
+]
+const grouped=m.groupFastWords(rapid,0.16)
+assert.equal(grouped[0].text,"Don't ask")
+assert.equal(grouped[0].at,rapid[0].at)
+assert.equal(grouped[0].emph,2)
+assert.equal(grouped.at(-1).end,rapid.at(-1).end)
+const other=m.groupFastWords([rapid[0],{...rapid[1],phrase:1}],0.16)
+assert.equal(other.length,2)
+const checking={plan:s=>s,layoutReport:s=>s.units.length>1?[{word:0,block:true}]:[]}
+assert.equal(m.fitKineticLayout(checking,{},rapid,720,1280,false).units.length,3)
+assert.equal(m.fitKineticLayout(checking,{},rapid,720,1280,true).blocks.length,0)
+assert.equal(m.fitKineticLayout(checking,{},other,720,1280,true).blocks.length,1)
+assert.equal(rapid[0].end,0.04)
+// Exercise the renderer itself, including the z-camera and the actual word boxes.
+// The same inputs must keep their order and framing after saving the fitted words.
+const kineticWindow = {}
+const engineCode = readFileSync(resolve(desktop, 'resources/mg/kit/kinetic.js'), 'utf8')
+new Function('window', 'document', 'Image', 'MG', engineCode)(kineticWindow, undefined, undefined, undefined)
+const kinetic = kineticWindow.MGKinetic
+const fastTalk = [
+  ['Your product', 0.067], ['is everything', 0.4], ['You need', 1.133],
+  ['to make', 1.367], ['something', 1.667], ["that's", 2.133], ['going', 2.5],
+  ['to sell', 2.833], ['in your', 3.233], ['niche', 3.533]
+].map(([text, at], i, a) => ({ text, at, end: a[i + 1]?.[1] ?? 4.033, emph: i === 1 ? 2 : 1, phrase: 0 }))
+for (const [width, height] of [[1280, 720], [720, 1280]]) {
+  for (const style of ['fisheye', 'tunnel']) {
+    const spec = { style, width, height, seed: 34496 }
+    const fitted = m.fitKineticLayout(kinetic, spec, fastTalk, width, height, true)
+    assert.deepEqual(fitted.blocks, [], style + ' landed with an overlap or crop')
+    assert.equal(m.joinSpeech(fitted.units.map(w => w.text)), m.joinSpeech(fastTalk.map(w => w.text)))
+    const saved = kinetic.plan({ ...spec, units: JSON.parse(JSON.stringify(fitted.units)) })
+    assert.deepEqual(kinetic.layoutReport(saved).filter(x => x.block), [])
+    if (style === 'tunnel') {
+      assert.deepEqual(saved.keys.map(k => k.word), saved.words.map(w => w.i))
+      assert.ok(saved.keys.every((k, i, a) => !a[i + 1] || k.at + k.dur <= a[i + 1].at))
+    }
+  }
+}
 const glass = opener('koubo-glass','gl-star')
 assert.equal(glass.state,'needsInput')
 assert.ok(glass.missing.some(t=>t.includes('personIds')))

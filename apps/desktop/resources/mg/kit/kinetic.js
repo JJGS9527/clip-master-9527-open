@@ -892,9 +892,11 @@
           // 词团里每个词歪 ±8°（长词歪得少：斜过去多出来的高度不超过字高的 35%，参考片「challenging」只歪两三度）；鱼眼词流只歪一点点
           const lim = cluster ? Math.min(0.14, Math.asin(Math.min(1, (0.35 * h) / w))) : 0.025
           const ang = clamp((rnd(seed, u.k, 9) - 0.5) * (cluster ? 0.28 : 0.05), -lim, lim)
-          // 词团按歪过去以后的外框排（不然上下两行的斜字会叠）
-          const bw = cluster ? w * Math.abs(Math.cos(ang)) + h * Math.abs(Math.sin(ang)) : w
-          const bh = cluster ? w * Math.abs(Math.sin(ang)) + h * Math.abs(Math.cos(ang)) : h
+          // 鱼眼长词在镜头转动时两端还会扫过邻行。保留词团原本的倾角，
+          // 鱼眼另留镜头最大滚角和上一行横向错位的余量。
+          const tilt = Math.abs(ang) + (cluster ? 0 : 0.035)
+          const bw = w * Math.cos(tilt) + h * Math.sin(tilt)
+          const bh = w * Math.sin(tilt) + h * Math.cos(tilt) + (cluster ? 0 : w * 0.018)
           return { w: bw, h: bh, ang }
         })
         const gap = lineSize * 0.22
@@ -967,9 +969,11 @@
       const at = Math.max(0, u.at - 0.12)
       const next = units[k + 1]
       const until = (next ? next.at - 0.04 : sheet.total) - at
-      // 一闪而过的词（停不到 0.3 秒）镜头不专门停：它在前面飞过去，镜头直接飞向下一个
-      if (next && u.end - u.at < 0.3 && u.emph < 2 && k > 0) return
-      sheet.keys.push({ seg: -1, at, dur: clamp(until * 0.92, 0.22, 0.62), ease: 'out', goal: { cx: wd.x * 0.8, cy: wd.y * 0.8, s: 1, r: wd.ang * 0.7, z: wd.z - TUNNEL_F }, word: wd.i })
+      // 短词也要有自己的焦点，否则下一拍会跨过它，投影在读完之前冲出画框。
+      // 按相邻镜头的真实出发时差收短推进，留出落稳时间，长停顿沿用原速度。
+      const available = next ? next.at - 0.12 - at : Infinity
+      const dur = Math.min(clamp(until * 0.92, 0.22, 0.62), Math.max(0.06, available * 0.88))
+      sheet.keys.push({ seg: -1, at, dur, ease: 'out', goal: { cx: wd.x * 0.8, cy: wd.y * 0.8, s: 1, r: wd.ang * 0.7, z: wd.z - TUNNEL_F }, word: wd.i })
     })
     // 开头：从远一点的地方飞进来
     if (sheet.keys.length) sheet.keys[0].from = { cx: 0, cy: 0, s: 1, r: 0, z: sheet.keys[0].goal.z - TUNNEL_DZ * 1.5 }

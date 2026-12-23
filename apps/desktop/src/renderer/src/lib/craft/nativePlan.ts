@@ -199,14 +199,24 @@ export function nativePlan(project: Project, recipe: Recipe, plan: Plan, args: I
     const layouts: Record<Shot['purpose'], string> = {
       reveal: 'hero', contrast: 'split', proof: 'pinboard', detail: 'macro', pause: 'full', process: 'stage'
     }
+    const assets: Record<string, string> = {}
+    const aliases = new Map<string, string>()
+    for (const { mat } of cuts) {
+      if (aliases.has(mat.id)) continue
+      const alias = 'source_' + (aliases.size + 1)
+      aliases.set(mat.id, alias)
+      assets[alias] = mat.id
+    }
+    check(Object.values(assets).filter(id => timelineAssets.get(id)?.kind === 'video').length <= 8,
+      '同一拼贴场景最多使用八条不同的视频，请分段或换成照片')
     const prepared = shots.map(s => {
       const items: Values[] = []
-      if (s.material) items.push({ kind: 'sticker', asset: s.material.id, in: at(s.material.from) })
+      if (s.material) items.push({ kind: 'sticker', asset: aliases.get(s.material.id), in: at(s.material.from) })
       if (s.label) items.push({ kind: 'title', text: s.label })
       check(items.length, at(s.a) + ' 秒缺少图片或短标题')
       return { d: at(s.b - s.a), frame: s.material ? layouts[s.purpose] : 'type', items }
     })
-    return draft({ shots: prepared, startSec, avoidCaptions: true }, 'render')
+    return draft({ shots: prepared, assets, startSec, avoidCaptions: true }, 'render')
   }
   if (recipe.profile.form === 'intro' && tool.endsWith('_scene')) {
     check(title, '需要本期片名')

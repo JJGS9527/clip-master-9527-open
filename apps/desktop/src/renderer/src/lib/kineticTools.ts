@@ -27,6 +27,8 @@ import { getTimeline } from '@kb/project-schema'
 import { useEditor } from '../store'
 import type { AgentToolResult } from './agentTools'
 import { transcriptWords } from './agentPlanTools'
+import { joinSpeech } from './speechWords'
+import { fitKineticLayout } from './kineticLayout'
 import { kineticEngine, type KineticEngine, type KineticIssue } from './kineticEngine'
 import { contactSheets, type SampleSet } from './reelSceneTools'
 
@@ -105,8 +107,7 @@ function phrasesFromWords(words: Array<{ text: string; startSec: number; endSec:
   let weight = 0
   const flush = (): void => {
     if (!cur.length) return
-    const cjk = cur.some((w) => CJK.test(w.text))
-    const text = cjk ? cur.map((w) => w.text).join('') : cur.map((w) => w.text).join(' ')
+    const text = joinSpeech(cur.map(w => w.text))
     out.push({ text: text.replace(/\s+([,.!?，。！？])/g, '$1'), at: cur[0]?.at, end: cur[cur.length - 1]?.end, words: cur, abs: true })
     cur = []
     weight = 0
@@ -283,7 +284,7 @@ async function makeScene(args: Raw, deps: KineticToolDeps): Promise<AgentToolRes
     }
   }
   const built = buildUnits(phrases, { emphasize, maxChars: style === 'flash' ? 5 : 4 })
-  const units: KineticUnit[] = built.units
+  let units: KineticUnit[] = built.units
   if (!units.length) return fail('文案切完一个词都没有（全是标点？）')
 
   // ③ 引擎排一遍（真画布量字）、查排版
@@ -316,8 +317,14 @@ async function makeScene(args: Raw, deps: KineticToolDeps): Promise<AgentToolRes
   let sheet
   let report: KineticIssue[]
   try {
-    sheet = engine.plan({ ...spec, width, height })
-    report = engine.layoutReport(sheet)
+    const fitted = fitKineticLayout(engine, spec, units, width, height, absolute && !Array.isArray(args.phrases))
+    sheet = fitted.sheet
+    report = fitted.report
+    if (units.length !== fitted.units.length) {
+      built.notes.push('按语速和实测字宽重组了 ' + (units.length - fitted.units.length) + ' 处拥挤的词，保留原声起止。')
+      units = fitted.units
+      spec.units = units
+    }
   } catch (error) {
     return fail(`排版没跑起来（引擎出错）：${error instanceof Error ? error.message : String(error)}`)
   }
