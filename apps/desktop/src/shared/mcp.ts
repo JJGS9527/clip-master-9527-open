@@ -500,11 +500,12 @@ export const MCP_LOCAL_TOOLS: AgentToolDef[] = [
     name: 'pick_style',
     description:
       '用户点名要某一种剪辑风格时调它（相当于软件里点「用这个风格」）：记下这个风格，返回这种风格的硬要求和配方位置。' +
-      '之后 export_video 会核对：风格的编排工具一次都没真正落地（只 dryRun 不算）就先挡回来一次。用户改主意不要风格了传 clear:true。',
+      '导出时核对当前风格。成片编排要有真实可见的时间线结果，单纯预排或重复导出不能通过复核。用户取消风格时传 clear:true。',
     parameters: {
       type: 'object',
       properties: {
         skill: { type: 'string', description: '技能 slug' },
+        scope: { type: 'string', enum: ['film', 'single'], description: '支持分段编排的技能默认 film 做完整成片，single 只使用选中的局部效果。工具类按原任务交付。' },
         style: { type: 'string', description: '风格编号（list_styles 返回的 id，如 style12、style-bold-pop）或风格名' },
         clear: { type: 'boolean', description: 'true = 取消已选的风格' }
       }
@@ -751,7 +752,7 @@ export function mcpInstructions(settings: Pick<McpSettings, 'autoRun' | 'autoSpe
     '- 参数按工具的参数表传：表里没有的参数软件不认（结果末尾会提示哪些被忽略了），不要自己编参数名。',
     ...(mcpLongCallNote(settings.longCallSec) ? [mcpLongCallNote(settings.longCallSec)] : []),
     '- 工具列表里没有的能力先 search_tools 查（返回工具名和参数表），再用 call_tool 调。',
-    '- 技能（工作流）和剪辑风格：load_skill 取工作流和配方；list_styles 列风格，用户点名某种风格时先 pick_style，再按它返回的要求做（风格的编排工具没真正跑过就导出会被挡回来一次）。' +
+    '- 技能（工作流）和剪辑风格：load_skill 取工作流和配方；list_styles 列风格，用户点名某种风格时先 pick_style，再按它返回的要求做（成片编排要先完成实际落轨，检查画面后再导出）。' +
     '客户端支持 MCP 提示词（prompts）的，每个技能有一条同名提示词、风格用 use_style 提示词；支持资源（resources）的，kb-skill://<技能>、kb-skill://<技能>/<引用> 能直接读工作流和配方。',
     `- 软件偶尔会弹原生对话框（打开 / 新建时有未保存修改${settings.autoRun ? '' : '、导出目录里有同名文件'}），要用户在软件窗口里点完，工具才返回；想避开就先 save_project。`,
     '- 软件里的内置 AI 正在执行任务时，工具调用会被拒绝，等它结束或请用户在软件里点停止。',

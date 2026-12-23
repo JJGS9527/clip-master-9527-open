@@ -11,7 +11,7 @@
  */
 
 import type { AgentSkill, AgentSkillRef } from './agentSkills'
-import { FINANCE_DOC_SKILL, FINANCE_DOC_SKILL_REFS } from './financeDocSkill'
+import { FINANCE_DOC_SKILL } from './financeDocSkill'
 import { BOOK_INTRO_SKILL } from './bookIntroSkill'
 import { INTRO_SKILL } from './introSkill'
 import { MAHJONG_SKILL } from './mahjongSkill'
@@ -641,7 +641,7 @@ export const BUILTIN_REFS: Record<string, AgentSkillRef[]> = {
   'genre-packaging': [TALKING_HEAD_SHOTS, VISUAL_TECHNIQUES_REF, JUDGED_RULES],
   'koubo-publish-check': [PUBLISH_RISK],
   'history-doc': [...HISTORY_SKILL_REFS, STORY_ARCS, EDITING_CRAFT],
-  'finance-doc': [...FINANCE_DOC_SKILL_REFS, SCRIPT_FLOW, EDITING_CRAFT, JUDGED_RULES],
+  'finance-doc': [SCRIPT_FLOW, EDITING_CRAFT, JUDGED_RULES],
   'cut-language': [...CUT_LANGUAGE_REFS, CUT_RULES]
 }
 // 技能库深读补充的引用文档（B-roll 七式 / 转场语法 / 讲解契约 / 反 PPT / 删前保后 / 切片钩子 / 包装词汇，见 craftSkillRefs.ts），

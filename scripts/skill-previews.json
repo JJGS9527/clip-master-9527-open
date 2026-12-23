@@ -3762,7 +3762,14 @@
   "koubo-meme-edit": {
     "name": "表情包剪辑：无人出镜口播，画面全是表情包 / GIF / 配图，跟着话的意思换",
     "overview": false,
-    "styles": []
+    "styles": [
+      {
+        "id": "reaction",
+        "name": "反应镜头",
+        "desc": "用表情接住原话，讲到具体对象切实物，笑点后留半拍。",
+        "hint": "make_meme_edit"
+      }
+    ]
   },
   "cut-language": {
     "name": "切镜语法：在哪一刀切、切到什么（18 条参考片实测）",
@@ -4453,7 +4460,7 @@
     ]
   },
   "koubo-detail-show": {
-    "name": "`细节展示口播·美妆类：说到口红就弹出涂口红的画面，遮罩小窗躲开人脸（${DS_DETAIL_COUNT} 种编排、${DS_TEMPLATE_COUNT} 套题材模板）`",
+    "name": "细节展示口播·美妆类：说到口红就弹出涂口红的画面，遮罩小窗躲开人脸（59 种编排、18 套题材模板）",
     "overview": false,
     "styles": [
       {
@@ -4557,7 +4564,7 @@
     ]
   },
   "koubo-outfit-show": {
-    "name": "`细节展示口播·穿搭类：一块大位置放全身，其余放外套 / 上衣 / 裤子 / 鞋 / 包（${DS_OUTFIT_COUNT} 种编排，讲解和无口播展示都行）`",
+    "name": "细节展示口播·穿搭类：一块大位置放全身，其余放外套 / 上衣 / 裤子 / 鞋 / 包（57 种编排，讲解和无口播展示都行）",
     "overview": false,
     "styles": [
       {

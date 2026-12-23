@@ -43,7 +43,7 @@ const bundled = await build({
     }
   }]
 })
-const temp = join(dirname(repo), '临时文件', '工程文件测试')
+const temp = join(process.env.KB_TEST_TMP || join(dirname(repo), '临时文件'), '工程文件测试')
 mkdirSync(temp, {recursive:true})
 const dir = mkdtempSync(join(temp, 'run-'))
 const test = {config:join(dir,'config'), drafts:join(dir,'autosave'), recent:join(dir,'recent.json'), projects:join(dir,'projects'), cache:join(dir,'cache')}

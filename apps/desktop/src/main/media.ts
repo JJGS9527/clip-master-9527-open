@@ -371,7 +371,8 @@ export async function probeAsset(filePath: string, projectFps: number): Promise<
       // 文件基本信息先落一条：路径存不存在、多大，是后面一切判断的前提
       let sizeBytes = -1
       try {
-        sizeBytes = existsSync(filePath) ? statSync(filePath).size : -1
+        const stat = statSync(filePath, { throwIfNoEntry: false })
+        sizeBytes = stat?.isFile() ? stat.size : -1
       } catch (error) {
         mainError('media:probe', '读取文件属性失败', error, { file: filePath })
       }
@@ -383,9 +384,16 @@ export async function probeAsset(filePath: string, projectFps: number): Promise<
         字节: sizeBytes,
         工程fps: projectFps
       })
+      // Fallback decoders are useful only for a real, nonempty local file. A phantom
+      // zero-duration asset here would be treated as a successful import by every skill.
+      if (sizeBytes < 0) {
+        mainCount('media.probe.missingFile')
+        throw new Error('找不到文件或无法读取 ' + filePath)
+      }
       if (sizeBytes === 0) {
         mainLog('media:probe', 'warn', '文件大小为 0，很可能还在写入或复制失败', { file: filePath })
         mainCount('media.probe.emptyFile')
+        throw new Error('文件为空，写入完成后重试 ' + filePath)
       }
 
       if (!kind) {

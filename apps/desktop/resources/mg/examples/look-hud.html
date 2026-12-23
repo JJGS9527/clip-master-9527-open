@@ -321,7 +321,7 @@
         ctx.beginPath(); ctx.arc(pts[i][0], pts[i][1], rr, 0, Math.PI * 2); ctx.fill(); ctx.stroke()
         ctx.fillStyle = rgba(HUD_B, u); ctx.beginPath(); ctx.arc(pts[i][0], pts[i][1], 6, 0, Math.PI * 2); ctx.fill()
         ctx.font = '700 26px "HUD Num"'; ctx.fillStyle = 'rgba(255,236,200,' + u + ')'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'
-        ctx.fillText(STORM.labels[i - 1] || '', pts[i][0] + rr * 0.72 + 8, pts[i][1] - rr * 0.55)
+        ctx.fillText(STORM.labels?.[i - 1] || '', pts[i][0] + rr * 0.72 + 8, pts[i][1] - rr * 0.55)
       }
     }
     ctx.restore()
@@ -518,7 +518,7 @@
     .fromTo('#lockTag .box', { clipPath: 'inset(0 100% 0 0)' }, { clipPath: 'inset(0 0% 0 0)', duration: 0.45, ease: 'expo.out', immediateRender: false }, 4.35)
   // 坐标逐字打出来
   const dm = (v) => Math.floor(v) + '°' + String(Math.round((v % 1) * 60)).padStart(2, '0') + '′'
-  const coordFull = 'N ' + dm(STORM.eye[1]) + '   E ' + dm(STORM.eye[0])
+  const coordFull = (STORM.eye[1] < 0 ? 'S ' : 'N ') + dm(Math.abs(STORM.eye[1])) + (STORM.eye[0] < 0 ? '   W ' : '   E ') + dm(Math.abs(STORM.eye[0]))
   const typer = { n: 0 }
   tl.to(typer, { n: coordFull.length, duration: 0.5, ease: 'none', onUpdate: () => { $('#coord').textContent = coordFull.slice(0, Math.round(typer.n)) } }, 4.45)
     .call(() => { $('#conf').textContent = P.lockInfo || '眼径 28 km · 置信度 99.2%' }, null, 4.95)

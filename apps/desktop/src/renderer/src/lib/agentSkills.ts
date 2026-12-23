@@ -1,3 +1,5 @@
+import { bindCraftSkill, recipeRef } from './craft/recipe'
+import { filmProfile } from './craft/profiles'
 /**
  * Skill 体系。
  *
@@ -2791,7 +2793,7 @@ ${COMMON_PRINCIPLES}
 ]
 
 
-export const BUILTIN_SKILLS: AgentSkill[] = [...BUILTIN, ...EXTRA_BUILTIN_SKILLS].map(item => ({
+export const BUILTIN_SKILLS: AgentSkill[] = [...BUILTIN, ...EXTRA_BUILTIN_SKILLS].map(item => bindCraftSkill({
   ...item,
   source: 'builtin',
   refs: [...(item.refs ?? []), ...(BUILTIN_REFS[item.slug] ?? [])]
@@ -2980,7 +2982,7 @@ export function loadSkillPayload(name: string, ref?: string): Record<string, unk
     .map((item) => item.trim())
     .filter(Boolean)
   if (wanted.length) {
-    if (!refs.length) {
+    if (!refs.length && !(skill.source === 'builtin' && filmProfile(skill.slug))) {
       return { ok: false, message: `技能「${skill.slug}」没有引用文档，直接按 load_skill(name="${skill.slug}") 的工作流做` }
     }
     if (wanted.length > MAX_REFS_PER_LOAD) {
@@ -2989,8 +2991,10 @@ export function loadSkillPayload(name: string, ref?: string): Record<string, unk
     const found: AgentSkillRef[] = []
     const missing: string[] = []
     for (const key of wanted) {
-      const hit = findRef(refs, key)
-      if (hit && !found.includes(hit)) found.push(hit)
+      const cleanKey = key.toLowerCase().replace(/\.md$/, '')
+      const hit = skill.source === 'builtin' && filmProfile(skill.slug) && /^(film|part)-/.test(cleanKey)
+        ? recipeRef(skill.slug, cleanKey) : findRef(refs, key)
+      if (hit && !found.some(item => item.name === hit.name)) found.push(hit)
       else if (!hit) missing.push(key)
     }
     if (!found.length) {

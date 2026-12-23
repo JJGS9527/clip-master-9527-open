@@ -29,7 +29,7 @@ export async function applyGs(args: Record<string,unknown>,progress?:(s:string)=
     useEditor.setState({ project: result.project, selectedClipId: result.first.id, selectedClipIds: [result.first.id],
       selectedTrackId: result.first.trackId, status: '已应用「' + loaded.manifest.name + '」 · ' + result.report.shots.length + ' 个镜头' })
   }
-  return { ok: true, dryRun: !result.project, subjects, ...result.report }
+  return { ok: true, dryRun: !result.project, subjects, ...result.report, filmPackageName: loaded.manifest.name }
 }
 export async function runGs(name: string, args: Record<string,unknown>) {
   try {

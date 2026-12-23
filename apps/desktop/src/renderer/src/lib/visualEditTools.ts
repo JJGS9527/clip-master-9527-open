@@ -216,6 +216,7 @@ type ApplyItem = {
   endFrame: number
   text?: string
   role?: PackagingRole
+  component?: string
   assetId?: string
   layout?: string
   scale?: number
@@ -297,6 +298,7 @@ async function applyTool(args: Raw, deps: VisualEditToolDeps): Promise<AgentTool
       endFrame: Math.round(end * fps),
       ...(str(item.text) ? { text: str(item.text) } : {}),
       ...(role ? { role } : {}),
+      ...(technique === 'card' && str(item.component) ? { component: str(item.component) } : {}),
       ...(str(item.assetId) ? { assetId: str(item.assetId) } : {}),
       ...(str(item.layout) ? { layout: str(item.layout) } : {}),
       ...(num(item.scale) !== undefined ? { scale: num(item.scale) } : {}),
@@ -753,11 +755,11 @@ async function applyTool(args: Raw, deps: VisualEditToolDeps): Promise<AgentTool
       const params = item.params ?? {}
       const given = (key: string): boolean => key in params
       let text2: string | undefined = given('text2') ? undefined : ''
-      let component: string | undefined
+      let component = item.component
       // 警告默认用风险提示条：印章是圆形排字，装一整句「千万别买号称不沾杯的」会绕成一圈读不出来
-      if (role === 'warning' && [...(item.text ?? '')].length > 6) component = 'kb-risk-bar'
+      if (!component && role === 'warning' && [...(item.text ?? '')].length > 6) component = 'kb-risk-bar'
       if (role === 'person') {
-        component = 'kb-lower-third'
+        component ??= 'kb-lower-third'
         const name = item.text ?? ''
         const at = name ? item.quote.indexOf(name) : -1
         const rest = at >= 0 ? item.quote.slice(at + name.length).replace(/^[，,、\s]+|[，,。！？!?\s]+$/g, '') : ''
@@ -779,7 +781,7 @@ async function applyTool(args: Raw, deps: VisualEditToolDeps): Promise<AgentTool
     const packaged = planPackaging(anchorContext(read().project), { items: inputs, genre: str(args.genre) || undefined, density: 'rich', withSfx: sfxOn, auto: false })
     const ops: Raw[] = []
     /** packaged.plan 里哪几条真的放了（第 j 个组件操作对应 plan[j]，后面可能跟一个音效操作） */
-    const keptPlan = new Set<number>()
+    const keptPlan = new Map<number, number>()
     const { timeline } = read()
     let entryIndex = -1
     for (let k = 0; k < packaged.ops.length; k += 1) {
@@ -797,7 +799,7 @@ async function applyTool(args: Raw, deps: VisualEditToolDeps): Promise<AgentTool
         dur = round2(room)
       }
       ops.push({ ...op, durationSeconds: dur })
-      keptPlan.add(entryIndex)
+      keptPlan.set(entryIndex, from)
       const next = packaged.ops[k + 1]
       if (next?.op === 'add_sfx') ops.push(next)
     }
@@ -807,10 +809,17 @@ async function applyTool(args: Raw, deps: VisualEditToolDeps): Promise<AgentTool
       landed = done.ok !== false
       cardNote = landed ? `卡片 ${ops.filter((op) => op.op !== 'add_sfx').length} 个` : `卡片没落地：${str(done.message)}`
     }
+    const priorIds = new Set(timeline.clips.map(c => c.id))
+    const newCards = read().timeline.clips.filter(c => !priorIds.has(c.id) && (c.motion || c.sticker))
+    const reserved = new Set<number>()
     for (const item of cards) {
-      const index = packaged.plan.findIndex((p) => p.quote === item.quote)
+      const index = packaged.plan.findIndex((p, i) => p.quote === item.quote && !reserved.has(i))
+      if (index >= 0) reserved.add(index)
       const entry = index >= 0 ? packaged.plan[index] : undefined
-      if (entry && landed && keptPlan.has(index)) report(item, true, `包装卡片 ${entry.component}`)
+      const at = keptPlan.get(index)
+      const placed = entry && at !== undefined && newCards.find(c => Math.abs(c.startFrame - at) <= 1 &&
+        (c.motion?.id === entry.component || c.sticker?.id === entry.component))
+      if (entry && landed && placed) report(item, true, `包装卡片 ${entry.component}`, [placed.id])
       else report(item, false, packaged.skipped.find((s) => s.quote === item.quote)?.reason ?? (entry ? '和分屏 / 素材撞了，没放' : '没放上'))
     }
   }

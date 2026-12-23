@@ -61,6 +61,7 @@ import {
   type DsShape
 } from '@kb/preview-engine'
 import { useEditor } from '../store'
+import { sameHost } from './craft/portrait'
 import type { AgentToolResult } from './agentTools'
 import { anchorContext, anchorQuotes, normalizeForMatch, transcriptWords } from './agentPlanTools'
 import { keywordsOf, savedVisual } from './assetAnalysis'
@@ -364,8 +365,8 @@ function parseItems(list: unknown[], project: Project, fps: number, hostAssets: 
 
 type FaceBox = { x: number; y: number; w: number; h: number }
 const r4 = (v: number): number => Math.round(v * 10000) / 10000
-const median = (xs: number[]): number => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)] ?? 0
-const medianBox = (b: FaceBox[]): FaceBox => ({ x: r4(median(b.map((v) => v.x))), y: r4(median(b.map((v) => v.y))), w: r4(median(b.map((v) => v.w))), h: r4(median(b.map((v) => v.h))) })
+const mean = (xs: number[]): number => xs.reduce((sum, x) => sum + x, 0) / Math.max(1, xs.length)
+const meanBox = (b: FaceBox[]): FaceBox => ({ x: r4(mean(b.map((v) => v.x))), y: r4(mean(b.map((v) => v.y))), w: r4(mean(b.map((v) => v.w))), h: r4(mean(b.map((v) => v.h))) })
 const unionBox = (b: FaceBox[]): FaceBox => {
   const x0 = Math.min(...b.map((v) => v.x))
   const y0 = Math.min(...b.map((v) => v.y))
@@ -736,9 +737,9 @@ async function makeTool(args: Raw): Promise<AgentToolResult> {
   if (lastG) lastG.e = Math.min(lastG.e, F1 - Math.round((exitSec(lastG.items.length) + 0.05) * fps))
   for (const g of groups) if (g.e <= g.t + Math.round(0.5 * fps)) g.e = g.t + Math.round(0.5 * fps)
 
-  // ⑦ 人脸：口播片段没标的识别一次（图片 / 视频三处取中位数）；每组在它的时间里采几次取并集（小窗躲的是这一组里脸到过的所有位置）
+  // ⑦ 人脸：口播片段没标的识别一次（图片 / 视频三处取平均值）；每组在它的时间里采几次取并集（小窗躲的是这一组里脸到过的所有位置）
   const faceFor = new Map<string, FaceBox>()
-  const groupFaces: Array<{ box: FaceBox; clipId?: string } | null> = groups.map(() => null)
+  const groupFaces: Array<{ box: FaceBox; crop: FaceBox; clipId?: string } | null> = groups.map(() => null)
   if (!dryRun) {
     const missing = host.clips.filter((c) => !(c.face && c.face.w > 0 && c.face.h > 0)).slice(0, 24)
     if (missing.length) {
@@ -749,7 +750,7 @@ async function makeTool(args: Raw): Promise<AgentToolResult> {
           const f = await faceAt({ ...host, clips: [c] }, project0, Math.round(c.startFrame + (clipEndFrame(c) - c.startFrame) * p), fps)
           if (f) boxes.push(f.box)
         }
-        if (boxes.length) faceFor.set(c.id, medianBox(boxes))
+        if (boxes.length) faceFor.set(c.id, meanBox(boxes))
       }
       const nofaces = missing.filter((c) => !faceFor.has(c.id)).length
       if (nofaces) notes.push(`${nofaces} 段主画面没认出人脸：小窗按默认人脸位置（画面上部居中）避让，要准就 set_clip_face 标一下再重做`)
@@ -758,17 +759,18 @@ async function makeTool(args: Raw): Promise<AgentToolResult> {
     for (let gi = 0; gi < groups.length; gi += 1) {
       const g = groups[gi] as GroupSpec
       const span = Math.max(1, g.e - g.t)
-      const k = clamp(Math.round(span / fps / 1.5) + 1, 2, 6)
       const boxes: FaceBox[] = []
       const clipIds = new Set<string>()
-      for (let s = 0; s < k; s += 1) {
-        const f = await faceAt(host, project0, Math.round(g.t + (span * (s + 0.5)) / k), fps)
+      // The union protects the whole area from overlays. The fixed three-frame
+      // mean, not that union, drives the small presenter window.
+      for (const pos of [0.25, 0.5, 0.75]) {
+        const f = await faceAt(host, project0, Math.min(g.e - 1, Math.round(g.t + span * pos)), fps)
         if (f) {
           boxes.push(f.box)
           clipIds.add(f.clipId)
         }
       }
-      if (boxes.length) groupFaces[gi] = { box: unionBox(boxes), ...(clipIds.size === 1 ? { clipId: [...clipIds][0] as string } : {}) }
+      if (boxes.length) groupFaces[gi] = { box: unionBox(boxes), crop: meanBox(boxes), ...(clipIds.size === 1 ? { clipId: [...clipIds][0] as string } : {}) }
     }
   }
   const faceOfGroup = (gi: number): DsBox | undefined => {
@@ -875,7 +877,7 @@ async function makeTool(args: Raw): Promise<AgentToolResult> {
       if (placed.note) notes.push(placed.note)
     })
     const gf = groupFaces[gi]
-    planGroups.push({ t: (g.t - F0) / fps, e: (g.e - F0) / fps, ar: id, i: idx, ...(gf ? { fb: [gf.box.x, gf.box.y, gf.box.w, gf.box.h] as [number, number, number, number], ...(gf.clipId ? { fc: gf.clipId } : {}) } : {}) })
+    planGroups.push({ t: (g.t - F0) / fps, e: (g.e - F0) / fps, ar: id, i: idx, ...(gf?.clipId ? { fb: [gf.crop.x, gf.crop.y, gf.crop.w, gf.crop.h] as [number, number, number, number], fc: gf.clipId } : {}) })
     const a = dsArr(id)
     if (g.full && a && (a.host === 'window' || a.host === 'tiles')) {
       const end = Math.min(F1, exitEnd + Math.round(T * fps))
@@ -888,6 +890,7 @@ async function makeTool(args: Raw): Promise<AgentToolResult> {
 
   // ⑩ 改时间线（一次写进去，一步撤销）
   const project = useEditor.getState().project
+  if (!sameHost(project0, project, host.clips)) return fail('取景期间工程、主片段或时间线有变化，未写入。请按当前片段重新规划')
   const timeline = getTimeline(project, tl0.id)
   const runsNow = detailRuns(timeline).filter((r) => overlaps(r.fx, F0, F1))
   const removeIds = new Set<string>()

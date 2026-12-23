@@ -6,7 +6,7 @@
  *   （三维引擎 resources/mg/kit/intro3d.js，素材按 kb-media 地址放进 params.__assets）→ 抽帧拼图给模型看 →
  *   （render:true）渲成片段放上时间线：默认插在正片最前面、后面所有内容一起顺延（口播不丢）。
  */
-import { assetIdsInFolder, findAssetFolder, folderPathLabel, getTimeline, mapTimeline, syncTimelineTracks, type Asset, type Clip, type Project, type Timeline } from '@kb/project-schema'
+import { assetIdsInFolder, findAssetFolder, folderPathLabel, type Asset } from '@kb/project-schema'
 import type { AgentImagePart } from '../../../shared/agentChat'
 import {
   INTRO_CARD_BACKS,
@@ -38,8 +38,9 @@ import {
 } from '../../../shared/introType'
 import { MG_MUSIC_STYLES, matchMusicStyle } from '../../../shared/mgMusicStyles'
 import { useEditor } from '../store'
+import { scenePlacementResult } from './craft/insert'
 import type { AgentToolResult } from './agentTools'
-import { rippleClips } from './matchCutTools'
+import { placeInsert, placeOverlay } from './mahjongTools'
 import { contactSheets, type SampleSet } from './reelSceneTools'
 
 type Raw = Record<string, unknown>
@@ -141,7 +142,7 @@ function reference(args: Raw): AgentToolResult {
       '取景胶片推进取景器、取景传送带胶片退场取景器铺满（outro:"fill"）、拼图接缝消失、扑克抽牌推满、快切停在最后一张、地面大字 finale:"fill" 俯冲进字里 —— 最后几帧是那个素材原样铺满（不受光、不调色），接正片不跳。' +
       '取景 outro:"pull"、取景传送带 outro:"hold"、扑克 finale:"hold"、地面大字默认的 finale:"hold" 这类停在整体画面上',
     放法: {
-      insert: '默认：插在正片最前面（最早那段画面的位置），后面所有内容（字幕、配音、B-roll、音效）一起往后顺延片头那么长',
+      insert: '插在 startSec 对应的剪点，留空从正片开头插入。若命中片段中间，吸附到近端并报告实际落点。后续字幕、原声、画面一起顺延。',
       overlay: '放在 startSec（默认 0）的上层轨道，盖在正片开头上（正片不动；适合片头本来就有一段空白）',
       append: '接在时间线最后',
       none: '只渲染导入素材库，不放上时间线',
@@ -243,66 +244,6 @@ function pickMedia(args: Raw, optional = false): { ok: true; list: PickedMedia[]
   return { ok: true, list, from, notes }
 }
 
-// ── 放上时间线 ──────────────────────────────────────────────────────
-
-const pictureAsset = (project: Project, clip: Clip): boolean => {
-  const a = project.assets.find((x) => x.id === clip.assetId)
-  return Boolean(a && clip.hasVideo && (a.kind === 'video' || a.kind === 'image'))
-}
-
-/** 正片开头：最早的那段画面（同一帧开始的取最下面那条轨），没有画面就第一条视频轨的 0 帧 */
-function insertPoint(project: Project, timeline: Timeline): { at: number; trackId: string } | null {
-  let best: Clip | null = null
-  for (const clip of timeline.clips) {
-    const track = timeline.tracks.find((t) => t.id === clip.trackId)
-    if (!track || track.kind === 'audio' || track.kind === 'subtitle' || clip.hidden || !pictureAsset(project, clip)) continue
-    if (!best || clip.startFrame < best.startFrame) best = clip
-  }
-  if (best) return { at: best.startFrame, trackId: best.trackId }
-  const track = [...timeline.tracks].reverse().find((t) => t.kind === 'video' || t.kind === 'mixed')
-  return track ? { at: 0, trackId: track.id } : null
-}
-
-async function placeInsert(sceneId: string, timelineId: string, deps: IntroToolDeps): Promise<Raw> {
-  const res = JSON.parse((await deps.render({ sceneId, place: 'none', wait: true })).content) as Raw
-  if (!res.ok || typeof res.assetId !== 'string') return { ok: false, message: `渲染没成功：${str(res.message) || '未知原因'}`, 渲染: res }
-  const assetId = res.assetId
-  const state = useEditor.getState()
-  const project = state.project
-  // 用开始做片头时的那条时间线：渲染要几十秒，期间用户切到别的时间线，片头不该跟着落到那条上
-  const timeline = project.timelines.find((item) => item.id === timelineId) ?? getTimeline(project)
-  const asset = project.assets.find((a) => a.id === assetId)
-  if (!asset) return { ok: false, message: '渲染好的片段没在素材库里找到' }
-  const point = insertPoint(project, timeline)
-  if (!point) return { ok: false, message: '时间线上没有视频轨：已经渲染进素材库（place_asset 自己放）', assetId }
-  const fps = Math.max(1, project.fps)
-  const frames = Math.max(1, asset.durationFrames || Math.round(asset.durationSec * fps))
-  const rip = rippleClips(project, timeline, point.at, frames, new Set())
-  if (rip.locked.length) return { ok: false, message: `要顺延的片段在锁着的轨道上（${rip.locked.join('、')}）：先解锁，或者 place:"overlay"`, assetId }
-  useEditor.setState({ project: mapTimeline(project, timeline.id, (tl) => syncTimelineTracks({ ...tl, clips: rip.clips })) })
-  const placed = deps.placeAssetOnTrack(assetId, point.trackId, point.at, timeline.id)
-  if (!placed.ok) {
-    /**
-     * 片头没放上去就把顺延还原：原来只回一句「顺延好了但片头没放上去」，时间线开头留下一段和片头等长的空档，
-     * 用户得自己一段段挪回去。顺延和放片头之间是同一个同步块，没有别的改动插进来，直接回到顺延前那份就行
-     * （同在这次工具调用的撤销分组里，撤销一步照样回到最初）。
-     */
-    useEditor.setState({ project })
-    return { ok: false, message: `片头没放上去（时间线已经还原）：${placed.message}`, assetId }
-  }
-  useEditor.getState().selectClip(placed.clipId)
-  return {
-    ok: true,
-    message: `片头插在 ${r2(point.at / fps)} 秒，后面 ${rip.moved.size} 个片段一起顺延 ${r2(frames / fps)} 秒`,
-    clipId: placed.clipId,
-    assetId,
-    startSec: r2(placed.startFrame / fps),
-    durationSec: r2(placed.durationFrames / fps),
-    ...(rip.untouched.length ? { 没跟着挪: `${[...new Set(rip.untouched)].slice(0, 6).join('、')}（跨过插入点，比如更早开始的配乐，没动）` } : {}),
-    ...(res.声音 ? { 声音: res.声音 } : {})
-  }
-}
-
 // ── 主流程 ──────────────────────────────────────────────────────────
 
 async function makeScene(args: Raw, deps: IntroToolDeps): Promise<AgentToolResult> {
@@ -325,6 +266,8 @@ async function makeScene(args: Raw, deps: IntroToolDeps): Promise<AgentToolResul
     if (!m) return fail(`music="${musicRaw}" 不认识：${MG_MUSIC_STYLES.map((s) => `${s.id} ${s.label}`).join(' / ')} / none`)
     music = m.id
   }
+  const startSec = num(args.startSec)
+  if (args.startSec != null && (startSec === undefined || startSec < 0)) return fail('startSec 应为非负的时间线秒数')
   const placeArg = str(args.place)
   if (placeArg && !['insert', 'overlay', 'append', 'none'].includes(placeArg)) return fail(`place="${placeArg}" 不认识：insert（默认，插在正片前面、后面顺延）/ overlay / append / none`)
   const font = str(args.font)
@@ -471,45 +414,15 @@ async function makeScene(args: Raw, deps: IntroToolDeps): Promise<AgentToolResul
   if (args.render === true) {
     const place = placeArg || (sceneId && sceneOnTimeline(meta.id) ? 'replace' : 'insert')
     let r: Raw
-    if (place === 'insert') r = await placeInsert(meta.id, project.activeTimelineId, deps)
-    else if (place === 'overlay') r = await placeOverlay(meta.id, num(args.startSec) ?? 0, project.activeTimelineId, deps)
+    if (place === 'insert') r = await placeInsert(meta.id, project.activeTimelineId, startSec, deps)
+    else if (place === 'overlay') r = await placeOverlay(meta.id, startSec ?? 0, project.activeTimelineId, deps)
     else {
       r = JSON.parse((await deps.render({ sceneId: meta.id, wait: args.wait === true || place === 'replace', place })).content) as Raw
       if (place === 'replace') r.提醒 = '替换了时间线上的旧片头；长度变了的话后面的内容没有跟着挪（read_timeline 看一下，必要时 move_clip）'
     }
-    return { content: JSON.stringify({ ...out, 渲染: r }), images: sheet.images }
+    return { content: JSON.stringify(scenePlacementResult(out, r)), images: sheet.images }
   }
   return { content: JSON.stringify(out), images: sheet.images }
-}
-
-/** 盖在正片开头：新建一条视频轨（在现有画面轨上面），片头放在 startSec */
-async function placeOverlay(sceneId: string, startSec: number, timelineId: string, deps: IntroToolDeps): Promise<Raw> {
-  const res = JSON.parse((await deps.render({ sceneId, place: 'none', wait: true })).content) as Raw
-  if (!res.ok || typeof res.assetId !== 'string') return { ok: false, message: `渲染没成功：${str(res.message) || '未知原因'}`, 渲染: res }
-  const state = useEditor.getState()
-  const before = state.project
-  // 同 placeInsert：落在开始做片头时的那条时间线上
-  const timeline = before.timelines.find((item) => item.id === timelineId) ?? getTimeline(before)
-  const fps = Math.max(1, state.project.fps)
-  const trackId = state.addTrack('video', timeline.id)
-  if (!trackId) return { ok: false, message: '新建视频轨失败：已经渲染进素材库（place_asset 自己放）', assetId: res.assetId }
-  const placed = deps.placeAssetOnTrack(res.assetId, trackId, Math.round(Math.max(0, startSec) * fps), timeline.id)
-  if (!placed.ok) {
-    // 片头没放上去：把刚建的空轨一起收掉（原来留下一条空视频轨）
-    useEditor.setState({ project: before })
-    return { ok: false, message: `${placed.message}（新建的轨道已收掉）`, assetId: res.assetId }
-  }
-  useEditor.getState().selectClip(placed.clipId)
-  return {
-    ok: true,
-    message: `片头盖在 ${r2(placed.startFrame / fps)} 秒（新的一条视频轨，正片没动）`,
-    clipId: placed.clipId,
-    assetId: res.assetId,
-    trackId,
-    startSec: r2(placed.startFrame / fps),
-    durationSec: r2(placed.durationFrames / fps),
-    ...(res.声音 ? { 声音: res.声音 } : {})
-  }
 }
 
 /** 这个场景渲出来的片段在不在时间线上 */

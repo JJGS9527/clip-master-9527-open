@@ -15,6 +15,7 @@
  * 包装 / 推镜交给 batch_edit 或逐个 add_* 工具，保持校验和撤销分组一致）。
  */
 
+import { joinSpeech } from './speechWords'
 import { clipEndFrame, getTimeline, type Asset, type Clip, type Project } from '@kb/project-schema'
 import { BUILTIN_DOC_CATALOG, FONT_FACES, SUBTITLE_ANIM_PRESETS, isSplitEffect, mg, motionAssetById, motionControls, stickerAssetById, stickerControls } from '@kb/preview-engine'
 import { SFX_ASSETS } from './sfxCatalog'
@@ -261,10 +262,7 @@ export function anchorQuotes(
     }
     out.push({
       quote,
-      matched: stream.tokens
-        .slice(chosen.from, chosen.to + 1)
-        .map((item) => item.text)
-        .join(''),
+      matched: joinSpeech(stream.tokens.slice(chosen.from, chosen.to + 1).map((item) => item.text)),
       score: Math.max(0, 1 - chosen.distance / Math.max(1, qlen)),
       startFrame: first.start,
       endFrame: Math.max(first.start + 1, last.end),
@@ -310,7 +308,7 @@ export function sentencesOf(ctx: AnchorContext): Sentence[] {
     const first = buf[0]
     const last = buf[buf.length - 1]
     if (first && last) {
-      const text = buf.map((item) => item.text).join('').trim()
+      const text = joinSpeech(buf.map((item) => item.text))
       if (normalizeForMatch(text).length >= 2) {
         out.push({ text, startFrame: first.start, endFrame: last.end, hostClipId: first.clipId, gapBeforeMs: first.gapMs })
       }
@@ -321,9 +319,12 @@ export function sentencesOf(ctx: AnchorContext): Sentence[] {
     const len = normalizeForMatch(buf.map((item) => item.text).join('')).length
     const prev = buf[buf.length - 1]
     const jump = prev && (token.clipId !== prev.clipId || token.start - prev.end > 2)
-    if (buf.length && (token.gapMs >= 400 || (jump && token.gapMs >= 200) || len >= 28)) flush()
+    const lineLimit = prev && /[a-z]/i.test(prev.text) ? 54 : 28
+    if (buf.length && (token.gapMs >= 400 || (jump && token.gapMs >= 200) ||
+      (len >= lineLimit && token.norm && !/^['’]/u.test(token.text)))) flush()
     buf.push(token)
-    if (/[。！？!?；;]$/.test(token.text) && len >= 4) flush()
+    if ((/[。！？!?；;]$/.test(token.text) ||
+      (/\.$/.test(token.text) && /[a-z]{2}/i.test(token.text + (prev?.text ?? '')))) && len >= 4) flush()
   }
   flush()
   return out

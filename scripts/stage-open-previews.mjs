@@ -28,7 +28,6 @@ assert.equal(groups.length, 38)
 for (const { skill, slug, samples: items } of groups) {
   assert(allowed.test(skill) && allowed.test(slug) && registry[skill] && !styles[skill], skill)
   const official = registry[skill].styles.map(s => s.id)
-  if (skill === 'koubo-meme-edit') official.push('reaction')
   assert.deepEqual(items.map(s => s.id), official, skill + ' 样式或顺序不匹配')
   styles[skill] = items.map(({ id, title, description, portrait, hint, group }) => {
     const key = skill + '--' + id

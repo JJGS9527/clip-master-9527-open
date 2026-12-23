@@ -20,6 +20,7 @@ const INDUSTRY_SKILL_SLUGS: ReadonlySet<string> = new Set(['interior-design'])
 /** 内置技能里的工具技能（slug） */
 export const TOOL_SKILL_SLUGS: ReadonlySet<string> = new Set([
   'koubo-cleanup',
+  'other-speakers',
   'koubo-restructure',
   'koubo-captions',
   'koubo-multi-timeline',

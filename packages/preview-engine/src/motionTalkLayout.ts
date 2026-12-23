@@ -431,16 +431,26 @@ export function hostShapeIn(slot: MtRect, shape: MtShape, align: MtAnchor, S: nu
 export function motionGeom(W: number, H: number, state: Pick<MtState, 'ly' | 'sh'>, roundK = 1): MtGeom {
   const layout = motionLayout(state.ly) ?? (MT_LAYOUTS[0] as MtLayout)
   const S = Math.max(1, Math.min(W, H))
-  const hostSlot = boxRect(W, H, layout.host.box)
+  const reading = W / H < 0.8 && (layout.id === 'mix-l-br' || layout.id === 'mix-l-bl')
+  const isRight = layout.id === 'mix-l-br'
+  const verticalStack = W / H < 0.8 && (layout.id === 'bottom-card' || layout.id === 'bottom-half')
+  const hostSlot = reading ? boxRect(W, H, F(isRight ? 0.51 : 0.045, 0.606, 0.445, 0.339))
+    : verticalStack ? boxRect(W, H, layout.id === 'bottom-half' ? F(0, 0.55, 1, 0.45) : F(0.055, 0.557, 0.89, 0.396))
+      : boxRect(W, H, layout.host.box)
   // 整屏的主画面改形状没有意义（会露出四角的底），只有窗口能换形状
   const fullHost = hostSlot.w >= W - 1 && hostSlot.h >= H - 1
   const shape = !fullHost && state.sh ? state.sh : layout.host.shape
   const host = hostShapeIn(hostSlot, shape, layout.host.align, S, roundK)
-  const slots = layout.slots.map((s): MtSlotGeom => {
+  const slots = layout.slots.map((s, index): MtSlotGeom => {
     const { box, ...rest } = s
-    return { ...boxRect(W, H, box), ...rest }
+    const slot = verticalStack ? F(0.06, 0.041, 0.88, 0.381)
+      : !reading ? box : index === 0 ? F(0, 0, 1, 0.491)
+      : F(isRight ? 0.043 : 0.535, 0.615, 0.42, 0.305)
+    return { ...boxRect(W, H, slot), ...rest }
   })
-  return { layout, S, hostSlot, host, slots, sub: boxRect(W, H, layout.sub) }
+  const sub = reading ? F(0.045, 0.502, 0.91, 0.088)
+    : verticalStack ? F(0.045, 0.435, 0.91, 0.098) : layout.sub
+  return { layout, S, hostSlot, host, slots, sub: boxRect(W, H, sub) }
 }
 
 // ── 内容放进哪一格 ───────────────────────────────────────────────────
@@ -590,6 +600,8 @@ export type MtFrame = {
   /** 这一刻主画面垫在内容下面（垫底版式） */
   under: boolean
   cur: { index: number; state: MtState; geom: MtGeom; age: number; since: number; dur: number }
+  /** 同一展示窗换图时保持旧图做底，下一张从透明叠至不透明。 */
+  mediaMix?: number
   /** 正在淡出的上一个状态（alpha > 0 才有） */
   prev?: { index: number; state: MtState; geom: MtGeom; alpha: number; age: number; since: number; dur: number }
 }
@@ -624,8 +636,13 @@ export function motionFrameAt(W: number, H: number, plan: Pick<MtPlan, 's'>, tim
   const pGeom = motionGeom(W, H, pState, roundK)
   const raw = (since - ph.moveStart) / Math.max(1e-3, ph.moveEnd - ph.moveStart)
   const move = since >= ph.moveEnd ? 1 : easeOf(ease)(raw)
-  const lin = clamp01(raw)
-  const outA = 1 - clamp01(since / Math.max(1e-3, ph.outEnd))
+  const lin = clamp01(move)
+  const continuous = !!pState.m && !!state.m && pState.ly === state.ly && pState.sh === state.sh
+  // The original media track supplies an extra 0.3T + 0.1s for this handoff.
+  const handoff = Math.min(0.24, 0.3 * ph.T + 0.065)
+  const fraction = clamp01(since / handoff)
+  const mediaMix = fraction * fraction * (3 - 2 * fraction)
+  const outA = continuous ? 1 - mediaMix : 1 - clamp01(since / Math.max(1e-3, ph.outEnd))
   const prevPh = motionPhaseOf(plan, i - 1, trans)
   return {
     host: lerpHost(pGeom.host, geom.host, move),
@@ -635,8 +652,9 @@ export function motionFrameAt(W: number, H: number, plan: Pick<MtPlan, 's'>, tim
     body: lerp(pGeom.layout.host.body, geom.layout.host.body, lin),
     move: lin,
     under: (lin < 0.5 ? pGeom : geom).layout.layer === 'under',
-    cur: { index: i, state, geom, age: since - ph.inStart, since, dur: durOf(i) },
-    ...(outA > 1e-3
+    ...(continuous ? { mediaMix } : {}),
+    cur: { index: i, state, geom, age: since - (continuous ? handoff * 0.3 : ph.inStart), since, dur: durOf(i) },
+    ...(outA > (continuous ? 0 : 1e-3)
       ? { prev: { index: i - 1, state: pState, geom: pGeom, alpha: outA * outA, age: time - pState.t - (i - 1 === 0 ? 0.12 : prevPh.inStart), since: time - pState.t, dur: durOf(i - 1) } }
       : {})
   }
@@ -671,6 +689,8 @@ export type MtPickHint = {
   kind: MtKind
   /** 点名的版式（认不出就自动挑） */
   want?: string
+  /** 输入主画面宽高比，窄条形窗口不能以裁掉头顶为代价铺满。 */
+  hostAspect?: number
   /** 素材宽高比（挑格子宽高比最接近的） */
   aspect?: number
   /** 清单 / 关键词的项数（多的不进窄格） */
@@ -715,15 +735,15 @@ function slotAspectFor(l: MtLayout, W: number, H: number, part: 'media' | 'text'
 
 /**
  * 每段挑一个版式：点名的照用；host = 全屏；其余按内容（一份 / 素材 + 文字 / 重点句 + 关键词）从能装下的版式里轮着挑，
- * 优先合这个画幅的（横屏多用左右、竖屏多用上下），相邻两段主画面换位置、同一个版式不连着用；
+ * 优先合这个画幅的（横屏多用左右、竖屏多用上下），同一组演示保持人物位置，换内容时优先小幅移动；
  * 素材在前三个候选里挑格子宽高比最接近素材的。families = 只用这几组（不给 = 全部）。
  */
 export function pickMotionLayouts(hints: MtPickHint[], W: number, H: number, families?: readonly MtFamily[], prefer?: readonly string[]): string[] {
   const ratio = W / Math.max(1, H)
   const orient: 'p' | 'l' | 'sq' = ratio < 0.8 ? 'p' : ratio > 1.25 ? 'l' : 'sq'
   const fam = families?.length ? new Set(families) : null
-  const pools = new Map<string, { list: MtLayout[]; at: number }>()
-  const poolOf = (hold: MtHold, kind: MtKind): { list: MtLayout[]; at: number } => {
+  const pools = new Map<string, MtLayout[]>()
+  const poolOf = (hold: MtHold, kind: MtKind): MtLayout[] => {
     const mediaFirst = kind === 'media'
     const key = `${hold}|${mediaFirst ? 'm' : 't'}`
     const hit = pools.get(key)
@@ -736,61 +756,80 @@ export function pickMotionLayouts(hints: MtPickHint[], W: number, H: number, fam
         : MT_LAYOUTS.filter((l) => allowed(l) && l.holds.includes(hold) && (hold !== 'one' || !leavesHole(l, mediaFirst)))
     const fitsOrient = base.filter((l) => l.orient === 'any' || orient === 'sq' || l.orient === orient)
     const list = fitsOrient.length ? fitsOrient : base
-    let ordered = hold === 'tt' ? list : interleave(list, mediaFirst ? MEDIA_FAMILY_ORDER : TEXT_FAMILY_ORDER)
-    // 模板优先轮的版式：能装下这种内容的有两个以上就只在它们里面轮，只有一个就排在最前面
-    if (prefer?.length) {
-      const pref = prefer.map((id) => motionLayout(id)).filter((l): l is MtLayout => Boolean(l) && list.includes(l as MtLayout))
-      if (pref.length >= 2) ordered = pref
-      else if (pref.length) ordered = [...pref, ...ordered.filter((l) => !pref.includes(l))]
-    }
-    const pool = { list: ordered, at: 0 }
-    pools.set(key, pool)
-    return pool
+    const ordered = hold === 'tt' ? list : interleave(list, mediaFirst ? MEDIA_FAMILY_ORDER : TEXT_FAMILY_ORDER)
+    pools.set(key, ordered)
+    return ordered
   }
   const out: string[] = []
   const used = new Map<string, number>()
-  let prevId = ''
-  let prevPos = ''
-  for (const h of hints) {
+  const preferred = new Set(prefer?.map(id => motionLayout(id)?.id))
+  const middle = (h: MtRect) => [(h.x + h.w / 2) / W, (h.y + h.h / 2) / H] as const
+  const geometries = new Map<string, MtGeom>()
+  const geom = (l: MtLayout) => {
+    let value = geometries.get(l.id)
+    if (!value) { value = motionGeom(W, H, { ly: l.id }); geometries.set(l.id, value) }
+    return value
+  }
+  for (const [index, h] of hints.entries()) {
     const wanted = h.want ? motionLayout(h.want) : undefined
-    if (wanted) {
-      out.push(wanted.id)
-      prevId = wanted.id
-      prevPos = hostPos(wanted)
+    if (wanted) { out.push(wanted.id); continue }
+    if (h.hold === 'none' || h.kind === 'host') { out.push('full'); continue }
+    const options = poolOf(h.hold, h.kind)
+    const pool = options.length ? options : poolOf('one', h.kind)
+    if (!pool.length) { out.push(orient === 'l' ? 'right-half' : 'bottom-half'); continue }
+    const prev = index ? motionLayout(out[index - 1]) : undefined
+    const previous = hints[index - 1]
+    const media = h.kind === 'media' || h.hold === 'mt'
+    const continuing = prev && (h.kind === 'media' || h.kind === 'mg') &&
+      previous?.kind === h.kind && previous.hold === h.hold
+    if (continuing && pool.includes(prev) && !leavesHole(prev, media) && h.hold === 'one') {
+      out.push(prev.id)
       continue
     }
-    if (h.hold === 'none' || h.kind === 'host') {
-      out.push('full')
-      prevId = 'full'
-      prevPos = 'full'
-      continue
+    if (continuing && pool.includes(prev) && h.hold === 'mt') { out.push(prev.id); continue }
+    const hostAspect = h.hostAspect || W / H
+    const score = (l: MtLayout, order: number) => {
+      const g = geom(l)
+      const r = g.host
+      const aspect = r.w / Math.max(1, r.h)
+      // With cover-fit a face grows proportionally to slotAspect / sourceAspect.
+      // Prefer a compatible window even if a visual theme suggests a wide ribbon.
+      const excess = Math.max(0, aspect / hostAspect - 1.28)
+      let cost = 5.2 * excess + Math.min(0.4, 0.055 * order) +
+        Math.min(0.9, (used.get(l.id) ?? 0) * 0.32) - (preferred.has(l.id) ? 0.48 : 0)
+      if (orient === 'p') {
+        if (media && h.hold === 'mt') cost += /^mix-l-b[lr]$/.test(l.id) ? -3.2 : 1.1
+        if (!media && l.family === 'stack' && r.y > H * 0.2) cost -= 0.4
+        if (!media && h.kind !== 'host' && h.hold !== 'mt') {
+          if (l.id === 'bottom-card' || l.id === 'bottom-half') cost -= 1.7
+          if (l.family === 'pip') cost += 1.45
+        }
+        if (media && middle(r)[1] < 0.42) cost += 0.76
+      } else if (orient === 'l') {
+        if (!media && l.family === 'side') cost -= 0.95
+        if (media && h.hold === 'mt' && /^mix-(left|right)-host-stack$/.test(l.id)) cost -= 1.63
+        if (r.h < H * 0.44 && r.w > W * 0.72) cost += 1.5
+      }
+      if (h.aspect && media) {
+        const dest = g.slots.find(t => t.role === 'media') ?? g.slots[0]
+        if (dest) cost += Math.min(1.6, Math.abs(Math.log(dest.w / Math.max(1, dest.h) / h.aspect))) * 0.9
+      }
+      if ((h.items ?? 0) >= 5 && slotAspectFor(l, W, H, 'text') > 4.5) cost += 3
+      if (prev && prev.id !== 'full') {
+        const [x,y] = middle(r), [oldX,oldY] = middle(geom(prev).host)
+        cost += Math.hypot(x - oldX, y - oldY) * 2.35
+        if (hostPos(l) === hostPos(prev)) cost -= 0.17
+        if (prev.id === l.id) cost += 0.65
+      }
+      return cost
     }
-    let pool = poolOf(h.hold, h.kind)
-    if (!pool.list.length) pool = poolOf('one', h.kind)
-    if (!pool.list.length) {
-      out.push('bottom-half')
-      continue
-    }
-    const n = pool.list.length
-    const cands: MtLayout[] = []
-    for (let k = 0; k < n && cands.length < 3; k += 1) {
-      const l = pool.list[(pool.at + k) % n] as MtLayout
-      if (l.id === prevId || (n > 2 && hostPos(l) === prevPos)) continue
-      if ((h.items ?? 0) >= 5 && slotAspectFor(l, W, H, 'text') > 4.5) continue
-      cands.push(l)
-    }
-    if (!cands.length) cands.push(pool.list[pool.at % n] as MtLayout)
-    let pick = cands[0] as MtLayout
-    if (h.aspect && h.aspect > 0 && (h.kind === 'media' || h.hold === 'mt')) {
-      // 宽高比贴近优先，用过的版式扣分（不然同一个最合适的版式会一直被挑中）
-      const score = (l: MtLayout): number => Math.abs(Math.log(slotAspectFor(l, W, H, 'media') / (h.aspect as number))) + 0.4 * (used.get(l.id) ?? 0)
-      pick = [...cands].sort((a, b) => score(a) - score(b))[0] as MtLayout
+    let pick = pool[0]!, best = Infinity
+    for (const [order,l] of pool.entries()) {
+      const value = score(l, order)
+      if (value < best) { pick = l; best = value }
     }
     used.set(pick.id, (used.get(pick.id) ?? 0) + 1)
-    pool.at = (pool.list.indexOf(pick) + 1) % n
     out.push(pick.id)
-    prevId = pick.id
-    prevPos = hostPos(pick)
   }
   return out
 }

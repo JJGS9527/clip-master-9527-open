@@ -8,6 +8,8 @@
     "packages/*"
   ],
   "scripts": {
+    "test:craft": "node scripts/test-craft-film.mjs",
+    "check:craft": "node scripts/sync-craft-catalog.mjs --check && node scripts/test-craft-film.mjs",
     "start": "node scripts/workspace.mjs start",
     "dev": "node scripts/workspace.mjs dev",
     "build": "npm run build -w @kb/desktop",
@@ -18,7 +20,7 @@
     "build:launcher": "node scripts/windows/build-launcher.mjs",
     "verify:open": "node scripts/verify-open.mjs",
     "verify:local": "node scripts/verify-open.mjs --assets --built",
-    "test": "node scripts/verify-open.mjs && node scripts/test-project-files.mjs && node scripts/test-comparison.mjs && node scripts/test-frame-time-index.mjs && node scripts/test-piano-video.mjs && node scripts/test-portable-sfx.mjs",
+    "test": "node scripts/verify-open.mjs && node scripts/sync-craft-catalog.mjs --check && node scripts/test-craft-film.mjs && node scripts/test-project-files.mjs && node scripts/test-comparison.mjs && node scripts/test-frame-time-index.mjs && node scripts/test-piano-video.mjs && node scripts/test-portable-sfx.mjs",
     "smoke:open": "node scripts/smoke-open.cjs",
     "prebuild": "node scripts/windows/build-shim.mjs",
     "predev": "node scripts/windows/build-shim.mjs",

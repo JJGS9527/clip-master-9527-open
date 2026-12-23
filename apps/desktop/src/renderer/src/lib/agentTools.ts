@@ -1,3 +1,6 @@
+import { editFilm } from './craft/compose'
+import { recordNative } from './craft/native'
+import { pointsMatch, validatedParamPoints } from './validatedParamPoints'
 import { afengScope } from './voiceProfile'
 import { RYAN_CODE } from '../../../shared/qwenCustomVoice'
 import { splitEnglishTranscriptToCues } from './subtitleSplit'
@@ -3995,7 +3998,13 @@ export async function runAgentTool(
       return text(JSON.stringify({ ok: false, stopped: true, message: `用户点了停止，${name} 没有执行` }))
     }
     // 插件工具（plugin_* / call_plugin_tool）交给插件宿主：参数校验、确认、结果包装、污染标记都在那边
+    const nativeBefore = useEditor.getState().project
     result = pluginRoute ? await pluginRoute.run(name, rawArgs, channel) : await runAgentToolInner(name, rawArgs)
+    if (!pluginRoute && preParsed.ok) {
+      const current = useEditor.getState().project
+      const withSources = recordNative(nativeBefore, current, name, preParsed.args as Record<string, unknown>, result.content)
+      if (current !== withSources) useEditor.setState({ project: withSources })
+    }
     // 分段人脸取景（所有带小窗 / 主画面框的风格共用）：落了风格 / 效果之后，被效果盖住、还没量过的口播补量（同一步撤销）
     if (beforeEdit && (pluginRoute || FACE_SPAN_TOOL.test(name))) await autoFaceSpans(result, beforeEdit)
   } catch (error) {
@@ -4102,6 +4111,7 @@ export async function runAgentTool(
  * 收的是「参数填对了但画面上什么都没出现」这一类只能靠像素回答的改动。
  */
 export const VISUAL_TOOLS: ReadonlySet<string> = new Set([
+  'compose_skill_film',
   'gsmotion_apply',
   'make_visual_scene',
   'add_effect',
@@ -4299,7 +4309,7 @@ function editSpansSince(before: ClipSnapshot): EditSpan[] | 'all' {
 }
 
 /** 落地后要补量分段人脸框的工具：各剪辑风格（make_*）、画面设计、图文片、加效果 */
-const FACE_SPAN_TOOL = /^(make_|apply_visual_edit$|apply_reel_style$|add_effect$)/
+const FACE_SPAN_TOOL = /^(make_|compose_skill_film$|apply_visual_edit$|apply_reel_style$|add_effect$)/
 
 /**
  * 风格 / 效果落地后，被效果盖住的口播补量分段人脸框（lib/faceSpans.ts）：小窗 / 主画面框按每段的人脸取景。
@@ -4940,6 +4950,21 @@ async function runAgentToolInnerRaw(name: string, rawArgs: string): Promise<Agen
   }
   const editor = useEditor.getState()
   const fps = editor.project.fps
+
+  if (name === 'compose_skill_film') {
+    const edit = editFilm(editor.project, args)
+    if (edit.project) {
+      const active = edit.project.timelines.find(t => t.id === edit.project?.activeTimelineId)
+      const keep = new Set(active?.clips.map(c => c.id))
+      useEditor.setState({
+        project: edit.project,
+        selectedClipId: editor.selectedClipId && keep.has(editor.selectedClipId) ? editor.selectedClipId : null,
+        selectedClipIds: editor.selectedClipIds.filter(id => keep.has(id)),
+        status: args.mode === 'remove' ? '已移除本次成片补充层' : '成片编排已写入，可逐层调整或撤销'
+      })
+    }
+    return text(JSON.stringify(edit.result))
+  }
 
   if (name === 'account_list' || name === 'account_request_review' || name === 'account_publish') {
     if (!isExperimentalOn('accountDesk')) return text(JSON.stringify({ ok: false, message: experimentalOffMessage('accountDesk') }))
@@ -6973,11 +6998,34 @@ async function runAgentToolInnerRaw(name: string, rawArgs: string): Promise<Agen
     const paths = (Array.isArray(args.paths) ? args.paths : [])
       .filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
       .map((item) => item.trim())
-      .slice(0, 20)
     if (!paths.length) return text(JSON.stringify({ ok: false, message: '要给 paths（文件完整路径数组）' }))
-    const state = useEditor.getState()
-    const imported = await window.desktop.importMediaPaths(paths, state.project.fps)
-    const assets = await completeAssets(imported.assets, state.project.fps)
+    if (paths.length > 200) return text(JSON.stringify({
+      ok: false, message: '单次最多 200 个文件，请拆成多次导入。本次未导入任何素材。', requested: paths.length
+    }))
+    const { project } = useEditor.getState()
+    const target = project.activeTimelineId
+    const assets: Awaited<ReturnType<typeof completeAssets>> = []
+    const failures: string[] = []
+    for (let i = 0; i < paths.length; i += 20) {
+      const batch = paths.slice(i, i + 20)
+      try {
+        const imported = await window.desktop.importMediaPaths(batch, project.fps)
+        const ready = await completeAssets(imported.assets, project.fps, true)
+        for (const asset of ready) {
+          if ((asset.kind === 'audio' || asset.kind === 'video') && !(asset.durationSec > 0 && Number.isFinite(asset.durationSec))) {
+            failures.push('解码后仍无有效时长 ' + asset.path)
+          } else assets.push(asset)
+        }
+        failures.push(...imported.errors)
+      } catch (e) {
+        failures.push(...batch.map(p => p + ' · ' + (e instanceof Error ? e.message : String(e))))
+      }
+      const current = useEditor.getState().project
+      if (current.activeTimelineId !== target || current.fps !== project.fps) {
+        return text(JSON.stringify({ ok: false, message: '导入期间工程、帧率或时间线发生切换，未写入素材。请切回原工程重试。' }))
+      }
+    }
+    // One undo step and one folder assignment across batches. Never silently discard the tail.
     if (assets.length) useEditor.getState().addAssets(assets)
     const folderName = String(args.folderName ?? '').trim()
     if (folderName && assets.length) {
@@ -6992,9 +7040,10 @@ async function runAgentToolInnerRaw(name: string, rawArgs: string): Promise<Agen
         ok: assets.length > 0,
         message: assets.length
           ? `已导入 ${assets.length} 个素材${folderName ? `到文件夹「${folderName}」` : ''}。下一步 place_asset 放上时间线，或 inspect_assets 先看内容。`
-          : `一个都没导进来：${imported.errors[0] ?? '文件格式不支持或文件不存在'}`,
+          : `一个都没导进来：${failures[0] ?? '文件格式不支持或文件不存在'}`,
         素材: assets.map((asset) => ({ assetId: asset.id, name: asset.name, kind: asset.kind, 时长秒: Number(asset.durationSec.toFixed(2)) })),
-        ...(imported.errors.length ? { 失败: imported.errors.slice(0, 6) } : {})
+        requested: paths.length, imported: assets.length,
+        ...(failures.length ? { partial: assets.length > 0, 失败: failures } : {})
       })
     )
   }
@@ -9292,10 +9341,13 @@ async function runAgentToolInnerRaw(name: string, rawArgs: string): Promise<Agen
   // ── 关键帧：写 ──
   if (name === 'set_param_keyframes') {
     const state = useEditor.getState()
-    const clip = state.project.timelines
-      .flatMap((item) => item.clips)
-      .find((item) => item.id === (String(args.clipId ?? '') || state.selectedClipId))
-    if (!clip) return text(JSON.stringify({ ok: false, message: '找不到片段（传 clipId 或先选中）' }))
+    const clipId = String(args.clipId ?? '') || state.selectedClipId
+    const timeline = state.project.timelines.find(t => t.clips.some(c => c.id === clipId))
+    const clip = timeline?.clips.find(c => c.id === clipId)
+    if (timeline?.tracks.find(t => t.id === clip?.trackId)?.locked) {
+      return text(JSON.stringify({ ok: false, message: '轨道已锁定，未修改关键帧' }))
+    }
+    if (!clip || !timeline) return text(JSON.stringify({ ok: false, message: '找不到片段（传 clipId 或先选中）' }))
     const key = String(args.key ?? '')
     if (!key) return text(JSON.stringify({ ok: false, message: '缺少 key（参数名，可先 list_param_keyframes 或 describe_effect）' }))
     // key 存在性校验。以前这里不校验，写错参数名会静默返回 ok:true —— 模型以为加上了，
@@ -9324,71 +9376,9 @@ async function runAgentToolInnerRaw(name: string, rawArgs: string): Promise<Agen
         })
       )
     }
-    const rawPoints = Array.isArray(args.points) ? args.points : []
-    const points = rawPoints
-      .map((item) => {
-        if (Array.isArray(item)) return { frame: Number(item[0]), value: Number(item[1]), ease: undefined }
-        const record = item && typeof item === 'object' ? (item as Record<string, unknown>) : {}
-        return {
-          frame: Number(record.frame),
-          value: Number(record.value),
-          ease: typeof record.ease === 'string' ? record.ease : undefined
-        }
-      })
-      .filter((point) => Number.isFinite(point.frame) && Number.isFinite(point.value))
-    // 也支持用秒给点（pointsSec: [[sec,value], ...]）
-    const seconds = Array.isArray(args.pointsSec) ? args.pointsSec : null
-    const fromSeconds = seconds
-      ? seconds
-        .map((item) => {
-          if (Array.isArray(item)) {
-            return { frame: Math.round(Number(item[0]) * Math.max(1, state.project.fps)), value: Number(item[1]) }
-          }
-          const record = item && typeof item === 'object' ? (item as Record<string, unknown>) : {}
-          return {
-            frame: Math.round(Number(record.sec) * Math.max(1, state.project.fps)),
-            value: Number(record.value)
-          }
-        })
-        .filter((point) => Number.isFinite(point.frame) && Number.isFinite(point.value))
-      : []
-    const finalPoints = points.length ? points : fromSeconds
-    if (args.clear === true) {
-      state.setParamKeyframes(clip.id, key, [])
-      return text(JSON.stringify({ ok: true, message: `已清空「${key}」的关键帧，参数回到静态值` }))
-    }
-    if (finalPoints.length === 0) {
-      /**
-       * 以前点的格式不对（全被过滤掉）也走清空分支、回 ok:true「已清空」：
-       * 模型以为写进去了，实际把原有的关键帧也删了。只有明确 clear=true 才清。
-       */
-      const given = (Array.isArray(args.points) ? args.points.length : 0) + (Array.isArray(args.pointsSec) ? args.pointsSec.length : 0)
-      return text(
-        JSON.stringify({
-          ok: false,
-          message: given
-            ? `给了 ${given} 个点，但格式都不对，一个都没写（原有关键帧没动）`
-            : '没给关键帧点（要清空请传 clear=true）',
-          格式: 'points: [{frame, value, ease?}] 或 [[frame, value]]，frame 是片段内相对帧；也可以 pointsSec: [[秒, value]]（片段内相对秒）'
-        })
-      )
-    }
-    if (finalPoints.length > 120) {
-      return text(JSON.stringify({ ok: false, message: '关键帧太多（>120），请精简' }))
-    }
-    // 帧号是片段内相对帧：超出片段长度的点永远播不到（模型常把时间线绝对帧当成相对帧传进来）
-    const clipLen = clipDurationFrames(clip)
-    const outside = finalPoints.filter((point) => point.frame < 0 || point.frame > clipLen)
-    if (outside.length === finalPoints.length) {
-      return text(
-        JSON.stringify({
-          ok: false,
-          message: `这些关键帧全落在片段外（片段只有 ${clipLen} 帧，传的是 ${finalPoints.map((point) => point.frame).join(', ')}）。frame 是**片段内相对帧**，不是时间线帧：时间线第 F 帧对应 F − ${clip.startFrame}`,
-          片段起点帧: clip.startFrame,
-          片段长度帧: clipLen
-        })
-      )
-    }
+    const parsed = validatedParamPoints(args, state.project.fps, clipDurationFrames(clip))
+    if (!parsed.ok) return text(JSON.stringify(parsed))
+    const finalPoints = parsed.points
     // 值也按参数规格裁剪：超范围的关键帧在渲染时会被各自的 clamp 吃掉，
     // 但工程里存的是超范围值，用户打开关键帧面板会看到对不上的数字。
     const min = spec.min ?? -Infinity
@@ -9399,7 +9389,15 @@ async function runAgentToolInnerRaw(name: string, rawArgs: string): Promise<Agen
       if (value !== point.value) outOfRange.push({ frame: point.frame, from: point.value, to: value })
       return { ...point, value }
     })
-    state.setParamKeyframes(clip.id, key, safePoints)
+    state.setParamKeyframes(clip.id, key, safePoints, timeline.id)
+    const updated = useEditor.getState().project.timelines.find(t => t.id === timeline.id)
+      ?.clips.find(c => c.id === clip.id)
+    if (!updated || !pointsMatch(updated.paramTracks?.[key], safePoints)) {
+      return text(JSON.stringify({ ok: false, message: '关键帧写入后核对失败，请检查目标片段和轨道' }))
+    }
+    if (!safePoints.length) {
+      return text(JSON.stringify({ ok: true, clipId: clip.id, key, message: '已清空该参数的关键帧，恢复静态值' }))
+    }
     return text(
       JSON.stringify({
         ok: true,
@@ -9410,7 +9408,6 @@ async function runAgentToolInnerRaw(name: string, rawArgs: string): Promise<Agen
         key,
         范围: { min: spec.min, max: spec.max, unit: spec.unit },
         值被裁剪: outOfRange.length ? outOfRange : undefined,
-        ...(outside.length ? { 警告: `${outside.length} 个点落在片段外（片段 0–${clipLen} 帧），播不到：${outside.map((point) => point.frame).join(', ')}` } : {})
       })
     )
   }

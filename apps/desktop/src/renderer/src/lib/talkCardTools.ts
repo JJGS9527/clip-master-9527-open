@@ -77,7 +77,7 @@ import type { AgentToolResult } from './agentTools'
 import { anchorContext, anchorQuotes, autoKeyword, sentencesOf, type Sentence } from './agentPlanTools'
 import { projectDirFromFile } from './aiMatting'
 import { ensureEffectAsset, laneAbove } from './colorSplitTools'
-import { cvDetectFaces } from './cv/cvClient'
+import { measuredPortrait, sameHost } from './craft/portrait'
 import { groupTranscriptPhrases } from './packaging'
 import { clamp, fail, json, num, r2, str, type Raw } from './windowBeatKit'
 
@@ -789,10 +789,10 @@ function collectCues(project: Project, tl: Timeline, host: Host, F0: number, F1:
 
 type FaceBox = { x: number; y: number; w: number; h: number }
 const r4 = (v: number): number => Math.round(v * 10000) / 10000
-const median = (xs: number[]): number => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)] ?? 0
+const mean = (xs: number[]): number => xs.reduce((sum, x) => sum + x, 0) / Math.max(1, xs.length)
 
-/** 这条片段里人脸在哪（源画面 0–1）：视频取 1 或 3 个时刻、取中位数；没认出来 null */
-async function detectFace(asset: Asset, clip: Clip, fps: number, samples: number): Promise<FaceBox | null> {
+/** 这条片段里人脸在哪（源画面 0–1）：视频取 1 或 3 个时刻、取平均值；没认出来 null */
+async function detectFace(asset: Asset, clip: Clip, fps: number, from: number, to: number): Promise<FaceBox | null> {
   try {
     if (asset.kind === 'image') {
       const r = await window.desktop.detectFaces(asset.path)
@@ -800,16 +800,7 @@ async function detectFace(asset: Asset, clip: Clip, fps: number, samples: number
       const f = [...r.faces].sort((a, b) => b.w * b.h - a.w * a.h)[0]
       return { x: r4(f.x), y: r4(f.y), w: r4(f.w), h: r4(f.h) }
     }
-    const url = window.desktop.toMediaUrl(asset.path)
-    const span = Math.max(1, clip.outFrame - clip.inFrame)
-    const boxes: FaceBox[] = []
-    for (const p of samples >= 3 ? [0.25, 0.5, 0.75] : [0.5]) {
-      const faces = await cvDetectFaces(url, (clip.inFrame + span * p) / fps).catch(() => [])
-      const f = faces.find((x) => x.score >= 0.6)
-      if (f) boxes.push(f)
-    }
-    if (!boxes.length) return null
-    return { x: r4(median(boxes.map((b) => b.x))), y: r4(median(boxes.map((b) => b.y))), w: r4(median(boxes.map((b) => b.w))), h: r4(median(boxes.map((b) => b.h))) }
+    return await measuredPortrait(asset, clip, from, to, fps)
   } catch {
     return null
   }
@@ -1175,10 +1166,15 @@ async function makeTool(args: Raw): Promise<AgentToolResult> {
   const hints: TalkPickHint[] = specs.map((s) => {
     const pics = picturesOf(s)
     const first = pics[0]
+    const atFrame = s.at ?? F0
+    const main = host.clips.find(c => c.startFrame <= atFrame && atFrame < clipEndFrame(c)) ?? host.clips[0]
+    const source = main && project0.assets.find(a => a.id === main.assetId)
     const wide = (s.kind === 'mg' && s.mg === 'timeline' && (s.words?.length ?? 0) >= 4) || pics.length >= 3
     return {
       kind: s.kind,
       ...(s.layout ? { want: s.layout } : {}),
+      ...(source?.width && source.height ? { hostAspect: source.width / source.height } : {}),
+      ...(s.kind === 'sentence' && (s.text ?? '').length < 14 ? { brief: true } : {}),
       ...(s.kind === 'sentence' && s.words?.length && !s.second ? { twoPart: true } : {}),
       ...(s.second ? { part: s.second.kind } : {}),
       ...(wide ? { wide: true } : {}),
@@ -1313,45 +1309,41 @@ async function makeTool(args: Raw): Promise<AgentToolResult> {
     for (const c of missing.slice(0, 24)) {
       const a = assetOf(c)
       if (!a) continue
-      const f = await detectFace(a, c, fps, missing.length <= 8 ? 3 : 1)
+      const f = await detectFace(a, c, fps, F0, F1)
       if (!f) continue
       faceFor.set(c.id, f)
       byAsset.set(a.id, [...(byAsset.get(a.id) ?? []), f])
     }
-    // 没认出来的：同一个素材别的段认出来的取中位数
+    // 没认出来的：同一个素材别的段认出来的取平均值
     for (const c of missing) {
       if (faceFor.has(c.id)) continue
       const same = byAsset.get(c.assetId)
-      if (same?.length) faceFor.set(c.id, { x: median(same.map((b) => b.x)), y: median(same.map((b) => b.y)), w: median(same.map((b) => b.w)), h: median(same.map((b) => b.h)) })
+      if (same?.length) faceFor.set(c.id, { x: mean(same.map((b) => b.x)), y: mean(same.map((b) => b.y)), w: mean(same.map((b) => b.w)), h: mean(same.map((b) => b.h)) })
     }
     const nofaces = missing.filter((c) => !faceFor.has(c.id)).length
     if (nofaces) notes.push(`${nofaces} 段口播没认出人脸：人像格按画面上部居中取景（要准就 set_clip_face 标一下再重做）`)
   }
 
-  // ⑨b 每段自己的取景：人会动（化妆、比划、侧身），在每段中间那条口播片段上量人脸框（长的段量三次取中位数）
+  // ⑨b 每段自己的取景：人会动（化妆、比划、侧身），在每段中间那条口播片段上量人脸框（在有效段内 25%、50%、75% 各测一次，固定使用均值）
   const stateFaces = new Map<number, { box: FaceBox; hostId: string }>()
   {
     useEditor.getState().setStatus(`卡片式口播：每段取景（${states.length} 段）…`)
     const assetOf = (c: Clip): Asset | undefined => project0.assets.find((a) => a.id === c.assetId)
     for (let i = 0; i < states.length; i += 1) {
       const a0 = F0 + Math.round(states[i].t * fps)
-      const a1 = F0 + Math.round(stateEndSec(i) * fps)
+      let until = i
+      while (until + 1 < states.length && states[until + 1]?.tp === states[i]?.tp && states[until + 1]?.sh === states[i]?.sh &&
+        host.clips.some(c => c.startFrame <= a0 && clipEndFrame(c) >= F0 + Math.round(stateEndSec(until + 1) * fps))) until++
+      const a1 = F0 + Math.round(stateEndSec(until) * fps)
       const midF = Math.round((a0 + a1) / 2)
       const clip = host.clips.find((c) => c.startFrame <= midF && midF < clipEndFrame(c))
       const a = clip ? assetOf(clip) : undefined
       if (!clip || !a || a.kind !== 'video') continue
       // 角色主播的水果：片段上标着整只的范围，窗口按它整只装进去，不用每段量人脸（人脸检测认不出水果）
       if (clip.face?.body) continue
-      const url = window.desktop.toMediaUrl(a.path)
-      const boxes: FaceBox[] = []
-      for (const p of a1 - a0 > 4 * fps ? [0.3, 0.5, 0.7] : [0.5]) {
-        const f = clamp(Math.round(a0 + (a1 - a0) * p), clip.startFrame, clipEndFrame(clip) - 1)
-        const faces = await cvDetectFaces(url, (clip.inFrame + (f - clip.startFrame)) / fps).catch(() => [])
-        const face = faces.find((x) => x.score >= 0.6)
-        if (face) boxes.push(face)
-      }
-      if (!boxes.length) continue
-      stateFaces.set(i, { box: { x: r4(median(boxes.map((b) => b.x))), y: r4(median(boxes.map((b) => b.y))), w: r4(median(boxes.map((b) => b.w))), h: r4(median(boxes.map((b) => b.h))) }, hostId: clip.id })
+      const box = await measuredPortrait(a, clip, a0, a1, fps)
+      if (box) for (let j = i; j <= until; j++) stateFaces.set(j, { box, hostId: clip.id })
+      i = until
     }
   }
 
@@ -1388,7 +1380,9 @@ async function makeTool(args: Raw): Promise<AgentToolResult> {
 
   // ⑫ 改时间线（一次写进去，一步撤销）
   const project = useEditor.getState().project
+  if (!sameHost(project0, project, host.clips)) return fail('取景期间工程、主片段或时间线有变化，未写入。请按当前片段重新规划')
   const timeline = getTimeline(project, tl0.id)
+  if (mats.some(m => !project.assets.some(a => a.id === m.asset.id && a.path === m.asset.path))) return fail('配图素材已变更或移除，没改工程')
   const runsNow = talkCardRuns(timeline).filter((r) => overlaps(r.fx, F0, F1))
   const removeIds = new Set<string>()
   const restoreIds = new Set<string>()

@@ -1129,7 +1129,7 @@ async function runAgentLoop(input: AgentTurnInput, meter: TurnUsageMeter): Promi
    */
   let nudgedVerify = false
   /**
-   * 执行前的两道闸（只在剪辑场景，一轮各拦一次：用户真的改主意了，模型再调一次就放行）：
+   * 执行前的两道闸。成片编排每次核对当前时间线；旧技能保留一轮提醒一次的行为。
    * - 用户点了「用这个风格」，风格的编排工具一次都没落地就 export_video → 挡回去（pickedStyle.ts）；
    * - 用户要 Blender 方块人，模型却用 MG 场景画方块人 → 不保存，指到 make_icecube_talk（cubeGuard.ts）。
    * 返回 null = 照常执行。
@@ -1139,10 +1139,11 @@ async function runAgentLoop(input: AgentTurnInput, meter: TurnUsageMeter): Promi
   const guardCall = (name: string, rawArgs: string): string | null => {
     if (scene !== EDIT_SCENE) return null
     if (name === 'export_video' && !styleGuarded) {
-      const block = styleExportBlock(pickedStyleOf(input.history, input.skillId), fullHistory())
+      const selected = pickedStyleOf(input.history, input.skillId)
+      const block = styleExportBlock(selected, fullHistory(), useEditor.getState().project)
       if (block) {
-        styleGuarded = true
-        previewLog.log('agent', 'info', '选了风格但编排工具没落地，挡下导出', { 风格: pickedStyleOf(input.history, input.skillId)?.name })
+        styleGuarded = selected?.craft?.scope !== 'film'
+        previewLog.log('agent', 'info', '选了风格但编排工具没落地，挡下导出', { 风格: selected?.name })
         previewLog.count('agent.guard.style')
         return block
       }

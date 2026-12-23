@@ -282,7 +282,7 @@ function ThinkingPicker({ providerId }: { providerId: string }): ReactElement {
 const HUB_TABS: { id: AgentHubTab; label: string; title: string; category?: SkillCategory }[] = [
   { id: 'skills', label: '技能', title: '所有分类的技能总列表，可选中锁定、新建、导入、另存为我的技能或复制用法' },
   { id: 'tools', category: 'tool', label: SKILL_CATEGORY_LABEL.tool, title: '不直接出剪辑效果、干一件事的技能（清理口播、批量剪、补素材、一键成片、自检导出、封面…），带小样片' },
-  { id: 'styles', category: 'style', label: SKILL_CATEGORY_LABEL.style, title: '用了就出一种剪辑效果的技能（动效、片头、MV、地图、麻将、扑克…），点开看每种风格的样片' },
+  { id: 'styles', category: 'style', label: SKILL_CATEGORY_LABEL.style, title: '按题材查看成片编排、局部效果与样片，进入风格列表选择使用范围' },
   { id: 'industrySkills', category: 'industry', label: SKILL_CATEGORY_LABEL.industry, title: '按行业和工作场景查看剪辑技能与风格' },
   { id: 'workflows', label: '一键任务', title: '点一下直接开跑一整条流程' },
   { id: 'profile', label: '画像', title: '创作者画像：账号定位、受众、风格和禁忌，AI 每次剪辑都会参考' }

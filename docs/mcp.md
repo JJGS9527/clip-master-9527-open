@@ -106,7 +106,7 @@ claude mcp add --transport stdio kb-clip-open -- <本机命令> <逐项填入软
 
 以《逐浪》中的推近镜头为例，操作后用 `list_param_keyframes` 读取目标片段，核对第 0 帧和第 155 帧的缩放值是否为 1 和 1.24。帧号相对片段起点计算。保存后重新打开，也可以在曲线面板检查首尾的画面位置。
 
-v0.1.3 的 `set_param_keyframes` 支持 `ease`、`linear`、`easeIn`、`easeOut` 和 `hold`。实测传入不支持的 `easeInOut` 时，工具可能返回成功，但关键帧没有保存。需要平滑过渡时请用 `ease`，并检查回读结果。
+`set_param_keyframes` 支持 `ease`、`linear`、`easeIn`、`easeOut` 和 `hold`。当前源码会整体校验输入。遇到不支持的 `easeInOut`、空数组、重帧、越界或混用时间单位会返回错误，保留原关键帧。需要平滑过渡时请用 `ease`。清空请明确传 `clear: true`。旧版 v0.1.3 客户端曾在传入 `easeInOut` 时误报成功，使用旧版时仍需回读。
 
 ## 工具清单、任务和权限
 
@@ -117,3 +117,7 @@ v0.1.3 的 `set_param_keyframes` 支持 `ease`、`linear`、`easeIn`、`easeOut`
 - **结束使用**可以关闭 MCP 接口。令牌泄露时用「重新生成访问令牌」，旧令牌会失效，逐一更新可信客户端的配置。
 
 [配置模板源码](../apps/desktop/src/renderer/src/lib/mcpClients.ts)　·　[编辑器设置界面](../apps/desktop/src/renderer/src/components/McpSection.tsx)　·　[全部功能窗口](windows.md)
+
+## 按风格编排整片
+
+[从选择风格到审片与局部重排](skill-film.md)。可用 `scope` 区分整片编排和单次操作。

@@ -53,7 +53,7 @@ import { useEditor } from '../store'
 import type { AgentToolResult } from './agentTools'
 import { ensureEffectAsset, laneAbove } from './colorSplitTools'
 import { completeAssets } from './completeAsset'
-import { cvDetectFaces } from './cv/cvClient'
+import { measuredPortrait, sameHost } from './craft/portrait'
 import { groupTranscriptPhrases } from './packaging'
 import { hashString } from './sfx/rng'
 import { clamp, fail, json, num, r2, str, type Raw } from './windowBeatKit'
@@ -215,7 +215,7 @@ type FaceBox = { x: number; y: number; w: number; h: number }
 const r4 = (v: number): number => Math.round(v * 10000) / 10000
 
 /** 这条片段中间那一刻人脸在哪（源画面 0–1）；没认出来 null */
-async function detectFace(asset: Asset, clip: Clip, fps: number): Promise<FaceBox | null> {
+async function detectFace(asset: Asset, clip: Clip, fps: number, from: number, to: number): Promise<FaceBox | null> {
   try {
     if (asset.kind === 'image') {
       const r = await window.desktop.detectFaces(asset.path)
@@ -223,11 +223,7 @@ async function detectFace(asset: Asset, clip: Clip, fps: number): Promise<FaceBo
       const f = [...r.faces].sort((a, b) => b.w * b.h - a.w * a.h)[0]
       return { x: r4(f.x), y: r4(f.y), w: r4(f.w), h: r4(f.h) }
     }
-    const url = window.desktop.toMediaUrl(asset.path)
-    const mid = clip.inFrame + Math.max(1, clip.outFrame - clip.inFrame) * 0.5
-    const faces = await cvDetectFaces(url, mid / fps).catch(() => [])
-    const f = faces.find((x) => x.score >= 0.6)
-    return f ? { x: r4(f.x), y: r4(f.y), w: r4(f.w), h: r4(f.h) } : null
+    return await measuredPortrait(asset, clip, from, to, fps)
   } catch {
     return null
   }
@@ -415,7 +411,7 @@ async function makeTool(args: Raw): Promise<AgentToolResult> {
       const c = list[i]
       const a = assetOf(project0, c) as Asset
       useEditor.getState().setStatus(`电脑窗口：识别人脸 ${i + 1}/${list.length}…`)
-      const f = await detectFace(a, c, fps)
+      const f = await detectFace(a, c, fps, F0, F1)
       if (f) faceFor.set(c.id, f)
     }
     if (need.length > list.length) notes.push(`有 ${need.length - list.length} 段画面没识别人脸（一次最多 ${MAX_FACE_CLIPS} 段）：画面框按画面中间取景，要准的话「set_clip_face」标一下`)
@@ -430,6 +426,7 @@ async function makeTool(args: Raw): Promise<AgentToolResult> {
 
   // ⑤ 落时间线前再取一次（识别人脸 / 导入头像期间工程可能变了）
   const project = useEditor.getState().project
+  if (!sameHost(project0, project, host.clips)) return fail('取景期间工程、主片段或时间线有变化，未写入。请按当前片段重新规划')
   const timeline = getTimeline(project, tl0.id)
   const runsNow = pcRuns(timeline).filter((r) => overlaps(r.fx, F0, F1))
   const removeIds = new Set(runsNow.map((r) => r.fx.id))

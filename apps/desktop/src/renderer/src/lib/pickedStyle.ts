@@ -1,3 +1,7 @@
+import type { Project } from '@kb/project-schema'
+import { exactOption, type Recipe } from './craft/recipe'
+import { readSelection, selectOption, selectionPrompt } from './craft/selection'
+import { filmExportWarning } from './craft/evidence'
 /**
  * 用户在技能预览里点「用这个风格」选定的风格：消息开头那一行「风格：名字（说明）」（见 SkillStyleGallery.styleLine）。
  * 光靠提示词压不住：这里把「风格：名字」解析成 技能 + 引用（styleN）+ 编排工具，
@@ -9,6 +13,8 @@ import { AGENT_TOOLS, type AgentChatMessage } from '../../../shared/agentChat'
 import { allSkills, findSkill, type AgentSkill, type AgentSkillRef } from './agentSkills'
 
 export type PickedStyle = {
+  craft?: Recipe
+  task?: { id: string; guidance: string }
   skill: AgentSkill
   /** 这种风格的配方引用（styleN）；参数型风格（预览给的是工具参数）没有 */
   ref: AgentSkillRef | null
@@ -61,8 +67,12 @@ function toolNear(body: string, name: string): string | null {
  */
 export function resolveStyle(name: string, skillId?: string | null, extra = ''): PickedStyle | null {
   const key = name.trim()
-  if (key.length < 2) return null
   const selected = findSkill(skillId)
+  if (selected?.source === 'builtin') {
+    const option = exactOption(selected.slug, key)
+    if (option) return selectOption(selected, option)
+  }
+  if (key.length < 2) return null
   // 「用这个风格」填的那一行带着预览的风格 id（「风格：背后素材（style3 · …）」）：直接按 id 认配方，最准
   // 插件风格的编号是 style-<风格 id>（见 pluginTools.pluginStyleRef）
   const idHit = /^(style\d+(?:-[a-z0-9]+)?|memphis|ktv|neon|graffiti|pixel|disco|style-[a-z0-9][a-z0-9_-]{0,39})(?![a-z0-9_-])/.exec(extra)?.[1]
@@ -120,6 +130,14 @@ export function pickedStyleOf(history: ReadonlyArray<Pick<AgentChatMessage, 'rol
   for (let i = history.length - 1; i >= 0; i -= 1) {
     const message = history[i]
     if (message?.role !== 'user') continue
+    const choice = readSelection(message.content)
+    if (choice) {
+      // The latest qualified selection is definitive. Never inherit a choice from another skill.
+      const skill = findSkill(skillId || choice.slug)
+      const option = exactOption(choice.slug, choice.id)
+      if (!skill || skill.slug !== choice.slug || !option) return null
+      return selectOption(skill, option, choice.scope)
+    }
     const hit = STYLE_LINE_RE.exec(message.content)
     if (hit) return resolveStyle(hit[1], skillId, (hit[2] ?? '').trim())
   }
@@ -129,6 +147,7 @@ export function pickedStyleOf(history: ReadonlyArray<Pick<AgentChatMessage, 'rol
 /** 附在最后一条消息末尾的风格约束 */
 export function pickedStylePrompt(style: PickedStyle | null): string {
   if (!style) return ''
+  if (style.craft || style.task) return selectionPrompt(style)
   const { skill, ref, name, tool, extra } = style
   // 参数型风格（预览给的是工具参数，没有单独的配方）：只要求按技能工作流、照这个参数做，不换成别的样式
   if (!ref && !tool) {
@@ -206,9 +225,11 @@ export function toolLanded(messages: ReadonlyArray<AgentChatMessage>, tool: stri
 
 /**
  * export_video 之前的风格闸门：选了风格、配方有编排工具、但它一次都没落地 → 返回挡回去的说明（不执行导出）。
- * 一轮只挡一次（调用方记着）：用户中途改主意不要这个风格了，模型再调一次就放行。
+ * 成片编排每次都按当前工程复核。旧配方的一次提醒由调用方处理。
  */
-export function styleExportBlock(style: PickedStyle | null, messages: ReadonlyArray<AgentChatMessage>): string | null {
+export function styleExportBlock(style: PickedStyle | null, messages: ReadonlyArray<AgentChatMessage>, project?: Project): string | null {
+  if (style?.craft) return filmExportWarning(style.craft, project)
+  if (style?.task) return null
   // 只挡有配方、配方点名了编排工具的风格：参数型风格从工作流里猜出来的工具不一定是唯一做法
   if (!style?.tool || !style.ref || toolLanded(messages, style.tool)) return null
   return JSON.stringify({

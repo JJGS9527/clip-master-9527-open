@@ -122,7 +122,7 @@ async function runAgent(name: string, args: Args, signal: AbortSignal): Promise<
   // 风格闸门（同内置 AI）：pick_style / use_style 选了风格、编排工具一次都没真正落地就导出 → 挡回去一次
   // （风格组件没核对完的那道闸在 export_video 里，两路共用，见 styleComponentReview.ts）
   if (name === 'export_video') {
-    const block = mcpStyleGate(sessionMessages)
+    const block = mcpStyleGate(sessionMessages, useEditor.getState().project)
     if (block) {
       previewLog.log('mcp', 'info', '外部 Agent 选了风格但编排工具没落地，挡下导出', { 风格: mcpPickedStyle()?.name })
       previewLog.count('mcp.guard.style')

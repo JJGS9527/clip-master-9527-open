@@ -772,7 +772,11 @@
       "title": "两千年，一条线看懂",
       "subtitle": "中国古代主要王朝的开端（按真实年份间距排布）",
       "focus": 4,
-      "spacing": "time"
+      "spacing": "time",
+      "events": null
+    },
+    "paramDocs": {
+      "events": "事件列表，每项有 year、label，可填 note 与 color。按年份升序，公元前用负数。"
     }
   },
   {
@@ -831,7 +835,17 @@
         2022,
         2023,
         2024
-      ]
+      ],
+      "series": null,
+      "colors": null,
+      "subtitle": null,
+      "music": null
+    },
+    "paramDocs": {
+      "series": "键是类别名，值为与 years 一一对应的数字数组。",
+      "colors": "按系列名称指定颜色。",
+      "subtitle": "来源与口径。",
+      "music": "设为 false 关闭模板配乐，避免和工程音乐叠加。"
     }
   },
   {
@@ -1008,7 +1022,13 @@
         "法国",
         "英国",
         "意大利"
-      ]
+      ],
+      "subtitle": null,
+      "note": null
+    },
+    "paramDocs": {
+      "subtitle": "本期数据的日期和统计指标。",
+      "note": "地理口径或数据来源。"
     }
   },
   {
@@ -1234,7 +1254,8 @@
         "through",
         "tearOpen",
         "strips"
-      ]
+      ],
+      "photos": null
     },
     "paramDocs": {
       "title": "第 1 拍标题（一行，==词== = 荧光笔划的词）",
@@ -3333,7 +3354,13 @@
       "title": "夜行电台",
       "script": "Night FM",
       "kicker": "FM 88.6 · 午夜频道 · STEREO",
-      "subtitle": "每晚 23:00，陪你开过整座城"
+      "subtitle": "每晚 23:00，陪你开过整座城",
+      "music": null,
+      "musicStyle": null
+    },
+    "paramDocs": {
+      "music": "设为 false 关闭模板配乐，避免和工程音乐叠加。",
+      "musicStyle": "可选的配乐风格名。"
     }
   },
   {
@@ -3358,7 +3385,21 @@
       "target": "第 14 号 · 超强台风",
       "code": "TY-2614",
       "lockText": "风眼锁定",
-      "note": "示意数据 · 非真实气象信息"
+      "note": "示意数据 · 非真实气象信息",
+      "storm": null,
+      "telemetry": null,
+      "log": null,
+      "lockInfo": null,
+      "music": null,
+      "musicStyle": null
+    },
+    "paramDocs": {
+      "storm": "轨迹信息，含 eye 和 track，坐标为经度、纬度。",
+      "telemetry": "四个仪表数字，按片中显示顺序。",
+      "log": "按时间排列的记录，每项为秒数与文字。",
+      "lockInfo": "目标说明，请核对数字和单位。",
+      "music": "设为 false 关闭模板配乐，避免和工程音乐叠加。",
+      "musicStyle": "可选的配乐风格名。"
     }
   },
   {
@@ -3381,7 +3422,17 @@
       "tagline": "让每一分钟，都有光",
       "badge": "AI 专注助手 · 现已上线",
       "heard": "把下午的会往后挪半小时",
-      "reply": "已为你空出 2 小时专注时间"
+      "reply": "已为你空出 2 小时专注时间",
+      "plan": null,
+      "blobs": null,
+      "music": null,
+      "musicStyle": null
+    },
+    "paramDocs": {
+      "plan": "实际日程数组，各项含 time、name、note。",
+      "blobs": "背景光斑参数，每项含 c、r、x、y、ax、ay、s、p。",
+      "music": "设为 false 关闭模板配乐，避免和工程音乐叠加。",
+      "musicStyle": "可选的配乐风格名。"
     }
   },
   {
@@ -3402,7 +3453,13 @@
     "params": {
       "word": "流动",
       "kicker": "LIQUID LAB · 第 01 期",
-      "tagline": "一滴，就能改变形状"
+      "tagline": "一滴，就能改变形状",
+      "music": null,
+      "musicStyle": null
+    },
+    "paramDocs": {
+      "music": "设为 false 关闭模板配乐，避免和工程音乐叠加。",
+      "musicStyle": "可选的配乐风格名。"
     }
   },
   {
@@ -3424,7 +3481,13 @@
       "title": "构成",
       "subtitle": "形与色的十四拍",
       "issue": "第 07 号",
-      "note": "方 · 圆 · 角 —— 一拍一变"
+      "note": "方 · 圆 · 角 —— 一拍一变",
+      "music": null,
+      "musicStyle": null
+    },
+    "paramDocs": {
+      "music": "设为 false 关闭模板配乐，避免和工程音乐叠加。",
+      "musicStyle": "可选的配乐风格名。"
     }
   },
   {
@@ -3445,7 +3508,15 @@
     "params": {
       "title": "从一个点开始",
       "subtitle": "灵感 · 想法 · 表达 · 完成 · 闪光",
-      "brand": "点 · 成形"
+      "brand": "点 · 成形",
+      "steps": null,
+      "music": null,
+      "musicStyle": null
+    },
+    "paramDocs": {
+      "steps": "依次变形的五步，每项含 n、zh、en。",
+      "music": "设为 false 关闭模板配乐，避免和工程音乐叠加。",
+      "musicStyle": "可选的配乐风格名。"
     }
   },
   {
@@ -3472,7 +3543,13 @@
         "折好",
         "飞过",
         "送达"
-      ]
+      ],
+      "music": null,
+      "musicStyle": null
+    },
+    "paramDocs": {
+      "music": "设为 false 关闭模板配乐，避免和工程音乐叠加。",
+      "musicStyle": "可选的配乐风格名。"
     }
   },
   {
@@ -3510,7 +3587,13 @@
           "value": 46,
           "unit": "%"
         }
-      ]
+      ],
+      "music": null,
+      "musicStyle": null
+    },
+    "paramDocs": {
+      "music": "设为 false 关闭模板配乐，避免和工程音乐叠加。",
+      "musicStyle": "可选的配乐风格名。"
     }
   },
   {
@@ -3531,7 +3614,13 @@
     "params": {
       "title": "山水之间",
       "kicker": "一笔画 · 第 02 号",
-      "subtitle": "一根线，走过山、松、河、船与月"
+      "subtitle": "一根线，走过山、松、河、船与月",
+      "music": null,
+      "musicStyle": null
+    },
+    "paramDocs": {
+      "music": "设为 false 关闭模板配乐，避免和工程音乐叠加。",
+      "musicStyle": "可选的配乐风格名。"
     }
   },
   {
@@ -3552,7 +3641,13 @@
     "params": {
       "title": "灵感来了！",
       "subtitle": "每个点子，都值得被画出来",
-      "boom": "嘭！"
+      "boom": "嘭！",
+      "music": null,
+      "musicStyle": null
+    },
+    "paramDocs": {
+      "music": "设为 false 关闭模板配乐，避免和工程音乐叠加。",
+      "musicStyle": "可选的配乐风格名。"
     }
   },
   {
@@ -3575,7 +3670,13 @@
       "banner": "灵感拼贴 · 第七期",
       "note": "想太多也是一种天赋",
       "stamp": "已收集",
-      "badge": "NEW!"
+      "badge": "NEW!",
+      "music": null,
+      "musicStyle": null
+    },
+    "paramDocs": {
+      "music": "设为 false 关闭模板配乐，避免和工程音乐叠加。",
+      "musicStyle": "可选的配乐风格名。"
     }
   },
   {
@@ -3630,7 +3731,29 @@
         "label": "最远的那一颗豆"
       },
       "end": "一杯拿铁，绕了大半个地球",
-      "endMark": "大半个地球"
+      "endMark": "大半个地球",
+      "chapters": null,
+      "origins": null,
+      "mapCenter": null,
+      "foundLabel": null,
+      "note": null,
+      "shipRoute": null,
+      "destLat": null,
+      "destLon": null,
+      "music": null,
+      "musicStyle": null
+    },
+    "paramDocs": {
+      "chapters": "对应四段的短标题。",
+      "origins": "实际来源地点数组。每项含 name、en、lon、lat、side、lift。",
+      "mapCenter": "地图中心经度。",
+      "foundLabel": "来源小标题。",
+      "note": "地图注释和数据口径。",
+      "shipRoute": "高亮路线序号，从 0 开始。",
+      "destLat": "目的地纬度。",
+      "destLon": "目的地经度。",
+      "music": "设为 false 关闭模板配乐，避免和工程音乐叠加。",
+      "musicStyle": "可选的配乐风格名。"
     }
   },
   {
@@ -3663,7 +3786,15 @@
       "stamp": [
         "认证",
         "吃货"
-      ]
+      ],
+      "ringText": null,
+      "music": null,
+      "musicStyle": null
+    },
+    "paramDocs": {
+      "ringText": "环形字样，填写本期栏目或主题。",
+      "music": "设为 false 关闭模板配乐，避免和工程音乐叠加。",
+      "musicStyle": "可选的配乐风格名。"
     }
   },
   {
@@ -3688,7 +3819,13 @@
       "npc": "灯笼",
       "line": "点亮今晚的第一盏灯",
       "start": "按任意键开始",
-      "scoreLabel": "得分"
+      "scoreLabel": "得分",
+      "music": null,
+      "musicStyle": null
+    },
+    "paramDocs": {
+      "music": "设为 false 关闭模板配乐，避免和工程音乐叠加。",
+      "musicStyle": "可选的配乐风格名。"
     }
   },
   {
@@ -3827,7 +3964,13 @@
       "lineName": "一年期利率",
       "barUnit": "万亿元",
       "lineUnit": "%",
-      "source": "示意数据，仅作演示"
+      "source": "示意数据，仅作演示",
+      "music": null,
+      "musicStyle": null
+    },
+    "paramDocs": {
+      "music": "设为 false 关闭模板配乐，避免和工程音乐叠加。",
+      "musicStyle": "可选的配乐风格名。"
     }
   },
   {
@@ -3882,7 +4025,13 @@
           ]
         }
       ],
-      "source": "示意数据，仅作演示"
+      "source": "示意数据，仅作演示",
+      "music": null,
+      "musicStyle": null
+    },
+    "paramDocs": {
+      "music": "设为 false 关闭模板配乐，避免和工程音乐叠加。",
+      "musicStyle": "可选的配乐风格名。"
     }
   },
   {
@@ -3923,7 +4072,13 @@
         "2023",
         "2024"
       ],
-      "source": "示意数据，仅作演示"
+      "source": "示意数据，仅作演示",
+      "music": null,
+      "musicStyle": null
+    },
+    "paramDocs": {
+      "music": "设为 false 关闭模板配乐，避免和工程音乐叠加。",
+      "musicStyle": "可选的配乐风格名。"
     }
   },
   {

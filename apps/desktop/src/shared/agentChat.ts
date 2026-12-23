@@ -207,6 +207,53 @@ const articleCameraProps = {
 
 import { ballTools } from './ballShorts'
 export const AGENT_TOOLS: AgentToolDef[] = [
+  {
+    name: 'compose_skill_film',
+    description: '把 list_styles 中支持成片的内置风格按原片编排成片。默认 plan 仅读转录、真实切点和素材画面分析，返回开场、展开、收尾与原生工具参数。如果要求先生成主体，先用返回的原生工具真实落轨，复杂场景等待渲染。按相同输入用 apply 写入可编辑图层，一步撤销。重复不会叠层。review 核对当前工程并给出抽帧点。remove 只撤本次补充层，保留原生主体。不切换工程或自动导出。',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['skill', 'style'],
+      properties: {
+        skill: { type: 'string', description: '内置技能 slug，先用 pick_style 锁定准确范围' },
+        style: { type: 'string', description: '本技能下的准确风格 ID' },
+        mode: { type: 'string', enum: ['plan', 'apply', 'review', 'remove'] },
+        clipId: { type: 'string', description: '指定一个主片段。不传时选当前时间线中有原声转录的主轨' },
+        startSec: { type: 'number', description: '时间线上绝对秒，含起点' },
+        endSec: { type: 'number', description: '时间线上绝对秒，不含终点' },
+        title: { type: 'string', description: '开场短句，原生场景标题由原工具绘制' },
+        ending: { type: 'string', description: '回应开场的真实结论或问题' },
+        byline: { type: 'string', description: '副题或真实署名，人名条必填' },
+        personIds: { type: 'array', maxItems: 4, items: { type: 'string' },
+          description: '专用人像的素材 ID，和背景分开。玻璃人像款指定一位，瓷器变装款按出场顺序指定两到四套造型。' },
+        pace: { type: 'number', minimum: 0.65, maximum: 1.6, description: '节奏倍率，默认 1。影响分镜密度，不改原声速度' },
+        accent: { type: 'string', description: '强调色 #RRGGBB' },
+        font: { type: 'string', enum: ['sans','serif','mono','kai','round','cond','impact'] },
+        cues: { type: 'array', description: '明确的镜头锚点，atSec 是时间线绝对秒。原话意群尽量完整，不要把每个词做成一次剪点。',
+          items: { type: 'object', required: ['atSec', 'text'], properties: {
+            atSec: { type: 'number' }, text: { type: 'string' },
+            purpose: { type: 'string', enum: ['reveal', 'detail', 'contrast', 'proof', 'process', 'pause'] }
+          } } },
+        materials: { type: 'array', description: '已导入的实拍或演示素材。atSec 指时间线入点，match 指原话，fromSec 指素材内部起点。原生布局的槽位直接交给原生工具。',
+          items: { type: 'object', required: ['assetId'], properties: {
+            assetId: { type: 'string' }, atSec: { type: 'number' }, fromSec: { type: 'number' },
+            lengthSec: { type: 'number' }, match: { type: 'string' }, label: { type: 'string' }
+          } } },
+        list: { type: 'array', description: '清单或扇形卡的 2 到 6 条真实内容，可指定图片素材 ID',
+          items: { type: 'object', required: ['label'], properties: {
+            label: { type: 'string' }, assetId: { type: 'string' }, icon: { type: 'string' },
+            note: { type: 'string', description: '黑底打字列表每行的真实短注或英文，最多 22 字，配图请指定本行 assetId' }
+          } } },
+        autoMaterials: { type: 'boolean', description: '默认在有画面分析、镜头摘要的项目素材中找匹配' },
+        beats: { type: 'array', items: { type: 'number' }, description: '实际检测的节拍，时间线绝对秒' },
+        musicId: { type: 'string', description: '可选，已导入的配乐音频 ID，检查授权和已有音乐轨' },
+        musicGain: { type: 'number', minimum: 0, maximum: 0.6, description: '线性音量，默认 0.105' },
+        runId: { type: 'string', description: '复核、局部移除或替换的本次编排 ID' },
+        replace: { type: 'boolean', description: '明确需要重新编排同一风格和范围时使用，默认不重复' },
+        dryRun: { type: 'boolean', description: 'true 只预排，不会写入或移除' }
+      }
+    }
+  },
   ...ballTools,
   {
     name:'make_glasses_ball_style9',
@@ -1780,7 +1827,7 @@ export const AGENT_TOOLS: AgentToolDef[] = [
         items: {
           type: 'array',
           description:
-            '每条：{ technique, startSec, endSec, quote?, text?（text_behind 的大字 / split 的标题 / card 的文案）, role?（card 的组件角色：hook/data/list/cta/person/warning/conclusion/question…）, ' +
+            '每条：{ technique, startSec, endSec, quote?, text?（text_behind 的大字 / split 的标题 / card 的文案）, component?（card 指定的已有动效或贴纸 ID，配合 params），role?（card 的组件角色：hook/data/list/cta/person/warning/conclusion/question…）, ' +
             'assetId?（素材类必填）, layout?（换版式：fx-split-head-bl/br/tl/tr、fx-split-head-half-top/bottom/left/right、fx-split-pip）, scale?（punch 倍率 1.1–1.35）, ' +
             'sourceInSec?（视频素材从第几秒开始用）, color?（text_behind 字色 / spotlight 描边色）, params?（直接覆盖那一层效果的参数）, sfx?（音效 id；false = 不配） }',
           items: { type: 'object' }
@@ -1837,7 +1884,7 @@ export const AGENT_TOOLS: AgentToolDef[] = [
     parameters: {
       type: 'object',
       properties: {
-        paths: { type: 'array', items: { type: 'string' }, description: '文件完整路径，最多 20 个' },
+        paths: { type: 'array', items: { type: 'string' }, description: '文件完整路径，最多 200 个。每 20 个自动分批，按返回的失败项重试，勿重复导入成功的文件' },
         folderName: { type: 'string', description: '导入后放进哪个素材文件夹（可选；名字或「上级/子文件夹」路径，不存在会建）' }
       },
       required: ['paths']
@@ -3441,7 +3488,7 @@ export const AGENT_TOOLS: AgentToolDef[] = [
   {
     name: 'set_param_keyframes',
     description:
-      '写入某个参数的关键帧轨道（AI 控制"参数随时间变化"）。参数名可用 describe_effect 查；ease 可选 ease/linear/easeIn/easeOut/hold。传 clear=true 或空数组=清空回到静态值。',
+      '写入某个参数的关键帧轨道（AI 控制"参数随时间变化"）。参数名可用 describe_effect 查；ease 可选 ease/linear/easeIn/easeOut/hold。points 与 pointsSec 二选一。只有单独传 clear=true 才会清空。非法缓动、重帧和越界会整批拒绝。',
     parameters: {
       type: 'object',
       properties: {
@@ -3454,7 +3501,7 @@ export const AGENT_TOOLS: AgentToolDef[] = [
         },
         pointsSec: {
           type: 'array',
-          description: '同上但用秒：[[秒, 值], …] 或 [{sec, value}, …]',
+          description: '同上但用秒：[[秒, 值, 缓动?], …] 或 [{sec, value, ease?}, …]',
           items: {}
         },
         clear: { type: 'boolean', description: 'true = 清空该参数的关键帧' }
@@ -4571,7 +4618,7 @@ export const AGENT_TOOLS: AgentToolDef[] = [
         sfx: { type: 'string', enum: ['sparse', 'normal', 'off'], description: '音效：sparse 默认（过片 / 快门 / 落块 / 发牌 / 每一刀）/ normal 更密 / off' },
         sfxGain: { type: 'number', description: '音效整体音量 dB，默认 -10' },
         place: { type: 'string', enum: ['insert', 'overlay', 'append', 'none'], description: 'render 时怎么放：insert 插在正片前面、后面顺延（默认）/ overlay 新建一条轨盖在 startSec / append 接在最后 / none 只进素材库' },
-        startSec: { type: 'number', description: 'place=overlay 时放在第几秒（默认 0）' },
+        startSec: { type: 'number', description: 'insert 指定插入剪点，留空放在正片开头。overlay 指定叠放起点，默认 0 秒' },
         sceneId: { type: 'string', description: '改已有的片头场景（已经在时间线上的会被替换）' },
         width: { type: 'number', description: '画幅宽，不传用工程的' },
         height: { type: 'number', description: '画幅高，不传用工程的' },

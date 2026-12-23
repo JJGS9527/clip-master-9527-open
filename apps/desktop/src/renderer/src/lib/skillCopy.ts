@@ -1,3 +1,5 @@
+import { filmProfile, utilityProfile } from './craft/profiles'
+import { exactOption, recipeFor, utilityGuidance, type Scope } from './craft/recipe'
 /**
  * 「复制」按钮：把一个技能 / 一种剪辑风格写成一段话放进剪贴板，粘到豆包、千问办公、Kimi、Claude 这类
  * 接了本软件 MCP（连接器 kb-clip-open）的 AI 工具里，它就照这个技能 / 风格剪。
@@ -29,7 +31,30 @@ const TAIL = '要剪的素材和要求：'
 const NOTE = `（要先在这个 AI 工具里接好「${APP}」的 MCP 连接器 ${MCP_SERVER_KEY}：软件里「设置 → MCP 接口」有各家的接法）`
 
 /** 一种剪辑风格 */
-export function styleCopyText(skill: AgentSkill, style: Pick<SkillPreviewStyle, 'id' | 'name' | 'desc' | 'hint'>): string {
+function taskCopy(skill: AgentSkill, styleId?: string): string | undefined {
+  if (skill.source !== 'builtin' || !utilityProfile(skill.slug)) return
+  const option = styleId ? exactOption(skill.slug, styleId) : undefined
+  const action = option
+    ? 'pick_style(' + callJson({ skill: skill.slug, style: option.id }) + ')'
+    : 'load_skill(' + callJson({ name: skill.slug }) + ')'
+  return [
+    '请用「' + APP + '」的「' + shortSkillName(skill.name, 30) + '」处理以下任务。',
+    '先调用 ' + action + '，按技能要求完成。' + HOW_TOOLS + '。',
+    utilityGuidance(skill.slug, option), '', '内容和要求', '', NOTE
+  ].join('\n')
+}
+
+export function styleCopyText(skill: AgentSkill, style: Pick<SkillPreviewStyle, 'id' | 'name' | 'desc' | 'hint'>, scope: Scope = 'film'): string {
+  const task = taskCopy(skill, style.id)
+  if (task) return task
+  const recipe = skill.source === 'builtin' && recipeFor(skill.slug, style.id, scope)
+  if (recipe) return [
+    '请用「' + APP + '」的「' + recipe.ref.title + '」' + (scope === 'film' ? '制作成片。' : '处理指定片段。'),
+    '先调用 pick_style(' + callJson({ skill: skill.slug, style: style.id, scope }) + ')。' + HOW_TOOLS + '。',
+    recipe.ref.body,
+    scope === 'film' ? '完成后 review_video 并用 capture_preview 抽查开头、中段和收尾，按要求保存工程并导出。' : '只核对本次操作涉及的片段。',
+    '', TAIL, '', NOTE
+  ].join('\n')
   const desc = clip(style.desc)
   return [
     `请用「${APP}」（MCP 连接器 ${MCP_SERVER_KEY}）按这个剪辑风格做片：`,
@@ -49,7 +74,16 @@ export function styleCopyText(skill: AgentSkill, style: Pick<SkillPreviewStyle, 
  * 一个技能。styleCount：这个技能分了几种风格（> 0 让它先列出来挑一种；不知道就不传，剪辑风格类的写成「分风格的话」）。
  * 工具技能（写文案、视频转文章、自检导出这类）收尾按它自己的工作流来，不硬塞「导出成片」。
  */
-export function skillCopyText(skill: AgentSkill, styleCount?: number): string {
+export function skillCopyText(skill: AgentSkill, styleCount?: number, scope: Scope = 'film'): string {
+  const task = taskCopy(skill)
+  if (task) return task
+  if (skill.source === 'builtin' && filmProfile(skill.slug)) return [
+    '请用「' + APP + '」的「' + shortSkillName(skill.name, 30) + '」' + (scope === 'film' ? '制作成片。' : '处理指定片段。'),
+    '先调用 list_styles(' + callJson({skill: skill.slug}) + ')，根据本次内容选择合适的编号。',
+    '调用 pick_style，传入 skill=' + skill.slug + '、所选 style 和 scope=' + scope + '，按返回的原生配方执行。' + HOW_TOOLS + '。',
+    scope === 'film' ? '核对完整编排和实际落轨结果，再按要求保存并导出。' : '只应用到指定范围，保留其他内容。',
+    '', TAIL, '', NOTE
+  ].join('\n')
   const desc = clip(skill.description)
   const load = `load_skill(${callJson({ name: skill.slug })})`
   const style = skillCategory(skill) !== 'tool'

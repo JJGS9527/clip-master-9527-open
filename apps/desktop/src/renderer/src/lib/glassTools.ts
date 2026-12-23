@@ -29,6 +29,7 @@ import {
 import { INTRO_FONTS } from '../../../shared/introType'
 import { MG_MUSIC_STYLES, matchMusicStyle } from '../../../shared/mgMusicStyles'
 import { useEditor } from '../store'
+import { scenePlacementResult } from './craft/insert'
 import type { AgentToolResult } from './agentTools'
 import { hashSeed, placeInsert, placeOverlay, sceneOnTimeline, type MahjongToolDeps } from './mahjongTools'
 import { matteImage, matteVideo } from './reelMatte'
@@ -384,7 +385,7 @@ async function makeScene(args: Raw, deps: GlassToolDeps): Promise<AgentToolResul
       r = JSON.parse((await deps.render({ sceneId: meta.id, wait: args.wait === true || place === 'replace', place })).content) as Raw
       if (place === 'replace') r.提醒 = '替换了时间线上的旧片段；长度变了的话后面的内容没有跟着挪（read_timeline 看一下，必要时 move_clip）'
     }
-    return { content: JSON.stringify({ ...out, 渲染: r }), images: sheet.images }
+    return { content: JSON.stringify(scenePlacementResult(out, r)), images: sheet.images }
   }
   return { content: JSON.stringify(out), images: sheet.images }
 }

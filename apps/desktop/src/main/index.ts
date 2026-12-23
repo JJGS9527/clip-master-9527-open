@@ -404,14 +404,14 @@ async function probeMany(
     fps
   })
   for (const filePath of scan.files) {
-    // 记下素材来源目录：以后素材搬家导致失链时，自动重链接会先到这些目录里找
-    rememberImportRoot(filePath)
     try {
       assets.push(await probeAsset(filePath, fps))
+      // Only remember directories for files that actually passed the probe.
+      rememberImportRoot(filePath)
     } catch (error) {
       // 原来只把 message 塞进 errors 数组，堆栈与上下文全丢；导入面板只显示一行字
       const message = error instanceof Error ? error.message : String(error)
-      errors.push(message)
+      errors.push(message.includes(filePath) ? message : filePath + ' · ' + message)
       mainCount('media.import.itemFailed')
       mainError('media:import', '单个素材识别失败，已跳过', error, { path: filePath })
     }
@@ -419,7 +419,8 @@ async function probeMany(
   // 这两种「少导了东西」必须说出来，否则用户只会觉得数量不对却查不到原因
   if (scan.truncated) errors.push(`文件太多，只导入了前 ${scan.files.length} 个`)
   if (scan.skipped.length) {
-    errors.push(`${scan.skipped.length} 个文件格式不支持已跳过（如 ${basename(scan.skipped[0])}）`)
+    for (const f of scan.skipped.slice(0, 200)) errors.push('格式不支持 ' + f)
+    if (scan.skipped.length > 200) errors.push('另有 ' + (scan.skipped.length - 200) + ' 个不支持的文件')
   }
   mainLog('media:import', errors.length ? 'warn' : 'info', '批量识别完成', {
     成功: assets.length,

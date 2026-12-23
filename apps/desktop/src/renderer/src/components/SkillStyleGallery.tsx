@@ -1,3 +1,7 @@
+import { CraftBar } from './CraftBar'
+import { matchesOption, optionsOf, type Scope } from '../lib/craft/recipe'
+import { filmProfile, utilityProfile } from '../lib/craft/profiles'
+import { selectionLine } from '../lib/craft/selection'
 /**
  * 技能效果预览 → 点开一个技能：这个技能每种风格各一段小样片，铺成一屏一起放（静音循环）。
  * 没分风格的技能（口播清理、自检导出这类只有一套流程的）就把卡片上那段放大了放。
@@ -32,6 +36,14 @@ const styleNo = (id: string): number | undefined => {
  */
 export function galleryStyles(skill: AgentSkill, item?: SkillPreviewItem): SkillPreviewStyle[] {
   const list: SkillPreviewStyle[] = [...(item?.styles ?? [])]
+  if (skill.source === 'builtin') {
+    const maintained = optionsOf(skill.slug)
+    if (maintained.length) {
+      const media = new Map(list.map(row => [row.id, row]))
+      const declared = new Set(maintained.map(o => o.id))
+      return [...maintained.map(o => ({ ...o, ...media.get(o.id) })), ...list.filter(s => !declared.has(s.id))]
+    }
+  }
   for (const ref of skill.refs ?? []) {
     if (!/^style\d+$/.test(ref.name) || list.some((s) => s.id === ref.name)) continue
     const n = styleNo(ref.name) ?? 0
@@ -62,12 +74,16 @@ function GalleryTile({
   clip,
   root,
   single,
+  useLabel,
+  useHint,
   onUse,
   copy
 }: {
   clip: Clip
   root: HTMLElement | null
   single: boolean
+  useLabel?: string
+  useHint?: string
   onUse?: () => void
   /** 「复制」：这种风格的用法（拿去豆包等 AI 工具） */
   copy?: { text: () => string; what: string }
@@ -130,8 +146,8 @@ function GalleryTile({
           {onUse || copy ? (
             <div className="skill-gallery__acts">
               {onUse ? (
-                <button type="button" className="btn btn--mini" onClick={onUse} title={`锁定这个技能，并在输入框里填上「${styleLine({ ...clip, id: clip.key })}」，切回对话页，补上要做的内容再发送`}>
-                  用这个风格
+                <button type="button" className="btn btn--mini" onClick={onUse} title={useHint || `锁定这个技能，并在输入框里填上「${styleLine({ ...clip, id: clip.key })}」，切回对话页，补上要做的内容再发送`}>
+                  {useLabel ?? '用这个风格'}
                 </button>
               ) : null}
               {copy ? <SkillCopyButton text={copy.text} what={copy.what} /> : null}
@@ -149,6 +165,7 @@ export function SkillStyleGallery({
   selected,
   onSelect,
   onUseStyle,
+  initialSearch,
   onClose
 }: {
   skill: AgentSkill
@@ -156,7 +173,8 @@ export function SkillStyleGallery({
   selected: boolean
   onSelect: () => void
   /** 用某一种风格：锁定技能 + 往输入框里填风格（回到对话页） */
-  onUseStyle: (style: SkillPreviewStyle) => void
+  initialSearch?: string
+  onUseStyle: (style: SkillPreviewStyle, scope?: Scope) => void
   onClose: () => void
 }): ReactElement {
   const closeRef = useRef<HTMLButtonElement>(null)
@@ -180,13 +198,27 @@ export function SkillStyleGallery({
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
 
-  const styles = galleryStyles(skill, item)
-  const clips: Clip[] = styles.length
+  const profile = skill.source === 'builtin' ? filmProfile(skill.slug) : undefined
+  const task = skill.source === 'builtin' ? utilityProfile(skill.slug) : undefined
+  const [scope, setScope] = useState<Scope>('film')
+  const [search, setSearch] = useState(() => {
+    const key = initialSearch?.trim().toLowerCase()
+    const options = optionsOf(skill.slug)
+    return key && options.length >= 5 && options.some(o => matchesOption(o, key)) ? initialSearch!.trim() : ''
+  })
+  const [category, setCategory] = useState('')
+  useEffect(() => { if (body) body.scrollTop = 0 }, [body, search, category])
+  const choices = galleryStyles(skill, item)
+  const query = search.trim().toLowerCase()
+  const styles = choices.filter(s => (!category || s.group === category) && (!query ||
+    matchesOption(s, query)))
+  const groups = Array.from(new Set(choices.flatMap(s => s.group ? [s.group] : [])))
+  const clips: Clip[] = choices.length
     ? styles.map((style) => ({ key: style.id, name: style.name, desc: style.desc, hint: style.hint, video: style.video, poster: style.poster, pending: style.pending }))
     : [{ key: '', name: skill.name, video: item.video, poster: item.poster }]
-  const single = !styles.length
-  const portrait = styles.some((s) => s.portrait) && styles.every((s) => s.portrait || !s.video)
-  const missing = styles.filter((s) => !s.video).length
+  const single = !choices.length
+  const portrait = choices.some((s) => s.portrait) && choices.every((s) => s.portrait || !s.video)
+  const missing = choices.filter((s) => !s.video).length
   const grouped = new Set(styles.map((s) => s.group ?? '')).size > 1
   const titleId = `skill-gallery-title-${skill.slug}`
 
@@ -197,7 +229,7 @@ export function SkillStyleGallery({
         if (event.target === event.currentTarget) onClose()
       }}
     >
-      <div className={`music-dialog skill-gallery${maximized ? ' is-max' : ''}`} role="dialog" aria-modal="true" aria-labelledby={titleId}>
+      <div className={`music-dialog skill-gallery${profile || task ? ' has-craft' : ''}${maximized ? ' is-max' : ''}`} role="dialog" aria-modal="true" aria-labelledby={titleId}>
         <header
           className="music-dialog__head"
           onDoubleClick={(event) => {
@@ -205,14 +237,16 @@ export function SkillStyleGallery({
           }}
         >
           <div className="skill-gallery__title">
-            <strong id={titleId}>
+            <strong id={titleId} className={profile || task ? 'craft-heading' : undefined} title={skill.name}>
               {selected ? '✓ ' : ''}
-              {skill.name}
+              {profile || task ? shortSkillName(skill.name.split('：')[0], 32) : skill.name}
             </strong>
             <span>
-              {single
+              {profile || task
+                ? single ? '工作流预览' : choices.length + ' 种选择 · ' + (portrait ? '竖屏' : '画面') + '预览'
+                : single
                 ? '这个技能只有一套做法，没有风格之分'
-                : `${clips.length} 种风格${missing ? `（${missing} 种还没有样片）` : ''} · ${portrait ? '竖屏原速预览' : '效果预览'}$（静音循环） · 点「用这个风格」会锁定技能并把风格填进输入框`}
+                : `${clips.length} 种风格${missing ? `（${missing} 种还没有样片）` : ''} · ${portrait ? '竖屏原速预览' : '效果预览'}（静音循环） · 点「用这个风格」会锁定技能并把风格填进输入框`}
             </span>
           </div>
           <span className="win-head-tools">
@@ -222,7 +256,16 @@ export function SkillStyleGallery({
             </button>
           </span>
         </header>
+        {(profile || task) && (
+          <CraftBar profile={profile} task={task} scope={scope} onScope={setScope}
+            search={search} onSearch={setSearch} group={category} onGroup={setCategory} groups={groups}
+            count={styles.length} total={choices.length} />
+        )}
         <div ref={setBody} className={`skill-gallery__body${single ? ' is-single' : portrait ? ' is-portrait' : ''}`}>
+          {!clips.length && <div className="craft-empty">
+            <span>没有匹配的风格</span>
+            <button type="button" className="btn" onClick={() => { setSearch(''); setCategory('') }}>查看全部</button>
+          </div>}
           {clips.map((clip, index) => {
             const style = styles.find((s) => s.id === clip.key)
             // 一个技能有几层选项（题材模板 / 装饰风格…）时，每层前面一行小标题
@@ -240,15 +283,17 @@ export function SkillStyleGallery({
                 clip={clip}
                 root={body}
                 single={single}
+                useHint={style && skill.source === 'builtin' ? selectionLine(skill.slug, style.id, scope) : undefined}
+                useLabel={task ? '使用此选项' : profile ? scope === 'film' ? '用它做成片' : '单独使用' : undefined}
                 onUse={
-                  style
+                  style && (!style.pending || (!profile && !task))
                     ? () => {
-                      onUseStyle(style)
+                      onUseStyle(style, scope)
                       onClose()
                     }
                     : undefined
                 }
-                copy={style ? { text: () => styleCopyText(skill, style), what: `${shortSkillName(skill.name)} · ${style.name}` } : undefined}
+                copy={style && (!style.pending || (!profile && !task)) ? { text: () => styleCopyText(skill, style, scope), what: `${shortSkillName(skill.name)} · ${style.name}` } : undefined}
               />
             )
             return heading ? [heading, tile] : tile
@@ -256,9 +301,11 @@ export function SkillStyleGallery({
         </div>
         <footer className="music-dialog__foot">
           <span className="music-dialog__msg" title={skill.description}>
-            样片是示意，实际效果按你的素材和要求来。「复制」把用法拿去豆包等接了 MCP 连接器的 AI 工具里用。
+            {profile || task
+              ? '点击卡片下方的按钮把所选方案带入对话，也可以复制给已连接 MCP 的助手。'
+              : '样片是示意，实际效果按你的素材和要求来。「复制」把用法拿去豆包等接了 MCP 连接器的 AI 工具里用。'}
           </span>
-          <SkillCopyButton className="btn" text={() => skillCopyText(skill, styles.length)} what={shortSkillName(skill.name)} />
+          <SkillCopyButton className="btn" text={() => skillCopyText(skill, choices.length, scope)} what={shortSkillName(skill.name)} />
           <button
             type="button"
             className="btn btn--primary"

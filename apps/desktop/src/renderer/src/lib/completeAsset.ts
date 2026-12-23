@@ -1,5 +1,5 @@
 import type { Asset } from '@kb/project-schema'
-import { uiAction, uiDebug, uiFail } from './uiLog'
+import { uiAction, uiDebug, uiWarn, uiFail } from './uiLog'
 
 function framesFromSeconds(seconds: number, fps: number): number {
   return Math.max(1, Math.round(Math.max(0, seconds) * fps))
@@ -38,7 +38,7 @@ function loadMetadata(asset: Asset): Promise<{ duration: number; width?: number;
   })
 }
 
-export async function completeAsset(asset: Asset, fps: number): Promise<Asset> {
+export async function completeAsset(asset: Asset, fps: number, validate = false): Promise<Asset> {
   if (asset.kind !== 'video' && asset.kind !== 'audio') return asset
   const needsDuration = asset.durationSec <= 0.05
   const needsSize = asset.kind === 'video' && (!asset.width || !asset.height)
@@ -68,6 +68,12 @@ export async function completeAsset(asset: Asset, fps: number): Promise<Asset> {
     })
     return next
   } catch (error) {
+    if (validate) {
+      uiWarn('asset', '浏览器也未能补读素材信息，导入工具将校验时长并返回失败项', {
+        name: asset.name, kind: asset.kind, reason: error instanceof Error ? error.message : String(error)
+      })
+      return asset
+    }
     // 原来是空 catch：素材带着 durationSec=0 进时间线，表现成「拖进去只有一帧」，
     // 而 ffprobe 和浏览器解码都失败这件事没有任何记录。
     uiFail('asset', '素材补读失败，会带着不完整信息入库（时间线上可能只有一帧）', error, {
@@ -80,6 +86,6 @@ export async function completeAsset(asset: Asset, fps: number): Promise<Asset> {
   }
 }
 
-export async function completeAssets(assets: Asset[], fps: number): Promise<Asset[]> {
-  return Promise.all(assets.map((asset) => completeAsset(asset, fps)))
+export async function completeAssets(assets: Asset[], fps: number, validate = false): Promise<Asset[]> {
+  return Promise.all(assets.map((asset) => completeAsset(asset, fps, validate)))
 }

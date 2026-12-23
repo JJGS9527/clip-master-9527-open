@@ -52,6 +52,7 @@ import {
 } from '@kb/preview-engine'
 import type { MgSoundCue } from '../../../shared/mgScene'
 import { useEditor } from '../store'
+import { shiftFilmEdits } from './craft/insert'
 import type { AgentToolResult } from './agentTools'
 import { renderSceneSound } from './mgSound'
 import { currentSfxChannel, ensureChannelFiles } from './sfxChannel'
@@ -684,7 +685,10 @@ async function makeMatchCutIntro(args: Raw): Promise<AgentToolResult> {
     if (clash) return fail(`改短片头会让 ${clash} 撞在一起：先挪开，或者 undo_edit 撤掉上一次 make_match_cut_intro 再重做`)
   }
   useEditor.setState({
-    project: { ...mapTimeline(before, timeline.id, (item) => syncTimelineTracks({ ...item, tracks, clips })), assets }
+    project: { ...mapTimeline(before, timeline.id, item => syncTimelineTracks({
+      ...item, tracks, clips,
+      filmEdits: ripple ? shiftFilmEdits(item, firstRun ? F : F + oldFrames, firstRun ? N : N - oldFrames, ripple.moved) : item.filmEdits
+    })), assets }
   })
 
   // ⑤ 音效（合成一段挂在片头上；关了就摘掉）

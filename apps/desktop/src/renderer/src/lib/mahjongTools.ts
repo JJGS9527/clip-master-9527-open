@@ -8,7 +8,7 @@
  *
  * 参数放在 params.intro（family:'mahjong'）：和片头共用同一个引擎入口、同一套「声音只用场景里排好的音效点」规则（mgSceneTools.ts）。
  */
-import { assetIdsInFolder, clipEndFrame, findAssetFolder, folderPathLabel, getTimeline, mapTimeline, syncTimelineTracks, type Asset, type Clip, type Project, type Timeline } from '@kb/project-schema'
+import { assetIdsInFolder, clipEndFrame, findAssetFolder, folderPathLabel, mapTimeline, syncTimelineTracks, type Asset, type Clip, type Project, type Timeline } from '@kb/project-schema'
 import type { AgentImagePart } from '../../../shared/agentChat'
 import {
   MAHJONG_BACKS,
@@ -29,6 +29,7 @@ import {
 import { INTRO_FONTS } from '../../../shared/introType'
 import { MG_MUSIC_STYLES, matchMusicStyle } from '../../../shared/mgMusicStyles'
 import { useEditor } from '../store'
+import { scenePlacementResult, shiftFilmEdits } from './craft/insert'
 import type { AgentToolResult } from './agentTools'
 import { rippleClips } from './matchCutTools'
 import { contactSheets, type SampleSet } from './reelSceneTools'
@@ -224,14 +225,15 @@ function insertPoint(project: Project, timeline: Timeline, atFrame: number | nul
   return { at, trackId, note }
 }
 
-/** 玻璃球（glassTools.ts）也用它 */
+/** Shared insertion for the five native opener families. */
 export async function placeInsert(sceneId: string, timelineId: string, startSec: number | undefined, deps: MahjongToolDeps): Promise<Raw> {
   const res = JSON.parse((await deps.render({ sceneId, place: 'none', wait: true })).content) as Raw
   if (!res.ok || typeof res.assetId !== 'string') return { ok: false, message: `渲染没成功：${str(res.message) || '未知原因'}`, 渲染: res }
   const assetId = res.assetId
   const project = useEditor.getState().project
   // 用开始做的时候那条时间线：渲染要几十秒，期间用户切到别的时间线，不该跟着落到那条上
-  const timeline = project.timelines.find((item) => item.id === timelineId) ?? getTimeline(project)
+  const timeline = project.timelines.find(item => item.id === timelineId)
+  if (!timeline || project.activeTimelineId !== timelineId) return { ok: false, assetId, message: '原时间线已切换或关闭，未顺延或插入片头' }
   const asset = project.assets.find((a) => a.id === assetId)
   if (!asset) return { ok: false, message: '渲染好的片段没在素材库里找到' }
   const fps = Math.max(1, project.fps)
@@ -240,8 +242,14 @@ export async function placeInsert(sceneId: string, timelineId: string, startSec:
   const frames = Math.max(1, asset.durationFrames || Math.round(asset.durationSec * fps))
   const rip = rippleClips(project, timeline, point.at, frames, new Set())
   if (rip.locked.length) return { ok: false, message: `要顺延的片段在锁着的轨道上（${rip.locked.join('、')}）：先解锁，或者 place:"overlay"`, assetId }
-  useEditor.setState({ project: mapTimeline(project, timeline.id, (tl) => syncTimelineTracks({ ...tl, clips: rip.clips })) })
+  useEditor.setState({ project: mapTimeline(project, timeline.id, tl => syncTimelineTracks({
+    ...tl, clips: rip.clips, filmEdits: shiftFilmEdits(tl, point.at, frames, rip.moved)
+  })) })
   const placed = deps.placeAssetOnTrack(assetId, point.trackId, point.at, timeline.id)
+  if (placed.ok && placed.startFrame !== point.at) {
+    useEditor.setState({ project })
+    return { ok: false, assetId, message: '片头未落在预定剪点，已恢复原时间线。请检查目标轨的可用位置' }
+  }
   if (!placed.ok) {
     // 没放上去就把顺延还原（顺延和落轨在同一个同步块里，回到顺延前那份就行）
     useEditor.setState({ project })
@@ -267,7 +275,10 @@ export async function placeOverlay(sceneId: string, startSec: number, timelineId
   if (!res.ok || typeof res.assetId !== 'string') return { ok: false, message: `渲染没成功：${str(res.message) || '未知原因'}`, 渲染: res }
   const state = useEditor.getState()
   const before = state.project
-  const timeline = before.timelines.find((item) => item.id === timelineId) ?? getTimeline(before)
+  const timeline = before.timelines.find(item => item.id === timelineId)
+  if (!timeline || before.activeTimelineId !== timelineId || !before.assets.some(a => a.id === res.assetId)) {
+    return { ok: false, assetId: res.assetId, message: '原时间线已切换、关闭或素材失效，未创建叠放轨道' }
+  }
   const fps = Math.max(1, before.fps)
   const trackId = state.addTrack('video', timeline.id)
   if (!trackId) return { ok: false, message: '新建视频轨失败：已经渲染进素材库（place_asset 自己放）', assetId: res.assetId }
@@ -464,7 +475,7 @@ async function makeScene(args: Raw, deps: MahjongToolDeps): Promise<AgentToolRes
       r = JSON.parse((await deps.render({ sceneId: meta.id, wait: args.wait === true || place === 'replace', place })).content) as Raw
       if (place === 'replace') r.提醒 = '替换了时间线上的旧片段；长度变了的话后面的内容没有跟着挪（read_timeline 看一下，必要时 move_clip）'
     }
-    return { content: JSON.stringify({ ...out, 渲染: r }), images: sheet.images }
+    return { content: JSON.stringify(scenePlacementResult(out, r)), images: sheet.images }
   }
   return { content: JSON.stringify(out), images: sheet.images }
 }

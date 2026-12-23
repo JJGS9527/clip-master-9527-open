@@ -10,7 +10,7 @@ import { build } from 'esbuild'
 const repo = fileURLToPath(new URL('../', import.meta.url))
 const desktop = join(repo, 'apps/desktop')
 const { zipSync } = createRequire(join(desktop, 'package.json'))('fflate')
-const base = resolve(repo, '../临时文件/便携版音效回归')
+const base = resolve(process.env.KB_TEST_TMP || resolve(repo, '../临时文件'), '便携版音效回归')
 mkdirSync(base, { recursive: true })
 const run = mkdtempSync(join(base, 'check-'))
 const prefix = '素材/无版权音效/'

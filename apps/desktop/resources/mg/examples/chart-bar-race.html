@@ -69,7 +69,7 @@
   const step = P.step || (P.music ? MG.beat(2) : 0.95)
   const first = P.music && !P.step ? MG.beat(2) : 0.8 // 第一次换年份的时间
   $('#title').textContent = P.title || '编程语言热度排行'
-  $('#sub').textContent = P.subtitle || `单位：${P.unit || '热度指数'} · 示例数据（虚构），仅作演示`
+  $('#sub').textContent = P.subtitle || (P.series ? `单位：${P.unit || '热度指数'}` : `单位：${P.unit || '热度指数'} · 示例数据（虚构），仅作演示`)
 
   const chart = echarts.init($('#chart'), null, { renderer: 'canvas', width: 1800, height: 820, devicePixelRatio: 1 })
   const dataOf = (k) => names.map((n) => ({ name: n, value: series[n][k], itemStyle: { color: colors[n] } }))

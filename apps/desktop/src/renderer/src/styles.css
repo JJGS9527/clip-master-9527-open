@@ -21523,3 +21523,115 @@ input.s3d-num.editing {
   padding: 0 6px;
   font-size: 11px;
 }
+
+/* Scope the gallery changes to maintained workflows, including user-selected light themes. */
+.skill-gallery.has-craft {
+  container-type: inline-size;
+  --craft-surface: color-mix(in srgb, var(--panel-2), var(--bg) 34%);
+  --craft-label: color-mix(in srgb, var(--text), var(--muted) 40%);
+  --craft-focus: color-mix(in srgb, var(--accent), var(--text) 30%);
+}
+.skill-preview[data-craft] {
+  --purpose: var(--accent);
+  border-radius: 10px;
+  transition: border-color .16s, box-shadow .16s;
+}
+.skill-preview[data-craft]:is(:focus-within,:hover) {
+  border-color: color-mix(in srgb, var(--accent) 56%, var(--border));
+  box-shadow: 0 4px 12px rgb(0 0 0 / .1);
+}
+.skill-preview[data-craft=layout], .skill-preview[data-craft=dialogue] { --purpose: #21af9b; }
+.skill-preview[data-craft=intro], .skill-preview[data-craft=rhythm] { --purpose: #ed9756; }
+.skill-preview[data-craft=scene], .skill-preview[data-craft=sequence] { --purpose: #ab89f4; }
+.skill-preview[data-craft] .skill-preview__meta {
+  gap: 6px;
+  padding: 11px 12px 12px;
+  min-width: 0;
+}
+.skill-preview[data-craft] .craft-kind {
+  font-size: 11px;
+  font-weight: 560;
+  color: color-mix(in srgb, var(--purpose) 54%, var(--text));
+}
+.skill-preview[data-craft] .skill-preview__meta strong { font-size: 13px; font-weight: 610; line-height: 1.35; }
+.skill-preview[data-craft] .skill-preview__meta em { font-size: 11px; line-height: 1.54; min-height: 3.08em; }
+.skill-preview[data-craft] .skill-preview__acts { gap: 6px; flex-wrap: wrap; margin-top: auto; }
+.skill-preview[data-craft] .skill-preview__acts button { font-size: 11px; min-height: 25px; }
+.skill-preview[data-craft] .skill-preview__acts .craft-browse,
+.skill-gallery.has-craft .skill-gallery__acts .btn:first-child:not(.skill-copy) {
+  border-color: color-mix(in srgb, var(--accent) 34%, var(--border));
+  background: color-mix(in srgb, var(--accent) 13%, var(--panel));
+  color: var(--text);
+}
+.skill-preview[data-craft] .skill-preview__acts .craft-browse:hover,
+.skill-gallery.has-craft .skill-gallery__acts .btn:first-child:not(.skill-copy):hover {
+  background: color-mix(in srgb, var(--accent) 28%, var(--panel));
+}
+.skill-gallery__title .craft-heading {
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 16px;
+  letter-spacing: .02em;
+}
+.craft-bar { display: grid; gap: 10px; margin: 0 0 6px; flex: none; }
+.craft-bar__controls, .craft-bar__modes, .craft-bar__search, .craft-bar button,
+.craft-empty { display: flex; align-items: center; gap: 8px; }
+.craft-bar__controls { flex-wrap: wrap; }
+.craft-bar__controls > strong { font-size: 13px; }
+.craft-bar__modes { padding: 3px; gap: 2px; background: var(--bg); border-radius: 9px; }
+.craft-bar__modes button {
+  border: 0; border-radius: 6px; background: transparent; color: var(--craft-label); height: 29px;
+  cursor: pointer; padding: 0 13px; font: inherit; font-weight: 550; white-space: nowrap;
+}
+.craft-bar__modes button:hover { color: var(--text); background: var(--craft-surface); }
+.craft-bar__modes button[aria-pressed=true] {
+  background: color-mix(in srgb, var(--accent) 22%, var(--panel-2));
+  color: var(--text); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 46%, transparent);
+}
+.craft-bar__modes button[aria-pressed=true] svg { color: var(--craft-focus); }
+.craft-bar__count { margin-inline-end: auto; font-variant-numeric: tabular-nums; color: var(--muted); font-size: 12px; }
+.craft-bar__search, .craft-bar__controls select {
+  height: 31px; border: 1px solid var(--border); background: var(--bg);
+  border-radius: 7px; color: var(--craft-label); font: inherit; padding: 0 10px;
+}
+.craft-bar__search input[type=search] {
+  font: inherit; box-shadow: none; outline: 0; background: transparent; color: var(--text);
+  width: 164px; border: 0; padding: 0; min-width: 0;
+}
+.craft-bar__search:focus-within, .craft-bar__controls select:focus-visible,
+.craft-bar__modes button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.craft-bar__story { display: grid; grid-template-columns: 1fr 1.25fr 1fr; gap: 20px; }
+.craft-bar__story, .craft-bar p {
+  padding: 10px 14px; font-size: 12px; line-height: 1.58; margin: 0;
+  color: var(--craft-label); background: var(--craft-surface); border-radius: 9px;
+}
+.craft-bar__story > div { min-width: 0; display: flex; gap: 9px; }
+.craft-bar__story strong { flex: none; font-weight: 620; color: var(--text); }
+.craft-empty { grid-column: 1 / -1; justify-content: center; min-height: 180px; color: var(--muted); }
+.skill-gallery.has-craft .skill-gallery__tile {
+  background: var(--craft-surface); border-radius: 10px; overflow: hidden;
+  border: 1px solid var(--border); transition: border-color .16s ease;
+}
+.skill-gallery.has-craft .skill-gallery__tile:is(:focus-within,:hover) { border-color: var(--craft-focus); }
+.skill-gallery.has-craft .skill-gallery__caption { flex: 1; padding: 12px; gap: 6px; }
+.skill-gallery.has-craft .skill-gallery__caption > strong { font-weight: 600; font-size: 14px; }
+.skill-gallery.has-craft .skill-gallery__caption em { color: var(--craft-label); font-size: 12px; line-height: 1.52; }
+.skill-gallery.has-craft .skill-gallery__acts { padding-top: 5px; margin-top: auto; }
+.skill-gallery.has-craft .skill-gallery__acts > .btn { border-radius: 6px; height: 27px; font-size: 12px; }
+.skill-gallery.has-craft .skill-gallery__acts > .btn:first-child {
+  padding-inline: 12px; color: var(--text); background: color-mix(in srgb, var(--accent) 16%, var(--panel));
+  border-color: color-mix(in srgb, var(--accent) 44%, var(--border));
+}
+.skill-gallery.has-craft .skill-gallery__acts > .btn:first-child:hover { background: color-mix(in srgb, var(--accent) 36%, var(--panel)); }
+@container (max-width: 750px) {
+  .craft-bar__story { grid-template-columns: 1fr; gap: 3px; max-height: 102px; overflow: auto; }
+  .craft-bar__controls { gap: 6px; }
+  .craft-bar__search input[type=search] { width: 126px; }
+  .craft-bar__modes button { padding-inline: 9px; }
+}
+@media (max-height: 650px) {
+  .craft-bar__story, .craft-bar p { max-height: 68px; overflow-y: auto; padding-block: 6px; }
+  .craft-bar { gap: 6px; }
+}

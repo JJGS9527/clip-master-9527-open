@@ -1345,7 +1345,11 @@ function personBox(src: SplitPaintSource, g: MtRect, round: boolean, zoom: numbe
   const fx = (face.x + face.w / 2) * w
   const fy = (face.y + face.h / 2) * h
   const x = clamp(g.x + g.w / 2 - fx, g.x + g.w - w, g.x)
-  const y = clamp(g.y + g.h * lerp(0.46, 0.3, clamp01(body)) - fy, g.y + g.h - h, g.y)
+  const center = g.y + g.h * lerp(0.46, 0.3, clamp01(body)) - fy
+  const top = g.y + g.h * (round ? 0.127 : 0.078) - Math.max(0, face.y - face.h * 0.35) * h
+  const bottom = g.y + g.h * 0.93 - (face.y + face.h * 1.07) * h
+  const framed = top <= bottom ? clamp(center, top, bottom) : (top + bottom) * 0.5
+  const y = clamp(lerp(framed, center, clamp01((body - 0.6) / 0.4)), g.y + g.h - h, g.y)
   return { x, y, w, h }
 }
 
@@ -1733,16 +1737,18 @@ function mediaOf(state: MtState, sources: SplitPaintSource[]): SplitPaintSource 
 
 /** 画一段的内容。layer：'full' 只画整屏素材；'rest' 画其余的格 */
 function drawStateLayer(ctx: Ctx, v: StateView, f: MtFrame, layer: 'full' | 'rest', alpha: number, sources: SplitPaintSource[], st: St, W: number, H: number): void {
-  if (v.state.k === 'host' || alpha <= 0.002) return
+  if (v.state.k === 'host' || (alpha <= 0.002 && f.mediaMix === undefined)) return
   const placed = placeParts(v.state, v.geom)
   const kb = clamp01(v.since / Math.max(0.5, v.dur))
   const picBg = st.bg !== 'theme'
   const basePal = picBg ? picPal(st) : themePal(st)
   const draw = (slot: MtSlotGeom, paint: () => void): void => {
     ctx.save()
-    ctx.globalAlpha *= alpha
+    const swap = slot === placed.media && f.mediaMix !== undefined
+    const weight = swap ? (v.state === f.cur.state ? f.mediaMix! : 1) : alpha
+    ctx.globalAlpha *= weight
     const r = slot.full ? { x: 0, y: 0, w: W, h: H } : slot
-    if (enter(ctx, r, f, v.age, st, W, H)) paint()
+    if (weight > 0 && (swap || enter(ctx, r, f, v.age, st, W, H))) paint()
     ctx.restore()
   }
   if (placed.media) {

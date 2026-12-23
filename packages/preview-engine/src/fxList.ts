@@ -158,6 +158,14 @@ export const LIST_EFFECT_ASSETS: EffectDef[] = [
     params: [
       ...itemsParams('油条|豆浆|茶叶蛋'),
       T('notes', '每行上方小字（谐音 / 英文，| 分隔）', 'oil tiao|dou juice|cha ye egg'),
+      B('photoRows', '逐项配图（未配图时保留原画面）', 'image', false),
+      ...[
+        R('photoX', '配图中心·水平', 'transform', 0.1, 0.8, 0.005, 0.29),
+        R('photoWidth', '配图宽度（画幅比例）', 'transform', 0.08, 0.48, 0.005, 0.22),
+        R('photoRadius', '配图圆角（短边比例）', 'look', 0, 0.5, 0.01, 0.08),
+        // Explicit photos only. New slots must not capture tracks in existing projects.
+        ...IMG_KEYS.map((key, i) => ({ ...I(key, '第 ' + (i + 1) + ' 行配图'), material: false }))
+      ].map(p => ({ ...p, when: [{ key: 'photoRows', is: [true] }] })),
       R('y', '列表中心·垂直', 'transform', 0.2, 0.8, 0.005, 0.45),
       R('textX', '文字中心·水平', 'transform', 0.3, 0.95, 0.005, 0.685),
       ...personParams(0.5, 0.42, 1),
@@ -848,7 +856,9 @@ function typer(work: HTMLCanvasElement, ctx: Ctx, box: Box, item: FxItem, v: Mot
     ctx.fillStyle = '#000000'
     ctx.fillRect(0, 0, f.W, f.H)
   } else dotGrid(ctx, f)
-  const pitch = Math.min(0.255 * f.H, (0.86 * f.H) / n)
+  const photos = boolParam(v, 'photoRows', false)
+  const entries = photos ? visualsOf(v, tools, n, []) : []
+  const pitch = photos ? Math.min(f.H * 0.26, f.H * 0.76 / n) : Math.min(0.255 * f.H, (0.86 * f.H) / n)
   const gy = numParam(v, 'y', 0.45) * f.H
   let tw = 0.31 * f.S
   let th = tw / 0.745
@@ -856,8 +866,12 @@ function typer(work: HTMLCanvasElement, ctx: Ctx, box: Box, item: FxItem, v: Mot
     th = pitch * 0.92
     tw = th * 0.745
   }
-  const tx = f.FX + 0.11 * f.FW
-  const textCX = f.FX + numParam(v, 'textX', 0.685) * f.FW
+  if (photos) {
+    tw = numParam(v, 'photoWidth', 0.22) * f.W
+    th = Math.min(tw * 1.25, pitch * 0.84)
+  }
+  const tx = photos ? numParam(v, 'photoX', 0.29) * f.W - tw / 2 : f.FX + 0.11 * f.FW
+  const textCX = photos ? numParam(v, 'textX', 0.685) * f.W : f.FX + numParam(v, 'textX', 0.685) * f.FW
   const size = Math.min(numParam(v, 'textSize', 0.17) * f.S, pitch * 0.42)
   const main: Lab = { size, fill: strParam(v, 'textColor', '#ffffff'), weight: 700 }
   const note: Lab = { size: size * numParam(v, 'noteSize', 0.41), fill: strParam(v, 'noteColor', '#ff2442'), weight: 500 }
@@ -867,7 +881,8 @@ function typer(work: HTMLCanvasElement, ctx: Ctx, box: Box, item: FxItem, v: Mot
     const age = t - at[i]
     if (age <= 0) continue
     const rowY = gy + (i - (n - 1) / 2) * pitch
-    if (snap) {
+    const entry = entries[i]
+    if (snap || entry?.img) {
       const ts = lerp(0.82, 1, easeBack(age / 0.22))
       const tcx = tx + tw / 2
       ctx.save()
@@ -875,14 +890,24 @@ function typer(work: HTMLCanvasElement, ctx: Ctx, box: Box, item: FxItem, v: Mot
       ctx.translate(tcx, rowY)
       ctx.scale(ts, ts)
       ctx.translate(-tcx, -rowY)
-      clipCrop(ctx, snap, box, tx, rowY - th / 2, tw, th, v, 0.5, 0.42)
+      if (photos) ctx.clip(rrPath(tx, rowY - th / 2, tw, th, numParam(v, 'photoRadius', 0.08) * Math.min(tw, th)))
+      if (entry?.img) {
+        clipCrop(ctx, entry.img, { x: 0, y: 0, w: entry.iw, h: entry.ih }, tx, rowY - th / 2, tw, th, v, 0.5, 0.42)
+      } else if (snap) clipCrop(ctx, snap, box, tx, rowY - th / 2, tw, th, v, 0.5, 0.42)
       ctx.restore()
     }
     const nt = notes[i] ?? ''
-    if (nt) typedLabel(ctx, nt, typed(nt, age, 22), textCX, rowY - size * 0.86, note, 'none', '')
+    // Fit a whole row once. Sizing by the typed prefix makes it wobble with each letter.
+    const room = Math.max(0.08 * f.W, Math.min(textCX - tx - tw - 0.035 * f.W, 0.95 * f.W - textCX) * 2)
+    const fit = (value: string, o: Lab, margin: number) => photos ? {
+      ...o, size: o.size * Math.min(1, room / Math.max(1, measure(ctx, value, o) + margin * o.size))
+    } : o
+    const line = fit(items[i], main, cursorOn ? 1.1 : 0)
+    const baseline = rowY + (photos && nt ? line.size * 0.25 : 0)
+    if (nt) typedLabel(ctx, nt, typed(nt, age, 22), textCX, baseline - line.size * 0.86, fit(nt, note, 0), 'none', '')
     const ma = age - 0.12
     const done = [...items[i]].length / cps
-    typedLabel(ctx, items[i], typed(items[i], ma, cps), textCX, rowY, main, cursorOn && ma < done + 0.18 ? 'block' : 'none', String(main.fill))
+    typedLabel(ctx, items[i], typed(items[i], ma, cps), textCX, baseline, line, cursorOn && ma < done + 0.18 ? 'block' : 'none', String(main.fill))
   }
 }
 

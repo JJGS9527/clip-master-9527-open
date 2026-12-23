@@ -49,6 +49,7 @@ import {
 } from '@kb/preview-engine'
 import type { MgSoundCue } from '../../../shared/mgScene'
 import { useEditor } from '../store'
+import { shiftFilmEdits } from './craft/insert'
 import type { AgentToolResult } from './agentTools'
 import { projectDirFromFile } from './aiMatting'
 import { renderSceneSound } from './mgSound'
@@ -875,7 +876,9 @@ async function makeBookIntro(args: Raw): Promise<AgentToolResult> {
     if (clash) return fail(`改短定格会让 ${clash} 撞在一起：先挪开，或者 undo_edit 撤掉上一次 make_book_intro 再重做`)
   }
   useEditor.setState({
-    project: { ...mapTimeline(before, timeline.id, (item) => syncTimelineTracks({ ...item, clips })), assets }
+    project: { ...mapTimeline(before, timeline.id, item => syncTimelineTracks({
+      ...item, clips, filmEdits: shiftFilmEdits(item, videoNow.startFrame, delta, rip.moved)
+    })), assets }
   })
 
   // ⑥ 第一次：放效果条（落点由 store 按占用找叠加轨）

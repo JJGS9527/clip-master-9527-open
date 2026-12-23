@@ -93,6 +93,8 @@ export type PhraseCue = {
  * @param minChars 每条尽量不少于几个字（碎句会和相邻句合并）
  */
 import {semanticCues} from './visual/semanticRhythm'
+import { spaceSpeech } from './speechWords'
+import { splitEnglishTranscriptToCues } from './subtitleSplit'
 export function groupTranscriptPhrases(
   words: TranscriptWord[],
   maxChars = SUBTITLE_MAX_CHARS,
@@ -100,7 +102,10 @@ export function groupTranscriptPhrases(
   segments?: ReadonlyArray<{ startMs: number }>
 ): PhraseCue[] {
   const starts=transcriptBreaks(segments)??[]
-  const raw=splitTranscriptToCues(words,{maxChars,minChars:Math.min(minChars,maxChars),breaksMs:starts})
+  if (words.some(t => /[a-z]{2,}/iu.test(t.word)) && !words.some(t => /[\p{Script=Han}\p{Script=Katakana}\p{Script=Hiragana}\p{Script=Hangul}]/u.test(t.word))) {
+    return splitEnglishTranscriptToCues(words, Math.round(maxChars * 2))
+  }
+  const raw=splitTranscriptToCues(spaceSpeech(words),{maxChars,minChars:Math.min(minChars,maxChars),breaksMs:starts})
   return semanticCues(words,raw,starts,maxChars,minChars)
 }
 

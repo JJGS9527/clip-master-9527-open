@@ -219,6 +219,10 @@ function splitClauses(chars: Char[], pauseMs: number, breaks: number[] = []): Cl
       flush('clause')
       continue
     }
+    if (/^['’]$/.test(item.ch) && prevCh && nextCh && /[a-z]/i.test(prevCh.ch) && /[a-z]/i.test(nextCh.ch)) {
+      current.push(item)
+      continue
+    }
     if (DROP_PUNCT.test(item.ch)) continue
     const prev = current[current.length - 1]
     const mid = (item.startMs + item.endMs) / 2

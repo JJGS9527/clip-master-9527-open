@@ -22,7 +22,8 @@
   const P = MG.params
   const Dg = MGKit.diagram
   const $ = (s) => document.querySelector(s)
-  const events = P.events || [
+  const events = Array.isArray(P.events) && P.events.length > 1
+    ? [...P.events].sort((a,b) => a.year - b.year) : [
     { year: -221, label: '秦统一六国', note: '书同文，车同轨' },
     { year: -202, label: '西汉建立', note: '刘邦定都长安' },
     { year: 220, label: '三国鼎立', note: '魏、蜀、吴' },
@@ -40,6 +41,6 @@
   const tv = Dg.timeline('#s', events, { theme: 'paper', box: [110, 230, 1700, 760], fontSize: 30, spacing: P.spacing || 'time', cardWidth: 250 })
   const end = tv.reveal(tl, { at: 0.5, duration: 3.6 })
   tv.playhead(tl, { from: events[0].year, to: events[events.length - 1].year, at: end + 0.1, duration: 2.6 })
-  tv.focus(tl, P.focus ?? 4, { at: end + 3.0, duration: 0.5 })
+  tv.focus(tl, Math.max(0, Math.min(events.length - 1, Math.floor(P.focus ?? 4))), { at: end + 3.0, duration: 0.5 })
   MG.add(tl)
 </script>

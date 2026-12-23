@@ -22,7 +22,7 @@ const bitmapCache = new Map<string, ImageBitmap>()
 const inflight = new Map<string, Promise<ImageBitmap | null>>()
 
 function cacheKey(asset: Asset): string {
-  return `${asset.id}:${asset.path}:${asset.kind}`
+  return `${asset.id}:${asset.path}:${asset.kind}` + (asset.kind === 'subtitle' ? ':' + asset.name : '')
 }
 
 function mediaUrl(asset: Asset): string {
@@ -284,7 +284,8 @@ function fittedSize(aspect: number, base = 320): { w: number; h: number } {
 }
 
 async function buildBitmap(asset: Asset): Promise<ImageBitmap | null> {
-  const src = mediaUrl(asset)
+  const inline = asset.kind === 'subtitle' && asset.path.startsWith('kb-caption:')
+  const src = inline ? '' : mediaUrl(asset)
   const aspect = asset.width && asset.height ? asset.width / asset.height : 16 / 9
   const size = fittedSize(aspect)
   const work = document.createElement('canvas')
@@ -314,6 +315,12 @@ async function buildBitmap(asset: Asset): Promise<ImageBitmap | null> {
     return bitmapFromCanvas(work)
   }
   if (asset.kind === 'subtitle') {
+    if (inline) {
+      const paragraphs = asset.name.trim().split(/\r?\n/).filter(Boolean).slice(0, 3)
+      if (paragraphs.length) paintSubtitleLines(ctx, paragraphs)
+      else paintKindFallback(ctx, 'subtitle')
+      return bitmapFromCanvas(work)
+    }
     const text = await (await fetch(src)).text()
     const lines = subtitleLines(text)
     if (lines.length) paintSubtitleLines(ctx, lines)
@@ -363,6 +370,16 @@ export async function loadAssetThumb(asset: Asset): Promise<ImageBitmap | null> 
   previewLog.count('thumb.build')
   const started = performance.now()
   const task = withBuildSlot(() => buildBitmap(asset))
+    .catch(async (error: unknown) => {
+      // Editors can switch projects while proxy creation and decoding are still
+      // in progress. Retry once, outside the slot, with the original media.
+      const picture = asset.kind === 'video' || asset.kind === 'image'
+      const transient = error instanceof Error && /超时|无画面|无法解码视频/.test(error.message)
+      if (!picture || (!asset.proxyPath && !transient)) throw error
+      previewLog.count('thumb.retry')
+      if (!asset.proxyPath) await new Promise<void>(done => window.setTimeout(done, 220))
+      return withBuildSlot(() => buildBitmap({ ...asset, proxyPath: undefined }))
+    })
     .then((bitmap) => {
       if (bitmap) bitmapCache.set(key, bitmap)
       previewLog.record('ui:thumb.build', performance.now() - started, 500)

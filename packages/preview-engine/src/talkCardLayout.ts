@@ -641,6 +641,9 @@ export function mapTemplate(id: string, kind: TalkCardKind, orient: Orient): Tal
 
 export type PickHint = {
   kind: TalkCardKind
+  /** 短句不应只占据一整张纸的一个角。 */
+  brief?: boolean
+  hostAspect?: number
   /** 点名的版式（不对朝向 / 放不下就自动挑） */
   want?: string
   /** 重点句 + 关键词一起（优先三明治 / 两栏） */
@@ -665,7 +668,7 @@ const TWO_DEFAULT: Record<Orient, readonly string[]> = {
 }
 
 /**
- * 给一串状态挑版式：点名的照用；没点名的按种类轮着用（题材模板有自己优先的轮换），和前一个状态的版式不同、人像尽量换个位置；
+ * 给一串状态挑版式：点名的照用；没点名的按种类轮着用（题材模板有自己优先的轮换），连续说明固定人物侧，给内容留出足够的展示空间；
  * 有第二份内容的挑两格版式；素材挑格子宽高比最接近素材的（三个候选里挑）。
  */
 export function pickTemplates(hints: PickHint[], orient: Orient, W: number, H: number, topicKey?: string): string[] {
@@ -673,7 +676,7 @@ export function pickTemplates(hints: PickHint[], orient: Orient, W: number, H: n
   const used = new Map<string, number>()
   const topic = talkTopic(topicKey)
   let prev: TalkTemplate | undefined
-  for (const hint of hints) {
+  for (const [index, hint] of hints.entries()) {
     const want = hint.want ? TEMPLATE_BY_ID.get(hint.want) : undefined
     if (want) {
       const tpl = mapTemplate(want.id, hint.kind, orient)
@@ -718,18 +721,47 @@ export function pickTemplates(hints: PickHint[], orient: Orient, W: number, H: n
       const roomy = cands.filter((t) => !NARROW_SLOT.has(t.id) && !t.face.body)
       if (roomy.length) cands = roomy
     }
-    const differ = cands.filter((t) => t.id !== prev?.id && t.pos !== prev?.pos)
-    if (differ.length) cands = differ
-    else cands = cands.filter((t) => t.id !== prev?.id).concat(cands.filter((t) => t.id === prev?.id))
-    let pick = cands[0] as TalkTemplate
-    if (hint.kind === 'media' && hint.aspect && hint.aspect > 0) {
-      const fr = cardFrame(W, H)
-      const score = (t: TalkTemplate): number => {
-        const a = t.a ? slotRect(fr.inner, t.a) : null
-        if (!a) return 99
-        return Math.abs(Math.log(a.w / Math.max(1, a.h - fr.S * 0.08) / (hint.aspect as number)))
+    const before = hints[index - 1]
+    const sameSeries = prev && hint.kind === 'media' && before?.kind === 'media' &&
+      hint.part === before.part && cands.some(t => t.id === prev?.id)
+    if (sameSeries && prev) {
+      out.push(prev.id)
+      continue
+    }
+    const fr = cardFrame(W, H)
+    const previous = prev && slotRect(fr.inner, prev.face)
+    const score = (t: TalkTemplate, order: number) => {
+      const a = t.a && slotRect(fr.inner, t.a)
+      const host = slotRect(fr.inner, t.face)
+      let cost = order * 0.11
+      if (orient === 'portrait' && hint.kind === 'media' && !hint.part) {
+        if (t.id === 'p-bottom-wide') cost -= 4.6
+        else if (t.id === 'p-bottom-circle') cost -= 4.2
       }
-      pick = [...cands.slice(0, 3)].sort((x, y) => score(x) - score(y))[0] ?? pick
+      if (a && hint.kind === 'media' && hint.aspect && hint.aspect > 0) {
+        cost += Math.abs(Math.log(a.w / Math.max(1, a.h - fr.S * 0.08) / hint.aspect))
+      }
+      if (hint.brief && t.face.body) cost += orient === 'land' ? 1.4 : 2.5
+      if (!hint.want && orient === 'portrait' && hint.kind === 'sentence' && !hint.part && !hint.twoPart) {
+        // A 16:9 close-up in a full-length fashion slot loses both sides of the head.
+        if (hint.hostAspect && hint.hostAspect > 1.1 && host.w / host.h < 0.58) cost += 2.6
+        if (t.id === 'p-bottom-wide') cost -= (hint.hostAspect ?? 1) >= 0.9 ? 2.3 : 0.5
+        if (t.id === 'p-bottom-circle') cost -= (hint.hostAspect ?? 1) < 0.9 ? 1.8 : 0.25
+      }
+      if (hint.brief && !hint.part && !hint.twoPart && t.b) cost += 1.2
+      if (previous) {
+        const dx = (host.x + host.w * 0.5 - previous.x - previous.w * 0.5) / fr.inner.w
+        const dy = (host.y + host.h * 0.5 - previous.y - previous.h * 0.5) / fr.inner.h
+        cost += Math.hypot(dx, dy) * 2.5
+        if (t.id === prev?.id) cost += 0.26
+      }
+      return cost
+    }
+    let pick = cands[0] ?? mapTemplate('', hint.kind, orient)
+    let best = Infinity
+    for (const [orderNo, c] of cands.entries()) {
+      const value = score(c, orderNo)
+      if (value < best) { best = value; pick = c }
     }
     out.push(pick.id)
     prev = pick
@@ -814,9 +846,14 @@ export type StateGeom = {
   sub: Rect
 }
 
-export function stateGeom(W: number, H: number, state: Pick<TalkCardState, 'k' | 'tp' | 'sh'>, fr = cardFrame(W, H)): StateGeom {
+export function stateGeom(W: number, H: number, state: Pick<TalkCardState, 'k' | 'tp' | 'sh' | 'tx'>, fr = cardFrame(W, H)): StateGeom {
   const tpl = mapTemplate(state.tp, state.k, fr.orient)
-  const faceSlot = slotRect(fr.inner, tpl.face)
+  const reading = fr.orient === 'portrait' && (state.k === 'media' || state.k === 'sentence') &&
+    (tpl.id === 'p-bottom-wide' || tpl.id === 'p-bottom-circle')
+  const note = reading && state.k === 'media' && !!state.tx?.trim()
+  const faceSlot = slotRect(fr.inner, reading ? (note
+    ? { x: 0.525, y: 0.628, w: 0.475, h: 0.348 }
+    : { x: 0, y: 0.628, w: 1, h: 0.348 }) : tpl.face)
   // 改形状时保持版式的取向：圆形照版式靠边，其它形状都铺满人像格（椭圆居中）
   const shape = state.sh ?? tpl.face.shape
   const face = faceGeomIn(faceSlot, shape, tpl.face.align ?? 'c', fr.S)
@@ -824,9 +861,10 @@ export function stateGeom(W: number, H: number, state: Pick<TalkCardState, 'k' |
     tpl,
     faceSlot,
     face,
-    ...(tpl.a ? { a: slotRect(fr.inner, tpl.a) } : {}),
-    ...(tpl.b ? { b: slotRect(fr.inner, tpl.b) } : {}),
-    sub: slotRect(fr.inner, tpl.sub)
+    ...(tpl.a ? { a: slotRect(fr.inner, reading ? { x: 0, y: 0, w: 1, h: 0.493 } : tpl.a) } : {}),
+    ...(tpl.b ? { b: slotRect(fr.inner, tpl.b) } : note
+      ? { b: slotRect(fr.inner, { x: 0.018, y: 0.65, w: 0.462, h: 0.3 }) } : {}),
+    sub: slotRect(fr.inner, reading ? { x: 0, y: 0.506, w: 1, h: 0.103 } : tpl.sub)
   }
 }
 
@@ -870,6 +908,7 @@ export type TalkCardFrame = {
   tint: number
   /** 人像移动进度（0..1，停稳 = 1） */
   move: number
+  mediaMix?: number
   cur: { index: number; state: TalkCardState; geom: StateGeom; age: number }
   /** 正在淡出的上一个状态（alpha > 0 才有） */
   prev?: { index: number; state: TalkCardState; geom: StateGeom; alpha: number; age: number }
@@ -894,7 +933,10 @@ export function talkCardFrameAt(W: number, H: number, plan: TalkCardPlan, time: 
   const pState = plan.s[i - 1]
   const pGeom = stateGeom(W, H, pState, fr)
   const move = easeInOutCubic((since - ph.moveStart) / Math.max(1e-3, ph.moveEnd - ph.moveStart))
-  const outA = 1 - clamp01(since / Math.max(1e-3, ph.outEnd))
+  const continuous = pState.k === 'media' && state.k === 'media' &&
+    pState.tp === state.tp && pState.sh === state.sh && !!pState.tx === !!state.tx
+  const mix = easeInOutCubic(since / Math.max(0.06, Math.min(trans * 0.3 + 0.063, 0.245)))
+  const outA = continuous ? 1 - mix : 1 - clamp01(since / Math.max(1e-3, ph.outEnd))
   const prevAge = time - pState.t - phaseOf(plan, i - 1, trans).inStart
   return {
     fr,
@@ -903,6 +945,7 @@ export function talkCardFrameAt(W: number, H: number, plan: TalkCardPlan, time: 
     sub: lerpRect(pGeom.sub, geom.sub, move),
     tint: lerp(tintOf(i - 1), tintOf(i), move),
     move,
+    ...(continuous ? { mediaMix: mix } : {}),
     cur: { index: i, state, geom, age: since - ph.inStart },
     ...(outA > 1e-3 ? { prev: { index: i - 1, state: pState, geom: pGeom, alpha: outA * outA, age: prevAge } } : {})
   }

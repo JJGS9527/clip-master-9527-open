@@ -1114,7 +1114,7 @@ const bodyWeight = (st: Style): number => (st.font === 'serif' ? 600 : 700)
 function sentenceFit(ctx: Ctx, r: Rect, text: string, st: Style, quote: boolean): Fit {
   const S = st.S
   return fitText(ctx, text, r.w, r.h, {
-    max: Math.min(S * (quote ? 0.07 : 0.078), r.h * 0.42),
+    max: Math.min(S * (quote ? 0.074 : text.length < 14 && r.h > S * 0.36 ? 0.128 : 0.086), r.h * 0.42),
     min: S * 0.036,
     maxLines: r.h > S * 0.62 ? 5 : r.h > S * 0.42 ? 4 : 3,
     lineH: 1.38,
@@ -1295,8 +1295,8 @@ function drawMedia(ctx: Ctx, r: Rect, src: SplitPaintSource | null, fit: 'cover'
   const S = st.S
   const p = clamp01(age / 0.32)
   if (p <= 0 || r.w < 8 || r.h < 8) return
-  const capSize = S * 0.03
-  const capH = caption.trim() ? capSize * 1.9 : 0
+  const capSize = S * 0.041
+  const capH = caption.trim() ? capSize * 1.83 : 0
   const fr: Rect = { x: r.x, y: r.y, w: r.w, h: Math.max(8, r.h - capH) }
   const s = lerp(0.965, 1, easeOutCubic(p))
   ctx.save()
@@ -1383,8 +1383,8 @@ function drawGallery(ctx: Ctx, r: Rect, srcs: Array<SplitPaintSource | null>, la
   const S = st.S
   const n = Math.min(4, srcs.length)
   if (n <= 0 || r.w < 8 || r.h < 8) return
-  const capSize = S * 0.03
-  const capH = caption.trim() ? capSize * 1.9 : 0
+  const capSize = S * 0.041
+  const capH = caption.trim() ? capSize * 1.83 : 0
   const box: Rect = { x: r.x, y: r.y, w: r.w, h: Math.max(8, r.h - capH) }
   const gap = S * 0.018
   const wide = box.w / box.h > 1.05
@@ -2487,7 +2487,17 @@ function srcFor(sources: SplitPaintSource[], ids: string[]): SplitPaintSource | 
 /** 一份内容画进一个格：小标题 + 内容（role = title 是标题栏：不画小标题，重点句当标题画） */
 function drawContent(ctx: Ctx, part: PartLike, r: Rect, age: number, sources: SplitPaintSource[], st: Style, role: 'a' | 'b' | 'title'): void {
   if (age <= 0 || part.k === 'host' || r.w < 8 || r.h < 8) return
-  const lh = drawLabel(ctx, r, labelOf(part, st, role), st, clamp01(age / 0.25))
+  // Position the label and short sentence together, using the real font metrics.
+  const label = labelOf(part, st, role)
+  if (part.k === 'sentence' && role !== 'title' && part.tx?.trim() && r.h > st.S * 0.33) {
+    const lh = label ? st.S * 0.093 : 0
+    const fit = sentenceFit(ctx, { ...r, h: r.h - lh }, part.tx, st, false)
+    const used = fit.size * fit.lineH * fit.lines.length + lh
+    const room = Math.max(0, r.h - used)
+    const dy = room * 0.465
+    r = { ...r, y: r.y + dy, h: r.h - dy }
+  }
+  const lh = drawLabel(ctx, r, label, st, clamp01(age / 0.25))
   const off = lh ? lh + st.S * 0.016 : 0
   const body: Rect = { x: r.x, y: r.y + off, w: r.w, h: r.h - off }
   const words = part.w ?? []
@@ -2564,6 +2574,11 @@ function drawState(ctx: Ctx, state: TalkCardState, geom: StateGeom, age: number,
     if (!st.poster) return r
     paintPosterCell(ctx, r, st.S, 'paper', easeOutCubic(a / 0.35))
     return posterInset(r, st.S)
+  }
+  if (geom.a && geom.b && !geom.tpl.b && state.k === 'media' && state.tx?.trim()) {
+    drawContent(ctx, { ...state, tx: undefined }, cell(geom.a, age), age, sources, st, 'a')
+    drawContent(ctx, { k: 'sentence', tx: state.tx, lb: '' }, cell(geom.b, age), age, sources, st, 'b')
+    return
   }
   if (geom.a) drawContent(ctx, state, cell(geom.a, age), age, sources, st, 'a')
   const b0 = geom.b
@@ -2766,12 +2781,17 @@ export function paintTalkCard(
     drawFace(dest, f.face, f.faceSlot, person, !demo && plan.pm === 'cutout', st, numParam(values, 'zoom', 1), demo ? undefined : faceBox, body)
     if (f.prev) {
       dest.save()
-      dest.globalAlpha = f.prev.alpha
-      dest.translate(0, -(1 - f.prev.alpha) * st.S * 0.012)
+      dest.globalAlpha = f.mediaMix === undefined ? f.prev.alpha : 1
+      if (f.mediaMix === undefined) dest.translate(0, -(1 - f.prev.alpha) * st.S * 0.012)
       drawState(dest, f.prev.state, f.prev.geom, Math.max(f.prev.age, 30), mediaSources, st)
       dest.restore()
     }
-    drawState(dest, f.cur.state, f.cur.geom, f.cur.age, mediaSources, st)
+    if (f.mediaMix !== undefined) {
+      dest.save()
+      dest.globalAlpha *= f.mediaMix
+      drawState(dest, f.cur.state, f.cur.geom, Math.max(1, f.cur.age), mediaSources, st)
+      dest.restore()
+    } else drawState(dest, f.cur.state, f.cur.geom, f.cur.age, mediaSources, st)
     if (st.subtitles) {
       // 海报版：字幕格是一张黑色小卡（一直在，跟着版式挪），白字、亮红强调
       // 换版式挪位置的中段字幕卡先隐掉（挪到一半会和正在挪的人像窗叠在一起），到了新位置再出来

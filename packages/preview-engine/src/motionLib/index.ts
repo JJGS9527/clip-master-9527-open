@@ -43,6 +43,7 @@ import { SOCIAL } from './social'
 import { INFO } from './info'
 import { CALLOUT } from './callout'
 import { TEXT } from './text'
+import { FILM_LETTERING } from './filmLettering'
 import { PIC } from './pic'
 import { DECOR } from './decor'
 import { ACCENT } from './accent'
@@ -178,6 +179,7 @@ export const MOTION_LIBRARY: MotionAssetDef[] = [
   ...INFO,
   ...CALLOUT,
   ...TEXT,
+  FILM_LETTERING,
   ...PIC,
   ...DECOR,
   ...ACCENT,

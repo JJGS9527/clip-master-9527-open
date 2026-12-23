@@ -611,6 +611,29 @@ export const TimelineSchema = z.object({
   name: z.string(),
   tracks: z.array(TrackSchema),
   clips: z.array(ClipSchema),
+  // Local editorial provenance. Optional for old projects. No paths, prompts or transcript copies.
+  filmSources: z.array(z.object({
+    skill: z.string(), style: z.string(), tool: z.string(),
+    clips: z.array(z.object({ id: z.string(), assetId: z.string() }))
+  })).optional(),
+  filmEdits: z.array(z.object({
+    id: z.string(), skill: z.string(), style: z.string(),
+    startFrame: z.number().int().nonnegative(), endFrame: z.number().int().positive(),
+    anchors: z.array(z.string()), sources: z.array(z.string()),
+    bindings: z.array(z.object({
+      id: z.string(), assetId: z.string(), startFrame: z.number().int(),
+      inFrame: z.number().int(), outFrame: z.number().int(),
+      hasVideo: z.boolean(), hasAudio: z.boolean(), audible: z.boolean().optional()
+    })).optional(),
+    tracks: z.array(z.string()), assets: z.array(z.string()),
+    items: z.array(z.object({
+      id: z.string(), assetId: z.string(), startFrame: z.number().int(), endFrame: z.number().int(),
+      act: z.enum(['open', 'body', 'close', 'bed']), role: z.string()
+    })),
+    shots: z.array(z.object({
+      frame: z.number().int(), act: z.enum(['open', 'body', 'close']), purpose: z.string()
+    }))
+  })).optional(),
   /** 复合片段的子时间线：不出现在顶部标签里，只能从复合片段进入。 */
   isCompound: z.boolean().optional(),
   /** 该子时间线由哪个复合片段打开（用于返回上级）。 */

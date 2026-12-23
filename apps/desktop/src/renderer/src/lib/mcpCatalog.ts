@@ -1,3 +1,6 @@
+import { exactOption, optionsOf, type Scope } from './craft/recipe'
+import { selectionLine } from './craft/selection'
+import type { Project } from '@kb/project-schema'
 /**
  * MCP 的提示词 / 资源 / 风格（外部 Agent 那一路的「技能 → 效果预览」）。
  *
@@ -69,7 +72,7 @@ function matchStyle(styles: SkillPreviewStyle[], key: string): SkillPreviewStyle
 // ── 这一路选定的风格（外部 Agent 的会话：和 mcpBridge 的会话上下文同生命周期） ──
 
 let selection: { skillId: string; line: string } | null = null
-/** 一次选择只挡一次导出（同内置 AI：用户真的改主意了，模型再调一次就放行） */
+/** 兼容旧技能的一次性提醒。成片编排的完整性每次通过当前时间线判断。 */
 let gateUsed = false
 
 export function mcpPickedStyle(): PickedStyle | null {
@@ -85,23 +88,34 @@ export function mcpOpenedProject(): void {
 }
 
 /** export_video 之前查一次：选了风格、编排工具没落地 → 挡回去的结果（JSON 字符串）；放行返回 null */
-export function mcpStyleGate(messages: ReadonlyArray<AgentChatMessage>): string | null {
+export function mcpStyleGate(messages: ReadonlyArray<AgentChatMessage>, project?: Project): string | null {
+  const selected = mcpPickedStyle()
+  if (selected?.craft?.scope === 'film') return styleExportBlock(selected, messages, project)
   if (gateUsed) return null
-  const block = styleExportBlock(mcpPickedStyle(), messages)
+  const block = styleExportBlock(selected, messages, project)
   if (block) gateUsed = true
   return block
 }
 
 type Picked = { ok: true; skill: AgentSkill; style: PickedStyle; entry?: SkillPreviewStyle } | { ok: false; message: string }
 
-async function pick(skillKey: string, styleKey: string): Promise<Picked> {
+async function pick(skillKey: string, styleKey: string, scope: Scope = 'film'): Promise<Picked> {
   const skill = findSkill(skillKey)
   if (!skill) return { ok: false, message: `没有技能「${skillKey}」（list_styles 不传参数能看到有风格的技能）` }
   const styles = await stylesOf(skill)
-  const entry = matchStyle(styles, styleKey)
-  const line = entry ? styleLine(entry) : `风格：${styleKey}（${styleKey}）`
+  const managed = skill.source === 'builtin' && optionsOf(skill.slug).length > 0
+  let entry = managed ? exactOption(skill.slug, styleKey) : matchStyle(styles, styleKey)
+  if (managed && !entry) {
+    const key = styleKey.trim().toLowerCase()
+    const hits = key && styles.filter(s => s.name.toLowerCase().includes(key))
+    if (hits && hits.length > 1) {
+      return { ok: false, message: '名称匹配多个选项，请用准确编号。' + hits.slice(0, 12).map(h => h.id + ' ' + h.name).join('、') }
+    }
+    entry = hits ? hits[0] : undefined
+  }
+  const line = entry ? (managed && selectionLine(skill.slug, entry.id, scope)) || styleLine(entry) : `风格：${styleKey}（${styleKey}）`
   const style = resolveLine(skill, line)
-  if (!style || (!entry && !style.ref)) {
+  if (!style || (!entry && (managed || !style.ref))) {
     const names = styles.slice(0, 40).map((item) => `${item.id} ${item.name}`)
     return {
       ok: false,
@@ -185,7 +199,8 @@ export async function listStylesTool(args: Args): Promise<Record<string, unknown
     skill: skill.slug,
     名字: skill.name,
     风格: styles.map((style) => {
-      const resolved = resolveLine(skill, styleLine(style))
+      const line = skill.source === 'builtin' && selectionLine(skill.slug, style.id)
+      const resolved = resolveLine(skill, line || styleLine(style))
       return {
         id: style.id,
         名字: style.name,
@@ -194,6 +209,7 @@ export async function listStylesTool(args: Args): Promise<Record<string, unknown
         ...(style.group ? { 分组: style.group } : {}),
         ...(resolved?.ref ? { 配方: resolved.ref.name } : {}),
         ...(resolved?.tool ? { 编排工具: resolved.tool } : {}),
+        ...(resolved?.craft ? { 原生工具: resolved.craft.signature.tool, 范围: ['film', 'single'] } : {}),
         有样片: Boolean(style.video),
         ...(style.pending ? { 开发中: true } : {})
       }
@@ -212,7 +228,10 @@ export async function pickStyleTool(args: Args): Promise<{ result: Record<string
   const skillKey = str(args.skill)
   const styleKey = str(args.style)
   if (!skillKey || !styleKey) return { result: { ok: false, message: 'pick_style 要 skill 和 style（风格编号或名字，list_styles 查）' } }
-  const got = await pick(skillKey, styleKey)
+  if (args.scope !== undefined && args.scope !== 'film' && args.scope !== 'single') {
+    return { result: { ok: false, message: 'scope 仅支持 film 或 single' } }
+  }
+  const got = await pick(skillKey, styleKey, args.scope === 'single' ? 'single' : 'film')
   if (!got.ok) return { result: { ok: false, message: got.message } }
   const { skill, style } = got
   return {
@@ -221,6 +240,10 @@ export async function pickStyleTool(args: Args): Promise<{ result: Record<string
       ok: true,
       技能: skill.slug,
       风格: style.name,
+      ...(style.craft ? { style: style.craft.option.id, scope: style.craft.scope,
+        原生工具: style.craft.signature.tool, 固定参数: style.craft.signature.params,
+        ...(style.craft.scope === 'film' ? { 分镜: style.craft.profile.acts } : {}) } : {}),
+      ...(style.task ? { style: style.task.id, scope: 'utility' } : {}),
       ...(style.ref ? { 配方: `load_skill({ name: "${skill.slug}", ref: "${style.ref.name}" })` } : { 工作流: `load_skill({ name: "${skill.slug}" })` }),
       ...(style.tool ? { 编排工具: style.tool } : {}),
       要求: pickedText(style)

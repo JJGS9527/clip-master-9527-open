@@ -1,3 +1,6 @@
+import { selectionLine } from '../lib/craft/selection'
+import { matchesOption, optionsOf, type Scope } from '../lib/craft/recipe'
+import { filmProfile, utilityProfile, formatLabel } from '../lib/craft/profiles'
 /**
  * 对话窗口「技能与任务」页按 lib/skillCategory.ts 分类展示技能样片（素材\技能预览，见 main/skillPreview.ts）。
  *
@@ -22,9 +25,9 @@ import { SkillStyleGallery, galleryStyles, styleLine } from './SkillStyleGallery
  * 「用这个风格」：锁定技能（已经锁着就不动，selectSkill 再点一次是取消）、回到对话页，
  * 输入框第一行写上「风格：…」（原来有一行「风格：」就换掉，别的字留着），光标放到最后等着补内容。
  */
-function applyStyleToChat(skill: AgentSkill, style: SkillPreviewStyle): void {
+function applyStyleToChat(skill: AgentSkill, style: SkillPreviewStyle, scope?: Scope): void {
   const agent = useAgent.getState()
-  const line = styleLine(style)
+  const line = (skill.source === 'builtin' && selectionLine(skill.slug, style.id, scope)) || styleLine(style)
   const rest = agent.draft.replace(/^风格：[^\n]*\n?/, '')
   agent.setDraft(rest.trim() ? `${line}\n${rest}` : `${line}\n`)
   if (agent.selectedSkillId === skill.id) agent.setSideTab('chats')
@@ -95,10 +98,13 @@ function PreviewCard({
   // 有样片才放视频；没有样片但分了风格（新风格还没做样片）照样能点开，里面是每种风格的占位框
   const hasVideo = Boolean(item?.video) && !failed
   const styleCount = useMemo(() => galleryStyles(skill, item).length, [skill, item])
-  const usable = hasVideo || styleCount > 0
+  const profile = skill.source === 'builtin' ? filmProfile(skill.slug) : undefined
+  const task = skill.source === 'builtin' ? utilityProfile(skill.slug) : undefined
+  const managed = !!(profile || task)
+  const usable = hasVideo || styleCount > 0 || managed
   const poster = item?.poster && visible ? window.desktop.toMediaUrl(item.poster) : undefined
   return (
-    <li className={`skill-preview${selected ? ' is-on' : ''}`}>
+    <li data-craft={profile ? profile.form : task ? 'tool' : undefined} className={`skill-preview${selected ? ' is-on' : ''}`}>
       <div
         ref={hostRef}
         className="skill-preview__media"
@@ -135,7 +141,7 @@ function PreviewCard({
                 onError={() => setFailed(true)}
               />
             ) : null}
-            {styleCount ? <span className="skill-preview__count">{styleCount} 种风格</span> : null}
+            {styleCount ? <span className="skill-preview__count">{styleCount} {task ? '个选项' : '种风格'}</span> : null}
             {!playing ? <span className="skill-preview__play" aria-hidden="true">▶</span> : null}
           </>
         ) : (
@@ -143,14 +149,18 @@ function PreviewCard({
         )}
       </div>
       <div className="skill-preview__meta">
+        {(profile || task) && <span className="craft-kind">{profile ? formatLabel(profile) : task?.[0]}</span>}
         <strong title={skill.name}>
           {selected ? '✓ ' : ''}
-          {skill.name}
+          {managed ? shortSkillName(skill.name.split('：')[0], 22) : skill.name}
         </strong>
-        <em title={skill.description}>{skill.description}</em>
+        <em title={skill.description}>{profile ? profile.acts[1] : task ? task[1] : skill.description}</em>
         <div className="skill-preview__acts">
+          {managed && styleCount > 0 && <button type="button" className="btn btn--mini craft-browse" onClick={onOpen}>
+            {profile ? '选风格' : '选用法'}
+          </button>}
           <button type="button" className="btn btn--mini" onClick={onSelect} title={selected ? '再点一次取消锁定' : '锁定按这个技能的流程走（切回对话页）'}>
-            {selected ? '取消使用' : '用这个技能'}
+            {selected ? '取消使用' : managed && styleCount > 0 ? '直接用' : '用这个技能'}
           </button>
           <SkillCopyButton text={() => skillCopyText(skill, styleCount)} what={shortSkillName(skill.name)} />
         </div>
@@ -161,13 +171,8 @@ function PreviewCard({
 
 const CATEGORY_HINT: Record<SkillCategory, string> = {
   industry: '按行业和工作场景查找剪辑技能，点开样片查看对应的剪辑风格。',
-  tool:
-    '工具技能不直接出某种剪辑效果，是干一件事的流程：清理口播、多文件夹批量剪、补素材、一键成片、自检导出、封面、发布前排雷……' +
-    '鼠标移到画面上播放小样，点画面放大看。「用这个技能」切回对话页按它做；「复制」把用法拿去豆包等接了 MCP 连接器的 AI 工具里用。',
-  style:
-    '剪辑风格用了就出一种剪辑效果：动效包装、片头、MV、地图、麻将、扑克……' +
-    '鼠标移到画面上播放小样（静音），点画面打开预览窗口看每种风格（样片是示意，实际效果按你的素材和要求来）。' +
-    '「用这个技能 / 用这个风格」切回对话页按它剪；「复制」把用法拿去豆包等接了 MCP 连接器的 AI 工具里用。'
+  tool: '按交付结果选择工具。可直接使用，也可点开查看具体用法，复制给已连接 MCP 的助手。',
+  style: '点开样片选择风格。支持成片编排的技能也可以单独使用，按需要选一种用法。'
 }
 
 export function AgentSkillPreviews({
@@ -213,7 +218,13 @@ export function AgentSkillPreviews({
     () =>
       skills
         .filter((skill) => skillCategory(skill) === category)
-        .filter((skill) => !key || [skill.name, skill.slug, skill.description, ...skill.scenarios].some((field) => field.toLowerCase().includes(key)))
+        .filter((skill) => {
+          if (!key || [skill.name, skill.slug, skill.description, ...skill.scenarios].some(v => v.toLowerCase().includes(key))) return true
+          if (skill.source !== 'builtin') return false
+          const profile = filmProfile(skill.slug)
+          const terms = profile ? [formatLabel(profile), ...profile.acts] : utilityProfile(skill.slug)
+          return !!terms?.some(t => t.toLowerCase().includes(key)) || optionsOf(skill.slug).some(o => matchesOption(o, key))
+        })
         // 有样片的排前面（内置技能都有），自定义技能的占位放后面
         .sort((a, b) => Number(Boolean(bySlug.get(b.slug)?.video)) - Number(Boolean(bySlug.get(a.slug)?.video))),
     // pluginStyles：插件重载后插件技能可能换了类别（登记 / 撤掉了风格）
@@ -241,7 +252,7 @@ export function AgentSkillPreviews({
         className="agent-side__search"
         type="search"
         value={query}
-        placeholder={`搜索${label}`}
+        placeholder={`搜索${label}、名称、用途或编号`}
         aria-label={`搜索${label}`}
         onChange={(event) => setQuery(event.target.value)}
       />
@@ -272,10 +283,11 @@ export function AgentSkillPreviews({
       {openSkill && openItem ? (
         <SkillStyleGallery
           skill={openSkill}
+          initialSearch={openSkill.source === 'builtin' ? query : ''}
           item={openItem}
           selected={openSkill.id === selectedSkillId}
           onSelect={() => onSelect(openSkill.id)}
-          onUseStyle={(style) => applyStyleToChat(openSkill, style)}
+          onUseStyle={(style, scope) => applyStyleToChat(openSkill, style, scope)}
           onClose={() => setOpenId(null)}
         />
       ) : null}

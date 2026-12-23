@@ -7,7 +7,9 @@
  * 放轨相关的几个函数在 agentTools.ts 里（和 place_asset 共用一套规矩），通过 deps 传进来，
  * 不反向 import，避免两个模块互相引用。
  */
-import { findDetachedAudioClips, getTimeline, type Asset, type Clip } from '@kb/project-schema'
+import { clipEndFrame, findDetachedAudioClips, getTimeline, type Asset, type Clip } from '@kb/project-schema'
+import { recordNative } from './craft/native'
+import { checkSceneContent, reusedExamples } from './craft/sceneContent'
 import { previewLog } from '@kb/preview-engine'
 import type { AgentImagePart } from '../../../shared/agentChat'
 import type { MgAnimEvent, MgExampleEntry, MgFrameStat, MgFramesResult, MgRuntimeError, MgSceneInfo, MgSceneMeta, MgSoundDecl, MgStudioCatalog, MgStudioIssue } from '../../../shared/mgScene'
@@ -291,6 +293,12 @@ async function writeScene(args: Raw): Promise<AgentToolResult> {
   // 模板的参数永远垫在最底下（改的时候只传了几个键，其余的也不会丢成 undefined 把模板弄坏）
   const templateBase: Raw = template ? { ...((template.params ?? {}) as Raw), ...(sceneId ? previousParams : {}) } : {}
   const userParams: Raw = hasParams ? { ...templateBase, ...(args.params as Raw) } : template ? templateBase : { ...previousParams }
+  // Keep template preview available. Inform the caller about untouched demo data
+  // before it spends time rendering or attempts to complete a film.
+  const contentIssues = template ? checkSceneContent(template.name, template.params ?? {}, userParams) : []
+  const unchanged = template ? reusedExamples(template.name, template.params ?? {}, userParams) : []
+  templateNotes.push(...contentIssues)
+  if (unchanged.length) templateNotes.push('仍沿用模板值，请核对是否符合本期内容 ' + unchanged.join('、'))
   delete userParams.__assets
   delete userParams.__assetIds
   // 卡片库的槽位默认是英文示例字：还没换掉的点名提醒（中文片子里冒一行英文最显眼）
@@ -416,6 +424,9 @@ async function writeScene(args: Raw): Promise<AgentToolResult> {
           name: template.name,
           标题: template.title,
           能改的参数: templateParamGuide(template.params, template.paramDocs),
+          contentReady: !contentIssues.length,
+          ...(unchanged.length ? { 沿用模板字段: unchanged } : {}),
+          ...(contentIssues.length ? { 内容检查: contentIssues } : {}),
           改法: style
             ? `write_mg_scene({ sceneId: "${saved.meta.id}", template: "${template.name}", params: { 要改的键: 新值 } }) —— 只传要改的，其余沿用。` +
             '风格模板的画面代码不在场景里（是原片），只能换参数里的文字和 audio；长度 / 字数不合适会用原片的字并写进「提醒」。时长和尺寸别改'
@@ -601,7 +612,7 @@ function mainVideoTrack(timelineId: string): string | null {
   return track?.id ?? null
 }
 
-/** 透明场景的叠加轨：主画面轨上方、这段时间空着的一条视频轨；没有就在主画面轨上方插一条 */
+/** 指定时刻的场景保留主片原声与入点。已有字幕和包装仍在主画面上方。 */
 function overlayTrack(timelineId: string, from: number, to: number): string | null {
   const editor = useEditor.getState()
   const main = mainVideoTrack(timelineId)
@@ -611,8 +622,8 @@ function overlayTrack(timelineId: string, from: number, to: number): string | nu
   for (let i = mainIndex - 1; i >= 0; i -= 1) {
     const t = tl.tracks[i]
     if (t.kind !== 'video' && t.kind !== 'mixed') continue
-    if (t.locked) continue
-    const busy = tl.clips.some((c) => c.trackId === t.id && c.startFrame < to && c.startFrame + (c.outFrame - c.inFrame) > from)
+    if (t.locked || t.muted || t.fxHidden || !t.solo && tl.tracks.some(other => other.kind === t.kind && other.solo)) continue
+    const busy = tl.clips.some((c) => c.trackId === t.id && c.startFrame < to && clipEndFrame(c) > from)
     if (!busy) return t.id
   }
   const before = new Set(tl.tracks.map((t) => t.id))
@@ -622,7 +633,7 @@ function overlayTrack(timelineId: string, from: number, to: number): string | nu
 }
 
 /** 渲染出来的视频导入成素材（带上场景链接） */
-async function importRender(path: string, meta: MgSceneMeta): Promise<Asset | null> {
+async function importRender(path: string, meta: MgSceneMeta, timelineId: string): Promise<Asset | null> {
   const fps = useEditor.getState().project.fps
   const imported = await window.desktop.importMediaPaths([path], fps)
   const [asset] = await completeAssets(imported.assets, fps)
@@ -635,11 +646,15 @@ async function importRender(path: string, meta: MgSceneMeta): Promise<Asset | nu
     // 透明场景：导入探测也会认出来（alpha_mode 标签），这里再明确标一次——没有这个标记会被做成不透明的代理
     ...(meta.transparent || asset.alpha ? { alpha: true } : {})
   }
+  if (useEditor.getState().project.activeTimelineId !== timelineId) return null
   useEditor.getState().addAssets([linked])
   return linked
 }
 
-async function renderScene(args: Raw, deps: MgToolDeps): Promise<AgentToolResult> {
+async function renderScene(args: Raw, deps: MgToolDeps, targetId = useEditor.getState().project.activeTimelineId): Promise<AgentToolResult> {
+  const changed = () => useEditor.getState().project.activeTimelineId !== targetId
+  const switched = () => fail('渲染期间已切换工程或时间线。为避免串片，本次未在其他时间线上落位。请回到原时间线检查场景。')
+  if (changed()) return switched()
   const id = str(args.sceneId)
   if (!id) return fail('要给 sceneId')
   const read = await window.desktop.mgSceneRead(id)
@@ -651,7 +666,14 @@ async function renderScene(args: Raw, deps: MgToolDeps): Promise<AgentToolResult
    */
   if (args.wait === false) {
     const ahead = pendingRenderCount()
-    const job = startRenderJob(id, meta.name, () => renderScene({ ...args, wait: true }, deps))
+    const job = startRenderJob(id, meta.name, async () => {
+      const before = useEditor.getState().project
+      const reply = await renderScene({ ...args, wait: true }, deps, targetId)
+      const current = useEditor.getState().project
+      const next = recordNative(before, current, 'render_mg_scene', args, reply.content)
+      if (next !== current) useEditor.setState({ project: next })
+      return reply
+    })
     return json({
       ok: true,
       message: `「${meta.name}」已排进后台渲染${ahead ? `（前面还有 ${ahead} 个）` : ''}：渲染完会自动${args.place === 'none' ? '导入素材库' : '放上时间线'}`,
@@ -761,7 +783,9 @@ async function renderScene(args: Raw, deps: MgToolDeps): Promise<AgentToolResult
   else if (audioMode === 'auto') soundInfo = '场景里没声明声音，也没读到能配声音的动作（不是 GSAP / CSS 动画，或只有淡入变色这类细碎变化），视频是无声的'
   else soundInfo = `场景里没声明声音（MG.sfx / MG.music），视频是无声的${meta.transparent ? '（透明叠加层默认不自动配；要配就传 audio:"auto"）' : ''}`
   if (autoSound && soundInfo && typeof soundInfo === 'object') soundInfo = { ...soundInfo, 自动配音效: autoSound }
-  const asset = await importRender(videoPath, videoMeta)
+  if (changed()) return switched()
+  const asset = await importRender(videoPath, videoMeta, targetId)
+  if (changed()) return switched()
   if (!asset) return fail('渲染成功了，但导入素材库失败（文件读不出来）', { 文件: videoPath })
   const renderInfo = {
     渲染: `${result.frames} 帧，${Math.round(result.ms / 100) / 10}s，编码 ${result.codec}${asset.hasAudio ? '，带声音' : ''}`,
@@ -844,7 +868,12 @@ async function renderScene(args: Raw, deps: MgToolDeps): Promise<AgentToolResult
   const explicitStart = num(args.startSec) ?? sceneStart
   const at = place === 'at' && explicitStart !== undefined ? Math.max(0, Math.round(explicitStart * fps)) : null
   if (!trackId) {
-    if (meta.transparent) {
+    // A requested time is a sync point. A non-transparent insert also needs its own
+    // lane when V1 is occupied, otherwise automatic collision avoidance moves it to the tail.
+    const main = mainVideoTrack(timelineId)
+    const overlap = at !== null && main && getTimeline(state.project, timelineId).clips.some(c =>
+      c.trackId === main && c.startFrame < at + durationFrames && clipEndFrame(c) > at)
+    if (meta.transparent || overlap) {
       const from = at ?? playheadOf(useEditor.getState(), timelineId)
       trackId = overlayTrack(timelineId, from, from + durationFrames) ?? ''
     } else {

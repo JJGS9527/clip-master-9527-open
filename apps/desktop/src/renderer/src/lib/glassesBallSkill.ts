@@ -123,7 +123,7 @@ export const GLASSES_BALL_SKILL: Omit<AgentSkill, 'source'> = {
   id: 'skill-' + GLASSES_BALL_SLUG,
   slug: GLASSES_BALL_SLUG,
   name: '黑框眼镜球（小讲师 · 互动动画 / 卡点 / Blender 口技与主播）',
-  description: `风格9 是小球课堂，小讲师在教室移动板书，其他小球当学生。风格3–6 用小讲师动画做互动猜谜、反转小剧场、创意卡点和猫耳追踪，风格7–8 用独立 Blender 播客球做五球 Beatbox、立体眼镜角色口播。风格1–2 用 3D合成里的红色黑框眼镜球（默认叫${GLASSES_BALL_HOST}）当主播：坐在白色无缝影棚的办公桌后对口型讲话，一整条是可改的 3D合成；也能主持 AI 剪辑大测评（几个模型剪同一段素材，眼镜球打分颁奖）。用户说「眼镜球 / ${GLASSES_BALL_HOST} / 红球主播 / 3D 办公室口播 / 眼镜球测评」时用。`,
+  description: `黑框眼镜球 / ${GLASSES_BALL_HOST}。风格1–2 做 3D 办公室口播和 AI 剪辑测评，3–6 做互动猜谜、反转小剧场、创意卡点和猫耳追踪，7–8 使用独立的 Blender 角色做五球 Beatbox 和立体眼镜主播，9 在小球课堂移动板书、师生互动。`,
   scenarios: ['小球课堂','红球老师','小球识字','小学数学','黑色眼镜球','黑色眼镜小球','别跟丢猫耳朵','小球卡点','小球口技','B box','Beatbox','播客表情球','追踪挑战','黑框眼镜球', '眼镜球', GLASSES_BALL_HOST, '红球', '红色表情球', '3D 主播', '3D 卡通主播', '办公室口播', '白色办公室', '白色影棚', '无缝影棚', '办公桌', '笔记本电脑', '3D合成口播', '虚拟主播', '投屏大屏幕', '3D 教程讲解', '眼镜球测评', '3D 测评', 'AI 剪辑测评', '模型打分'],
   tools: ['make_glasses_ball_style9', ...ballStyles.map(s => ballMethod(s.id)), GLASSES_BALL_S1_TOOL, GLASSES_BALL_S2_TOOL, 'generate_voiceover', 'import_media', 'extract_clip_frames', 'inspect_assets', 'list_assets', 'read_timeline', 'capture_preview', 'style_subtitles', 'add_music_bed', 'set_project_format', 'export_video'],
   checkpoints: ['按所选风格区分内置 3D 合成、分轨动画和 Blender 资产。配音不得提前揭晓答案。','风格1口播稿和每句的机位 / 表演（dryRun 的方案）先给用户看，确认了再落地', '3D合成没开时问用户要不要打开', '测评的打分和点评先看过成片再写，给用户过目再落地'],

@@ -3,7 +3,7 @@
   技法：墨黑纸面 + 米白细网格（8 × 4，一格 216px），方 / 圆 / 三角 / 四分之一圆只用红黄蓝米白四色；
         120 BPM、每拍 0.5 秒一变：放大弹入 → 缩回成 2×2 → 整组转 90° → 四色轮换 → 32 块四分之一圆瓷砖从中心炸开铺满 → 整片转向 → 换色 → 斜向收起，
         露出定版海报（山丘上的红日、米白三角、蓝方块、细线和红点），左边竖排大字标题砸入；
-        SVG 位移滤镜让边缘带一点印刷毛边，纸纹 + 颗粒，页眉页脚的拍号逐拍跳
+        SVG 位移滤镜让边缘带一点印刷毛边，纸纹 + 颗粒。开场先提示问题，末段落在答案，按场景时长等比调整节拍。
   改法：文案走 MG.params（title 主标题 1–3 字 / subtitle / issue 期号 / note 页脚说明）；配色改 :root 的 --r --y --b --c
   声音：每拍一下（snap / tap 交替），瓷砖炸开 whoosh + stamp，定版 title-hit；配乐 tech 120 BPM 正好对拍（params.music = false 关掉）
 -->
@@ -21,7 +21,7 @@
   #title { position: absolute; left: 96px; top: 108px; width: 432px; }
   .ch { display: block; overflow: hidden; height: 300px; }
   .ch span { display: block; font: 900 300px/300px 'BH Sans'; color: var(--c); letter-spacing: 0; }
-  #ul { position: absolute; left: 96px; top: 738px; width: 216px; height: 18px; background: var(--r); transform-origin: 0 50%; }
+  #prompt { position: absolute; left: 96px; top: 154px; width: 580px; font: 600 60px/1.34 'BH Sans'; text-wrap: balance; overflow-wrap: anywhere; }
   #sub { position: absolute; left: 96px; top: 790px; font: 500 46px/1 'BH Sans'; letter-spacing: .14em; white-space: nowrap; }
   #fine { position: absolute; left: 96px; top: 866px; font: 600 22px/1.7 'BH Wide'; letter-spacing: .2em; color: rgba(239, 231, 214, .7); white-space: nowrap; }
 </style>
@@ -58,15 +58,9 @@
   </svg>
   <div id="paper"></div>
   <div id="grain"></div>
-  <div class="meta" id="mTL" style="left:96px;top:46px"></div>
-  <div class="meta" style="left:50%;top:46px;transform:translateX(-50%)"><b>120 BPM</b> · 8 × 4 · 216 PX</div>
-  <div class="meta" id="mTR" style="right:96px;top:46px"></div>
-  <div class="meta" id="mBL" style="left:96px;bottom:44px"></div>
-  <div class="meta" style="right:96px;bottom:40px;display:flex;gap:10px;align-items:center">
-    <i style="width:30px;height:18px;background:var(--r)"></i><i style="width:30px;height:18px;background:var(--y)"></i><i style="width:30px;height:18px;background:var(--b)"></i><i style="width:30px;height:18px;background:var(--c)"></i>
-  </div>
+  <div class="meta" id="mTL" style="left:96px;top:55px;font-size:30px"></div>
+  <div id="prompt"></div>
   <div id="title"></div>
-  <div id="ul"></div>
   <div id="sub"></div>
   <div id="fine"></div>
 </div>
@@ -83,17 +77,33 @@
   const BEAT = 0.5
 
   // ── 文案 ──
-  const title = [...(P.title || '构成')].slice(0, 3)
-  const big = title.length > 2 ? 220 : 300
-  $('#title').innerHTML = title.map((ch) => `<div class="ch" style="height:${big}px"><span style="font-size:${big}px;line-height:${big}px">${ch}</span></div>`).join('')
+  const title = [...String(P.title ?? '构成')].slice(0, 3)
+  const big = title.length > 2 ? 198 : 260
+  for (const ch of title) {
+    const box = document.createElement('div')
+    box.className = 'ch'
+    box.style.height = big + 'px'
+    const glyph = document.createElement('span')
+    glyph.style.fontSize = glyph.style.lineHeight = big + 'px'
+    glyph.textContent = ch
+    box.append(glyph)
+    $('#title').append(box)
+  }
   const titleBottom = 108 + big * title.length
-  $('#ul').style.top = titleBottom + 30 + 'px'
-  $('#sub').style.top = titleBottom + 82 + 'px'
-  $('#fine').style.top = titleBottom + 158 + 'px'
-  $('#sub').textContent = P.subtitle || '形与色的十四拍'
-  $('#fine').innerHTML = 'FORM · COLOR · RHYTHM<br>' + (P.issue || '第 07 号').replace(/\s/g, ' ') + ' / 2026'
-  $('#mTL').textContent = '构成练习 · ' + (P.issue || '第 07 号')
-  $('#mBL').textContent = P.note || '方 · 圆 · 角 —— 一拍一变'
+  $('#sub').style.top = titleBottom + 52 + 'px'
+  $('#fine').style.top = titleBottom + 119 + 'px'
+  $('#sub').textContent = P.subtitle ?? ''
+  $('#fine').textContent = ''
+  $('#prompt').textContent = P.note ?? ''
+  $('#mTL').textContent = /^第\s*\d+\s*号$/.test(P.issue ?? '') ? '' : P.issue ?? ''
+  // Keep the subtitle on the dark half of the poster at any delivery resolution.
+  $('#sub').style.letterSpacing = '.04em'
+  $('#sub').style.fontSize = Math.min(53, 700 / Math.max(1, [...$('#sub').textContent].length * 1.04)) + 'px'
+  $('#prompt').style.fontSize = Math.min(64, 840 / Math.max(1, [...$('#prompt').textContent].length)) + 'px'
+  const size = Math.min(MG.config.width / 1920, MG.config.height / 1080)
+  Object.assign($('#stage').style, {width:'1920px', height:'1080px', transformOrigin:'0 0',
+    transform:'translate(' + (MG.config.width - 1920 * size) / 2 + 'px,' + (MG.config.height - 1080 * size) / 2 + 'px) scale(' + size + ')'})
+  document.body.style.backgroundColor = '#161513'
 
   // ── 网格线（画出来）+ 四角套准标记 ──
   const grid = $('#grid'), lines = []
@@ -146,12 +156,6 @@
     x.putImageData(img, 0, 0); $('#grain').style.backgroundImage = `url(${c.toDataURL()})`
   }
 
-  // 拍号：页眉右上逐拍跳
-  MG.onFrame((t) => {
-    const b = Math.min(14, Math.floor(t / BEAT) + 1)
-    $('#mTR').innerHTML = `第 <b>${String(b).padStart(2, '0')}</b> 拍 / 14`
-  })
-
   // ── 时间线（拍 k 的起点 = k × 0.5 秒）──
   const B = (k) => k * BEAT
   const tl = gsap.timeline({ paused: true, defaults: { ease: 'expo.out', duration: 0.38 } })
@@ -159,6 +163,8 @@
   lines.forEach((l, i) => { const L = i < 9 ? 864 : 1728; l.setAttribute('stroke-dasharray', L); l.setAttribute('stroke-dashoffset', L) })
   tl.to(lines, { attr: { 'stroke-dashoffset': 0 }, duration: 0.55, stagger: 0.025, ease: 'power3.inOut' }, 0)
     .from('.meta', { opacity: 0, y: 10, duration: 0.4, stagger: 0.04, ease: 'power2.out' }, 0.05)
+    .from('#prompt', { opacity: 0, y: 22, duration: 0.38 }, 0.04)
+    .to('#prompt', { opacity: 0, y: -14, duration: 0.26 }, B(4) + 0.23)
   // 拍 1：蓝方块放大弹入，占 2×2
   tl.to('#sq', { scale: 2, duration: 0.42, ease: 'back.out(1.7)' }, B(1))
   // 拍 2：方块缩回一格，红圆从右边冲进来
@@ -206,23 +212,24 @@
     .to('#dot', { scale: 1, duration: 0.3, ease: 'back.out(3)' }, B(11))
   // 拍 10：标题逐字从下面顶上来；拍 11 起副标题
   tl.from('#title .ch span', { yPercent: 105, duration: 0.42, stagger: 0.1, ease: 'expo.out' }, B(10))
-    .from('#ul', { scaleX: 0, duration: 0.4, ease: 'expo.out' }, B(11))
     .from('#sub', { opacity: 0, x: -30, duration: 0.4 }, B(11) + 0.05)
-    .from('#fine', { opacity: 0, duration: 0.4 }, B(11) + 0.25)
   // 拍 12–13：定版里也一拍一动——三角翻面、方块转 90°、红点跳
     .to('#tr', { scaleX: -1, duration: 0.3, ease: 'power4.out' }, B(12))
     .to('#sq', { rotation: 90, duration: 0.34, ease: 'back.out(1.6)' }, B(13))
     .to('#dot', { y: -24, duration: 0.14, yoyo: true, repeat: 1, ease: 'power2.out' }, B(12))
     .to('#dot', { y: -24, duration: 0.14, yoyo: true, repeat: 1, ease: 'power2.out' }, B(13))
 
-  // ── 声音：每拍一下 ──
+  const timed = seconds => seconds * D / (14 * BEAT)
+  // 将重音和图形一起缩放到场景时长，保留定版的完整两拍。
   for (let k = 1; k <= 13; k++) {
-    if (k === 6) { MG.sfx('whoosh', { at: B(6) + 0.1, gain: -8 }); MG.sfx('stamp', { at: B(6) + 0.12, gain: -6 }); continue }
-    if (k === 10) { MG.sfx('title-hit', { at: B(10) + 0.05, gain: -4 }); continue }
-    MG.sfx(k % 2 ? 'snap' : 'tap', { at: B(k) + 0.04, gain: k > 10 ? -12 : -8 })
+    if (k === 6) { MG.sfx('whoosh', { at: timed(B(6) + 0.1), gain: -8 }); MG.sfx('stamp', { at: timed(B(6) + 0.12), gain: -6 }); continue }
+    if (k === 10) { MG.sfx('title-hit', { at: timed(B(10) + 0.05), gain: -4 }); continue }
+    MG.sfx(k % 2 ? 'snap' : 'tap', { at: timed(B(k) + 0.04), gain: k > 10 ? -12 : -8 })
   }
-  MG.sfx('swipe', { at: B(9) + 0.2, gain: -12 })
+  MG.sfx('swipe', { at: timed(B(9) + 0.2), gain: -12 })
   if (P.music !== false) MG.music({ style: P.musicStyle || 'tech', gain: -6 })
 
-  MG.add(tl)
+  const playback = gsap.timeline({ paused: true })
+  playback.add(tl.paused(false).timeScale(14 * BEAT / Math.max(D, 0.1)), 0)
+  MG.add(playback)
 </script>
