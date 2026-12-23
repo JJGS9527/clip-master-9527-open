@@ -82,13 +82,13 @@ npm run demo:depth -- "D:\素材\潮汐"
 
 ## 仓库首页的图片与数据
 
-[剪辑高手9527 开源版 README](../../README.md) 使用了同一套示例工程、实机截图和样片。封面与按钮按桌面、窄屏两种尺寸排版。按钮上的体积对应 [v0.1.3](https://github.com/JJGS9527/clip-master-9527-open/releases/tag/v0.1.3) 发布文件，视频时长取整到秒。
+[剪辑高手9527 开源版 README](../../README.md) 使用了同一套示例工程、实机截图和样片。封面、按钮、样片入口、版本对比与关注卡片均有桌面和窄屏排版。不同尺寸使用相同的素材和数据。按钮上的体积对应 [v0.1.3](https://github.com/JJGS9527/clip-master-9527-open/releases/tag/v0.1.3) 发布文件，视频时长取整到秒。
 
 | 首页内容 | 画面、数据和处理方式 |
 |---|---|
 | [封面](readme/cover.webp) | [应用原图标](icon.png)和[实机剪辑台](editor.webp)。背景取自 Dom Le Roy 的夜空。时间线示意依次使用上文四段风景素材的静帧，分别取自 7587022 的 10.4 秒、6255800 的 9.33 秒、5837931 的 1 秒、13384219 的 1.9 秒。波形来自[示例旁白](../../examples/line.wav)。标题和标签沿用 Noto Sans SC 与 Inter。 |
 | [字幕移动示意](readme/mcp.webp) | 左侧取自 [Codex 操作后的节目预览](mcp/final.webp)，滑板镜头作者为 Ali Alcántara。帧数对照按[实测记录](../mcp.md#trial)绘制。两条字幕块代表同一段字幕调整前后的状态。 |
-| 11 张可播放封面 | 来自 [8 个画面设计样式](../editing-skills.md)、[滑板卡点](skills/beatsync/cut.webp)、[等轴图解](skills/mg-video/isometric.webp)、[室内漫游](skills/interior-design/style1.webp)。在样片封面下方排入播放标记与名称，竖屏图按构图选取画幅。每个样式的拍摄者、素材 ID、场景资源与许可见[样片来源](SHOWCASE-SOURCES.md)和[样片索引](showcase-index.csv)。 |
+| 11 张可播放封面 | 来自 [8 个画面设计样式](../editing-skills.md)、[滑板卡点](skills/beatsync/cut.webp)、[等轴图解](skills/mg-video/isometric.webp)、[室内漫游](skills/interior-design/style1.webp)。在样片封面下方排入名称，竖屏图按构图选取画幅。窄屏版将播放标记移入画面，留出整行显示名称。每个样式的拍摄者、素材 ID、场景资源与许可见[样片来源](SHOWCASE-SOURCES.md)和[样片索引](showcase-index.csv)。 |
 | [旁白波形](readme/voice.webp) | 按 Kokoro 示例音频的实际采样绘制，用 [Whisper 转写结果](words.json)标出「下」的结束时间和第一个「星」的起点。0.39 秒是两次字词标注的间隔。介绍片[清亮女声](clear-female.wav)另用 VoxCPM2 合成。 |
 | [人像对比](readme/face.webp) | 同一张虚构数字人的[原图](face-0.jpg)、[美颜](face-1.jpg)、[日常妆](face-2.jpg)和[大眼大嘴](face-3.jpg)实机合成帧。 |
 | [版本对比](readme/edition.webp) | 色条长度表示两版内置技能数量。价格、代码行数和计数范围见[版本说明](../editions.md)。 |

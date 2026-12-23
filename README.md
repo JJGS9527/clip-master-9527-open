@@ -11,12 +11,12 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/JJGS9527/clip-master-9527-open/releases/tag/v0.1.3">v0.1.3</a> · <a href="LICENSE"><code>GPL-3.0-only</code></a> · <a href="docs/portable.md">解压与校验</a>
+  <a href="https://jjgs9527.github.io/clip-master-9527-open/">中文主页</a> · <a href="https://github.com/JJGS9527/clip-master-9527-open/releases/tag/v0.1.3">v0.1.3</a> · <a href="LICENSE"><code>GPL-3.0-only</code></a>
 </p>
 
 **剪辑高手9527 开源版**（ClipMaster9527 Open）是免费的 Windows x64 多轨视频编辑器。你可以手动剪片、配音、做动画，也能通过 [`原生 MCP`](#agent) 让 Codex 等 AI 助手调整镜头和字幕，再回到时间线上精修。
 
-[**下载便携版**](https://github.com/JJGS9527/clip-master-9527-open/releases/download/v0.1.3/ClipMaster9527Open-0.1.3-Windows-x64.zip) 后完整解压，双击 `ClipMaster9527Open.exe`，`无需注册，无需卡密`。包内含 FFmpeg 和 [640 条剪辑样片](#samples)。大型模型和外部软件[按需配置](docs/setup.md)。付费云服务由服务商单独收费。
+[**下载便携版**](https://github.com/JJGS9527/clip-master-9527-open/releases/download/v0.1.3/ClipMaster9527Open-0.1.3-Windows-x64.zip) 后[完整解压](docs/portable.md)，双击 `ClipMaster9527Open.exe`，`无需注册，无需卡密`。包内含 FFmpeg 和 [640 条剪辑样片](#samples)。大型模型和外部软件[按需配置](docs/setup.md)。付费云服务由服务商单独收费。
 
 <p align="center">
   <a href="#workbench">功能手册</a>　<a href="#editions">版本对比</a>　<a href="#support">支持与关注</a>　<a href="#start">源码</a>
@@ -65,7 +65,7 @@
 
 在这段实录里，Codex 按脚本导入滑板素材、截帧、加字幕，再把字幕从第 **416** 帧移到第 **410** 帧。30 fps 下正好提前 **0.2 秒**，字幕仍长 37 帧。想再晚一点出现，直接拖动字幕就行。
 
-在「设置 → MCP 接口（外部 Agent）」开启本机服务，为下方任一客户端生成配置。初次连接时，先让助手只读工程，确认时间线和帧率。
+打开 `设置 → MCP 接口（外部 Agent）`，开启本机服务，生成对应客户端的配置。首次连接，建议先让助手读取时间线、核对帧率，再尝试修改。
 
 [Codex](docs/mcp.md#codex)　·　[豆包电脑版](docs/mcp.md#doubao)　·　[WorkBuddy](docs/mcp.md#workbuddy)　·　[Claude Code](docs/mcp.md#claude)
 
@@ -87,27 +87,27 @@ Codex 的 HTTP 和 STDIO 连接均已实测，滑板示例走 HTTP。豆包电�
 看颜色时，切到唇部特写。想看清手法和讲解者的反应，可以上下分屏，也可以让讲解者留在圆形小窗里。**点击任一封面**，可同步播放原片与成片，也能暂停在同一帧上比较。
 
 <p align="center">
-  <a href="https://jjgs9527.github.io/clip-master-9527-open/showcase.html#visual-edit/broll"><img src="docs/media/readme/sample-broll.webp" width="23.8%" alt="播放切素材"></a>
-  <a href="https://jjgs9527.github.io/clip-master-9527-open/showcase.html#visual-edit/split"><img src="docs/media/readme/sample-split.webp" width="23.8%" alt="播放上下分屏"></a>
-  <a href="https://jjgs9527.github.io/clip-master-9527-open/showcase.html#visual-edit/pip"><img src="docs/media/readme/sample-pip.webp" width="23.8%" alt="播放圆头像"></a>
-  <a href="https://jjgs9527.github.io/clip-master-9527-open/showcase.html#visual-edit/behind"><img src="docs/media/readme/sample-behind.webp" width="23.8%" alt="播放字在人后"></a><br>
-  <a href="https://jjgs9527.github.io/clip-master-9527-open/showcase.html#visual-edit/backdrop"><img src="docs/media/readme/sample-backdrop.webp" width="23.8%" alt="播放换背景"></a>
-  <a href="https://jjgs9527.github.io/clip-master-9527-open/showcase.html#visual-edit/spotlight"><img src="docs/media/readme/sample-spotlight.webp" width="23.8%" alt="播放压暗描边"></a>
-  <a href="https://jjgs9527.github.io/clip-master-9527-open/showcase.html#visual-edit/punch"><img src="docs/media/readme/sample-punch.webp" width="23.8%" alt="播放推近"></a>
-  <a href="https://jjgs9527.github.io/clip-master-9527-open/showcase.html#visual-edit/card"><img src="docs/media/readme/sample-card.webp" width="23.8%" alt="播放包装卡片"></a>
+  <a href="https://jjgs9527.github.io/clip-master-9527-open/showcase.html#visual-edit/broll"><picture><source media="(max-width: 700px)" srcset="docs/media/readme/sample-broll-small.webp"><img src="docs/media/readme/sample-broll.webp" width="23.8%" alt="播放切素材"></picture></a>
+  <a href="https://jjgs9527.github.io/clip-master-9527-open/showcase.html#visual-edit/split"><picture><source media="(max-width: 700px)" srcset="docs/media/readme/sample-split-small.webp"><img src="docs/media/readme/sample-split.webp" width="23.8%" alt="播放上下分屏"></picture></a>
+  <a href="https://jjgs9527.github.io/clip-master-9527-open/showcase.html#visual-edit/pip"><picture><source media="(max-width: 700px)" srcset="docs/media/readme/sample-pip-small.webp"><img src="docs/media/readme/sample-pip.webp" width="23.8%" alt="播放圆头像"></picture></a>
+  <a href="https://jjgs9527.github.io/clip-master-9527-open/showcase.html#visual-edit/behind"><picture><source media="(max-width: 700px)" srcset="docs/media/readme/sample-behind-small.webp"><img src="docs/media/readme/sample-behind.webp" width="23.8%" alt="播放字在人后"></picture></a><br>
+  <a href="https://jjgs9527.github.io/clip-master-9527-open/showcase.html#visual-edit/backdrop"><picture><source media="(max-width: 700px)" srcset="docs/media/readme/sample-backdrop-small.webp"><img src="docs/media/readme/sample-backdrop.webp" width="23.8%" alt="播放换背景"></picture></a>
+  <a href="https://jjgs9527.github.io/clip-master-9527-open/showcase.html#visual-edit/spotlight"><picture><source media="(max-width: 700px)" srcset="docs/media/readme/sample-spotlight-small.webp"><img src="docs/media/readme/sample-spotlight.webp" width="23.8%" alt="播放压暗描边"></picture></a>
+  <a href="https://jjgs9527.github.io/clip-master-9527-open/showcase.html#visual-edit/punch"><picture><source media="(max-width: 700px)" srcset="docs/media/readme/sample-punch-small.webp"><img src="docs/media/readme/sample-punch.webp" width="23.8%" alt="播放推近"></picture></a>
+  <a href="https://jjgs9527.github.io/clip-master-9527-open/showcase.html#visual-edit/card"><picture><source media="(max-width: 700px)" srcset="docs/media/readme/sample-card-small.webp"><img src="docs/media/readme/sample-card.webp" width="23.8%" alt="播放包装卡片"></picture></a>
 </p>
 
 上面是技能 1「画面设计」的八个样式。再换个题材，听滑板落地有没有踩中鼓点，看一座小岛怎样变成动态图解，或跟着镜头走进客厅。
 
 <p align="center">
-  <a href="https://jjgs9527.github.io/clip-master-9527-open/showcase.html#beatsync/cut"><img src="docs/media/readme/sample-beat.webp" width="32%" alt="播放滑板卡点"></a>
-  <a href="https://jjgs9527.github.io/clip-master-9527-open/showcase.html#mg-video/isometric"><img src="docs/media/readme/sample-mg.webp" width="32%" alt="播放动态图解"></a>
-  <a href="https://jjgs9527.github.io/clip-master-9527-open/showcase.html#interior-design/style1"><img src="docs/media/readme/sample-room.webp" width="32%" alt="播放室内漫游"></a>
+  <a href="https://jjgs9527.github.io/clip-master-9527-open/showcase.html#beatsync/cut"><picture><source media="(max-width: 700px)" srcset="docs/media/readme/sample-beat-small.webp"><img src="docs/media/readme/sample-beat.webp" width="32%" alt="播放滑板卡点"></picture></a>
+  <a href="https://jjgs9527.github.io/clip-master-9527-open/showcase.html#mg-video/isometric"><picture><source media="(max-width: 700px)" srcset="docs/media/readme/sample-mg-small.webp"><img src="docs/media/readme/sample-mg.webp" width="32%" alt="播放动态图解"></picture></a>
+  <a href="https://jjgs9527.github.io/clip-master-9527-open/showcase.html#interior-design/style1"><picture><source media="(max-width: 700px)" srcset="docs/media/readme/sample-room-small.webp"><img src="docs/media/readme/sample-room.webp" width="32%" alt="播放室内漫游"></picture></a>
 </p>
 
 [**浏览 38 个剪辑技能的 640 条样片**](https://jjgs9527.github.io/clip-master-9527-open/showcase.html)　·　[技能索引](docs/editing-skills.md)　·　[素材来源与署名](docs/media/SHOWCASE-SOURCES.md)
 
-在软件里打开「对话 → 技能与任务」。37 组剪辑风格和 1 组行业剪辑技能都有样片，另有 15 项工具技能负责转写、整理和交付等任务。部分样片含快切与闪光。
+在软件里打开 `对话 → 技能与任务`。37 组剪辑风格和 1 组行业剪辑技能都有样片，另有 15 项工具技能负责转写、整理和交付等任务。部分样片含快切与闪光。
 
 <a id="workbench"></a>
 
@@ -165,7 +165,7 @@ Codex 的 HTTP 和 STDIO 连接均已实测，滑板示例走 HTTP。豆包电�
 
 ### 美颜、彩妆与趣味变脸
 
-[![同一张虚构数字人肖像的实机结果，从左到右为原图、美颜、日常妆和大眼大嘴。点击拖动对比。](docs/media/readme/face.webp)](https://jjgs9527.github.io/clip-master-9527-open/#face)
+<a href="https://jjgs9527.github.io/clip-master-9527-open/#face"><picture><source media="(max-width: 640px)" srcset="docs/media/readme/face-small.webp"><img src="docs/media/readme/face.webp" width="100%" alt="同一张虚构数字人肖像的实机结果，依次为原图、美颜、日常妆和大眼大嘴。点击拖动对比。"></picture></a>
 
 [**滑动对比**](https://jjgs9527.github.io/clip-master-9527-open/#face)　·　[六张对照图](docs/media/portrait.webp)　·　[29 项参数](docs/reference/face.md)
 
@@ -178,7 +178,7 @@ Codex 的 HTTP 和 STDIO 连接均已实测，滑板示例走 HTTP。豆包电�
   <a href="docs/experiments.md"><img src="docs/media/depth.webp" width="48.5%" alt="在三维空间摆放海岸卡片并移动摄像机"></a>
 </p>
 
-在[手绘动画](docs/guide.md#handanim)里逐帧画一艘小船，给海浪单独分层。也可以把两张海岸画面摆进 [3D 合成](docs/experiments.md)，移动摄像机，让前景和远景以不同速度滑过画面。初次使用便携版时，在「设置 → 实验功能」里打开手绘或 3D 合成。
+在[手绘动画](docs/guide.md#handanim)里逐帧画一艘小船，给海浪单独分层。也可以把两张海岸画面摆进 [3D 合成](docs/experiments.md)，移动摄像机，让前景和远景以不同速度滑过画面。初次使用便携版时，在 `设置 → 实验功能` 里打开手绘或 3D 合成。
 
 <details>
 <summary>动效设计、AI 画布与 17 项实验功能</summary>
@@ -229,7 +229,7 @@ v0.1.3 中有 17 项实验功能定义，设置里可见 16 项。便携版使�
 - **开源版**　`免费，无需卡密`。包含 38 个剪辑技能和 15 个工具技能。
 - **专业版**　`198 元，卡密激活`。在这 53 项技能的基础上，增加 22 项「剪辑师」系列技能，能按题材安排选段、镜头和字幕节奏。
 
-按相同范围统计桌面程序源码，开源版 **1,093,000 行**，专业版 **1,178,078 行**，相差 85,078 行。统计排除了注释、空行、依赖、模型和授权服务。
+桌面程序的源码相差 **85,078 行**。开源版和专业版采用相同的统计范围，只计算代码行。注释、空行、依赖、模型和授权服务不计入总数。
 
 [版本与代码统计](docs/editions.md#size) · [通用技能](docs/skills.md) · [开源版验证记录](docs/validation.md#activation-check)
 
@@ -250,7 +250,9 @@ v0.1.3 中有 17 项实验功能定义，设置里可见 16 项。便携版使�
 
 喜欢剪辑高手，欢迎给项目点个 Star，或[提出改进建议](https://github.com/JJGS9527/clip-master-9527-open/issues)。
 
-你也可以选购 **专业版（198 元）** 支持开发。`购买请咨询微信公众号`。`微信赞赏仅用于自愿支持`。
+也可以选购 **专业版（198 元）** 支持开发。
+
+[`购买请咨询微信公众号`](https://jjgs9527.github.io/clip-master-9527-open/media/community/wechat.jpg)　·　[`微信赞赏仅用于自愿支持`](https://jjgs9527.github.io/clip-master-9527-open/media/community/support.png)
 
 <a id="start"></a>
 

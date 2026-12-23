@@ -63,7 +63,9 @@ node scripts/count-source.mjs cloc
 
 喜欢剪辑高手，欢迎给项目点个 Star，或[提出改进建议](https://github.com/JJGS9527/clip-master-9527-open/issues)。
 
-你也可以选购 **专业版（198 元）** 支持开发。`购买请咨询微信公众号`。`微信赞赏仅用于自愿支持`。
+也可以选购 **专业版（198 元）** 支持开发。
+
+[`购买请咨询微信公众号`](https://jjgs9527.github.io/clip-master-9527-open/media/community/wechat.jpg)　·　[`微信赞赏仅用于自愿支持`](https://jjgs9527.github.io/clip-master-9527-open/media/community/support.png)
 
 在哔哩哔哩和抖音看**视频与教程**。点击卡片可放大原图，用对应应用扫码。
 
