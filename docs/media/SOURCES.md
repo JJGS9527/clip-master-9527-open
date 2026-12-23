@@ -15,7 +15,7 @@
 | 片头与技能 1 的八种剪法 | Alena Darmel、Los Muertos Crew、Pressmaster 等创作者的实拍镜头。以 [8999389](https://www.pexels.com/video/woman-looking-at-the-camera-while-putting-lipstick-8999389/) 为主镜头，结合 [8479081](https://www.pexels.com/video/woman-putting-on-lipstick-8479081/)、[3182018](https://www.pexels.com/video/a-woman-applying-color-on-her-lips-3182018/) 等镜头。比较切素材、上下分屏、圆头像、换背景、字在人后、压暗描边、推近和包装卡片。 |
 | 滑板、卡点与 MCP 实测 | [Ali Alcántara · Man Jumping on Skateboard on Pavement in Park](https://www.pexels.com/video/man-jumping-on-skateboard-on-pavement-in-park-13184992/)。录制编辑器给画面加字幕、将起点提前六帧的过程。 |
 | 冲浪示范《逐浪》 | [K · Surfer Surfing on Wave](https://www.pexels.com/video/surfer-surfing-on-wave-10391627/) 的 3840 × 2160 原片。截取片段、设置推近、保存并重新打开工程，导出 15.3 秒成片，演示多轨剪辑和镜头运动。 |
-| 首页封面与动态预览 | 封面使用应用原图标、实机时间线、圆头像、滑板和五球口技画面。16.3 秒无声动图节选自新版介绍片。 |
+| 介绍片封面与动态预览 | 封面使用应用原图标、实机时间线、圆头像、滑板和五球口技画面。16.3 秒无声动图节选自新版介绍片。 |
 | 片尾 | 项目作者提供的四张二维码和社交主页。公众号咨询、关注与微信自愿赞赏分列展示，未进行交易。 |
 
 ## 风景工程的四段影像
@@ -79,3 +79,17 @@ npm run demo:depth -- "D:\素材\潮汐"
 
 - [滑板上轨、字幕移动实录](mcp/codex-demo.mp4)和[接入教程](../mcp.md)来自开源版实机操作。以 24 fps 保留连续采集的时序，按原帧间隔补帧，裁去最后的本机保存路径。演示素材为 [Ali Alcántara · Man Jumping on Skateboard on Pavement in Park](https://www.pexels.com/video/man-jumping-on-skateboard-on-pavement-in-park-13184992/)，按 [Pexels 许可](https://www.pexels.com/license/)用于剪辑与操作示范。下载的原片 SHA-256 为 `d50aee2d096475a0dc18e2cf832055508e1757a394575753a137d61b81f096e3`。实录 SHA-256 为 `317c3fb79dc987a656514ff394d1ce1a0ade3f9aa0036bfdd73dd0168800cf9a`。
 - 四张二维码由项目作者提供，用于展示哔哩哔哩、抖音、公众号和自愿赞赏入口。以[版本与支持页](../editions.md)中的原图为准。所有社交链接均由项目作者指定。
+
+## 仓库首页的图片与数据
+
+[剪辑高手9527 开源版 README](../../README.md) 使用了同一套示例工程、实机截图和样片。封面与按钮按桌面、窄屏两种尺寸排版。按钮上的体积对应 [v0.1.3](https://github.com/JJGS9527/clip-master-9527-open/releases/tag/v0.1.3) 发布文件，视频时长取整到秒。
+
+| 首页内容 | 画面、数据和处理方式 |
+|---|---|
+| [封面](readme/cover.webp) | [应用原图标](icon.png)和[实机剪辑台](editor.webp)。背景取自 Dom Le Roy 的夜空。时间线示意依次使用上文四段风景素材的静帧，分别取自 7587022 的 10.4 秒、6255800 的 9.33 秒、5837931 的 1 秒、13384219 的 1.9 秒。波形来自[示例旁白](../../examples/line.wav)。标题和标签沿用 Noto Sans SC 与 Inter。 |
+| [字幕移动示意](readme/mcp.webp) | 左侧取自 [Codex 操作后的节目预览](mcp/final.webp)，滑板镜头作者为 Ali Alcántara。帧数对照按[实测记录](../mcp.md#trial)绘制。两条字幕块代表同一段字幕调整前后的状态。 |
+| 11 张可播放封面 | 来自 [8 个画面设计样式](../editing-skills.md)、[滑板卡点](skills/beatsync/cut.webp)、[等轴图解](skills/mg-video/isometric.webp)、[室内漫游](skills/interior-design/style1.webp)。在样片封面下方排入播放标记与名称，竖屏图按构图选取画幅。每个样式的拍摄者、素材 ID、场景资源与许可见[样片来源](SHOWCASE-SOURCES.md)和[样片索引](showcase-index.csv)。 |
+| [旁白波形](readme/voice.webp) | 按 Kokoro 示例音频的实际采样绘制，用 [Whisper 转写结果](words.json)标出「下」的结束时间和第一个「星」的起点。0.39 秒是两次字词标注的间隔。介绍片[清亮女声](clear-female.wav)另用 VoxCPM2 合成。 |
+| [人像对比](readme/face.webp) | 同一张虚构数字人的[原图](face-0.jpg)、[美颜](face-1.jpg)、[日常妆](face-2.jpg)和[大眼大嘴](face-3.jpg)实机合成帧。 |
+| [版本对比](readme/edition.webp) | 色条长度表示两版内置技能数量。价格、代码行数和计数范围见[版本说明](../editions.md)。 |
+| 支持与关注 | 四张卡片使用项目作者提供的[哔哩哔哩](community/bilibili.png)、[抖音](community/douyin.png)、[公众号](community/wechat.jpg)和[微信赞赏](community/support.png)原图。展示时等比缩放并在图外加用途说明，点击可打开原始文件。 |

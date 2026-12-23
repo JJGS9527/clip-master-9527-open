@@ -63,24 +63,16 @@ node scripts/count-source.mjs cloc
 
 喜欢剪辑高手，可以在 GitHub 点星、[提交问题](https://github.com/JJGS9527/clip-master-9527-open/issues)、分享作品，或选购 **198 元专业版** 来支持后续开发。也欢迎用微信赞赏。**赞赏只表示自愿支持，购买专业版请单独联系公众号。**
 
-点击图片可查看原图，再用对应应用扫码。抖音可直接搜索 `AZU66150011`。
+在哔哩哔哩和抖音看**视频与教程**。点击卡片可放大原图，用对应应用扫码。
 
-<table>
-<tr>
-  <th>哔哩哔哩</th><th>抖音</th><th>微信公众号</th><th>微信赞赏</th>
-</tr>
-<tr>
-  <td><a href="media/community/bilibili.png"><img width="205" src="media/community/bilibili.png" alt="用哔哩哔哩扫描，打开 UID 508715752"></a></td>
-  <td><a href="media/community/douyin.png"><img width="205" src="media/community/douyin.png" alt="用抖音扫描，剪辑高手9527，抖音号 AZU66150011"></a></td>
-  <td><a href="media/community/wechat.jpg"><img width="205" src="media/community/wechat.jpg" alt="用微信扫描，关注公众号并咨询专业版"></a></td>
-  <td><a href="media/community/support.png"><img width="205" src="media/community/support.png" alt="微信赞赏剪辑高手9527的作者，自愿支持"></a></td>
-</tr>
-<tr>
-  <td><a href="https://space.bilibili.com/508715752">视频与教程 ↗</a></td><td>AZU66150011</td><td>更新与版本咨询</td><td>自愿支持开发</td>
-</tr>
-</table>
+<p align="center">
+  <a href="https://jjgs9527.github.io/clip-master-9527-open/media/community/bilibili.png"><picture><source media="(max-width: 700px)" srcset="media/readme/follow-bilibili-small.webp"><img src="media/readme/follow-bilibili.webp" width="48.5%" alt="哔哩哔哩 · 视频与教程，点击查看原图"></picture></a>
+  <a href="https://jjgs9527.github.io/clip-master-9527-open/media/community/douyin.png"><picture><source media="(max-width: 700px)" srcset="media/readme/follow-douyin-small.webp"><img src="media/readme/follow-douyin.webp" width="48.5%" alt="抖音 · 视频与教程，点击查看原图"></picture></a><br>
+  <a href="https://jjgs9527.github.io/clip-master-9527-open/media/community/wechat.jpg"><picture><source media="(max-width: 700px)" srcset="media/readme/follow-wechat-small.webp"><img src="media/readme/follow-wechat.webp" width="48.5%" alt="微信公众号 · 更新与版本咨询，点击查看原图"></picture></a>
+  <a href="https://jjgs9527.github.io/clip-master-9527-open/media/community/support.png"><picture><source media="(max-width: 700px)" srcset="media/readme/follow-support-small.webp"><img src="media/readme/follow-support.webp" width="48.5%" alt="微信赞赏 · 自愿支持开发，点击查看原图"></picture></a>
+</p>
 
-[哔哩哔哩](https://space.bilibili.com/508715752)　·　[YouTube · @daiyude3d](https://youtube.com/@daiyude3d?si=EH11Kf9OsTDPoGa3)　·　[Instagram · @jianjigaoshou9527](https://www.instagram.com/jianjigaoshou9527)　·　[X · @3DDaiyu](https://x.com/3DDaiyu)
+[哔哩哔哩](https://space.bilibili.com/508715752) · [YouTube](https://youtube.com/@daiyude3d?si=EH11Kf9OsTDPoGa3) · [Instagram](https://www.instagram.com/jianjigaoshou9527) · [X](https://x.com/3DDaiyu)
 
 ## 软件里的入口
 
