@@ -16,7 +16,7 @@ const blob = repo.repository.url.replace(/\.git$/, '') + '/blob/main/'
 const pages = repo.homepage
 const raw = blob.replace('github.com/', 'raw.githubusercontent.com/').replace('/blob/main/', '/main/')
 const sources = [
-  'README.md', 'NOTICE.md', 'CONTRIBUTING.md', 'examples/README.md',
+  'README.md', 'README.zh-CN.md', 'NOTICE.md', 'CONTRIBUTING.md', 'examples/README.md',
   ...readdirSync(file('docs'), {recursive:true}).filter(p => /\.(md|html)$/.test(p)).map(p => 'docs/' + p)
 ]
 const local = new Set()
@@ -70,7 +70,7 @@ const chapters = [...main.matchAll(/data-t="([\d.]+)"/g)].map(m => +m[1])
 assert.equal(chapters.length, 15)
 assert.equal(chapters[0], 0)
 for (const t of chapters) {
-  assert.ok(t < 626.875 && read('README.md').includes('?t=' + t + ')'), '章节链接不同步 ' + t)
+  assert.ok(t < 626.875 && ['README.md', 'README.zh-CN.md'].every(f => read(f).includes('?t=' + t + ')')), '章节链接不同步 ' + t)
 }
 const cutList = read('docs/media/tour-shots.csv').trim().split(/\r?\n/).slice(1)
 assert.equal(cutList.length, 97)
@@ -133,7 +133,7 @@ assert.equal(face.length, 29)
 for (const rec of face) assert.ok(faceGuide.includes(rec[3]) && faceGuide.includes(rec[4]), rec[3])
 assert.equal(counts['窗口'], Object.keys(json('docs/reference/panels.json')).length)
 assert.equal(counts.MCP, json('docs/reference/mcp-index.json').length)
-assert.ok(read('README.md').includes(catalog.rows.length.toLocaleString('zh-CN')))
+for (const f of ['README.md', 'README.zh-CN.md']) assert.ok(read(f).includes(catalog.rows.length.toLocaleString('zh-CN')), f)
 assert.ok(main.includes(catalog.rows.length.toLocaleString('zh-CN')))
 console.log('文档通过', sources.length, '页', links, '条本地引用', local.size, '个目标')
 console.log('媒体通过', chapters.length, '章', srt.length, '条字幕', '3 个工程模板')
