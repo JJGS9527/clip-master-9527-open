@@ -475,6 +475,7 @@ const SUBTITLE_PARAM_RULES: Record<string, ParamRule> = {
   lineHeight: { kind: 'number', min: 0.9, max: 2 },
   letterSpacing: { kind: 'number', min: -0.1, max: 0.5 },
   maxWidth: { kind: 'number', min: 0.3, max: 1 },
+  subStartOpacity: { kind: 'number', min: 0, max: 1 },
   animSec: { kind: 'number', min: 0.05, max: 2 },
   outSec: { kind: 'number', min: 0, max: 2 },
   italic: { kind: 'bool' },

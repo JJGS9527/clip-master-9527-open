@@ -127,6 +127,7 @@ export type MotionCategory =
   | 'cleanmg'
   | 'cleancard'
   | 'noteanim'
+  | 'law-diagram'
   | 'noterec'
   | 'talk'
   | 'law'
@@ -370,6 +371,7 @@ export const MOTION_CATEGORIES: { id: MotionCategory | 'all'; label: string; gro
   { id: 'notemg', label: '句子版式', group: '便利签' },
   { id: 'talk', label: '口播', group: '题材' },
   { id: 'law', label: '法律', group: '题材' },
+  { id: 'law-diagram', label: 'MG 演示', group: '法律案件解读' },
   { id: 'school', label: '学校', group: '题材' },
   { id: 'travel', label: '旅游', group: '题材' },
   { id: 'vlog', label: 'Vlog', group: '题材' },

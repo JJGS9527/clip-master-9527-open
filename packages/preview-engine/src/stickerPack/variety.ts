@@ -7,7 +7,7 @@
 
 import type { StickerAssetDef } from '../stickers'
 import * as K from './kit'
-import { F, PI, TAU, c01, cut, drop, ease, fill, lg, noShadow, pColor, pText, pack, rgba, rr, rrc, seg, shade, stroke, text, type PackSpec, type Pt, type S } from './kit'
+import { F, PI, TAU, c01, cut, drop, ease, fill, lg, noShadow, pColor, pRange, pText, pack, rgba, rr, rrc, seg, shade, stroke, text, type PackSpec, type Pt, type S } from './kit'
 
 export const VARIETY_STICKERS: StickerAssetDef[] = []
 const add = (spec: Omit<PackSpec, 'cat'>): void => {
@@ -400,8 +400,8 @@ add({
   box: [180, 210],
   at: [0.78, 0.28],
   kw: '汗 冷汗 尴尬 紧张 心虚 汗滴 害怕 慌',
-  note: '一颗大汗滴从上面滑下来，越滑越快、落到底时被压扁再弹回，后面跟着两颗小汗珠；旁边小牌「心虚」',
-  params: [pText('text', '小牌', '心虚'), pColor('accent', '汗滴色', '#3FC0F5')],
+  note: '一颗大汗滴从上面滑下来，越滑越快、落到底时被压扁再弹回，后面跟着两颗小汗珠；下方醒目小牌「心虚」',
+  params: [pText('text', '小牌', '心虚'), pColor('accent', '汗滴色', '#3FC0F5'), pColor('accent2', '小牌色', '#2A9BE0'), pRange('textSize', '小牌字号', 28, 16, 36, 1, 'text')],
   draw: (s) => {
     const c = s.c
     const t = s.t
@@ -445,13 +445,16 @@ add({
     c.restore()
     const le = s.still ? 1 : ease.back(seg(t, 0.3, 0.6), 2)
     if (le > 0) {
+      const fs = s.num('textSize', 28)
+      const hh = fs + 16
+      const tag = s.col('accent2', '#2A9BE0')
       c.save()
-      K.scaleAt(c, 46, 80, Math.max(0.001, le))
-      const pill = (): void => rrc(c, 46, 80, 72, 30, 15)
+      K.scaleAt(c, 30, 82, Math.max(0.001, le))
+      const pill = (): void => rrc(c, 30, 82, 112, hh, hh / 2)
       cut(s, pill, { w: 3.5, blur: 6, oy: 2 })
       pill()
-      fill(c, lg(c, 0, 65, 0, 95, '#6FD6FF', '#2A9BE0'))
-      text(s, s.str('text', '心虚'), 46, 80.5, { size: 16, font: F.fun, weight: 900, fill: '#FFFFFF', st: [[INK, 4]], maxW: 60 })
+      fill(c, lg(c, 0, 82 - hh / 2, 0, 82 + hh / 2, shade(tag, 0.35), tag))
+      text(s, s.str('text', '心虚'), 30, 83, { size: fs, font: F.fun, weight: 900, fill: '#FFFFFF', st: [[INK, 5]], maxW: 94 })
       c.restore()
     }
   }
@@ -1125,16 +1128,25 @@ add({
   box: [240, 200],
   at: [0.5, 0.74],
   kw: '脚趾抠地 尴尬 社死 抠出三室一厅 脚趾 尴尬癌 地缝',
-  note: '一只光脚丫踩在木地板上，五个脚趾使劲来回抠，地板被抠出裂缝、木屑乱飞，最后裂缝里「嘣」地冒出一栋小房子：抠出三室一厅',
-  params: [pText('text', '文字', '抠出三室一厅'), pColor('accent', '地板色', '#C98A4E')],
+  note: '卷着裤脚的光脚丫踩在木地板上，脚趾一下下使劲往里抠，地板被抠出裂缝和爪痕、木屑乱飞，最后旁边「嘣」地冒出一栋小房子：抠出三室一厅',
+  params: [
+    pText('text', '文字', '抠出三室一厅'),
+    pColor('accent', '地板色', '#C98A4E'),
+    pColor('accent2', '裤脚色', '#4A72C4'),
+    pColor('skin', '肤色', '#F7BC94'),
+    pColor('roof', '房顶色', '#FF3344')
+  ],
   draw: (s) => {
     const c = s.c
     const t = s.t
     const wood = s.col('accent', '#C98A4E')
+    const jeans = s.col('accent2', '#4A72C4')
+    const skin = s.col('skin', '#F7BC94')
+    const line = shade(skin, -0.42)
     const e = ease.out3(s.in(0.35))
     const tt = s.still ? 0.5 : t
     const dig = s.still ? 1 : seg(t, 0.3, 1.4)
-    const scratch = s.still ? 0 : Math.sin(tt * TAU * 4) * c01((t - 0.3) / 0.2) * (1 - seg(t, 1.4, 1.6))
+    const scratch = s.still ? 0 : Math.sin(tt * TAU * 3) * c01((t - 0.3) / 0.2) * (1 - seg(t, 1.6, 1.8))
     const gy = 36
     c.save()
     c.globalAlpha *= e
@@ -1155,11 +1167,20 @@ add({
     }
     c.stroke()
     if (dig > 0) {
-      const crack = K.wobble(K.bez([-70, gy + 22], [-30, gy + 12], [20, gy + 34], [74, gy + 20], 16), 2.2, 4)
+      const crack = K.wobble(K.bez([-34, gy + 30], [6, gy + 19], [48, gy + 40], [100, gy + 24], 16), 2.2, 4)
       K.trim(c, crack, dig)
       stroke(c, '#2A160A', 3.4)
       K.trim(c, crack, dig)
       stroke(c, rgba('#FFE7C0', 0.35), 1)
+      // 脚趾尖前面的爪痕
+      for (let i = 0; i < 3; i += 1) {
+        const x0 = 36 + i * 10
+        const y0 = gy + 16 + i * 2.5
+        c.beginPath()
+        c.moveTo(x0, y0 + 7)
+        c.lineTo(x0 + 9 * dig, y0 + 7 - 7 * dig)
+        stroke(c, '#2A160A', 2.6)
+      }
     }
     c.restore()
     if (!s.still && dig > 0 && dig < 1) {
@@ -1167,59 +1188,107 @@ add({
         const ph = ((tt * 3 + i / 6) % 1)
         c.save()
         c.globalAlpha *= 1 - ph
-        rr(c, -20 + (i % 3) * 16 + ph * (i % 2 ? 30 : -30), gy - 6 - Math.sin(ph * PI) * 26, 5, 2.4, 1)
+        rr(c, 24 + (i % 3) * 12 + ph * (i % 2 ? 30 : -18), gy + 6 - Math.sin(ph * PI) * 30, 6, 2.8, 1)
         fill(c, shade(wood, 0.2))
         c.restore()
       }
     }
+    // 腿 + 光脚（侧面，脚尖朝右）
     c.save()
     c.globalAlpha *= e
-    c.translate(-6, gy - 10)
-    const foot = (): void => {
-      c.beginPath()
-      c.moveTo(70, 0)
-      c.bezierCurveTo(70, -26, 40, -34, 10, -30)
-      c.bezierCurveTo(-20, -26, -34, -14, -40, 0)
+    c.translate(scratch * 1.2, 0)
+    const legSub = (): void => {
+      c.moveTo(-79, -36)
+      c.lineTo(-45, -36)
+      c.lineTo(-44, 12)
+      c.lineTo(-76, 16)
       c.closePath()
     }
-    cut(s, foot, { w: 3.5, blur: 6, oy: 3 })
-    foot()
-    fill(c, lg(c, 0, -34, 0, 2, '#FFE0C8', '#F4B48E'))
+    const footSub = (): void => {
+      c.moveTo(-74, 8)
+      c.bezierCurveTo(-90, 20, -90, 47, -70, 52)
+      c.quadraticCurveTo(-52, 57, -40, 50)
+      c.quadraticCurveTo(-20, 41, -4, 52)
+      c.quadraticCurveTo(10, 57, 14, 45)
+      c.lineTo(18, 22)
+      c.bezierCurveTo(4, 15, -30, 22, -46, 4)
+      c.closePath()
+    }
+    // 脚趾：先画远处的小趾，大脚趾压在最前；绕趾根转动表现“抠”
     const toes: Array<[number, number, number]> = [
-      [-36, 9, -4],
-      [-26, 8, 2],
-      [-16, 7, 8],
-      [-7, 6, 11],
-      [1, 5, 13]
+      [18, -20, 0.6],
+      [12, -13, 0.72],
+      [6, -7, 0.85],
+      [0, 0, 1]
     ]
-    toes.forEach(([x, r, h], i) => {
-      const curl = scratch * (i % 2 ? 1 : -1) * 3
+    /** closed = false 时不画趾根那条直边 */
+    const toeSub = ([dx, dy, k]: [number, number, number], i: number, closed = true): void => {
       c.save()
-      c.translate(x - 2 + curl, -h * 0.4)
-      K.ell(c, 0, 0, r, r * 0.85)
-      cut(s, () => K.ell(c, 0, 0, r, r * 0.85), { w: 2.6, blur: 3, oy: 1 })
-      K.ell(c, 0, 0, r, r * 0.85)
-      fill(c, K.rg(c, -r * 0.3, -r * 0.3, 0.5, r, '#FFE8D6', '#F2AE88'))
-      K.ell(c, -r * 0.25, -r * 0.3, r * 0.45, r * 0.3)
-      fill(c, 'rgba(255,255,255,0.6)')
+      c.translate(-2 + dx, 42 + dy)
+      c.rotate(scratch * 0.17 * (i % 2 ? 1 : -1))
+      c.scale(k, k)
+      c.moveTo(-4, -12)
+      c.bezierCurveTo(15, -17, 36, -10, 35, 5)
+      c.bezierCurveTo(35, 16, 22, 18, 18, 9)
+      c.bezierCurveTo(14, 3, 6, 7, -4, 10)
+      if (closed) c.closePath()
       c.restore()
+    }
+    cut(s, () => {
+      c.beginPath()
+      legSub()
+      footSub()
+      toes.forEach((toe, i) => toeSub(toe, i))
+    }, { w: 4, blur: 6, oy: 3 })
+    const sk = lg(c, 0, 0, 0, 56, shade(skin, 0.4), skin, shade(skin, -0.1))
+    c.beginPath()
+    legSub()
+    fill(c, lg(c, -79, 0, -44, 0, shade(jeans, -0.2), shade(jeans, 0.15), shade(jeans, -0.25)))
+    stroke(c, shade(jeans, -0.5), 2)
+    c.beginPath()
+    footSub()
+    fill(c, sk)
+    stroke(c, line, 2.2)
+    toes.forEach((toe, i) => {
+      c.beginPath()
+      toeSub(toe, i)
+      fill(c, sk)
+      c.beginPath()
+      toeSub(toe, i, false)
+      stroke(c, line, 2.2)
     })
+    // 大脚趾指甲
+    c.save()
+    c.translate(-2, 42)
+    c.rotate(scratch * 0.17)
+    K.ell(c, 28, -2, 3.6, 6, -0.7)
+    fill(c, shade(skin, 0.55))
+    stroke(c, line, 1.4)
+    c.restore()
+    // 脚踝高光
+    K.ell(c, -66, 30, 5, 11, 0.35)
+    fill(c, rgba('#FFFFFF', 0.45))
+    // 卷起来的裤脚
+    rr(c, -83, 0, 43, 15, 6)
+    fill(c, lg(c, -83, 0, -40, 0, shade(jeans, 0.05), shade(jeans, 0.45), shade(jeans, 0.05)))
+    stroke(c, shade(jeans, -0.5), 2)
     c.restore()
     const he = s.still ? 1 : ease.back(seg(t, 1.35, 1.65), 2.2)
     if (he > 0) {
+      const hx = 80
       c.save()
-      K.scaleAt(c, 64, gy + 20, Math.max(0.001, he))
-      const house = (): void => K.poly(c, [40, gy + 20, 40, gy - 14, 64, gy - 36, 88, gy - 14, 88, gy + 20])
+      K.scaleAt(c, hx, gy + 20, Math.max(0.001, he))
+      const house = (): void => K.poly(c, [hx - 24, gy + 20, hx - 24, gy - 14, hx, gy - 36, hx + 24, gy - 14, hx + 24, gy + 20])
       cut(s, house, { w: 3.5 })
-      rr(c, 44, gy - 14, 40, 34, 2)
+      rr(c, hx - 20, gy - 14, 40, 34, 2)
       fill(c, '#FFF6E6')
-      K.poly(c, [36, gy - 12, 64, gy - 40, 92, gy - 12])
-      fill(c, RED)
-      rr(c, 59, gy + 2, 10, 18, 1.5)
+      K.poly(c, [hx - 28, gy - 12, hx, gy - 40, hx + 28, gy - 12])
+      fill(c, s.col('roof', '#FF3344'))
+      rr(c, hx - 5, gy + 2, 10, 18, 1.5)
       fill(c, '#8A5A2B')
-      rr(c, 47, gy - 8, 9, 9, 1)
+      rr(c, hx - 17, gy - 8, 9, 9, 1)
       fill(c, CYAN)
-      rr(c, 72, gy - 8, 9, 9, 1)
+      rr(c, hx + 8, gy - 8, 9, 9, 1)
       fill(c, CYAN)
       c.restore()
       bounceText(s, s.str('text', '抠出三室一厅'), 0, -64, 24, [YEL, ORANGE], 1.45, 2, 220)
@@ -1424,60 +1493,59 @@ function thumbsUp(s: S, sleeve: string): void {
   }
 }
 
-/** 比心手：握拳，食指与拇指在上方交叉成 X；原点在拳心 */
+/** 比心手：握拳，食指从拳心斜向右上、拇指从右侧斜向左上，指尖前方交叉成一个清楚的小叉；原点在拳心 */
 function fingerHeartHand(s: S, sleeve: string): void {
   const c = s.c
-  const index = (): void => {
+  /** 两点之间的圆头手指（只加子路径） */
+  const finger = (x0: number, y0: number, x1: number, y1: number, w: number): void => {
+    const len = Math.hypot(x1 - x0, y1 - y0)
     c.save()
-    c.translate(-6, -26)
-    c.rotate(0.38)
-    K.rrSub(c, -8, -26, 16, 42, 8)
+    c.translate((x0 + x1) / 2, (y0 + y1) / 2)
+    c.rotate(Math.atan2(y1 - y0, x1 - x0))
+    K.rrSub(c, -len / 2 - w / 2, -w / 2, len + w, w, w / 2)
     c.restore()
   }
-  const thumb = (): void => {
-    c.save()
-    c.translate(8, -22)
-    c.rotate(-0.42)
-    K.rrSub(c, -9.5, -27, 19, 42, 9.5)
-    c.restore()
-  }
+  const index = (): void => finger(-13, 6, 13, -48, 17)
+  const thumb = (): void => finger(22, 14, -12, -46, 20)
   cut(s, () => {
     c.beginPath()
-    K.rrSub(c, -27, 44, 54, 28, 7)
-    K.rrSub(c, -31, -14, 62, 64, 18)
+    K.rrSub(c, -27, 40, 54, 24, 7)
+    K.rrSub(c, -31, -8, 62, 54, 18)
     index()
     thumb()
   }, { w: 5 })
-  const sk = lg(c, 0, -52, 0, 50, SKIN0, SKIN1, SKIN2)
-  rr(c, -27, 44, 54, 28, 7)
+  const sk = lg(c, 0, -56, 0, 46, SKIN0, SKIN1, SKIN2)
+  rr(c, -27, 40, 54, 24, 7)
   fill(c, lg(c, -27, 0, 27, 0, shade(sleeve, -0.3), sleeve, shade(sleeve, 0.3), shade(sleeve, -0.3)))
   stroke(c, INK, 3)
-  rr(c, -27, 54, 54, 6, 0)
+  rr(c, -27, 49, 54, 5, 0)
   fill(c, rgba('#FFFFFF', 0.85))
   c.beginPath()
   index()
   fill(c, sk)
   stroke(c, INK, 3)
-  const fist = (): void => rr(c, -31, -14, 62, 64, 18)
+  const fist = (): void => rr(c, -31, -8, 62, 54, 18)
   fist()
   fill(c, sk)
   stroke(c, INK, 3)
+  K.gloss(s, fist, -8, 14, 0.3)
+  // 中指、无名指、小指蜷在掌心
   for (let i = 0; i < 3; i += 1) {
-    rrc(c, 0, 4 + i * 14, 54 - i * 5, 14, 7)
+    rrc(c, -6 + i, 7 + i * 13, 46 - i * 4, 13, 6.5)
     fill(c, sk)
     stroke(c, INK, 2.6)
-    K.ell(c, -14 + i * 2, 1 + i * 14, 5, 2)
+    K.ell(c, -18 + i * 2, 4 + i * 13, 5, 2)
     fill(c, rgba('#FFFFFF', 0.5))
   }
-  K.gloss(s, fist, -14, 8, 0.3)
+  // 拇指压在食指前面，交叉点露在拳头上方
   c.beginPath()
   thumb()
   fill(c, sk)
   stroke(c, INK, 3)
   c.save()
-  c.translate(8, -22)
-  c.rotate(-0.42)
-  rr(c, -6, -23, 12, 11, 5)
+  c.translate(-8.5, -40)
+  c.rotate(Math.atan2(-60, -34) + PI / 2)
+  rr(c, -5.5, -6, 11, 12, 5)
   fill(c, rgba('#FFFFFF', 0.62))
   stroke(c, rgba(INK, 0.35), 1.6)
   c.restore()
@@ -1554,14 +1622,14 @@ add({
   box: [210, 240],
   at: [0.72, 0.36],
   kw: '比心 爱心 喜欢 爱你 心动 粉丝 宠粉 感谢 笔芯 love',
-  note: '比心手弹出来轻轻晃，指尖「啵」地冒出一颗大爱心、随心跳一缩一放，小爱心一颗颗往上飘、左右摇摆着淡出',
-  params: [pText('text', '文字', '比心'), pColor('accent', '爱心色', PINK)],
+  note: '比心手弹出来轻轻晃，拇指和食指交叉的指尖上方「啵」地冒出一颗大爱心、随心跳一缩一放，小爱心一颗颗往上飘、左右摇摆着淡出',
+  params: [pText('text', '文字', '比心'), pColor('accent', '爱心色', PINK), pColor('accent2', '袖口色', CYAN)],
   draw: (s) => {
     const c = s.c
     const t = s.t
     const col = s.col('accent', PINK)
     c.save()
-    c.translate(0, 22)
+    c.translate(0, 16)
     const e = s.still ? 1 : ease.back(s.in(0.38), 2)
     const sway = s.osc(2.2) * 0.07
     // 往上飘的小爱心（画在手后面）
@@ -1581,7 +1649,7 @@ add({
       const side = rnd2(i) - 0.5
       const side2 = side + (side < 0 ? -0.35 : 0.35)
       const x = side2 * 110 * Math.min(1, u * 1.4) + Math.sin(u * TAU * 0.9 + i) * 10 * u
-      const y = -92 - u * 56
+      const y = -96 - u * 52
       const r = K.lerp(5, 11 + rnd2(i + 9) * 5, ease.out3(c01(u * 3)))
       c.save()
       c.globalAlpha *= 1 - seg(u, 0.65, 1)
@@ -1589,29 +1657,29 @@ add({
       c.restore()
     }
     c.save()
-    K.scaleAt(c, 0, 70, Math.max(0.001, e))
-    K.rotAt(c, 0, 70, sway)
-    fingerHeartHand(s, CYAN)
-    // 指尖大爱心
+    K.scaleAt(c, 0, 62, Math.max(0.001, e))
+    K.rotAt(c, 0, 62, sway)
+    fingerHeartHand(s, s.col('accent2', CYAN))
+    // 指尖上方的大爱心
     const he = s.still ? 1 : ease.back(seg(t, 0.4, 0.72), 2.8)
     if (he > 0) {
       const beat = s.still ? 0 : Math.max(0, Math.sin(((t * 1.25) % 1) * TAU * 2)) * (((t * 1.25) % 1) < 0.5 ? 1 : 0)
       c.save()
-      K.scaleAt(c, 0, -60, he * (1 + beat * 0.12))
+      K.scaleAt(c, 1, -74, he * (1 + beat * 0.12))
       c.save()
       K.glow(s, rgba(col, 0.6), 16)
-      K.heart(c, 0, -74, 22)
+      K.heart(c, 1, -84, 21)
       fill(c, col)
       c.restore()
-      miniHeart(s, 0, -74, 22, col, 0)
-      K.ell(c, -8, -82, 5, 3.4, -0.6)
+      miniHeart(s, 1, -84, 21, col, 0)
+      K.ell(c, -7, -92, 5, 3.4, -0.6)
       fill(c, rgba('#FFFFFF', 0.85))
       c.restore()
     }
     c.restore()
-    K.ring(s, 0, -74, 0.42, 14, 70, col, 5, 0.45)
-    K.sparks(s, { n: 8, y: -74, t0: 0.42, dur: 0.55, r0: 24, r1: 64, size: 3, colors: ['#FFFFFF', YEL, col], kind: 'star', seed: 23 })
-    bounceText(s, s.str('text', '比心'), 0, 78, 34, ['#FFFFFF', '#FFE3EE'], 0.5, 2.5, 170)
+    K.ring(s, 0, -84, 0.42, 14, 70, col, 5, 0.45)
+    K.sparks(s, { n: 8, y: -84, t0: 0.42, dur: 0.55, r0: 24, r1: 64, size: 3, colors: ['#FFFFFF', YEL, col], kind: 'star', seed: 23 })
+    bounceText(s, s.str('text', '比心'), 0, 88, 32, ['#FFFFFF', '#FFE3EE'], 0.5, 2.5, 170)
     c.restore()
   }
 })
@@ -1750,38 +1818,77 @@ add({
   box: [240, 250],
   at: [0.8, 0.52],
   kw: '爆灯 心动 灯 非诚勿扰 相亲 选择 喜欢 心动嘉宾 告白 满格',
-  note: '玻璃灯柱从底部开始充能、越满抖得越厉害，满格一瞬「砰」地爆开：白闪 + 一圈爱心炸出、背后光芒铺开，「爆灯！」砸在灯柱上，之后灯柱持续呼吸闪烁、底座彩灯跑马',
-  params: [pText('text', '文字', '爆灯！'), pColor('accent', '灯光色', PINK)],
+  note: '心形灯牌立在灯座上，从底部开始充能、彩灯跟着一颗颗亮，越满抖得越厉害；满格一瞬「砰」地爆开：白闪 + 一圈爱心炸出、背后光芒铺开，「爆灯！」砸在灯牌上，之后灯牌呼吸闪烁、彩灯跑马',
+  params: [pText('text', '文字', '爆灯！'), pColor('accent', '灯光色', PINK), pColor('accent2', '彩灯色', '#FFE234')],
   draw: (s) => {
     const c = s.c
     const t = s.t
     const col = s.col('accent', PINK)
+    const bulb = s.col('accent2', '#FFE234')
     const hit = 1.15
     const boom = s.still || t >= hit
     const tt = s.still ? 0.8 : t - hit
     const e = ease.back(s.in(0.3), 1.6)
     const lvl = s.still ? 1 : ease.in2(seg(t, 0.3, hit))
     const amp = s.still ? 0 : boom ? 4.5 * (1 - seg(t, hit, hit + 0.45)) : 2.4 * lvl * lvl
-    const W = 64
-    const top = -70
-    const bot = 66
+    // 心形灯牌：中心 (0, hy)，半宽 R
+    const hy = -20
+    const R = 66
+    const top = hy - R * 0.86
+    const bot = hy + R * 0.92
+    /** 沿心形（和 K.heart 同一条曲线）等距取 n 个点 */
+    const ringPts = (s0: number, n: number): Pt[] => {
+      const segs = [
+        [0, 0.92, -0.15, 0.78, -1.08, 0.22, -1.0, -0.28],
+        [-1.0, -0.28, -0.94, -0.86, -0.26, -1.0, 0, -0.5],
+        [0, -0.5, 0.26, -1.0, 0.94, -0.86, 1.0, -0.28],
+        [1.0, -0.28, 1.08, 0.22, 0.15, 0.78, 0, 0.92]
+      ]
+      const path: Pt[] = []
+      for (const g of segs) {
+        for (let i = 0; i < 24; i += 1) {
+          const u = i / 24
+          const v = 1 - u
+          const k0 = v * v * v
+          const k1 = 3 * v * v * u
+          const k2 = 3 * v * u * u
+          const k3 = u * u * u
+          path.push([(k0 * g[0] + k1 * g[2] + k2 * g[4] + k3 * g[6]) * s0, hy + (k0 * g[1] + k1 * g[3] + k2 * g[5] + k3 * g[7]) * s0])
+        }
+      }
+      path.push(path[0])
+      const len = [0]
+      for (let i = 1; i < path.length; i += 1) len.push(len[i - 1] + Math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1]))
+      const out: Pt[] = []
+      let j = 0
+      for (let k = 0; k < n; k += 1) {
+        const target = (k / n) * len[len.length - 1]
+        while (len[j + 1] < target) j += 1
+        out.push(path[j])
+      }
+      return out
+    }
     if (boom) {
       const re = s.still ? 1 : ease.out3(seg(t, hit, hit + 0.5))
       c.save()
-      c.translate(0, -16)
+      c.translate(0, hy)
       c.scale(re, re)
       c.rotate(tt * 0.3)
-      K.rays(c, 0, 0, 30, 132, 18, 0, 0.45, 9)
-      fill(c, K.rg(c, 0, 0, 20, 132, rgba(shade(col, 0.6), 0.9), rgba(col, 0.5), rgba(col, 0)))
+      K.rays(c, 0, 0, 40, 134, 18, 0, 0.45, 9)
+      fill(c, K.rg(c, 0, 0, 30, 134, rgba(shade(col, 0.6), 0.9), rgba(col, 0.5), rgba(col, 0)))
       c.restore()
     }
     c.save()
     c.translate(K.noise(t * 40, 3) * amp, K.noise(t * 40, 7) * amp * 0.5)
     K.scaleAt(c, 0, 92, Math.max(0.001, e))
+    // 立杆和灯座
+    rr(c, -9, 34, 18, 32, 4)
+    fill(c, lg(c, -9, 0, 9, 0, '#2E313B', '#8B91A3', '#2E313B'))
+    stroke(c, INK, 3)
     const base = (): void => {
       c.beginPath()
-      c.moveTo(-46, 60)
-      c.lineTo(46, 60)
+      c.moveTo(-46, 62)
+      c.lineTo(46, 62)
       c.lineTo(58, 94)
       c.lineTo(-58, 94)
       c.closePath()
@@ -1793,56 +1900,42 @@ add({
     for (let i = 0; i < 6; i += 1) {
       const on = boom && (s.still ? i % 2 === 0 : Math.floor(t * 7 + i) % 2 === 0)
       K.circ(c, -35 + i * 14, 80, 3.6)
-      fill(c, on ? K.rg(c, -36 + i * 14, 79, 0.5, 4, '#FFFFFF', YEL) : '#7C8190')
+      fill(c, on ? K.rg(c, -36 + i * 14, 79, 0.5, 4, '#FFFFFF', bulb) : '#7C8190')
     }
-    const tube = (): void => rr(c, -W / 2, top, W, bot - top, W / 2)
-    cut(s, tube, { w: 5 })
-    tube()
-    fill(c, lg(c, -W / 2, 0, W / 2, 0, '#2A1530', '#4D2858', '#2A1530'))
+    // 灯牌
+    const lamp = (): void => K.heart(c, 0, hy, R)
+    cut(s, lamp, { w: 6 })
+    lamp()
+    fill(c, lg(c, 0, top, 0, bot, '#4D2858', '#2A1530'))
     c.save()
-    tube()
+    lamp()
     c.clip()
     const ly = K.lerp(bot, top - 6, lvl)
-    c.globalAlpha *= boom ? 0.82 + 0.18 * Math.sin(tt * 9) : 1
-    c.fillStyle = lg(c, 0, top, 0, bot, '#FFFFFF', shade(col, 0.45), col, shade(col, -0.3))
-    c.fillRect(-W, ly, W * 2, bot - ly + 10)
+    c.globalAlpha *= boom ? 0.84 + 0.16 * Math.sin(tt * 9) : 1
+    c.fillStyle = lg(c, 0, top, 0, bot, shade(col, 0.55), col, shade(col, -0.3))
+    c.fillRect(-R - 10, ly, R * 2 + 20, bot - ly + 10)
     for (let i = 0; i < 6; i += 1) {
       const yy = bot - (((s.still ? 0.4 : t) * 70 + i * 26) % 156)
       if (yy < ly) continue
-      c.fillStyle = rgba('#FFFFFF', 0.32)
-      c.fillRect(-W, yy, W * 2, 6)
+      c.fillStyle = rgba('#FFFFFF', 0.22)
+      c.fillRect(-R - 10, yy, R * 2 + 20, 6)
     }
     if (!boom && lvl > 0.02) {
       c.fillStyle = rgba('#FFFFFF', 0.85)
-      c.fillRect(-W, ly - 1.5, W * 2, 3)
+      c.fillRect(-R - 10, ly - 1.5, R * 2 + 20, 3)
     }
     c.restore()
-    rr(c, -W / 2 + 9, top + 16, 8, bot - top - 44, 4)
-    fill(c, rgba('#FFFFFF', 0.38))
-    for (let i = 1; i < 6; i += 1) {
-      const yy = K.lerp(bot, top, i / 6)
-      c.beginPath()
-      c.moveTo(W / 2 - 14, yy)
-      c.lineTo(W / 2 - 6, yy)
-      stroke(c, rgba('#FFFFFF', 0.55), 2)
-    }
-    tube()
+    lamp()
     stroke(c, INK, 3.2)
-    // 顶上的爱心灯
-    if (boom) {
-      c.save()
-      K.glow(s, rgba(col, 0.9), 18)
-      K.heart(c, 0, top - 14, 20)
-      fill(c, col)
-      c.restore()
-      miniHeart(s, 0, top - 14, 20, col, 0)
-    } else {
-      K.heart(c, 0, top - 14, 20)
-      stroke(c, '#FFFFFF', 9)
-      K.heart(c, 0, top - 14, 20)
-      fill(c, '#5A2842')
-      stroke(c, INK, 2.6)
-    }
+    // 沿灯牌内圈的彩灯：充能时跟着液面一颗颗亮，爆开后跑马
+    ringPts(R * 0.83, 18).forEach(([x, y], i) => {
+      const lit = boom ? (s.still ? i % 2 === 0 : Math.floor(t * 8 + i) % 2 === 0) : y >= ly && lvl > 0.02
+      K.circ(c, x, y, 4.4)
+      fill(c, lit ? K.rg(c, x - 1, y - 1, 0.5, 4.8, '#FFFFFF', bulb) : boom ? '#FFFFFF' : '#7D5A82')
+      stroke(c, INK, 1.4)
+    })
+    K.ell(c, -R * 0.52, hy - R * 0.42, 7, 13, 0.7)
+    fill(c, rgba('#FFFFFF', 0.55))
     c.restore()
     if (boom) {
       // 白闪
@@ -1850,20 +1943,20 @@ add({
       if (fu < 1) {
         c.save()
         c.globalAlpha *= (1 - fu) * (1 - fu)
-        K.circ(c, 0, -20, K.lerp(30, 170, ease.out3(fu)))
-        fill(c, K.rg(c, 0, -20, 0, K.lerp(30, 170, ease.out3(fu)), '#FFFFFF', rgba('#FFFFFF', 0.6), rgba('#FFFFFF', 0)))
+        K.circ(c, 0, hy, K.lerp(30, 170, ease.out3(fu)))
+        fill(c, K.rg(c, 0, hy, 0, K.lerp(30, 170, ease.out3(fu)), '#FFFFFF', rgba('#FFFFFF', 0.6), rgba('#FFFFFF', 0)))
         c.restore()
       }
-      K.ring(s, 0, -20, hit, 30, 150, '#FFFFFF', 8, 0.5)
+      K.ring(s, 0, hy, hit, 30, 150, '#FFFFFF', 8, 0.5)
       // 爱心炸开
-      const hu = s.still ? 0.55 : seg(t, hit, hit + 1.1)
+      const hu = s.still ? 0.62 : seg(t, hit, hit + 1.1)
       if (hu > 0 && hu < 1) {
         const ee = ease.out3(hu)
         for (let i = 0; i < 12; i += 1) {
           const a = (i / 12) * TAU + (K.rnd(i, 61) - 0.5) * 0.4
-          const reach = K.lerp(16, 92 + K.rnd(i, 62) * 34, ee)
+          const reach = K.lerp(40, 100 + K.rnd(i, 62) * 30, ee)
           const x = Math.cos(a) * reach
-          const y = -20 + Math.sin(a) * reach * 0.9 + hu * hu * 26
+          const y = hy + Math.sin(a) * reach * 0.9 + hu * hu * 26
           c.save()
           c.globalAlpha *= 1 - seg(hu, 0.6, 1)
           miniHeart(s, x, y, 6 + K.rnd(i, 63) * 6, i % 3 ? col : i % 2 ? RED : YEL, Math.sin(a) * 0.5)
@@ -1875,11 +1968,11 @@ add({
       if (su > 0) {
         const sc = s.still ? 1 : su < 1 ? K.lerp(2.6, 1, ease.in3(su)) : 1 + Math.sin(seg(t, hit + 0.26, hit + 0.5) * PI) * -0.06
         c.save()
-        c.translate(0, 6)
+        c.translate(0, hy + 4)
         c.rotate(-0.14)
         c.scale(sc, sc)
         c.globalAlpha *= c01(su * 3)
-        comic(s, s.str('text', '爆灯！'), 0, 0, 44, lg(c, 0, -22, 0, 22, '#FFFFFF', YEL), shade(col, -0.5), 210)
+        comic(s, s.str('text', '爆灯！'), 0, 0, 42, lg(c, 0, -22, 0, 22, '#FFFFFF', YEL), shade(col, -0.5), 210)
         c.restore()
       }
       K.twinkle(s, 86, -96, 8, '#FFFFFF', 1.2, 0)

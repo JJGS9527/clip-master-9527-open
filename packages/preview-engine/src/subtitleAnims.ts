@@ -43,6 +43,7 @@ export const SUBTITLE_ANIM_PRESETS: readonly SubtitleAnimPreset[] = [
   { id: 'shake', label: '抖入' },
   { id: 'type', label: '打字机' },
   { id: 'karaoke', label: '卡拉OK高亮' },
+  { id: 'wordLight', label: '逐词高亮' },
   { id: 'jump', label: '逐字跳动' },
   { id: 'wave', label: '逐字波浪' },
   { id: 'roll', label: '上下滚动' },
@@ -159,6 +160,7 @@ const OWN_FADE_IDS = new Set([
   'none',
   'blur',
   'karaoke',
+  'wordLight',
   'type',
   'roll',
   'wipe',
@@ -204,6 +206,7 @@ const OWN_CHAR_SCALE_IDS = new Set([
   'none',
   'type',
   'karaoke',
+  'wordLight',
   'wave',
   'jump',
   'roll',
@@ -745,6 +748,35 @@ export function subtitleCharPose(anim: string, c: SubtitleCharInput): SubtitleCh
       break
   }
   return pose
+}
+
+/**
+ * 逐词高亮：这一刻「正在念」的那个词在字幕里的字符范围 [起, 止)。
+ * marks = "字下标:起始秒,…"（相对字幕起点，由配音的词级时间写入）；没有时按字数把整条时长分给各个词
+ * （西文按单词分，中文两字一组），手打的字幕也能用。
+ */
+export function activeWordRange(text: string, marks: string, t: number, total: number): [number, number] | null {
+  let list: Array<[number, number]> = marks
+    .split(',')
+    .map((p) => p.split(':').map(Number) as [number, number])
+    .filter(([i, s]) => Number.isInteger(i) && Number.isFinite(s) && i >= 0 && i < text.length)
+    .sort((a, b) => a[0] - b[0])
+  if (!list.length) {
+    const starts = [...text.matchAll(/[\p{Script=Latin}\p{N}'’\-]+|[\u3400-\u9fff]{1,2}/gu)].map((m) => m.index ?? 0)
+    if (!starts.length) return null
+    const weights = starts.map((s, i) => Math.max(1, (starts[i + 1] ?? text.length) - s))
+    const sum = weights.reduce((a, b) => a + b, 0)
+    const dur = total > 0 ? total : 2
+    let acc = 0
+    list = starts.map((s, i) => {
+      const at = (dur * acc) / sum
+      acc += weights[i] as number
+      return [s, at]
+    })
+  }
+  let k = 0
+  while (k + 1 < list.length && (list[k + 1] as [number, number])[1] <= t + 1e-3) k += 1
+  return [(list[k] as [number, number])[0], k + 1 < list.length ? (list[k + 1] as [number, number])[0] : text.length]
 }
 
 /** 头两侧字幕中间空多宽（画宽比例）：竖屏口播里人头大约这么宽 */

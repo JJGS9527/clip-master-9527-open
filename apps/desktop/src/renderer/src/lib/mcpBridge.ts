@@ -19,6 +19,7 @@ import {
   MCP_INTERNAL,
   MCP_INTERNAL_NAMES,
   MCP_LOCAL_TOOL_NAMES,
+  READ_ONLY_TOOLS,
   isMcpForwardable,
   mcpAutoRunRules,
   type McpCallReply,
@@ -28,6 +29,7 @@ import {
 import { playheadOf, useEditor } from '../store'
 import { useAgent } from '../store/agentStore'
 import { useSettings } from '../store/settingsStore'
+import { isExperimentalOn } from './experimental'
 import { setCurrentAgentModel } from './agentModelRef'
 import { SYSTEM_PROMPT, settingsPrompt } from './agentRun'
 import { skillIndexPrompt } from './agentSkills'
@@ -37,6 +39,7 @@ import { autoCoverStatus } from './coverAuto'
 import { listStylesTool, mcpCatalog, mcpOpenedProject, mcpPickedStyle, mcpPrompt, mcpResource, mcpStyleGate, pickStyleTool } from './mcpCatalog'
 import { resetMotionDesignWindowTool } from './motionDesignWindowTool'
 import { componentReviewStatus, resetStyleReview } from './styleComponentReview'
+import { commitSurfaceField, isCodexSurface } from './codexSurface'
 import { useExportRender } from './exportRender'
 import { redo, undo, useHistory } from './history'
 import { newProjectWith, openProjectAtPath, saveProject, saveProjectToPath, useProjectFile } from './projectFile'
@@ -356,7 +359,7 @@ async function execute(
       const target = str(args.name)
       if (!target) return { tool: request.name, result: fail('call_tool 缺少 name（要调的工具名，先 search_tools 查）') }
       if (MCP_LOCAL_TOOL_NAMES.has(target)) return { tool: request.name, result: fail(`${target} 直接调用就行，不用经过 call_tool`) }
-      if (!isMcpForwardable(target)) return { tool: request.name, result: fail(`没有这个工具：${target}（先用 search_tools 按关键词查工具名）`) }
+      if (!isMcpForwardable(target, isExperimentalOn('accountDesk'))) return { tool: request.name, result: fail(`没有这个工具：${target}（先用 search_tools 按关键词查工具名）`) }
       let inner: unknown = args.arguments
       if (typeof inner === 'string') {
         try {
@@ -372,7 +375,7 @@ async function execute(
       return { tool: target, result: await runAgent(target, innerArgs, signal), ignored: unknownArgs(target, innerArgs) }
     }
     default:
-      if (!isMcpForwardable(request.name)) return { tool: request.name, result: fail(`没有这个工具：${request.name}`) }
+      if (!isMcpForwardable(request.name, isExperimentalOn('accountDesk'))) return { tool: request.name, result: fail(`没有这个工具：${request.name}`) }
       return { tool: request.name, result: await runAgent(request.name, args, signal), ignored: unknownArgs(request.name, args) }
   }
 }
@@ -468,6 +471,10 @@ async function runQueued(request: McpCallRequest, controller: AbortController): 
       })
       return
     }
+    // 离屏属性栏的最后一次输入可能还在控件里。写入、导出或切换工程前先提交。
+    // 只读查询保留当前输入焦点和选区，避免轮询 app_status 打断用户输入。
+    const target = name === 'call_tool' ? str(request.arguments?.name) : name
+    if (isCodexSurface && !READ_ONLY_TOOLS.has(target)) commitSurfaceField()
     previewLog.log('mcp', 'info', '外部 Agent 调用工具', { tool: shown, client: request.client })
     // 状态栏让用户看见是外部 Agent 在动工程（工具自己接下来写的状态会覆盖它）
     if (!ALWAYS_ALLOWED.has(name)) useEditor.getState().setStatus(`外部 Agent${request.client ? `（${request.client}）` : ''}：${shown}…`)

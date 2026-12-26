@@ -1,14 +1,15 @@
 import { app, BrowserWindow, dialog, ipcMain, shell, type WebContents } from 'electron'
 import { existsSync } from 'node:fs'
-import { dirname, join, resolve } from 'node:path'
-import type { ExportCopy, DeskAgent, DeskCommand, DeskNotice, DeskVideo, DeskView, DirectPost } from '../../shared/accountDesk'
-import { AccountBook, saveExportCopy } from './book'
+import { join } from 'node:path'
+import type { DeskAgent, DeskCommand, DeskNotice, DeskVideo, DeskView, DirectPost } from '../../shared/accountDesk'
+import { AccountBook } from './book'
+import { finishedExport } from '../coverFiles'
+import { setMcpAccountTools } from '../../shared/mcp'
 import { desktopTask } from '../autoPublish/douyinDesktop'
 import { runSession, SwitchLoginRequired } from '../autoPublish/session'
 import { checkReceipt, deliver } from './delivery'
 import { withDesktopUi } from '../autoPublish/douyinUi'
 import { hideMenuBar } from '../editMenu'
-import { exportDirInfo } from '../exportDir'
 import { labelWebContents, mainError, mainLog } from '../fileLog'
 import { IS_HARDENED_BUILD } from '../security/buildFlags'
 import { hardenedWebPreferences } from '../security/hardening'
@@ -24,6 +25,7 @@ let filling: { id: string; signal: AbortController; step: string } | undefined
 let queue = Promise.resolve()
 
 export function attachDeskEditor(contents: WebContents): void {
+  if (contents !== editor) disableDesk()
   editor = contents
   contents.once('destroyed', () => {
     if (contents === editor) {
@@ -34,6 +36,7 @@ export function attachDeskEditor(contents: WebContents): void {
 }
 function disableDesk(): void {
   enabled = false
+  setMcpAccountTools(false)
   filling?.signal.abort()
   panel?.close()
   notice = {}
@@ -60,19 +63,6 @@ function commit(book: AccountBook): void {
 function notify(n: DeskNotice = {}): void {
   if (n.focus) notice = n
   if (panel && !panel.isDestroyed()) panel.webContents.send('accountDesk:changed', n)
-}
-/** 仅用于开发时独立启动同一个交互窗口，与主程序共用发布校验和回执流程。 */
-export function openDeskStandalone(): void {
-  if (app.isPackaged || IS_HARDENED_BUILD) throw new Error('请在编辑器中打开账号管理')
-  // 独立开发窗口也使用与 electron-builder.yml 对应的任务栏分组，避免继承启动宿主的应用身份。
-  if (process.platform === 'win32') app.setAppUserModelId('com.kb.clipmaster9527.open')
-  if (process.argv.some(arg => arg.startsWith('--user-data-dir='))) {
-    const temp = app.getPath('userData')
-    process.env.TEMP = process.env.TMP = process.env.TMPDIR = temp
-    app.setPath('temp', temp)
-  }
-  enabled = true
-  openDesk()
 }
 function openDesk(n: DeskNotice = {}): void {
   check(enabled)
@@ -470,8 +460,10 @@ export function registerAccountDesk(): void {
   }
   ipcMain.handle('accountDesk:enable', (e, on: boolean) => {
     check(e.sender === editor)
-    if (on === true) enabled = true
-    else disableDesk()
+    if (on === true) {
+      enabled = true
+      setMcpAccountTools(true)
+    } else disableDesk()
   })
   ipcMain.handle('accountDesk:open', e => { check(e.sender === editor); openDesk() })
   ipcMain.handle('accountDesk:run', (e, cmd: DeskCommand) => transact(book => runCommand(onlyPanel(e.sender), book, cmd)))
@@ -484,23 +476,15 @@ export function registerAccountDesk(): void {
     if (!folder) registerMediaFiles(result.filePaths)
     return result.filePaths[0]
   })
-  ipcMain.handle('accountDesk:exports', async (e, paths: string[], copy?: ExportCopy) => {
-    check(e.sender === editor)
-    const dir = resolve(exportDirInfo().dir)
-    const files = paths.filter(p => resolve(dirname(p)) === dir)
-    if (copy && (paths.length !== 1 || files.length !== 1)) throw new Error('每条文案只能关联导出目录中的一条视频')
-    const sidecar = copy ? await saveExportCopy(files[0], copy) : undefined
-    if (!enabled) return { sidecar }
+  ipcMain.handle('accountDesk:exports', (e, paths: string[]) => {
+    check(e.sender === editor && enabled)
     return transact(async book => {
-      const previous = new Set(book.data.videos.map(v => v.id))
+      const files = paths.map(path => finishedExport(path)?.path).filter((path): path is string => !!path)
+      if (files.length !== paths.length) throw new Error('仅可接收本次已完成的成片')
       const rows = await book.receive(files, '视频导出')
-      if (copy) for (const v of rows) {
-        if (previous.has(v.id) && v.status === 'ready' && v.revision === 1) book.edit(v, v.seriesId, { ...v, ...copy })
-        else if (previous.has(v.id)) book.warnings.push('已保存同名文案，保留账号管理中已有的编辑或审批记录')
-      }
       commit(book)
       if (rows.length) openDesk({ focus: rows[0].id })
-      return { sidecar, videoIds: rows.map(v => v.id), warnings: [...book.warnings, ...(files.length < paths.length ? ['非导出目录的文件请手动添加'] : [])] }
+      return { videoIds: rows.map(v => v.id), warnings: book.warnings }
     })
   })
   ipcMain.handle('accountDesk:agent', (e, args: DeskAgent) => transact(async book => {
@@ -520,11 +504,16 @@ export function registerAccountDesk(): void {
       return { ...book.list(args), working: filling && { videoId: filling.id, step: filling.step } }
     }
     if (args.type === 'publish') {
-      const v = await directPost(book, args, () => {
-        openDesk({ focus: args.videoId })
-        if (!panel || panel.isDestroyed()) throw new Error('账号管理窗口未打开')
-        return panel
-      })
+      // AI 不能把交片、导出或一次旧授权当成这次的发布确认。
+      const draft = await book.prepareDirect(args)
+      openDesk({ focus: draft.id })
+      const w = panel
+      if (!w || w.isDestroyed()) throw new Error('账号管理窗口未打开')
+      if (!await ask(w, '确认上传并公开发布这条视频？',
+        [args.accountName, args.collection || '不加入合集', draft.title, draft.path].join('\n'), '上传并公开发布')) {
+        return { ok: false, message: '已取消，未上传或发布。请使用回复中的资料手动上传。' }
+      }
+      const v = await directPost(book, args, () => w)
       notify({ focus: v.id })
       return { ok: true, videoId: v.id, status: v.status, message: '已开始直发，请用 account_list 查询回执，未核实前不要重试。' }
     }

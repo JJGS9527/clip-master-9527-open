@@ -362,10 +362,17 @@ add({
     c.save()
     c.rotate(rad(-18 + s.osc(2.4) * 2))
     c.translate((1 - sweep) * -45, 0)
+    // 手柄从镜圈 45° 处接出去，根部套一段金属箍
+    c.save()
+    c.translate(-18 + 52 * 0.707, -16 + 52 * 0.707)
+    c.rotate(PI / 4)
     drop(s, 0.32, 9, 4)
-    rr(c, 35, 35, 72, 18, 9)
-    fill(c, lg(c, 35, 35, 107, 53, '#5B6472', '#151B27'))
+    rr(c, 0, -10, 70, 20, 10)
+    fill(c, lg(c, 0, -10, 0, 10, '#6B7484', '#151B27'))
     noShadow(c)
+    rr(c, 2, -12, 14, 24, 3)
+    fill(c, lg(c, 0, -12, 0, 12, '#FFFFFF', '#9AA3B2'))
+    c.restore()
     circ(c, -18, -16, 52)
     fill(c, rg(c, -32, -30, 6, 57, rgba(col, 0.9), rgba(col, 0.22), rgba('#FFFFFF', 0.15)))
     circ(c, -18, -16, 52)
@@ -1421,7 +1428,10 @@ add({
     c.fillStyle = '#111827'
     for (let x = -105; x < 110; x += 28) c.fillRect(x, -85, 13, 72)
     c.restore()
-    text(s, s.str('text', 'NEWS'), 0, -3, { size: 30, font: F.cond, weight: 900, fill: '#FFFFFF', sp: 2, maxW: 96 })
+    // 上盖和板身之间的主色条
+    rr(c, -72, -30, 144, 8, 0)
+    fill(c, s.col('accent', BLUE))
+    text(s, s.str('text', 'NEWS'), 0, -1, { size: 30, font: F.cond, weight: 900, fill: '#FFFFFF', sp: 2, maxW: 96 })
     smallLines(s, -52, 28, [104, 76], 'rgba(255,255,255,0.22)')
     c.restore()
   }

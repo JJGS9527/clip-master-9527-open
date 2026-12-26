@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import type { AgentChatMessage } from '../../../shared/agentChat'
 import { runAgentTurn, type AgentRunEvent } from '../lib/agentRun'
+import type { ManualUpload } from '../../../shared/manualUpload'
 import { noteUserTurn } from '../lib/agentTaint'
 import type { ToolDialogLine } from '../lib/toolSession'
 import { needsFallbackReply } from '../lib/agentLoopPolicy'
@@ -47,6 +48,7 @@ export type AgentMessage = {
   role: AgentRole
   content: string
   createdAt: string
+  manualUpload?: ManualUpload[]
   /** assistant 的思考内容（UI 里折叠显示） */
   thinking?: string
   /** role=tool 时的工具名 */
@@ -1563,7 +1565,20 @@ export const useAgent = create<AgentState>((rawSet, get) => {
          * 用户看到的就是「AI 自己停了」。停止 / 报错 / 轮数用完 / 暂停都有自己的旁注，不补。
          */
         const chat = get().chats.find((item) => item.id === chatId)
-        if (needsFallbackReply(result, chat?.messages ?? [])) {
+        if (result.manualUpload?.length) {
+          // 流式文字在工具收尾前已经进了气泡，必须在本轮的最后一条回复上补齐交付资料。
+          const last = chat?.messages.at(-1)
+          const fields = { content: result.content, manualUpload: result.manualUpload }
+          if (last?.role === 'assistant' && last.id !== runAnchorId && !last.toolCalls?.length) {
+            set(state => ({
+              chats: state.chats.map(c => c.id !== chatId ? c : {
+                ...c, messages: c.messages.map(m => m.id === last.id ? { ...m, ...fields } : m)
+              })
+            }))
+          } else {
+            append({ id: uid('msg'), role: 'assistant', ...fields, createdAt: now() })
+          }
+        } else if (needsFallbackReply(result, chat?.messages ?? [])) {
           append({ id: uid('msg'), role: 'assistant', content: result.content, createdAt: now() })
         }
         stampRunStats(chatId, runAnchorId, {

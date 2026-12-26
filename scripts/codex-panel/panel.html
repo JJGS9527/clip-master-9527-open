@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>剪辑高手9527 · 工作台</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/panel.css">
+<script defer src="/client.js"></script>
+</head>
+<body>
+<header>
+  <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path fill="#66afff" d="M3 3h9l-5 7h14v11H3z"/><path fill="#b4d7ff" d="M15 3h6l-4 5h-6z"/><path fill="#11151b" d="M10 12.5v6l5-3z"/></svg>
+  <b>剪辑高手9527</b><span id="live" role="status">连接中</span>
+  <div class="spacer"></div>
+  <button id="fit" title="整个编辑器随面板宽度缩放">适应</button>
+  <button id="minus" aria-label="缩小">−</button><output id="percent">100%</output><button id="plus" aria-label="放大">+</button>
+  <button id="expand" title="切换全屏">全屏</button>
+  <button id="help" aria-label="操作帮助">?</button>
+  <button id="exit" title="结束独立工作台">退出</button>
+</header>
+<main>
+  <div id="surface" tabindex="0" role="application" aria-label="剪辑高手9527 编辑窗口">
+    <canvas id="editor" width="1440" height="900"></canvas>
+    <textarea id="ime" autocapitalize="off" autocomplete="off" spellcheck="false" aria-label="剪辑器键盘输入"></textarea>
+  </div>
+</main>
+<section id="veil"><strong>正在打开剪辑高手9527</strong><span>等待本机编辑器首帧</span><button id="retry" hidden>重新连接</button></section>
+<div id="notice" role="status" hidden></div>
+<dialog id="tips">
+<h3>在 Codex 中剪辑</h3>
+<p>点一下编辑器即可操作。用“文件”打开工程或导入素材，文件对话框会在 Windows 桌面弹出。声音由本机剪辑引擎播放。</p>
+<p>空格播放或暂停，方向键逐帧移动。可以拖动标尺、片段和面板边界。窗口较窄时，可选择全屏或放大后滚动查看。</p>
+<p>关闭标签页会保留工作台，刷新可以重连。退出工作台前请保存工程。</p>
+<form method="dialog"><button>知道了</button></form>
+</dialog>
+<dialog id="leave"><h3>退出工作台？</h3><p>关闭本机的剪辑窗口。若有未保存的更改，请在系统弹窗中确认。</p><form method="dialog"><button>取消</button> <button id="confirm">退出工作台</button></form></dialog>
+</body>
+</html>

@@ -1,0 +1,32 @@
+:root {color-scheme:dark; font:13px "Segoe UI","Microsoft YaHei UI",sans-serif; color:#e0e4eb; background:#141518}
+* {box-sizing:border-box}
+body {margin:0; height:100dvh; overflow:hidden; display:flex; flex-direction:column; user-select:none}
+header {display:flex; align-items:center; padding:0 8px; gap:4px; height:36px; flex-shrink:0; border-bottom:1px solid #34373e; background:#1d1f24; white-space:nowrap}
+b {font-size:13px; margin:0 6px 0 2px}
+.spacer {flex:auto}
+button {font:inherit; color:#d0d5de; background:transparent; border:1px solid transparent; border-radius:5px; padding:3px 7px; cursor:pointer}
+button:hover {background:#373b42; color:white}
+button:focus-visible {outline:1px solid #7bb8fc}
+#fit.on {color:#95c3ff; background:#283749}
+#exit {color:#aeb4bd}
+#live {display:flex; align-items:center; color:#adb4be; font-size:12px}
+#live:before {content:''; width:6px; height:6px; border-radius:50%; margin-right:6px; background:#ebb668}
+#live.ok:before {background:#46ce96}
+output {text-align:center; font:12px Consolas,monospace; min-width:34px}
+/* 适应模式在固定视口里测量，不能因内容取整触发滚动条后再次缩放。 */
+main {position:relative; overflow:clip; flex:1; min-height:0; min-width:0; contain:strict; scrollbar-width:thin}
+main.zoomed {overflow:auto}
+#surface {position:relative; outline:none; margin:auto; line-height:0; overflow:clip}
+canvas {display:block; width:100%; height:100%; touch-action:none}
+textarea {position:absolute; width:1px; height:1px; resize:none; pointer-events:none; padding:0; border:0; opacity:0; z-index:-1; top:0; left:0}
+section {position:fixed; inset:36px 0 0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:14px; background:#16181def; color:#a4acb8}
+section strong {font-size:17px; color:#f2f4f6; font-weight:500}
+#notice {position:fixed; left:50%; transform:translateX(-50%); top:48px; max-width:90%; width:max-content; padding:9px 14px; color:#f6f8ff; background:#2d343f; border:1px solid #475360; border-radius:6px; pointer-events:none}
+[hidden] {display:none!important}
+dialog {width:min(400px,90vw); padding:20px 24px; background:#26292e; border:1px solid #41464c; border-radius:10px; color:#e2e7ee; line-height:1.75}
+dialog::backdrop {background:#10121799}
+dialog h3 {margin:0; font-size:16px}
+form {text-align:right}
+form button:last-child, section button {background:#266bc2; color:white; padding:5px 14px}
+@media(max-width:570px){header{gap:1px;padding:0 3px} header button{padding:4px} #live{font-size:0} b{margin-right:2px}}
+@media(max-width:370px){header svg,header b{display:none}}

@@ -189,10 +189,12 @@ export const FLOW_DESIGNS: SaasDesign[] = [
       const ins = nodesOf(sx.s('inputs')).slice(0, 5)
       const outs = nodesOf(sx.s('outputs')).slice(0, 4)
       const P = sx.P
-      const hub: Pt = [sx.w / 2, sx.h / 2]
+      const panel = sx.s('region') === 'box' && sx.w > 1.5 * sx.h && c.canvas.height > c.canvas.width
+      const hub: Pt = [sx.w * (panel && !outs.length ? .72 : .5), sx.h / 2]
       const side = (list: typeof ins, left: boolean): Pt[] =>
         list.map((_, i) => {
           const f = list.length > 1 ? i / (list.length - 1) : 0.5
+          if (panel) return [sx.w * (left ? (outs.length ? .275 : .38) : .725), sx.h * (.17 + f * .66)]
           return P ? [sx.w * (0.15 + f * 0.7), left ? sx.h * 0.14 : sx.h * 0.86] : [left ? sx.w * 0.14 : sx.w * 0.86, sx.h * (0.2 + f * 0.6)]
         })
       const ip = side(ins, true)
@@ -213,20 +215,20 @@ export const FLOW_DESIGNS: SaasDesign[] = [
       ins.forEach((d, i) => {
         const kk = EZ.back(c01((sx.T - 0.1 - i * 0.08) / 0.5))
         appIcon(sx, d.icon, ip[i][0], ip[i][1], u * 6, cols[i % 5], { a: c01(kk) })
-        tx(c, d.name, ip[i][0] + (P ? 0 : -u * 4.4), ip[i][1] + (P ? u * 4.6 : 0), { size: u * 1.5, weight: 600, color: pal.fg2, align: P ? 'center' : 'right', a: c01(kk) })
+        tx(c, d.name, ip[i][0] + (P ? 0 : -u * 4.4), ip[i][1] + (P ? u * 4.6 : 0), { size: u * (panel ? 7.35 : 1.5), weight: 600, color: panel ? pal.fg : pal.fg2, align: P ? 'center' : 'right', a: c01(kk), ...(panel ? {maxW: sx.w * (outs.length ? .22 : .34)} : {}) })
       })
       outs.forEach((d, i) => {
         const kk = EZ.back(c01((sx.T - 1.4 - i * 0.1) / 0.5))
         glass(sx, op[i][0] - u * 4, op[i][1] - u * 4, u * 8, u * 8, u * 2, { a: c01(kk), strong: true })
         ico(c, d.icon, op[i][0], op[i][1], u * 3.6, pal.fg, { lw: 2, a: c01(kk) })
-        tx(c, d.name, op[i][0] + (P ? 0 : u * 5.4), op[i][1] + (P ? -u * 5.6 : 0), { size: u * 1.5, weight: 600, color: pal.fg2, align: P ? 'center' : 'left', a: c01(kk) })
+        tx(c, d.name, op[i][0] + (P ? 0 : u * 5.4), op[i][1] + (P ? -u * 5.6 : 0), { size: u * (panel ? 6.45 : 1.5), weight: 600, color: panel ? pal.fg : pal.fg2, align: P ? 'center' : 'left', a: c01(kk), ...(panel ? {maxW: sx.w * .2} : {}) })
       })
       const hk = EZ.back(c01((sx.T - 0.6) / 0.6))
       const pulse = 1 + 0.04 * Math.sin(t * 3)
       c.save()
       c.translate(hub[0], hub[1])
       c.scale(c01(hk) * pulse, c01(hk) * pulse)
-      const hs = u * 13
+      const hs = panel ? Math.min(sx.w * (outs.length ? .30 : .40), sx.h * .78) : u * 13
       glow(c, 0, 0, hs * 1.4, pal.a1, 0.7)
       c.beginPath()
       c.arc(0, 0, hs / 2, 0, TAU)
@@ -235,7 +237,7 @@ export const FLOW_DESIGNS: SaasDesign[] = [
       c.strokeStyle = 'rgba(255,255,255,0.45)'
       c.lineWidth = Math.max(1, u * 0.2)
       c.stroke()
-      tx(c, sx.s('hub'), 0, hs * 0.02, { size: hs * 0.34, weight: 850, color: '#fff', align: 'center', maxW: hs * 0.86 })
+      tx(c, sx.s('hub'), 0, hs * 0.02, { size: hs * (panel ? Math.min(.31, .84 / Math.max(1, Array.from(sx.s('hub')).reduce((sum, ch) => sum + (/[ -~]/.test(ch) ? .61 : 1), 0))) : .34), weight: 850, color: '#fff', align: 'center', maxW: hs * 0.86 })
       c.restore()
     }
   },

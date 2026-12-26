@@ -130,9 +130,11 @@ function closeVideo(): void {
   cached = null
 }
 
+/** 手上还有活：逐帧跟踪 / 反求常超过 60 秒，这时关掉素材会在解码中途抛「Input has been disposed」 */
+let working = false
 function touchVideo(): void {
   if (closeTimer) clearTimeout(closeTimer)
-  closeTimer = setTimeout(closeVideo, 60_000)
+  closeTimer = setTimeout(() => (working ? touchVideo() : closeVideo()), 60_000)
 }
 
 /** 打开素材（同一个地址连着用就复用：识别人脸 → 框选 → 跟踪往往是同一条素材） */
@@ -454,7 +456,7 @@ async function jobTrack(cv: CvLike, job: Extract<CvJob, { type: 'track' }>): Pro
 
   // ---- 人脸：位姿 → 区域
   if (face) {
-    const out = faceTrackQuads(poses, ref - first, regionPx, 1.5)
+    const out = faceTrackQuads(poses, ref - first, regionPx, req.faceSmooth ?? 1.5)
     if (!out) throw new Error('人脸跟踪没有结果')
     out.quads.forEach((q, o) => {
       for (let k = 0; k < 8; k += 1) quads[o * 8 + k] = q[k]
@@ -680,6 +682,7 @@ async function jobCameraSolve(cv: CvLike, job: Extract<CvJob, { type: 'camsolve'
 }
 
 async function runJob(job: CvJob): Promise<void> {
+  working = true
   try {
     if (cancelled.has(job.id)) throw new CancelError()
     const { cv } = await bootCv()
@@ -706,6 +709,8 @@ async function runJob(job: CvJob): Promise<void> {
           : String(error)
     post({ type: 'fail', id: job.id, message, cancelled: isCancel })
   } finally {
+    working = false
+    touchVideo()
     cancelled.delete(job.id)
   }
 }

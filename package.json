@@ -1,6 +1,6 @@
 {
   "name": "clip-master-9527-open",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "private": true,
   "description": "剪辑高手9527 开源版 · 多轨视频剪辑与动画创作",
   "workspaces": [
@@ -20,7 +20,7 @@
     "build:launcher": "node scripts/windows/build-launcher.mjs",
     "verify:open": "node scripts/verify-open.mjs",
     "verify:local": "node scripts/verify-open.mjs --assets --built",
-    "test": "node scripts/verify-open.mjs && node scripts/sync-craft-catalog.mjs --check && node scripts/test-craft-film.mjs && node scripts/test-project-files.mjs && node scripts/test-comparison.mjs && node scripts/test-frame-time-index.mjs && node scripts/test-piano-video.mjs && node scripts/test-portable-sfx.mjs",
+    "test": "node scripts/verify-open.mjs && node scripts/sync-craft-catalog.mjs --check && node scripts/test-craft-film.mjs && node scripts/test-project-files.mjs && node scripts/test-comparison.mjs && node scripts/test-frame-time-index.mjs && node scripts/test-piano-video.mjs && node scripts/test-portable-sfx.mjs && node scripts/test-manual-upload.mjs && node scripts/build-open-style.cjs --check",
     "smoke:open": "node scripts/smoke-open.cjs",
     "prebuild": "node scripts/windows/build-shim.mjs",
     "predev": "node scripts/windows/build-shim.mjs",
@@ -30,10 +30,17 @@
     "demo:tides": "node scripts/examples.mjs tides",
     "docs:catalog": "node scripts/build-catalog.cjs",
     "demo:depth": "node scripts/examples.mjs depth",
-    "docs:check": "node scripts/build-windows.mjs --check && node scripts/check-docs.mjs",
+    "docs:check": "node scripts/build-windows.mjs --check && node scripts/check-docs.mjs && node scripts/build-readme-stats.mjs --check",
     "docs:windows": "node scripts/build-windows.mjs",
     "stage:previews": "node scripts/stage-open-previews.mjs",
-    "dist:open": "npm run build && node scripts/package-open.mjs"
+    "dist:open": "npm run build && node scripts/package-open.mjs",
+    "codex:panel": "node scripts/codex-panel/panel.cjs start",
+    "codex:check": "node scripts/codex-panel/panel.cjs start --check",
+    "codex:logic": "node scripts/codex-panel/panel.cjs start --check --logic",
+    "test:manual": "node scripts/test-manual-upload.mjs",
+    "test:accounts": "node scripts/test-account-desk.mjs && node scripts/test-account-desk-batch.mjs && node scripts/test-publish-recovery.mjs",
+    "build:style": "node scripts/build-open-style.cjs",
+    "docs:stats": "node scripts/build-readme-stats.mjs"
   },
   "allowScripts": {
     "electron@38.8.6": true,
@@ -46,5 +53,8 @@
     "type": "git",
     "url": "https://github.com/JJGS9527/clip-master-9527-open.git"
   },
-  "homepage": "https://jjgs9527.github.io/clip-master-9527-open/"
+  "homepage": "https://jjgs9527.github.io/clip-master-9527-open/",
+  "devDependencies": {
+    "ws": "8.22.0"
+  }
 }

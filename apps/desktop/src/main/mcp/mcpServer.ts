@@ -205,7 +205,7 @@ async function runForwarded(
       if (!detached) ctx.onProgress(progress.message)
     }
   }).then((reply) => {
-    let result = reply.ok && reply.output ? toMcpCallToolResult(reply.output) : mcpErrorResult(reply.error ?? '执行失败（界面没有返回结果）')
+    let result = reply.ok && reply.output ? toMcpCallToolResult(reply.output, target) : mcpErrorResult(reply.error ?? '执行失败（界面没有返回结果）')
     // 成片卡片要缩略帧、打开所在文件夹：只认这次经 MCP 导出的成片和导出目录里的视频，在这里记下来
     if (target === 'export_video') rememberExports(result)
     // app_status 由界面那边回（不排队），后台任务只有主进程知道：补在后面
@@ -288,7 +288,9 @@ const backend: McpBackend = {
     emitCallEvent({ phase: 'start', tool: target, at: started, client: ctx.clientName })
     let result: McpCallToolResult
     let job: McpJob | undefined
-    if (target === 'get_storage_settings' || target === 'set_storage_settings') {
+    if (target.startsWith('account_') && !isMcpCallable(target)) {
+      result = mcpErrorResult('账号管理未开启，请使用成片回复中的资料手动上传')
+    } else if (target === 'get_storage_settings' || target === 'set_storage_settings') {
       try {
         if (target === 'set_storage_settings' && !innerArgs.dryRun && bridgeInFlight()) {
           throw new Error('有剪辑工具正在执行，请等任务完成再切换目录')
@@ -668,6 +670,8 @@ function close(): Promise<void> {
   listeningPort = null
   startedAt = undefined
   if (!current) return Promise.resolve()
+  // 先撤销旧地址，避免切换端口或退出时仍把命令发到原端口。
+  writeConnectionFile({ enabled: false })
   for (const res of pushStreams) if (!res.writableEnded) res.end()
   pushStreams.clear()
   return new Promise((resolve) => {
@@ -678,10 +682,10 @@ function close(): Promise<void> {
   })
 }
 
-/** 命令行桥读的连接信息跟着设置走：开着就写地址和令牌，关了就只留 enabled:false */
+/** 只发布本进程确实已经监听的地址。端口被占用或关闭时，命令行桥应保持停用。 */
 function syncStdioBridge(): void {
   const { settings, token } = readMcpConfig()
-  if (settings.enabled) {
+  if (settings.enabled && server?.listening && listeningPort === settings.port) {
     ensureStdioBridge()
     writeConnectionFile({ enabled: true, url: `http://127.0.0.1:${settings.port}${MCP_ENDPOINT_PATH}`, token })
   } else {

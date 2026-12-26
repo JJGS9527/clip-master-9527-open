@@ -124,6 +124,15 @@ function drawDesign(d: SaasDesign, m: M): void {
   const X = m.X
   if (X >= 0.999) return
   const sx = sxOf(m, box)
+  // 手机下方横向信息格只有整帧约 1/5 高。按短边二次缩字会让主词小于字幕。
+  // 仅限定制文字格，留出原动画进场和光晕的空间。其他整屏、表格和流程仍按原比例。
+  if (custom && m.h >= m.w*1.55 && box.w>box.h*1.45 &&
+      ['blurtitle','boxword','decode','flipchars','gradflow','splitword'].includes(d.id)) {
+    const len=Math.max(1,...['title','word','first','second'].map(k=>Array.from(m.s(k,'')).reduce((w,c)=>w+(/[ -~]/.test(c)?.56:1),0)))
+    // Two long words must both fit the split animation before either half moves.
+    const factor=d.id==='splitword'?17.6:10.8
+    sx.u*=Math.max(.65,Math.min(1.76,box.w/(sx.u*factor*len)))
+  }
   c.save()
   c.globalAlpha *= 1 - EZ.in(X)
   if (custom) {

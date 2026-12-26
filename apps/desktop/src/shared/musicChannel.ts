@@ -100,6 +100,26 @@ export type ChannelTrack = {
   durationSec?: number
 }
 
+/** Bounded channel history, oldest first. Keep the style filter and explicit requests authoritative. */
+export function musicRotationKey(track: ChannelTrack): string {
+  const title = track.name.normalize('NFKC').trim().toLowerCase()
+    .replace(/\.(?:ogg|mp3|wav|flac|m4a)$/i, '').replace(/\s*\[[\w-]{8,}\]$/, '')
+    .replace(/\s*[\[(]?(?:loop|instrumental|short|full|edit|cut|take|version|副本)\s*\d*[\])]?\s*$/i, '').trim()
+  return title || track.id
+}
+export function recentMusic(channel:string, placed?:ChannelTrack):string[] {
+  const key = 'editor2/recentMusic/1/' + channel
+  try {
+    const raw: unknown = JSON.parse(localStorage.getItem(key) || '[]')
+    const recent:string[] = Array.isArray(raw) ? raw.filter(x => typeof x === 'string').slice(-64) : []
+    if (!placed) return recent
+    const name = musicRotationKey(placed)
+    const next = [...recent.filter(k => k !== name), name].slice(-64)
+    localStorage.setItem(key, JSON.stringify(next))
+    return next
+  } catch { return [] }
+}
+
 export type TrackPick<T extends ChannelTrack> = {
   track: T
   /** 这首是不是按要的风格挑中的 */
@@ -126,13 +146,24 @@ function hash(text: string): number {
  */
 export function pickChannelTrack<T extends ChannelTrack>(
   tracks: T[],
-  options: { style?: string; durationSec: number; seed: string; avoid?: Iterable<string> }
+  options: { style?: string; durationSec: number; seed: string; avoid?: Iterable<string>; recent?: readonly string[] }
 ): TrackPick<T> | null {
   if (!tracks.length) return null
   const want = options.style ?? ''
   const avoid = new Set(options.avoid ?? [])
   const withStyle = want ? tracks.filter((track) => track.styles.includes(want)) : tracks
-  const pool = withStyle.length ? withStyle : tracks
+  let pool = withStyle.length ? withStyle : tracks
+  if (options.recent?.length) {
+    const free = pool.filter(t => !avoid.has(t.id))
+    if (free.length) pool = free
+    // Do not replace a full score with a sting just to get an unused name.
+    const full = pool.filter(t => !t.durationSec || t.durationSec >= Math.min(45, options.durationSec * .35))
+    if (full.length) pool = full
+    const history = options.recent
+    const rank = pool.map(t => history.lastIndexOf(musicRotationKey(t)))
+    const oldest = Math.min(...rank)
+    pool = pool.filter((_,i) => rank[i] === oldest)
+  }
   const target = Math.max(1, options.durationSec)
   const score = (track: T): number => {
     let s = 0

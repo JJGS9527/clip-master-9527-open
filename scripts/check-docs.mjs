@@ -119,6 +119,9 @@ for (const [name, frames] of [['portrait',450],['tides',465],['depth',465]]) {
 const js = read('docs/catalog-data.js')
 const catalog = JSON.parse(js.slice(js.indexOf('window.ClipMasterCatalog=') + 'window.ClipMasterCatalog='.length))
 assert.equal(catalog.version, repo.version)
+const catalogPage = readFileSync(resolve(root, 'docs/catalog.html'), 'utf8')
+const expectedCount = catalog.rows.length.toLocaleString('en-US') + ' 条记录'
+assert.equal(catalogPage.split(expectedCount).length - 1, 2, '目录介绍与实际条目数不同，请重新运行 npm run docs:catalog')
 const counts = {}
 for (const [kind, , title, id, , fields, guide] of catalog.rows) {
   assert.ok(kind && title && id)

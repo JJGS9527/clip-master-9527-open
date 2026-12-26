@@ -39,6 +39,7 @@ switch (action) {
     stage('verify-lip-resources.cjs')
     node('scripts/windows/build-shim.mjs')
     node('scripts/build-skill-previews.mjs')
+    node('scripts/build-open-style.cjs')
     run(process.execPath,['--max-old-space-size=12288',vite,'build'],app)
     node('packages/plugin-sdk/scripts/build.mjs')
     for (const part of ['icecube','kbhost','dhs','podcast-balls','plugins','free-music','mg']) stage('stage-'+part+'.mjs')

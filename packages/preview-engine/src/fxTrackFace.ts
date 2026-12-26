@@ -19,6 +19,7 @@ import { faceMeshAtTime, faceMeshesFor, faceMeshFor, type FaceMeshItem, type Fac
 import { srcToWork, trackScratch, type SrcMap } from './fxTrack'
 import { boolParam, numParam, strParam, type MotionParamDef, type MotionValues } from './motionParams'
 import { effectFont, effectFontOptions } from './effectFonts'
+import { lockDraw, lockShotPlan, lockSource, type LockCam } from './editor19Lock'
 
 type Ctx = CanvasRenderingContext2D
 type Box = { x: number; y: number; w: number; h: number }
@@ -164,6 +165,23 @@ function framingParams(d: { zoom: number; fill: boolean; pos: string; y: number 
   ]
 }
 
+/** 头部锁定运镜（人物叙事 风格13 的运镜单独拿出来用）：脸钉住、镜头缓缓拉远，取景算法在 editor19Lock.ts */
+const HEADLOCK_PARAMS: MotionParamDef[] = [
+  R('zoom', '拉远后的放大倍数', 'transform', 1, 1.8, 0.01, 1.08),
+  R('pull', '拉远幅度（开头比结尾大多少）', 'transform', 0, 0.6, 0.01, 0.18),
+  R('pullSec', '拉远用时（0 = 整条效果）', 'anim', 0, 30, 0.1, 0, '秒'),
+  R('lock', '锁头力度（0 = 只拉远）', 'transform', 0, 1, 0.01, 1),
+  { ...R('follow', '跟头平滑（越小钉得越紧）', 'anim', 0.02, 1, 0.01, 0.12, '秒'), when: [{ key: 'lock', not: [0] }] },
+  { ...R('maxZoom', '为锁头最多放大到', 'transform', 1, 2.5, 0.01, 1.45), when: [{ key: 'lock', not: [0] }] },
+  S('place', '脸钉在哪', 'transform', 'auto', [
+    ['auto', '按原片取景'],
+    ['fixed', '自己定位置']
+  ]),
+  { ...R('x', '固定点 · 横向（画面比例）', 'transform', 0.25, 0.75, 0.005, 0.5), when: [{ key: 'place', is: ['fixed'] }] },
+  { ...R('y', '固定点 · 纵向（画面比例）', 'transform', 0.2, 0.7, 0.005, 0.44), when: [{ key: 'place', is: ['fixed'] }] },
+  MESH
+]
+
 function def(id: string, name: string, params: MotionParamDef[]): TrackFaceEffectDef {
   return { id, name, category: 'track', durationFrames: 150, params }
 }
@@ -177,6 +195,7 @@ export const TRACK_FACE_ASSETS: TrackFaceEffectDef[] = [
   def('fx-tk-faces-emoji', '表情遮脸（所有的脸）', privacyParams('emoji', 'oval')),
   def('fx-tk-framing', '跟脸推近（脸保持在画面中间）', framingParams({ zoom: 1.35, fill: false, pos: 'center', y: 0.4 })),
   def('fx-tk-reframe', '横屏转竖屏·跟着人裁', framingParams({ zoom: 1, fill: true, pos: 'center', y: 0.42 })),
+  def('fx-e19-headlock', '头部锁定运镜（锁头：脸钉住，镜头缓缓拉远）', HEADLOCK_PARAMS),
   // 多层版式 第二种剪辑风格：放在效果窗口「多层版式」组里（category eb3），但走的是这里的五官点跟踪和整层变换
   {
     id: 'fx-eb3-sway',
@@ -211,7 +230,7 @@ export const TRACK_FACE_IDS: ReadonlySet<string> = new Set(TRACK_FACE_ASSETS.map
 export const FACE_MULTI_IDS: ReadonlySet<string> = new Set(['fx-tk-faces-mosaic', 'fx-tk-faces-blur', 'fx-tk-faces-eyebar', 'fx-tk-faces-emoji'])
 
 /** 改整层变换（foldTransform）的那两款：work 阶段什么都不画 */
-export const FRAMING_IDS: ReadonlySet<string> = new Set(['fx-tk-framing', 'fx-tk-reframe', 'fx-eb3-sway'])
+export const FRAMING_IDS: ReadonlySet<string> = new Set(['fx-tk-framing', 'fx-tk-reframe', 'fx-eb3-sway', 'fx-e19-headlock'])
 
 /**
  * 所有要逐帧五官点的效果（人脸分类 + 这里这几款）：自动识别、FacePanel、引擎预读 / 导出等待都按它。
@@ -1176,6 +1195,37 @@ function smoothedFace(item: TrackFaceItem, v: MotionValues, span: number): [numb
   return sw > 1e-6 ? [sx / sw, sy / sw] : null
 }
 
+/** 和 smoothedFace 一样做加权平均，但不跨过原片跳切：逐帧往两边走，脸心一帧挪了画面 4% 以上就到头 */
+function smoothedFaceNoCut(item: TrackFaceItem, v: MotionValues, span: number): [number, number] | 'pending' | null {
+  const t0 = item.srcTime
+  if (typeof t0 !== 'number' || !Number.isFinite(t0)) return smoothedFace(item, v, span)
+  const mid = faceMeshAtTime(item, v, t0)
+  if (mid === 'pending') return 'pending'
+  if (!mid || mid.weight < 0.3) return smoothedFace(item, v, span)
+  const step = 1 / 30
+  const sigma = Math.max(0.02, span / 2)
+  const first = faceCenterOf(mid)
+  let sx = first[0]
+  let sy = first[1]
+  let sw = 1
+  for (const dir of [-1, 1]) {
+    let last = first
+    for (let k = 1; k <= Math.min(45, Math.ceil(span / step)); k += 1) {
+      const s = faceMeshAtTime(item, v, t0 + dir * k * step)
+      if (s === 'pending') return 'pending'
+      if (!s || s.weight < 0.3) continue
+      const c = faceCenterOf(s)
+      if (Math.hypot(c[0] - last[0], c[1] - last[1]) > 0.04) break
+      last = c
+      const w = Math.exp(-((k * step) ** 2) / (2 * sigma * sigma)) * s.weight
+      sx += c[0] * w
+      sy += c[1] * w
+      sw += w
+    }
+  }
+  return [sx / sw, sy / sw]
+}
+
 /**
  * 跟脸构图的整层变换（x / y = 画布宽高的比例，scale 乘到层缩放上）：
  * 脸挪到目标位置（中间 / 三分线、给定高度），按推近倍数放大；铺满模式下先放大到盖满画布（横屏进竖屏）。
@@ -1186,6 +1236,7 @@ export function framingTransform(item: TrackFaceItem, values: MotionValues, fram
   const { box, width: W, height: H } = frame
   if (box.w <= 1 || box.h <= 1) return null
   if (item.id === 'fx-eb3-sway') return swayTransform(item, values, frame)
+  if (item.id === 'fx-e19-headlock') return headLockTransform(item, values, frame)
   const fill = boolParam(values, 'fill', item.id === 'fx-tk-reframe')
   const zoom = clamp(numParam(values, 'zoom', 1.35), 1, 4)
   const t = timeOf(item)
@@ -1291,6 +1342,48 @@ function swayTransform(item: TrackFaceItem, values: MotionValues, frame: XfFrame
   tx = clamp(tx + ox, xa, xb)
   ty = clamp(ty + oy, ya, yb)
   return { x: tx / W, y: ty / H, scale: s }
+}
+
+/**
+ * 头部锁定运镜（fx-e19-headlock）：按整条效果里的头定固定点和放大倍数，逐帧反向挪画面把脸钉住，同时缓缓拉远。
+ * 和风格13 同一套取景（lockShotPlan / lockDraw），只是换成改整层变换。
+ */
+function headLockTransform(item: TrackFaceItem, values: MotionValues, frame: XfFrame): { x: number; y: number; scale: number } {
+  const { box, width: W, height: H } = frame
+  const geo = lockSource(box, W, H)
+  const t = timeOf(item)
+  const dur = item.duration && item.duration > 0 ? item.duration : 5
+  const at = (u: number, v: number): Box => ({ x: u - 0.05, y: v - 0.06, w: 0.1, h: 0.12 })
+  const faces: Box[] = []
+  const src0 = typeof item.srcTime === 'number' && Number.isFinite(item.srcTime) ? item.srcTime - t : null
+  if (src0 !== null) {
+    for (let j = 0; j <= 16; j += 1) {
+      const s = faceMeshAtTime(item, values, src0 + (dur * j) / 16)
+      if (!s || s === 'pending' || s.weight < 0.3) continue
+      const [u, v] = faceCenterOf(s)
+      faces.push(at(u, v))
+    }
+  }
+  if (!faces.length) faces.push(item.face && item.face.w > 0 ? item.face : at(0.5, 0.45))
+  const cam: LockCam = {
+    lock: clamp01(numParam(values, 'lock', 1)),
+    place: strParam(values, 'place', 'auto') === 'fixed' ? 'fixed' : 'auto',
+    x: numParam(values, 'x', 0.5),
+    y: numParam(values, 'y', 0.44),
+    zoomBase: numParam(values, 'zoom', 1.08),
+    zoomMax: numParam(values, 'maxZoom', 1.45),
+    nearZoom: 1,
+    pull: numParam(values, 'pull', 0.18)
+  }
+  const plan = lockShotPlan(geo, faces, false, cam)
+  const pullSec = numParam(values, 'pullSec', 0)
+  const now = smoothedFaceNoCut(item, values, clamp(numParam(values, 'follow', 0.12), 0.02, 1))
+  const draw = lockDraw(geo, plan, now && now !== 'pending' ? at(now[0], now[1]) : null, t / (pullSec > 0.05 ? pullSec : dur), cam.lock)
+  // 画布点 w → ox + s·(w − src)，写成整层变换 boxC + t + s·(w − boxC)
+  const s = geo.cover * draw.s
+  const x = draw.ox - s * geo.src.x + (s - 1) * (box.x + box.w / 2)
+  const y = draw.oy - s * geo.src.y + (s - 1) * (box.y + box.h / 2)
+  return { x: x / W, y: y / H, scale: s }
 }
 
 // ── 缩略图（示例图没脸时） ───────────────────────────────────────────

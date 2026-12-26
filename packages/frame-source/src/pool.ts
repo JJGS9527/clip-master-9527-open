@@ -215,6 +215,8 @@ export class FrameSourcePool {
   private readonly factsByUrl = new Map<string, MediaFacts>()
   /** 打开过但打不开的文件（见 openFailed） */
   private readonly failedOpen = new Set<string>()
+  // 打开容器到拿到读取器之间也在使用文件。并行取多路分屏时，不能把刚打开的容器当成闲置文件。
+  private readonly frameRequests = new Map<string, number>()
   private readonly slots = new Map<string, Slot[]>()
   private slotSeq = 0
   /** 正在解的正帧请求：同一帧被两个图层同时要（模糊背景 + 前景）时共用一次解码。 */
@@ -476,6 +478,22 @@ export class FrameSourcePool {
    * 帧号会被夹到素材范围内 —— 片段被拉长到素材之外时，最诚实的画面是最后一帧。
    */
   async frameAt(
+    url: string,
+    frameIndex: number,
+    want: { width: number; height: number },
+    opts?: FrameRequestOptions
+  ): Promise<CachedFrame | null> {
+    this.frameRequests.set(url, (this.frameRequests.get(url) ?? 0) + 1)
+    try {
+      return await this.readFrame(url, frameIndex, want, opts)
+    } finally {
+      const remaining = (this.frameRequests.get(url) ?? 1) - 1
+      if (remaining) this.frameRequests.set(url, remaining)
+      else this.frameRequests.delete(url)
+    }
+  }
+
+  private async readFrame(
     url: string,
     frameIndex: number,
     want: { width: number; height: number },
@@ -786,6 +804,8 @@ export class FrameSourcePool {
         this.idleClosed += 1
       }
     }
+    // 连续快切时正帧允许短时超额，读取器退出后恢复文件数上限。
+    this.evictHandles()
     this.armSweep()
   }
 
@@ -968,7 +988,10 @@ export class FrameSourcePool {
       const handle = this.openHandles.get(item.url)
       if (!handle) {
         // 文件被关掉了（超过同时打开的上限）：重新打开，好了再来一轮
-        void this.handle(item.url).then(() => this.schedulePump())
+        void this.handle(item.url).then((opened) => {
+          // 正帧临时占满句柄时等下一次读取完毕再试，避免立即淘汰又重开。
+          if (opened && this.openHandles.get(item.url) === opened) this.schedulePump()
+        })
         continue
       }
       const slot = this.pickSlot(handle, item.level, item.index, item.warm ? 'warm' : 'prefetch', item.stream)
@@ -1021,7 +1044,7 @@ export class FrameSourcePool {
   /** 打开的文件超过上限时，关掉最久没用、而且没有读取器的那些（事实留着，重开不用再探测）。 */
   private evictHandles(): void {
     if (this.openHandles.size <= MAX_HANDLES) return
-    const busy = new Set<string>()
+    const busy = new Set(this.frameRequests.keys())
     for (const list of this.slots.values()) for (const slot of list) busy.add(slot.url)
     for (const [url, handle] of [...this.openHandles]) {
       if (this.openHandles.size <= MAX_HANDLES) break

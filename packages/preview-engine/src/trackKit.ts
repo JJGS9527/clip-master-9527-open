@@ -988,7 +988,9 @@ export function chestSubExtent(kind: ChestKind): { up: number; down: number } {
   }
 }
 /** 胸前那一行的中线：下巴往下 0.95 倍脸高，夹在画面 60%–88% 高度；横向跟着人，夹在画面中间 70% */
-export function chestPos(W: number, H: number, head: HeadBox): { x: number; y: number } {
+export function chestPos(W: number, H: number, head: HeadBox, compact = false): { x: number; y: number } {
+  // 素净版竖屏固定阅读基线，只有下巴侵入时才下让。给下方透明 MG 预留位置。
+  if (compact && H >= W * 1.6) return {x:W*.5, y:clamp(head.y + head.h + W*.135,H*.666,H*.845)}
   const y = clamp(head.y + head.h * 1.95, H * 0.6, H * 0.88)
   return { x: clamp(head.cx, W * 0.35, W * 0.65), y }
 }
@@ -1002,7 +1004,7 @@ const keyOf = (text: string): { key: string; before: string; after: string } => 
   return { key: m[i]!.t, before: m.slice(0, i).map((x) => x.t).join(''), after: m.slice(i + 1).map((x) => x.t).join('') }
 }
 /** st：这句字幕出来了几秒；size0：基础字号（按画幅） */
-export function paintChestSub(c: Ctx, W: number, H: number, S: number, pen: Pen, kind: ChestKind, text: string, st: number, pos: { x: number; y: number }, scale = 1): void {
+export function paintChestSub(c: Ctx, W: number, H: number, S: number, pen: Pen, kind: ChestKind, text: string, st: number, pos: { x: number; y: number }, scale = 1, quietPop = false, startOpacity = 0, smallScale = 1): void {
   if (!text) return
   const plain = plainOf(text)
   const base = S * (H > W ? 0.058 : 0.05) * scale
@@ -1019,7 +1021,11 @@ export function paintChestSub(c: Ctx, W: number, H: number, S: number, pen: Pen,
   const x = lineW + edge * 2 >= W ? W / 2 : clamp(pos.x, edge + lineW / 2, W - edge - lineW / 2)
   const y = pos.y
   const p = c01(st / 0.35)
-  const sub = (s: string, xx: number, yy: number, sz: number, o: { align?: CanvasTextAlign; acc?: boolean; alpha?: number } = {}): number => pen.subText(c, s, xx, yy, sz, { align: o.align ?? 'center', acc: o.acc, alpha: o.alpha, onPic: true })
+  const sub = (s: string, xx: number, yy: number, sz: number, o: { align?: CanvasTextAlign; acc?: boolean; alpha?: number } = {}): number => {
+    const px = sz < size*.8 ? Math.min(size*.88,sz*smallScale) : sz
+    const a = o.alpha === undefined ? undefined : startOpacity + (1-startOpacity)*o.alpha
+    return pen.subText(c, s, xx, yy, px, {align:o.align??'center',acc:o.acc,alpha:a,onPic:true})
+  }
   const words = plain.split(/(?<=[，,。、！？])|\s+/).filter(Boolean)
   // 这句没有重点词：要关键词的排法都退成整句（逐字 / 逐词这类不依赖关键词的照常）
   const needsKey: ChestKind[] = ['keyBig', 'keyBigSmallAbove', 'keyBigSmallBelow', 'keySandwich', 'keyBar', 'keyUnderline', 'keyBlock', 'keyOutline', 'stackLeft', 'keyTilt', 'dimHalf', 'centerKey', 'keySpaced', 'keyDot', 'keyGlow', 'thinRule']
@@ -1034,16 +1040,17 @@ export function paintChestSub(c: Ctx, W: number, H: number, S: number, pen: Pen,
       // 一句里关键词放大，其余正常（同一行）
       // 放大的词也算进整行宽度：超出画面 84% 时整行一起缩（原来只按普通字号算宽度，词一放大右边出画）
       const sz0 = size
-      const w0 = tw(c, before, sz0, fam) + tw(c, key, sz0 * 1.6, fam) + tw(c, after, sz0, fam)
+      const pad = quietPop ? .09 : 0
+      const w0 = tw(c, before, sz0, fam) + tw(c, key, sz0 * 1.6, fam) * (1+pad) + tw(c, after, sz0, fam)
       const kk = Math.min(1, maxW / Math.max(1, w0))
       const sm = sz0 * kk
       const big = sm * 1.6
       const wb = tw(c, before, sm, fam)
-      const wk = tw(c, key, big, fam)
+      const wk = tw(c, key, big, fam)*(1+pad)
       const wa = tw(c, after, sm, fam)
       let px = x - (wb + wk + wa) / 2
       sub(before, px, y + sm * 0.15, sm, { align: 'left' }); px += wb
-      c.save(); c.translate(px + wk / 2, y); const k = lerp(1.5, 1, E.back(p)); c.scale(k, k); sub(key, 0, 0, big, { acc: true }); c.restore(); px += wk
+      c.save(); c.translate(px + wk / 2, y); const k = lerp(quietPop ? .92 : 1.5, 1, E.back(p)); c.scale(k, k); sub(key, 0, 0, big, { acc: true }); c.restore(); px += wk
       sub(after, px, y + sm * 0.15, sm, { align: 'left' })
       break
     }
@@ -1059,7 +1066,7 @@ export function paintChestSub(c: Ctx, W: number, H: number, S: number, pen: Pen,
     }
     case 'wordPop': { const ws = words.length > 1 ? words : Array.from(plain); const ww = ws.map((s) => tw(c, s, size, fam)); let px = x - ww.reduce((a, b) => a + b, 0) / 2; ws.forEach((s, i) => { const pp = c01((st - i * 0.09) / 0.22); if (pp > 0) { c.save(); c.translate(px + ww[i]! / 2, y); const k = E.back(pp); c.scale(k, k); sub(s, 0, 0, size, { acc: s.includes(key) }); c.restore() } px += ww[i]! }); break }
     case 'type': sub(cut(plain, st / Math.max(0.5, Array.from(plain).length * 0.06)), x, y, size); break
-    case 'chips': { const ws = words.length > 1 ? words : [before, key, after].filter(Boolean); const ww = ws.map((s) => tw(c, s, size * 0.85, fam) + size * 0.55); let px = x - ww.reduce((a, b) => a + b, 0) / 2; ws.forEach((s, i) => { const pp = c01((st - i * 0.07) / 0.2); if (pp > 0) { c.save(); c.globalAlpha *= pp; pen.chip(c, s, px + ww[i]! / 2, y + (1 - E.out(pp)) * size * 0.4, size * 0.85, { kind: s.includes(key) ? 'hi' : 'chip', align: 'center' }); c.restore() } px += ww[i]! }); break }
+    case 'chips': { const ws = words.length > 1 ? words : [before, key, after].filter(Boolean); const ww = ws.map((s) => tw(c, s, size * 0.85, fam) + size * 0.55); let px = x - ww.reduce((a, b) => a + b, 0) / 2; ws.forEach((s, i) => { const pp = c01((st - i * 0.07) / 0.2); if (pp > 0 || startOpacity > 0) { c.save(); c.globalAlpha *= startOpacity + (1-startOpacity)*pp; const yy=y + (1 - E.out(pp)) * size * .4; if (quietPop) sub(s,px+ww[i]!/2,yy,size*.85,{acc:!!key&&s===key}); else pen.chip(c, s, px + ww[i]! / 2, yy, size * 0.85, { kind: s.includes(key) ? 'hi' : 'chip', align: 'center' }); c.restore() } px += ww[i]! }); break }
     case 'keyBar': {
       const w = tw(c, plain, size, fam)
       const kw = tw(c, key, size, fam)
@@ -1078,7 +1085,7 @@ export function paintChestSub(c: Ctx, W: number, H: number, S: number, pen: Pen,
     case 'fadeWords': { const ws = words.length > 1 ? words : Array.from(plain); const w = tw(c, plain, size, fam); let px = x - w / 2; ws.forEach((t, i) => { const pp = c01((st - i * 0.12) / 0.3); sub(t, px, y, size, { align: 'left', alpha: 0.15 + 0.85 * pp, acc: t.includes(key) }); px += tw(c, t, size, fam) }); break }
     case 'keyTilt': { sub(rest, x, y + size * 0.6, size * 0.72); c.save(); c.translate(x, y - size * 0.55); c.rotate(-0.06 * E.back(p)); sub(key, 0, 0, size * 1.45, { acc: true, alpha: p }); c.restore(); break }
     case 'keyNumber': { const num = (plain.match(/[\d.,%$¥]+/) ?? [key])[0]; const restN = plain.replace(num, ' ').trim(); c.save(); c.translate(x, y - size * 0.5); c.scale(lerp(2, 1, E.expo(p)), lerp(2, 1, E.expo(p))); sub(num, 0, 0, size * 2.1, { acc: true }); c.restore(); sub(restN, x, y + size * 0.95, size * 0.65, { alpha: c01((st - 0.15) / 0.2) }); break }
-    case 'dimHalf': { const w = tw(c, plain, size, fam); const wb = tw(c, before, size, fam); sub(before, x - w / 2, y, size, { align: 'left', alpha: 0.55 }); sub(key + after, x - w / 2 + wb, y, size, { align: 'left', acc: true }); break }
+    case 'dimHalf': { const w = tw(c, plain, size, fam); const wb = tw(c, before, size, fam); sub(before, x - w / 2, y, size, { align: 'left', alpha: quietPop ? .9 : .55 }); sub(key + after, x - w / 2 + wb, y, size, { align: 'left', acc: true }); break }
     case 'centerKey': {
       // 大词左右的文字不一定等长。先保留原来居中的位置，触边才移动，整行仍放不下时一起缩小。
       const big = size * 1.5

@@ -4,7 +4,7 @@
  * 任务里的文件路径来自渲染进程：保存时逐个校验（文件在、扩展名是视频 / 图片），
  * 因为发布脚本会把这些文件交给网页上传 —— 不能让一个路径把磁盘上别的文件传出去。
  */
-import { BrowserWindow, dialog, nativeImage } from 'electron'
+import { BrowserWindow, dialog, nativeImage, type WebContents } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { existsSync, statSync } from 'node:fs'
 import { readdir, stat } from 'node:fs/promises'
@@ -29,9 +29,9 @@ import { cleanDouyinOptions } from '../../shared/douyinCli'
 import { registerDouyinCliIpc } from '../douyinCli/ipc'
 import { exportDirInfo } from '../exportDir'
 import { mainLog } from '../fileLog'
-import { handleLogged } from '../ipcLog'
+import { handleLogged as registerHandler } from '../ipcLog'
 import { registerMediaFiles } from '../paths'
-import { cancelCurrentPublish, kickScheduler, startPublishScheduler } from './runner'
+import { cancelCurrentPublish, kickScheduler, startPublishScheduler, stopPublishScheduler } from './runner'
 import { openTab } from './browser'
 import { addCourses, allJobs, findJob, publishSettings, publishState, putJob, removeJob, setLogin, setPublishSettings } from './store'
 import { checkDesktop, checkEdgeEntry, desktopTask } from './douyinDesktop'
@@ -278,9 +278,38 @@ function saveCourses(drafts: PublishJobDraft[]): { ok: boolean; message: string 
   return { ok: true, message: '已按课号加入 ' + batch.length + ' 条桌面发布任务' }
 }
 
+let editor: WebContents | undefined
+let enabled = false
+
+function disablePublishing(): void {
+  enabled = false
+  stopPublishScheduler()
+  closeAllPublishWindows()
+}
+
+export function attachPublishEditor(contents: WebContents): void {
+  if (editor !== contents) disablePublishing()
+  editor = contents
+  contents.once('destroyed', () => {
+    if (editor === contents) {
+      editor = undefined
+      disablePublishing()
+    }
+  })
+}
+
 export function registerAutoPublishIpc(): void {
   registerDouyinCliIpc()
-  startPublishScheduler()
+  registerHandler('autoPublish:enable', (event, on: boolean) => {
+    if (event.sender !== editor) throw new Error('请在编辑器设置中更改自动发布')
+    if (on !== true) return disablePublishing()
+    enabled = true
+    startPublishScheduler()
+  })
+  const handleLogged: typeof registerHandler = (channel, handler) => registerHandler(channel, (event, ...args) => {
+    if (!enabled) throw new Error('自动发布未开启，请手动上传')
+    return handler(event, ...args)
+  })
   handleLogged('autoPublish:open', () => {
     openControlWindow()
     return true
@@ -363,7 +392,7 @@ export function registerAutoPublishIpc(): void {
     registerMediaFiles([path])
     return { path, ratio: imageRatio(path) }
   })
-  mainLog('autoPublish', 'info', '自动发布已就绪', { 平台: PUBLISH_PLATFORMS.map((item) => item.id) })
+  mainLog('autoPublish', 'info', '已注册发布接口，等待用户开启实验功能', { 平台: PUBLISH_PLATFORMS.map((item) => item.id) })
 }
 
 export { closeAllPublishWindows }

@@ -19,6 +19,7 @@ import { DEFAULT_SFX_CHANNEL, isSfxChannel, type SfxChannel } from '../../../sha
 import { DEFAULT_MUSIC_CHANNEL, isMusicChannel, type MusicChannel } from '../../../shared/musicChannel'
 import { persistRead, persistWrite, storeAction, trackedSet } from '../lib/storeLog'
 import type { ExperimentalFeatureId } from '../lib/experimental'
+import { readExperimentalFlags } from '../../../shared/experimentalFlags'
 import {
   ANALYSIS_MAX_FRAMES_RANGE,
   SHORT_CLIP_SEC,
@@ -587,16 +588,7 @@ const savedPreviewOverlay = persistRead<Partial<PreviewOverlaySettings> | null>(
 )
 const savedExperimental = persistRead<Record<string, unknown> | null>('settings', EXPERIMENTAL_STORAGE_KEY, null)
 
-/** 只认布尔值：手改坏的、老版本留下的别的类型一律当没拨过（走默认） */
-if (savedExperimental && typeof savedExperimental === 'object' && 'blockLive' in savedExperimental) {
-  if (!('aiLive' in savedExperimental)) savedExperimental.aiLive = savedExperimental.blockLive
-  delete savedExperimental.blockLive
-}
-const initialExperimental: ExperimentalOverrides = Object.fromEntries(
-  Object.entries(savedExperimental && typeof savedExperimental === 'object' ? savedExperimental : {}).filter(
-    ([, value]) => typeof value === 'boolean'
-  )
-) as ExperimentalOverrides
+const initialExperimental: ExperimentalOverrides = readExperimentalFlags(savedExperimental)
 
 /** 存档里的帧率可能是老版本或手改坏的，非法值直接退回 30。 */
 function safeFps(value: unknown): number {
@@ -739,7 +731,7 @@ export const useSettings = create<SettingsState>((rawSet, get) => {
     persistWrite('settings', MODEL_PREFS_STORAGE_KEY, JSON.stringify(get().modelPrefs))
   }
   const persistExperimental = (): void => {
-    persistWrite('settings', EXPERIMENTAL_STORAGE_KEY, JSON.stringify(get().experimental))
+    persistWrite('settings', EXPERIMENTAL_STORAGE_KEY, JSON.stringify({ ...get().experimental, manualUploadVersion: 1 }))
   }
   // AI 剪辑设置直接决定粗剪/生成行为，启动时把实际生效的值记一条，
   // 免得排查「为什么气口没剪掉」时还要猜用户设了多少

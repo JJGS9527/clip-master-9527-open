@@ -11,7 +11,7 @@ export type MediaMode=keyof typeof MEDIA_MODES
 export type E19Visual = {
   periods?:number[];stagger?:number;caseTheme?:'folder'|'vinyl';unknownIndex?:number
   object?:{x?:number;y?:number;size?:number;angle?:number;reach?:number;alpha?:number;edgeY?:number;warmth?:number;projection?:'cup'|'alpha'|'none'}
-  film?:number;take?:string;line?:string;names?:string[];keep?:number[];externalCast?:boolean
+  film?:number;take?:string;line?:string;names?:string[];keep?:number[];keepKeys?:number[][];keepFeather?:number;externalCast?:boolean
   mode:MediaMode; inputs?:string[]; count?:number; x?:number; y?:number; scale?:number; tempo?:number
   balance?:string;mount?:'album'|'street';revision?:number;layout?:string;side?:string;fit?:string;inset?:boolean;illustration?:string
   link?:boolean;prior?:number;elapsed?:number;action?:string;focus?:string;imageOnly?:boolean

@@ -402,7 +402,8 @@ add({
   id: 'pk-guide-scroll-mouse',
   name: '向下滚动',
   box: [140, 200],
-  at: [0.5, 0.86],
+  // 原来默认在 0.86：横屏里下面的「SCROLL」整个掉到画面外
+  at: [0.5, 0.72],
   kw: '向下滚动 滚动 鼠标 下滑 scroll 继续看 往下翻 浏览',
   note: '线框鼠标里的滚轮小点一下下往下滑落并淡出，鼠标下方两个 V 箭头交替闪烁，小字「SCROLL」',
   params: [pText('text', '文字', 'SCROLL'), pColor('accent', '滚轮色', CYAN)],
@@ -572,15 +573,15 @@ add({
     const col = s.col('accent', YEL)
     const ph = s.still ? 0.5 : (t * 1.6) % 1
     const dx = Math.sin(ph * TAU) * 8
-    tag(s, s.str('text', '看右边'), -60, 0, col, 15)
-    finger(s, 46 + dx, 0, 1.3, PI / 2)
+    tag(s, s.str('text', '看右边'), -74, 0, col, 15, 70)
+    finger(s, 64 + dx, 0, 1.2, PI / 2)
     const a = s.still ? 1 : c01(Math.sin(ph * TAU))
     for (let i = -1; i <= 1; i += 1) {
       c.save()
       c.globalAlpha *= a
       c.beginPath()
-      c.moveTo(62 + dx, i * 12)
-      c.lineTo(78 + dx + 6 * a, i * 18)
+      c.moveTo(80 + dx, i * 12)
+      c.lineTo(94 + dx + 6 * a, i * 18)
       stroke(c, col, 4)
       c.restore()
     }
@@ -830,6 +831,8 @@ add({
     const P = 1.4
     const cl = s.still ? 0.1 : t < 0.7 ? -1 : ((t - 0.7) % P)
     const down = cl >= 0 && cl < 0.12
+    // 整体放大一圈：原来在画面里只有一个小角标大
+    c.scale(1.3, 1.3)
     if (cl >= 0) {
       const ru = c01(cl / 0.6)
       if (ru < 1) {
@@ -1104,11 +1107,11 @@ add({
     const col = s.col('accent', YEL)
     for (let i = 0; i < 2; i += 1) {
       c.beginPath()
-      c.moveTo(-104, -8 + i * 16)
-      c.lineTo(-88, -8 + i * 16)
+      c.moveTo(-116, -8 + i * 16)
+      c.lineTo(-102, -8 + i * 16)
       stroke(c, WHITE, 3.5)
     }
-    finger(s, -32, 0, 1.2, PI / 2)
+    finger(s, -24, 0, 1.15, PI / 2)
     const str = s.str('text', '重点在右边')
     const w = Math.min(140, K.measure(s, str, 17, F.hei, 900) + 26)
     const p = (): void => rrc(c, 0 + w / 2, 0, w, 40, 10)

@@ -119,6 +119,7 @@ const specTag = withSound(
     note: '整片版式底板「工业说明书」信息区里的关键词，像说明书上的部件标签：上面一个橙色方块写等宽编号「05.1」，下面一行粗斜体关键词（**词** 用信号色），再下面一行等宽说明。入场是机械的两段式：方块先横移到位，关键词再从方块下面竖着推出来，最后一道黑线从左画到右',
     params: [
       P.text('index', '编号（方块里的等宽字）', '05.1'),
+      P.text('indexSeries', '自动编号分组（同组按时间连续编号，留空手填）', ''),
       P.text('text', '关键词（**词** = 信号色）', '**本地**部署'),
       P.text('spec', '下面一行说明（等宽，空 = 不显示）', 'LOCAL · 国内直连'),
       P.color('boxColor', '编号方块颜色', '#FF5A1F'),
@@ -313,10 +314,13 @@ const pointBox = withSound(
       }
       c.restore()
       // 框体：往下展开
-      const lines = linesOf(m.s('lines'), 3)
+      const lines = linesOf(m.s('lines'), 3).filter(s=>s.trim())
+      if(!lines.length)return
       const lh = px0 * 1.75
       const bodyH = Math.min(b.h - barH, Math.max(1, lines.length) * lh + px0 * 1.1)
-      const kBody = m.k(0.18 * sc, 0.22 * sc, E.out3)
+      const times = timesOf(m.s('times'))
+      const openAt = times.length && Number.isFinite(times[0]) ? Math.max(0,times[0]-.035*sc) : .18*sc
+      const kBody = m.k(openAt, 0.22 * sc, E.out3)
       if (kBody <= 0) return
       const by = b.y + barH
       c.fillStyle = m.col('boxFill', '#DDE3F7')
@@ -328,13 +332,12 @@ const pointBox = withSound(
         c.strokeRect(b.x, b.y, b.w, barH + bodyH * kBody)
       }
       // 正文：逐行打出，荧光笔跟着刷
-      const times = timesOf(m.s('times'))
       const gap = m.n('lineSec', 0.5)
       const ink = m.col('ink', '#14171F')
       const marker = m.col('marker', '#FFE14D')
       const padX = px0 * 0.7
       lines.forEach((ln, i) => {
-        const t0 = times.length ? (times[i] ?? Infinity) : 0.4 * sc + gap * i
+        const t0 = times.length ? (times[i] ?? Infinity) : .215 * sc + gap * i
         const k = E.out3(clamp((m.t - t0) / 0.3))
         if (k <= 0) return
         const fit = richRuns(c, ln, px0, b.w - padX * 2, (p) => ff(c, p, 700, 'sans'))

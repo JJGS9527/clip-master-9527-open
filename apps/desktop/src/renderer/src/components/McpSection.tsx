@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useExperimental } from '../lib/experimental'
 import {
   MCP_LONG_CALL_DEFAULT_SEC,
   MCP_LONG_CALL_MAX_SEC,
@@ -128,10 +129,11 @@ export function McpSection() {
     setNote((await copyText(text)) ? `已复制${what}` : `复制失败，请手动选中复制`)
   }
 
+  const accountDesk = useExperimental('accountDesk')
   const toolCount = useMemo(() => {
-    const count = (mode: McpToolMode): number => buildMcpToolList(mode).length
+    const count = (mode: McpToolMode): number => buildMcpToolList(mode, accountDesk).length
     return { core: count('core'), all: count('all') }
-  }, [])
+  }, [accountDesk])
 
   if (!status) {
     return (

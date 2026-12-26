@@ -352,7 +352,7 @@ add({
   params: [pText('text', '文字', 'OOTD'), pColor('accent', '下划线', '#FF8BD0')],
   draw: (s) => {
     const col = s.col('accent', '#FF8BD0')
-    const w = neon(s, s.str('text', 'OOTD'), 0, 0, 70, col, -10, inn(s, 0.7))
+    const w = neon(s, s.str('text', 'OOTD'), -4, 0, 64, col, -10, inn(s, 0.7))
     swoosh(s, -w / 2, 44, w / 2, 26, col, inn(s, 0.4, 0.7), 6)
     lineHeart(s, w / 2 + 16, -24, 14, WHITE, ease.back(inn(s, 0.3, 1)))
     for (let i = 0; i < 3; i += 1) if (inn(s, 0.2, 0.9 + i * 0.15) > 0) K.twinkle(s, [-w / 2 - 10, 20, w / 2 + 30][i], [-44, -54, 30][i], 7 - i, WHITE, 1.2, i * 0.3)
@@ -474,9 +474,9 @@ add({
     c.rect(-150, -34, 300 * k, 68)
     fill(c, '#0B0B0D')
     c.restore()
-    neon(s, s.str('text', 'Good Music'), 14, -2, 40, col, -4, inn(s, 0.6, 0.35))
+    neon(s, s.str('text', 'Good Music'), 20, -2, 36, col, -4, inn(s, 0.6, 0.35))
     const bounce = s.still ? 0 : Math.abs(Math.sin(s.t * 4)) * 6
-    ico(s, 'music', -118, -bounce, 13, WHITE, 2.6)
+    ico(s, 'music', -128, -bounce, 12, WHITE, 2.6)
   }
 })
 
@@ -604,7 +604,9 @@ add({
   id: 'pk-split-tiktok-side',
   name: 'TikTok 侧栏（头像/点赞/评论/分享）',
   box: [90, 330],
-  at: [0.9, 0.62],
+  // 原来 1.2 倍放在 0.62：横屏里分享数字整个掉到画面外
+  scale: 0.85,
+  at: [0.9, 0.55],
   kw: 'tiktok 抖音 侧栏 点赞 评论 分享 头像 关注 ui',
   note: '头像带红色加号，下面红心周期性被点亮放大并飘出小心，评论分享图标和数字依次弹出',
   params: [pText('n1', '点赞', '124.6K'), pText('n2', '评论', '2,341'), pText('n3', '分享', '6,078'), pColor('accent', '主色', '#FE2C55')],
@@ -694,13 +696,15 @@ add({
     ico(s, 'music', -96, 0, 9, WHITE, 2.2)
     c.save()
     c.beginPath()
-    c.rect(-80, -20, 240, 40)
+    c.rect(-70, -20, 236, 40)
     c.clip()
     const str = s.str('text', 'Original Sound - vlog_daily')
     c.font = K.font(18, F.en, 700)
     const w = c.measureText(str).width + 50
     const off = s.still ? 0 : (s.t * 40) % w
-    for (let k = 0; k < 3; k += 1) text(s, str, -80 - off + k * w, 1, { size: 18, font: F.en, weight: 700, fill: WHITE, align: 'left', sh: ['rgba(0,0,0,0.5)', 3] })
+    // 跑马灯两头淡入淡出，滚出去的半个字不会硬贴着音符图标
+    const fade = K.lg(c, -70, 0, 166, 0, [0, 'rgba(255,255,255,0)'], [0.12, WHITE], [0.9, WHITE], [1, 'rgba(255,255,255,0)'])
+    for (let k = 0; k < 3; k += 1) text(s, str, -70 - off + k * w, 1, { size: 18, font: F.en, weight: 700, fill: fade, align: 'left' })
     c.restore()
   }
 })

@@ -1,0 +1,208 @@
+{
+  "director": {
+    "seconds": 4.3,
+    "maxHost": 2,
+    "portraitY": 0.68,
+    "templates": [],
+    "catalog": [],
+    "analysis": {
+      "instruction": "你是知识教程的编导。只分析当前字幕，前后句仅帮助理解代词。headline 抄写本句中最有信息的连续短语，中文二至七字或英文一至三个词，保留原语言、否定和原数字。不选助词、单独代词和口头禅。detail 从本句抄另一处可直接阅读的短语，找不到写空字符串。kind 根据话语目的选，opinion 是发表观点，show 是具体演示，compare 对比，step 顺序或操作，quote 是说出来的问话或指令，story 讲经历，number 说明数据，section 仅限明确宣布下一章，close 仅用于收尾。object 抄出主要可画的有形物件，只填实体名词；抽象词、软件功能、品牌、视频、未知代词、人名均留空。action 描述这句话看得见的动作。beat 抄出需要和画面同时出现的动作原词或重音，最多四个汉字或两个英文词。拒绝凭空编造文案、图标、价格与数字。不要输出链接、代码或解释。",
+      "fields": [
+        {
+          "name": "headline"
+        },
+        {
+          "name": "detail"
+        },
+        {
+          "name": "kind",
+          "values": [
+            "opinion",
+            "show",
+            "compare",
+            "step",
+            "quote",
+            "story",
+            "number",
+            "section",
+            "close"
+          ]
+        },
+        {
+          "name": "object"
+        },
+        {
+          "name": "action",
+          "values": [
+            "point",
+            "place",
+            "compare",
+            "slide",
+            "lift",
+            "drop",
+            "open",
+            "close",
+            "select",
+            "write",
+            "advance",
+            "assemble",
+            "reveal",
+            "hold"
+          ]
+        },
+        {
+          "name": "beat"
+        }
+      ]
+    },
+    "atelier": {
+      "style": "vintage gouache paper cut illustration, cobalt blue and warm ivory, one coral detail, clean silhouette, single centered subject",
+      "prompt": "One recognizable object isolated on plain white. Layered cobalt ink, warm cream and coral gouache. Complete side view. A few broad shapes and simple visible features. No scenery, text, labels, signatures or border.",
+      "cool": "#4B8AD4",
+      "shade": "#132951",
+      "edge": "#102448",
+      "outline": 0.75,
+      "offset": 0,
+      "travel": 0.88,
+      "maxNew": 6
+    }
+  },
+  "interval": 0,
+  "maxShots": 256,
+  "minDuration": 0.2,
+  "rules": [
+    {
+      "id": "voice",
+      "scene": "voice",
+      "label": "面对镜头",
+      "duration": 4.3,
+      "when": "always"
+    },
+    {
+      "id": "cover",
+      "scene": "cover",
+      "label": "观点大字",
+      "duration": 4.3,
+      "when": "always"
+    },
+    {
+      "id": "act",
+      "scene": "act",
+      "label": "章节停顿",
+      "duration": 4.3,
+      "when": "always"
+    },
+    {
+      "id": "steps",
+      "scene": "steps",
+      "label": "目录逐项",
+      "duration": 4.3,
+      "when": "always"
+    },
+    {
+      "id": "inspect",
+      "scene": "inspect",
+      "label": "对象特写",
+      "duration": 4.3,
+      "when": "always"
+    },
+    {
+      "id": "desk",
+      "scene": "desk",
+      "label": "案头讲解",
+      "duration": 4.3,
+      "when": "always"
+    },
+    {
+      "id": "folder",
+      "scene": "folder",
+      "label": "素材归档",
+      "duration": 4.3,
+      "when": "always"
+    },
+    {
+      "id": "edit",
+      "scene": "edit",
+      "label": "剪辑操作",
+      "duration": 4.3,
+      "when": "always"
+    },
+    {
+      "id": "mix",
+      "scene": "mix",
+      "label": "原声编排",
+      "duration": 4.3,
+      "when": "always"
+    },
+    {
+      "id": "mark",
+      "scene": "mark",
+      "label": "框选审片",
+      "duration": 4.3,
+      "when": "always"
+    },
+    {
+      "id": "prompt",
+      "scene": "prompt",
+      "label": "文稿示范",
+      "duration": 4.3,
+      "when": "always"
+    },
+    {
+      "id": "compare",
+      "scene": "compare",
+      "label": "同屏对照",
+      "duration": 4.3,
+      "when": "always"
+    },
+    {
+      "id": "land",
+      "scene": "land",
+      "label": "远近景别",
+      "duration": 4.3,
+      "when": "always"
+    },
+    {
+      "id": "travel",
+      "scene": "travel",
+      "label": "旅途视差",
+      "duration": 4.3,
+      "when": "always"
+    },
+    {
+      "id": "drink",
+      "scene": "drink",
+      "label": "接触与水花",
+      "duration": 4.3,
+      "when": "always"
+    },
+    {
+      "id": "collection",
+      "scene": "collection",
+      "label": "样本陈列",
+      "duration": 4.3,
+      "when": "always"
+    },
+    {
+      "id": "chat",
+      "scene": "chat",
+      "label": "对话和反馈",
+      "duration": 4.3,
+      "when": "always"
+    },
+    {
+      "id": "data",
+      "scene": "data",
+      "label": "数字拆解",
+      "duration": 4.3,
+      "when": "always"
+    },
+    {
+      "id": "outro",
+      "scene": "outro",
+      "label": "谢幕相纸",
+      "duration": 4.3,
+      "when": "always"
+    }
+  ]
+}

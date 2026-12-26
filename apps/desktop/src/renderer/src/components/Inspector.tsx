@@ -2122,6 +2122,16 @@ export function Inspector() {
             onChange={(y) => setSubtitleParam(clip.id, 'y', y)}
           />
           <ClipSlider
+            label="入场最低不透明度"
+            value={Number(subtitleParams.subStartOpacity ?? 0)}
+            min={0}
+            max={1}
+            step={0.01}
+            fallback={0}
+            display={Math.round(Number(subtitleParams.subStartOpacity ?? 0) * 100) + '%'}
+            onChange={(subStartOpacity) => setSubtitleParam(clip.id, 'subStartOpacity', subStartOpacity)}
+          />
+          <ClipSlider
             label="进场时长"
             value={Number(subtitleParams.animSec ?? SUBTITLE_DEFAULTS.animSec)}
             min={0}

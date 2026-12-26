@@ -148,34 +148,61 @@ function diamond(s: S, x: number, y: number, r: number): void {
   stroke(c, 'rgba(255,255,255,0.65)', 1)
 }
 
+/** 白鸽（朝右飞），wing -1..1 = 翅膀位置 */
 function dove(c: C, x: number, y: number, sc: number, wing: number): void {
   c.save()
   c.translate(x, y)
   c.scale(sc, sc)
+  const edge = 'rgba(96,112,150,0.6)'
+  // 翅膀：前缘一道弧到翅尖，后缘几瓣羽毛收回肩膀
+  const feathers = (front: boolean): void => {
+    c.save()
+    c.translate(front ? 2 : 6, front ? -5 : -8)
+    c.rotate(front ? 0.05 - wing * 0.55 : 0.4 - wing * 0.45)
+    c.beginPath()
+    c.moveTo(7, 0)
+    c.bezierCurveTo(6, -20, -6, -40, -28, -48)
+    c.quadraticCurveTo(-30, -36, -19, -35)
+    c.quadraticCurveTo(-27, -25, -15, -24)
+    c.quadraticCurveTo(-21, -13, -10, -13)
+    c.quadraticCurveTo(-12, -3, -8, 2)
+    c.closePath()
+    fill(c, front ? lg(c, -28, -48, 6, 0, '#E6EEF8', '#FFFFFF') : '#CBD6E6')
+    stroke(c, edge, 1.3)
+    c.restore()
+  }
+  feathers(false)
+  // 扇形尾羽
+  for (const [a, col] of [[-0.34, '#DCE4F0'], [0.02, '#EFF3FA'], [0.36, '#FFFFFF']] as Array<[number, string]>) {
+    c.save()
+    c.translate(-12, 4)
+    c.rotate(a)
+    c.beginPath()
+    c.moveTo(0, -5)
+    c.quadraticCurveTo(-18, -7, -28, -4)
+    c.quadraticCurveTo(-32, 0, -28, 4)
+    c.quadraticCurveTo(-18, 5, 0, 5)
+    c.closePath()
+    fill(c, col)
+    stroke(c, edge, 1.1)
+    c.restore()
+  }
+  // 身子和头
   c.beginPath()
-  c.moveTo(-36, 4)
-  c.bezierCurveTo(-18, -14, 14, -14, 34, 2)
-  c.bezierCurveTo(16, 14, -14, 18, -36, 4)
+  c.moveTo(20, -18)
+  c.bezierCurveTo(30, -18, 33, -8, 29, -3)
+  c.bezierCurveTo(27, 8, 16, 15, 2, 14)
+  c.bezierCurveTo(-8, 13, -16, 9, -17, 4)
+  c.bezierCurveTo(-12, -4, 0, -5, 9, -8)
+  c.bezierCurveTo(10, -14, 14, -18, 20, -18)
   c.closePath()
-  fill(c, lg(c, 0, -16, 0, 18, '#FFFFFF', '#DDEEFF'))
-  c.beginPath()
-  c.moveTo(-6, 0)
-  c.quadraticCurveTo(-34, -38 - wing * 14, -56, -6 - wing * 10)
-  c.quadraticCurveTo(-28, -10, -6, 0)
-  c.closePath()
-  fill(c, '#FFFFFF')
-  c.beginPath()
-  c.moveTo(4, 1)
-  c.quadraticCurveTo(28, -34 + wing * 12, 56, -8 - wing * 6)
-  c.quadraticCurveTo(26, 4, 4, 1)
-  c.closePath()
-  fill(c, '#F8FBFF')
-  circ(c, 30, -4, 10)
-  fill(c, '#FFFFFF')
-  poly(c, [38, -4, 52, -9, 42, 1])
-  fill(c, '#FFC94A')
-  circ(c, 33, -7, 1.4)
+  fill(c, lg(c, 0, -18, 0, 15, '#FFFFFF', '#E6EDF7'))
+  stroke(c, edge, 1.3)
+  circ(c, 23, -11, 2)
   fill(c, INK)
+  poly(c, [30, -10, 39, -7, 30, -5])
+  fill(c, '#FFB03A')
+  feathers(true)
   c.restore()
 }
 
@@ -521,39 +548,69 @@ add({
   box: [180, 170],
   at: [0.72, 0.34],
   kw: '喜糖 糖盒 礼盒 糖果 中式 喜庆',
-  note: '红色喜糖盒弹出打开，彩色糖果跳出来，盒面金色囍字闪光',
-  params: [pColor('accent', '盒色', RED)],
+  note: '红色喜糖盒弹出，带蝴蝶结的盒盖掀开，里面的彩色糖果蹦出来，盒面金色囍字闪光',
+  params: [pText('text', '盒面字', '囍'), pColor('accent', '盒色', RED), pColor('accent2', '蝴蝶结色', '#FFD36A')],
   draw: (s) => {
     const c = s.c
     const col = s.col('accent', RED)
+    const bowCol = s.col('accent2', '#FFD36A')
     const e = popScale(s.in(0.35), 0.2, 2.1)
     c.save()
     c.scale(e, e)
     const open = s.still ? 1 : ease.out3(seg(s.t, 0.35, 0.75))
-    c.save()
-    c.translate(0, -22)
-    c.rotate(-0.35 * open)
-    rr(c, -50, -16, 100, 22, 5)
-    fill(c, gold(c, -16, 6))
-    c.restore()
+    const candies = ['#FFD23A', '#FF6B8A', '#7FD6FF', '#FFFFFF']
+    /** 两头拧起来的包装糖 */
+    const candy = (x: number, y: number, rot: number, color: string): void => {
+      c.save()
+      c.translate(x, y)
+      c.rotate(rot)
+      for (const d of [-1, 1]) {
+        poly(c, [d * 7, 0, d * 15, -6, d * 15, 6])
+        fill(c, shade(color, -0.12))
+      }
+      rrc(c, 0, 0, 16, 11, 5)
+      fill(c, color)
+      c.beginPath()
+      c.moveTo(-3, -4)
+      c.lineTo(2, 4)
+      stroke(c, 'rgba(255,255,255,0.7)', 2)
+      c.restore()
+    }
+    // 盒口（开盖后看到里面的糖）
+    if (open > 0) {
+      rr(c, -50, -12, 100, 14, 4)
+      fill(c, shade(col, -0.55))
+      for (let i = 0; i < 5; i += 1) candy(-36 + i * 18, -8 - (i % 2) * 4 * open, (rnd(i, 5) - 0.5) * 1.4, candies[i % 4])
+    }
     const box = (): void => rr(c, -54, -6, 108, 72, 12)
     cut(s, box, { w: 4 })
     box()
     fill(c, lg(c, 0, -6, 0, 66, shade(col, 0.18), col, shade(col, -0.3)))
     gloss(s, box, -6, 24, 0.3)
-    text(s, '囍', 0, 30, { size: 36, font: F.song, weight: 900, fill: gold(c, 6, 50), st: [[shade(col, -0.35), 3]] })
-    bow(c, 0, -12, 0.6, '#FFD36A')
+    rr(c, -54, 44, 108, 7, 0)
+    fill(c, gold(c, 44, 51))
+    text(s, s.str('text', '囍'), 0, 24, { size: 32, font: F.song, weight: 900, fill: gold(c, 6, 42), st: [[shade(col, -0.35), 3]], maxW: 92 })
+    // 盒盖：绕左上角掀开
+    c.save()
+    c.translate(-57, -6)
+    c.rotate(-0.44 * open)
+    const lid = (): void => rr(c, 0, -22, 114, 24, 7)
+    cut(s, lid, { w: 3.5, blur: 6, oy: 2 })
+    lid()
+    fill(c, lg(c, 0, -22, 0, 2, shade(col, 0.28), col, shade(col, -0.18)))
+    rr(c, 0, -5, 114, 6, 0)
+    fill(c, gold(c, -5, 1))
+    bow(c, 57, -25, 0.55, bowCol)
+    c.restore()
     c.restore()
     for (let i = 0; i < 7; i += 1) {
       const u = s.still ? 0.7 : seg(s.t, 0.55 + i * 0.04, 1.1 + i * 0.04)
       if (u <= 0) continue
-      const x = (rnd(i, 2) - 0.5) * 90
-      const y = -16 - Math.sin(u * PI) * (30 + rnd(i, 3) * 22) + u * 30
+      const x = 14 + (rnd(i, 2) - 0.35) * 96
+      const y = -18 - Math.sin(u * PI) * (38 + rnd(i, 3) * 24) + u * 30
       c.save()
       c.globalAlpha *= 1 - seg(u, 0.82, 1)
-      c.rotate(rnd(i, 4) * PI)
-      rrc(c, x, y, 18, 10, 5)
-      fill(c, ['#FFD23A', '#FF6B8A', '#7FD6FF', '#FFFFFF'][i % 4])
+      candy(x, y, rnd(i, 4) * PI + u * 3, candies[i % 4])
       c.restore()
     }
   }
@@ -823,57 +880,158 @@ add({
   box: [210, 220],
   at: [0.24, 0.35],
   kw: '旋转木马 梦幻 游乐园 浪漫 婚礼',
-  note: '迷你旋转木马转动，马匹上下起伏，顶棚彩旗闪闪',
-  params: [pColor('accent', '顶棚色', '#FF6B8A')],
+  note: '迷你旋转木马转起来，扬蹄的小马绕着中柱一圈圈转、上下起伏，顶棚彩灯一闪一闪',
+  params: [pColor('accent', '顶棚色', '#FF6B8A'), pColor('horse', '马身色', '#FFFFFF'), pColor('accent2', '鬃毛和马鞍色', '#FF8FB1')],
   draw: (s) => {
     const c = s.c
     const col = s.col('accent', '#FF6B8A')
+    const coat = s.col('horse', '#FFFFFF')
+    const mane = s.col('accent2', '#FF8FB1')
     const e = ease.back(s.in(0.45), 1.7)
     const rot = s.still ? 0.2 : s.t * 1.2
+    /** 扬蹄小马（朝右），原点在马身中心 */
+    const horse = (k: number): void => {
+      const edge = 'rgba(112,64,104,0.75)'
+      const shape = (path: () => void, paint: string | CanvasGradient): void => {
+        c.beginPath()
+        path()
+        fill(c, paint)
+        stroke(c, edge, 1.2 / k)
+      }
+      const leg = (pts: number[]): void => {
+        c.beginPath()
+        c.moveTo(pts[0], pts[1])
+        c.lineTo(pts[2], pts[3])
+        c.lineTo(pts[4], pts[5])
+        stroke(c, edge, 6)
+        stroke(c, coat, 4)
+        circ(c, pts[4], pts[5], 2.6)
+        fill(c, '#C9962F')
+      }
+      // 远侧两条腿
+      leg([9, 7, 20, 10, 18, 19])
+      leg([-8, 8, -12, 19, -20, 21])
+      // 尾巴
+      shape(() => {
+        c.moveTo(-14, -3)
+        c.bezierCurveTo(-30, -12, -34, 4, -30, 17)
+        c.bezierCurveTo(-27, 9, -22, 6, -14, 5)
+        c.closePath()
+      }, mane)
+      // 脖子和头
+      shape(() => {
+        c.moveTo(4, -3)
+        c.bezierCurveTo(9, -10, 10, -18, 17, -23)
+        c.bezierCurveTo(24, -27, 30, -21, 33, -14)
+        c.bezierCurveTo(34, -10, 30, -7, 27, -10)
+        c.lineTo(21, -13)
+        c.bezierCurveTo(19, -7, 19, -1, 15, 5)
+        c.closePath()
+      }, coat)
+      shape(() => {
+        c.moveTo(17, -22)
+        c.lineTo(18, -31)
+        c.lineTo(23, -24)
+        c.closePath()
+      }, coat)
+      // 身子
+      shape(() => c.ellipse(0, 2, 18, 10, -0.08, 0, TAU), lg(c, 0, -9, 0, 12, coat, shade(coat, -0.14)))
+      // 鬃毛
+      shape(() => {
+        c.moveTo(18, -24)
+        c.bezierCurveTo(10, -24, 9, -17, 11, -15)
+        c.bezierCurveTo(5, -15, 5, -9, 8, -7)
+        c.bezierCurveTo(3, -6, 3, -1, 5, 1)
+        c.bezierCurveTo(10, -8, 12, -17, 18, -20)
+        c.closePath()
+      }, mane)
+      circ(c, 25, -18, 1.7)
+      fill(c, '#4A2A48')
+      // 马鞍
+      shape(() => {
+        c.moveTo(-8, -7)
+        c.quadraticCurveTo(0, -5, 8, -8)
+        c.lineTo(6, 5)
+        c.quadraticCurveTo(0, 8, -6, 5)
+        c.closePath()
+      }, mane)
+      rr(c, -6, 2, 12, 2.4, 1)
+      fill(c, '#FFD36A')
+      // 近侧两条腿
+      leg([11, 9, 17, 17, 11, 23])
+      leg([-11, 8, -19, 14, -20, 23])
+    }
     c.save()
     c.scale(Math.max(0.001, e), Math.max(0.001, e))
-    stroke(c, gold(c, -80, 80), 4)
-    c.beginPath()
-    c.moveTo(0, -78)
-    c.lineTo(0, 70)
-    c.stroke()
-    const roof = (): void => poly(c, [-76, -48, 0, -92, 76, -48])
-    cut(s, roof, { w: 4 })
-    roof()
-    fill(c, lg(c, 0, -92, 0, -48, shade(col, 0.3), col, shade(col, -0.25)))
-    for (let i = 0; i < 5; i += 1) {
-      const x = -60 + i * 30
-      poly(c, [x, -48, x + 15, -36, x + 30, -48])
-      fill(c, i % 2 ? IVORY : '#FFD36A')
-    }
-    for (let i = 0; i < 3; i += 1) {
-      const a = rot + i * TAU / 3
-      const x = Math.cos(a) * 48
-      const z = 0.72 + Math.sin(a) * 0.18
-      const y = 18 + Math.sin(s.t * TAU * 1.5 + i) * 8
+    // 中柱
+    rr(c, -5, -52, 10, 122, 4)
+    fill(c, lg(c, -5, 0, 5, 0, '#B07A1E', '#FFE9A8', '#B07A1E'))
+    // 马按前后排序画：后排先画
+    const riders = [0, 1, 2]
+      .map((i) => ({ i, a: rot + (i * TAU) / 3 }))
+      .sort((p, q) => Math.sin(p.a) - Math.sin(q.a))
+    for (const { i, a } of riders) {
+      const x = Math.cos(a) * 56
+      const depth = Math.sin(a)
+      const k = 1.08 + depth * 0.2
+      const y = 20 + depth * 5 + Math.sin(s.t * TAU * 0.9 + i * 2.1) * 7
+      // 前排往左跑、后排往右跑；转到两侧时看起来变窄
+      const turn = (depth > 0 ? -1 : 1) * (0.45 + 0.55 * Math.abs(depth))
       c.save()
-      c.globalAlpha *= 0.75 + z * 0.25
-      stroke(c, gold(c, -42, 50), 2)
+      c.globalAlpha *= 0.8 + depth * 0.2
       c.beginPath()
-      c.moveTo(x, -48)
-      c.lineTo(x, 56)
-      c.stroke()
+      c.moveTo(x, -46)
+      c.lineTo(x, 66)
+      stroke(c, gold(c, -46, 66), 2.6)
       c.translate(x, y)
-      c.scale(z, z)
-      c.beginPath()
-      c.moveTo(-22, 0)
-      c.quadraticCurveTo(-8, -18, 10, -8)
-      c.lineTo(22, -4)
-      c.lineTo(14, 10)
-      c.lineTo(-14, 10)
-      c.closePath()
-      fill(c, i % 2 ? '#FFFFFF' : '#FFE3EC')
-      circ(c, 16, -9, 5)
-      fill(c, '#FFFFFF')
+      c.scale(turn * k, k)
+      horse(k)
       c.restore()
     }
-    rrc(c, 0, 72, 150, 20, 10)
-    fill(c, gold(c, 62, 82))
+    // 底座
+    rrc(c, 0, 66, 156, 12, 6)
+    fill(c, lg(c, 0, 60, 0, 72, shade(col, 0.3), col))
+    rrc(c, 0, 77, 172, 14, 7)
+    fill(c, gold(c, 70, 84))
+    // 顶棚
+    const roof = (): void => {
+      c.beginPath()
+      c.moveTo(-84, -46)
+      c.quadraticCurveTo(-30, -62, 0, -94)
+      c.quadraticCurveTo(30, -62, 84, -46)
+      c.closePath()
+    }
+    cut(s, roof, { w: 4 })
+    roof()
+    fill(c, lg(c, 0, -94, 0, -46, shade(col, 0.3), col, shade(col, -0.25)))
+    c.save()
+    roof()
+    c.clip()
+    for (let i = -3; i <= 3; i += 2) {
+      poly(c, [0, -96, i * 21 - 9, -44, i * 21 + 9, -44])
+      fill(c, rgba(IVORY, 0.85))
+    }
+    c.restore()
+    for (let i = 0; i < 6; i += 1) {
+      const x = -84 + i * 28
+      c.beginPath()
+      c.moveTo(x, -46)
+      c.quadraticCurveTo(x + 14, -30, x + 28, -46)
+      c.closePath()
+      fill(c, i % 2 ? IVORY : '#FFD36A')
+    }
+    for (let i = 0; i < 7; i += 1) {
+      const on = s.still ? i % 2 === 0 : Math.floor(s.t * 4 + i) % 2 === 0
+      circ(c, -81 + i * 27, -46, 3.6)
+      fill(c, on ? '#FFF6B0' : '#C9962F')
+    }
+    // 顶上的小旗
+    c.beginPath()
+    c.moveTo(0, -92)
+    c.lineTo(0, -110)
+    stroke(c, '#FFD36A', 2.4)
+    poly(c, [0, -110, 18, -105, 0, -99])
+    fill(c, mane)
     c.restore()
   }
 })
@@ -939,10 +1097,13 @@ add({
       K.scaleAt(c, 0, 40, Math.max(0.001, be), 1)
       satinBanner(s, s.str('text', '永结同心'), 40, 132, col, 19, '#FFE7A0')
       c.restore()
+      // 缎带两头衔在鸽嘴里
       for (const d of [-1, 1]) {
+        const bx = d * (lerp(170, 64, e) - 34)
+        const by = lerp(60, -22, e) + (d > 0 ? bob : -bob) - 6
         c.beginPath()
-        c.moveTo(d * 46, -6)
-        c.quadraticCurveTo(d * 58, 18, d * 66, 32)
+        c.moveTo(bx, by)
+        c.quadraticCurveTo(bx + d * 4, by + 34, d * 54 * be, 26)
         stroke(c, shade(col, -0.2), 3)
       }
     }
@@ -958,10 +1119,6 @@ add({
       dove(c, 0, 0, 0.9, wing)
       c.restore()
       dove(c, 0, 0, 0.9, wing)
-      c.beginPath()
-      c.moveTo(-30, 6)
-      c.bezierCurveTo(-10, 14, 14, 12, 30, 4)
-      stroke(c, 'rgba(150,175,205,0.6)', 1.6)
       c.restore()
     }
     c.restore()

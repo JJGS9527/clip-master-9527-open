@@ -179,7 +179,7 @@ function lastStep(jobId: string): string {
 }
 
 async function tick(): Promise<void> {
-  if (busy) return
+  if (!timer || busy) return
   busy = true
   try {
     const now = Date.now()
@@ -187,7 +187,7 @@ async function tick(): Promise<void> {
       firstTick = false
       markMissed(now)
     }
-    for (; ;) {
+    while (timer && !current?.signal.aborted) {
       const next = nextTarget(Date.now())
       if (!next) break
       await runTarget(next.job, next.target)
@@ -201,6 +201,7 @@ async function tick(): Promise<void> {
 
 export function startPublishScheduler(): void {
   if (timer) return
+  firstTick = true
   timer = setInterval(() => void tick(), TICK_MS)
   // 启动后稍等一会儿再看第一次（别和主窗口抢启动）
   setTimeout(() => void tick(), 8000)
@@ -208,7 +209,7 @@ export function startPublishScheduler(): void {
 
 /** 有新任务 / 立即发布：马上看一次 */
 export function kickScheduler(): void {
-  setTimeout(() => void tick(), 300)
+  if (timer) setTimeout(() => void tick(), 300)
 }
 
 export function cancelCurrentPublish(): boolean {

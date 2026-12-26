@@ -137,7 +137,9 @@ add({
       title(s, str, 0, -6, sz, WHITE, 250)
       c.restore()
     }
-    rr(c, -120 * lu, -2, 240 * lu, 4, 2)
+    // 字合拢后横线落到标题下面当下划线，不横穿字面
+    const drop1 = s.still ? 1 : ease.io3(seg(t, 0.72, 1.05))
+    rr(c, -120 * lu, K.lerp(-2, 29, drop1), 240 * lu, 4, 2)
     fill(c, col)
     const eu = s.still ? 1 : seg(t, 0.7, 1.2)
     const en = s.str('text2', 'MAIN TITLE')
@@ -183,7 +185,8 @@ add({
     const su = s.still ? 1 : ease.out3(seg(t, 0.9, 1.3))
     c.save()
     c.globalAlpha *= su
-    text(s, s.str('text2', '—— 某位前辈'), 40 - (1 - su) * 20, 46, { size: 14, font: F.song, weight: 700, fill: rgba(WHITE, 0.85), st: [[INK, 3]], maxW: 160 })
+    // 出处放在右引号左边，不被它压住
+    text(s, s.str('text2', '—— 某位前辈'), 68 - (1 - su) * 20, 46, { size: 14, font: F.song, weight: 700, align: 'right', fill: rgba(WHITE, 0.85), st: [[INK, 3]], maxW: 150 })
     c.restore()
   }
 })
@@ -478,10 +481,12 @@ add({
     c.save()
     c.globalAlpha *= e
     c.translate(0, (1 - e) * 12)
+    // 光晕只在最底层打一次；立体字每层都带光晕会糊成一团
     c.save()
-    K.glow(s, rgba(col, 0.6), 20)
-    K.block(s, str, 0, 0, { size: 56, font: F.song, weight: 900, fill: K.gold(c, -28, 28), st: [['#3A2408', 6]], maxW: 240, sp: 4 }, 4, '#4A2E08', 0.6, 1)
+    K.glow(s, rgba(col, 0.55), 12)
+    text(s, str, 1.5, 3, { size: 56, font: F.song, weight: 900, fill: '#3A2408', st: [['#3A2408', 6]], maxW: 240, sp: 4 })
     c.restore()
+    K.block(s, str, 0, 0, { size: 56, font: F.song, weight: 900, fill: K.gold(c, -28, 28), st: [['#3A2408', 5]], maxW: 240, sp: 4 }, 4, '#4A2E08', 0.6, 1)
     const u = s.still ? -1 : seg(s.ph(2.4, 0.4), 0, 0.45)
     if (u > 0 && u < 1) {
       const x = K.lerp(-150, 150, u)

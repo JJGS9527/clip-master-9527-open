@@ -1,12 +1,14 @@
 /** 构图单位为当前成片像素。画面和时间计算均无随机状态，倒放或定位到任意一帧可复现。 */
 import type { Ctx, Pict } from '../pushKit'
 import type { Cast19 } from '../editor19Stage'
+import { trackedContour19, cleanContour19 } from './edge'
 import { bounds, place, type E19Visual } from '../editor19Media'
 export { bounds as box, place }
 export type { Ctx, Pict }
 export type Rect=ReturnType<typeof bounds>
 export type Frame={paper?:boolean;subX?:number;subY?:number}
 export type Tuning={
+  presenter?:import('./presenter').PresenterLook
   typeface?:string;typeScale?:number;ink?:string;shade?:string;angle?:number;strength?:number
   density?:number;offset?:number;travel?:number;stroke?:number;reveal?:number;back?:string
   glyph?:string;propX?:number;propY?:number;arcA?:number;arcB?:number
@@ -96,8 +98,12 @@ export function host(f:Film,x:number,bottom:number,k:number,tint:string,offset=0
   c.save()
   if(offset){c.shadowOffsetX=offset;c.shadowOffsetY=offset*.7;c.shadowColor=tint;c.shadowBlur=0}
   const left=x-w*sat(cx,.12,.88),top=bottom-h
-  const keep=f.v.keep
+  const keep=f.v.keep?trackedContour19(f.v.keep,f.v.keepKeys,f.t):undefined
   if(keep&&keep.length>=6){
+    if(cleanContour19(c,p,keep,f.v.keepFeather??0,left,top,w,h,W,H)){
+      c.restore()
+      return true
+    }
     // 在人物层局部限定取样范围，随人物平移缩放。只剪外溢的家具和灯具，不修改原始素材或已有透明通道。
     c.beginPath()
     for(let j=0;j<keep.length-1;j+=2)c.lineTo(left+w*keep[j]!,top+h*keep[j+1]!)

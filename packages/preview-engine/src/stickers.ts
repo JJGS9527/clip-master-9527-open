@@ -50,6 +50,8 @@ export type StickerCategory =
   | 'work'
   // 通用（kb- 包装组件里的贴纸）
   | 'emotion'
+  /** 表情包：原创角色配一句话（stickerPack/meme.ts，pk-meme-） */
+  | 'meme'
   | 'split'
   /** 排版元素：视频效果「排版」模板里拆出来的独立元件（stickerPack/template.ts，画法同 layoutPb/els*） */
   | 'template'
@@ -109,6 +111,11 @@ export type StickerAssetDef = {
   keywords?: string
   /** 面板缩略图专用参数（居中、放大到占满卡片），只影响缩略图 */
   thumb?: MotionValues
+  /**
+   * 缩略图取景：按 zoom 倍大小的画幅来画，让画幅里 (cx, cy) 这一点落在缩略图中央。只影响缩略图。
+   * 给内置动效文档贴纸用：它们按成片位置画、字又小，直接缩放画布的话小字号会被画布的最小字号顶大。
+   */
+  thumbFrame?: { zoom: number; cx: number; cy: number }
 }
 
 export const STICKER_CATEGORIES: Array<{ id: StickerCategory | 'all'; label: string }> = [
@@ -142,6 +149,7 @@ export const STICKER_CATEGORIES: Array<{ id: StickerCategory | 'all'; label: str
   { id: 'art', label: '艺术字' },
   { id: 'guide', label: '指引' },
   { id: 'emotion', label: '情感' },
+  { id: 'meme', label: '表情包' },
   { id: 'split', label: '分屏元素' },
   { id: 'template', label: '排版元素' },
   { id: 'film', label: '电影标题' },
@@ -340,6 +348,13 @@ export function paintStickerThumb(
   ctx.fillRect(0, 0, width, height)
   // 自制贴纸不接受外部塞 scale/x/y（那些键不一定存在于它声明的参数里），只有自己声明了 thumb 的才用；
   // 取略过半的进度，让有入场动画的文档已经展开、有循环动画的落在中段
-  drawStickerAsset(ctx, id, progress ?? 0.55, width, height, def.thumb, 1)
+  const frame = def.thumbFrame
+  if (!frame) drawStickerAsset(ctx, id, progress ?? 0.55, width, height, def.thumb, 1)
+  else {
+    ctx.save()
+    ctx.translate(width * (0.5 - frame.cx * frame.zoom), height * (0.5 - frame.cy * frame.zoom))
+    drawStickerAsset(ctx, id, progress ?? 0.55, width * frame.zoom, height * frame.zoom, def.thumb, 1)
+    ctx.restore()
+  }
   return true
 }

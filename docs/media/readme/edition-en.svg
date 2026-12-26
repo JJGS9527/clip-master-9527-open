@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="427" viewBox="0 0 1280 427" role="img">
+<title>Skills by edition</title>
+<g font-family="Inter, Segoe UI, Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif" font-weight="650" fill="#f8fafc">
+<rect x="0" y="0" width="1280" height="427" rx="30" fill="#112333"/>
+<text x="48" y="55" font-size="32" fill="#f8fafc">Skills by edition</text>
+<text x="1232" y="54" font-size="24" fill="#bdd1df" text-anchor="end">v0.1.5</text>
+<text x="48" y="117" font-size="31" fill="#80e6d5">Open source   Free</text>
+<text x="1232" y="117" font-size="28" fill="#f8fafc" text-anchor="end">53 skills    /    1,109,376 desktop lines</text>
+<rect x="48" y="137" width="1184" height="37" rx="8" fill="#294052"/>
+<rect x="48" y="137" width="837" height="37" rx="8" fill="#80e6d5"/>
+<text x="48" y="242" font-size="31" fill="#ff984f">Pro   CNY 198</text>
+<text x="1232" y="242" font-size="28" fill="#f8fafc" text-anchor="end">75 skills    /    1,213,160 desktop lines</text>
+<rect x="48" y="262" width="1184" height="37" rx="8" fill="#294052"/>
+<rect x="48" y="262" width="837" height="37" rx="8" fill="#80e6d5"/>
+<rect x="890" y="262" width="342" height="37" rx="8" fill="#ff984f"/>
+<rect x="48" y="365" width="20" height="20" rx="4" fill="#80e6d5"/>
+<text x="81" y="386" font-size="24" fill="#f8fafc">53 shared skills</text>
+<rect x="450" y="365" width="20" height="20" rx="4" fill="#ff984f"/>
+<text x="483" y="386" font-size="24" fill="#f8fafc">22 Pro editor skills</text>
+</g>
+</svg>

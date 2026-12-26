@@ -147,6 +147,7 @@ function schedule(rows: Row[], dur: number): El[] {
 
 type Sample = { t: number; x: number; y: number; w: number; h: number }
 const trackCache = new Map<string, Sample[]>()
+import { dropTrackOutliers } from './trackKit'
 function parseTrack(s: string): Sample[] {
   let hit = trackCache.get(s)
   if (hit) return hit
@@ -156,6 +157,7 @@ function parseTrack(s: string): Sample[] {
     .filter((a) => a.length === 5 && a.every(Number.isFinite) && (a[3] as number) > 0.005)
     .map(([t, x, y, w, h]) => ({ t: t as number, x: x as number, y: y as number, w: w as number, h: h as number }))
     .sort((a, b) => a.t - b.t)
+  hit = dropTrackOutliers(hit)
   if (trackCache.size > 30) trackCache.clear()
   trackCache.set(s, hit)
   return hit
@@ -210,11 +212,15 @@ function cameraAt(t: number, face: Box, C: Box, W: number, H: number, v: MotionV
   const w = (Math.PI * 2) / per
   const S = Math.min(W, H)
   const covers = C.x <= 1 && C.y <= 1 && C.x + C.w >= W - 1 && C.y + C.h >= H - 1
-  // 源画面本来就没盖满画面（竖拍放横屏）：只保证它盖住自己原来那块，两边是模糊垫底
-  const A: Box = covers ? { x: 0, y: 0, w: W, h: H } : C
+  // 横拍单人转竖屏。主画面、人物遮罩与字的位置共用同一台相机。
+  // 竖拍放横屏仍保留两侧背景，防止裁掉上下文。
+  const crop = W < H && C.w >= W - 1 && C.h < H - 1 && C.h > 0
+  const A: Box = covers || crop ? { x: 0, y: 0, w: W, h: H } : C
   const rot = shake > 0 ? ((numParam(v, 'roll', 0.25) * Math.PI) / 180) * shake * 0.6 * (Math.sin(t * w * 0.7 + 0.4) * 0.7 + Math.sin(t * w * 1.9) * 0.3) : 0
   const comp = Math.abs(rot) > 1e-5 ? Math.abs(Math.cos(rot)) + Math.abs(Math.sin(rot)) * Math.max(A.w / A.h, A.h / A.w) : 1
-  let z = numParam(v, 'zoomBase', 1.1) * (1 + pulse)
+  const fill = crop ? H / C.h : 1
+  const zoom = numParam(v, 'zoomBase', 1.1)
+  let z = fill * (crop ? 1 + (zoom - 1) * .34 : zoom) * (1 + pulse)
   z = Math.max(z, comp * Math.max(A.w / C.w, A.h / C.h))
   const fc = { x: face.x + face.w / 2, y: face.y + face.h / 2 }
   const follow = numParam(v, 'follow', 0.35)
@@ -222,13 +228,13 @@ function cameraAt(t: number, face: Box, C: Box, W: number, H: number, v: MotionV
   const amp = S * 0.0045 * shake
   const sx = amp * (Math.sin(t * w + 1.3) + 0.45 * Math.sin(t * w * 2.3 + 0.2))
   const sy = amp * 0.8 * (Math.sin(t * w * 0.83 + 2.1) + 0.4 * Math.sin(t * w * 2.9 + 1))
-  const Tx = (P.x - fc.x) * follow + sx
+  const Tx = (P.x - fc.x) * (crop ? 1 : follow) + sx
   const Ty = (P.y - fc.y) * follow + sy + dropY
   let ox = fc.x * (1 - z) + Tx
   let oy = fc.y * (1 - z) + Ty
   // 盖满：放大后的源画面要把 A 盖住（旋转时多放的那点 comp 已经算进 z）
-  const slackX = (z - z / comp) * C.w * 0.5
-  const slackY = (z - z / comp) * C.h * 0.5
+  const slackX = crop ? (comp-1) * W * .5 : (z - z / comp) * C.w * 0.5
+  const slackY = crop ? (comp-1) * H * .5 : (z - z / comp) * C.h * 0.5
   ox = clamp(ox, A.x + A.w - z * (C.x + C.w) + slackX, A.x - z * C.x - slackX)
   oy = clamp(oy, A.y + A.h - z * (C.y + C.h) + slackY, A.y - z * C.y - slackY)
   return { z, ox, oy, rot }
@@ -812,7 +818,7 @@ function paintFrame(c: Ctx, f: Frame): void {
     cc.setTransform(1, 0, 0, 1, 0, 0)
     const covers = C.x <= 1 && C.y <= 1 && C.x + C.w >= W - 1 && C.y + C.h >= H - 1
     const plate = f.orig ?? f.snap
-    if (!covers && plate) {
+    if (!covers && plate && !(W < H && C.w >= W - 1 && C.h > 0)) {
       cc.save()
       cc.filter = `blur(${Math.round(S * 0.03)}px) brightness(0.8)`
       const s = Math.max(W / C.w, H / C.h) * 1.06

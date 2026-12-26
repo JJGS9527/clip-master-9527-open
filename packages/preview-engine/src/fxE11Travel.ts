@@ -1,3 +1,4 @@
+import { treatments } from './fxE11Palette'
 import type { ScoreAction } from '@kb/project-schema'
 import { subjectRange } from './fxE11Masks'
 import { rackFocus, shutterPan } from './fxE11Lens'
@@ -38,21 +39,6 @@ const tones:Record<string,[string,number]>={
 }
 const framed=new Set('paperzoom paperdrive fontwalk shutterburn diary daypanels dayreprise redissue diaryfade memorygate aperture gatejump filmprint filmflare filmfinish postcardstreet posttail postword'.split(' '))
 // 对已保存的效果保留原来的渲染方式。新分镜明确写入各自的影调，切换「原版」可随时比较。
-const treatments:Record<string,[string,number,number,number,string,number]>={
- classic:['原版',1,1,1,'#000000',0],
- copper:['站台铜青',1.06,1.055,1.08,'#245850',.145],
- day:['日光印刷',1.046,1.105,1.02,'#f4c780',.10],
- honey:['早晨暖光',1.042,1.03,1.02,'#f2c099',.14],
- field:['旷野胶片',1.087,1.15,1.065,'#dbbb79',.15],
- post:['夏日明信片',1.057,1.08,1.045,'#ed9a66',.114],
- surf:['海水青蓝',1.062,1.13,1.025,'#16879b',.123],
- cyan:['霓虹夜行',1.06,1.21,1.17,'#11737c',.22],
- print:['琥珀正片',1.079,.94,1.05,'#df9358',.24],
- scope:['宽银幕铜调',1.097,.89,1.05,'#cc9061',.185],
- olive:['橄榄金',1.072,.924,1.036,'#a4a652',.202],
- blue:['雨夜靛蓝',1.066,1.24,1.165,'#225caa',.32],
- dusk:['暮色紫灰',1.041,.93,1.039,'#84608b',.085]
-}
 const smooth=(t:number)=>{const p=clamp(t);return p*p*(3-2*p)}
 const conditional={when:[{key:'text',not:['']}]}
 const has=(a:string,ids:string)=>ids.split(' ').includes(a)

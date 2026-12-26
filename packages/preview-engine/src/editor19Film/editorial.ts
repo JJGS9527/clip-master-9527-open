@@ -55,9 +55,13 @@ export function dialogue(f:Film):Frame|null{
     const active=j===main
     const x=j===0?v.x??.5:j===1?v.y??.5:j===2&&i===4?(v.x??.5):.51
     const zoom=Math.max(1,(v.scale??1)*(1+(active?.084*(1-pump)+.042*u:.017*u)))
-    if(include&&j===0&&a?.tile)a.tile(c,r,.10)
-    else focus(c,p,r,zoom,x,j===0?.355:.33,.5,j===2?.37:.39)
-    if(!active)rect(c,r,o.back??'#0d284e65')
+    const isHost=include&&j===0
+    if(isHost&&a?.tile){
+      // 双人纵向反打中，原片的窄边在斜切区外延展。给发际和下颌留出同等空间。
+      const margin=P&&count===2&&!active?.126:0
+      a.tile(c,margin?box(r.x-margin*r.w,r.y-margin*r.h,r.w*(1+2*margin),r.h*(1+2*margin)):r,.10)
+    }else focus(c,p,r,zoom,x,j===0?.355:.33,.5,j===2?.37:.39)
+    if(!active)rect(c,r,o.back??(isHost?'#0d284e23':'#0d284e65'))
     else rect(c,r,'#fb7c1c0b')
     c.restore()
     if(j>0){

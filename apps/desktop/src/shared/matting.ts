@@ -32,6 +32,8 @@ export type MattingApplyRequest = {
   alphaPlate?: boolean
   /** 幕后推场只借人像透明度遮字，按源画面细化发丝。与快速透明底片分开。 */
   depthOcclusion?: boolean
+  /** 仅人像排版「工业说明书」在原片上合成人物时使用，遮罩按源画幅推理。 */
+  posterAspect?: number
   effectId: AiMattingEffectId
   sourcePath: string
   startSec: number

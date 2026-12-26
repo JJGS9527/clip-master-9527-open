@@ -9,6 +9,7 @@
  *
  * 这个文件主进程和渲染进程都会 import：只能用纯 TS，不能碰 DOM 或 Node API。
  */
+import { MANUAL_UPLOAD_INSTRUCTION, formatManualUploads, uploadsFromSteps } from './manualUpload'
 import { DIRECTORY_KEYS, DIRECTORY_LABELS } from './storageDirectories'
 import { AGENT_TOOLS, type AgentImagePart, type AgentToolDef } from './agentChat'
 
@@ -667,6 +668,16 @@ function describe(tool: AgentToolDef): McpToolDescriptor {
 let extraTools: McpToolDescriptor[] = []
 let extraVersion = 0
 const extraListeners = new Set<() => void>()
+let accountToolsEnabled = false
+
+/** 主进程只按当前编辑窗口的开关向外暴露账号工具，同时使已连接客户端的清单失效。 */
+export function setMcpAccountTools(on: boolean): void {
+  if (accountToolsEnabled === on) return
+  accountToolsEnabled = on
+  extraVersion += 1
+  for (const listener of extraListeners) listener()
+}
+
 
 export function setMcpExtraTools(list: readonly McpToolDescriptor[]): void {
   const changed = JSON.stringify(list) !== JSON.stringify(extraTools)
@@ -696,13 +707,14 @@ export function mcpExtraTool(name: string): McpToolDescriptor | undefined {
  * 先软件自己的几个，再按 MCP_CORE_TOOLS / AGENT_TOOLS 的顺序。
  * 插件工具只在「全部」模式里列出（排在最后）；精简模式下用 search_tools 查、call_tool 调。
  */
-export function buildMcpToolList(mode: McpToolMode): McpToolDescriptor[] {
+export function buildMcpToolList(mode: McpToolMode, accountDesk = accountToolsEnabled): McpToolDescriptor[] {
   const local = MCP_LOCAL_TOOLS.filter((tool) => mode === 'core' || tool.name !== 'call_tool').map(describe)
   const agent =
     mode === 'core'
       ? MCP_CORE_TOOLS.map((name) => AGENT_TOOL_BY_NAME.get(name)).filter((tool): tool is AgentToolDef => Boolean(tool))
       : AGENT_TOOLS.filter((tool) => !MCP_HIDDEN_TOOLS.has(tool.name))
-  return [...local, ...agent.map(describe), ...(mode === 'all' ? extraTools : [])]
+  const tools = [...local, ...agent.map(describe), ...(mode === 'all' ? extraTools : [])]
+  return accountDesk ? tools : tools.filter(tool => !tool.name.startsWith('account_'))
 }
 
 /** 外部 Agent 能不能调这个工具（不看清单模式：精简模式下直接按名字调没列出的内置工具也放行） */
@@ -712,7 +724,8 @@ export function isMcpCallable(name: string): boolean {
 }
 
 /** call_tool 能转调的：内置工具里没藏起来的、插件工具（不能套娃调 call_tool / 软件自己的那几个） */
-export function isMcpForwardable(name: string): boolean {
+export function isMcpForwardable(name: string, accountDesk = accountToolsEnabled): boolean {
+  if (!accountDesk && name.startsWith('account_')) return false
   return (AGENT_TOOL_BY_NAME.has(name) && !MCP_HIDDEN_TOOLS.has(name)) || Boolean(mcpExtraTool(name))
 }
 
@@ -741,7 +754,7 @@ export function mcpInstructions(settings: Pick<McpSettings, 'autoRun' | 'autoSpe
     '   风格自带的 MG 演示 / 动效 / 卡片是按样片的示例内容设计的，不能不看就用：编排时按每一句的意思挑组件、字照这期的原话改写；落地后结果会列出要核对的组件，' +
     'review_style_components 逐处看画面和原话、判 fit / unfit。不合适的先换这个风格里更贴的组件或改字；风格里没有贴的，用 motion_design（软件的动效设计窗口）照这个风格的样子设计一个放上去。',
     '   现成动效都不合适时也用 motion_design 自己设计（write → render 看图 → save → add_motion），不要拿意思不沾边的现成动效凑数。',
-    '仅在用户明确要求将指定成片发布到指定账号和合集时，先 account_list 核对版本、目标与重复项，抖音桌面版或 Edge 网页版用 account_publish 直发一次，channel 必须取账号的 desktop 或 edge 原值。两端优先复用登录中的工作页，切号只能从“我的”主页操作。网页端没有可复用的页面时，才在已有 Edge 的地址栏搜索“抖音”并点击官网结果，不要输入或粘贴网址。用 account_list({videoId}) 查进度，working 时不要切换账号或刷新目录。只有 published 及回执表示成功。任务结束后仍有 submissionPending 时只用 account_list({videoId,verifyReceipt:true}) 复核作品列表，查不到回执也不可重投。导出、预览和送审不触发直发。用户要求按账号或合集送审时，先 account_list 查历史及成片，再 account_request_review 逐条弹出人工预览。不得代替用户审批或把送审当作已发布。',
+    MANUAL_UPLOAD_INSTRUCTION,
     '6. 改了画面（字幕、包装、效果、调色）一定要 capture_preview 抓帧看一眼：export_video 会拦住还没核对的画面改动，用了风格时也会拦住没核对完的风格组件。交片前 check_timeline_health、review_video 体检。',
     '7. 封面：设置里「AI 剪辑时自动设计封面」开着（默认开，app_status 的「自动封面」写着要做哪些比例、还缺哪些）时，导出前按比例各做一张：' +
     'auto_cover {action:"plan"} → 每个比例 apply 套模板 → edit_cover 换成这条视频的画面、改成这条视频的标题 → render_cover 看 → auto_cover save。没做齐 export_video 会先挡回来。',
@@ -780,8 +793,12 @@ export function toolOutputFailed(content: string): boolean {
   }
 }
 
-export function toMcpCallToolResult(output: McpToolOutput): McpCallToolResult {
+export function toMcpCallToolResult(output: McpToolOutput, tool?: string): McpCallToolResult {
   const content: McpContentBlock[] = [{ type: 'text', text: output.content || '（工具没有返回内容）' }]
+  if (tool === 'export_video') {
+    const rows = uploadsFromSteps([{ role: 'tool', name: tool, content: output.content }])
+    if (rows.length) content.push({ type: 'text', text: formatManualUploads(rows) })
+  }
   for (const image of output.images ?? []) content.push({ type: 'image', data: image.data, mimeType: image.mime })
   if (output.images?.length && output.visionPrompt) content.push({ type: 'text', text: `看图时核对：${output.visionPrompt}` })
   if (output.videoCount) {

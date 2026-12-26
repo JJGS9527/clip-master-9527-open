@@ -1,3 +1,4 @@
+import { deskGraph } from './fxStoryDesk'
 import { registerGsDesigns } from './gsDesign'
 import {
   applyParamTracks,
@@ -73,7 +74,8 @@ import {
   subtitleAnimOwnsCharScale,
   subtitleAnimOwnsFade,
   subtitleCharPose,
-  subtitleGroupPose
+  subtitleGroupPose,
+  activeWordRange
 } from './subtitleAnims'
 import {
   CONTEXT_GAP_SEC,
@@ -604,7 +606,7 @@ export function paintSubtitleText(
   const accentMode = str('accentMode', 'color')
   // Older projects inherit the base ink. A light emphasis block can opt in
   // to a dark foreground without recolouring the rest of the sentence.
-  const blockTextColor = str('blockTextColor','')
+  const blockTextColor = str('blockTextColor', '')
   const accentScale = Math.max(1, num('accentScale', 1.25))
   const showCursor = bool('cursor', anim === 'type')
   const fontKey = str('font', 'sans')
@@ -718,7 +720,7 @@ export function paintSubtitleText(
   // 重点词放大改色：放大是动画自己做的（倍数至少 1.3），同样要预留
   const popScale = Math.max(1.3, accentScale)
   const reserveScale = accentMode === 'scale' ? accentScale : anim === 'accentPop' ? popScale : 1
-  const reserveScaleAll = anim === 'karaoke'
+  const reserveScaleAll = anim === 'karaoke' || anim === 'wordLight'
   const main = layoutChars(segs, fontSize, weight, italic, fontSize * spacing, reserveScale)
   const lines = main.lines
   const placed = main.placed
@@ -754,13 +756,15 @@ export function paintSubtitleText(
   const staggerChar = total > 1 ? (inSec * 0.55) / (total - 1) : 0
   const charP = (i: number): number => clamp01(applyEase(ease, (localSec - i * staggerChar) / inSec))
   const karaokeP = anim === 'karaoke' ? inP : 0
+  // 逐词高亮：只有正在念的那个词换强调色（wordMarks 由配音的词级时间写入，见 activeWordRange）
+  const wordRange = anim === 'wordLight' ? activeWordRange(text, str('wordMarks', ''), localSec, totalSec) : null
   let alpha = Math.min(1, Math.max(0, opacity))
   let groupScale = 1
   let groupScaleX = 1
   let groupDx = 0
   let groupDy = 0
   let groupRot = 0
-  if (anim === 'fade') alpha *= inP
+  if (anim === 'fade' || anim === 'wordLight') alpha *= inP
   else if (anim === 'up') groupDy = (1 - inP) * height * 0.08
   else if (anim === 'down') groupDy = -(1 - inP) * height * 0.08
   else if (anim === 'left') groupDx = (1 - inP) * width * 0.1
@@ -787,6 +791,12 @@ export function paintSubtitleText(
   }
   // 默认的整组入场淡入；自己管透明度的动画不叠（名单在 subtitleAnims.ts）
   if (!subtitleAnimOwnsFade(anim)) alpha *= 0.25 + 0.75 * inP
+  // Raise only the group fade. Never reveal unreached typewriter glyphs,
+  // override clip opacity or keep the old sentence visible on its way out.
+  const entryInk = clamp01(num('subStartOpacity', 0))
+  if (entryInk && localSec >= 0 && localSec < inSec) {
+    alpha = Math.max(alpha, entryInk * clamp01(opacity))
+  }
   // 字以外的图层（上一句、轨道、巨字…）只跟片段透明度和出场走，不跟这句的入场淡入
   let sceneAlpha = Math.min(1, Math.max(0, opacity))
   if (outP < 1) {
@@ -1128,7 +1138,8 @@ export function paintSubtitleText(
       scaleCharY = pose.sx > 0 ? pose.sy / pose.sx : 1
       rot = pose.rot
       charAlpha = pose.alpha
-      charBlur = pose.blur
+      charBlur = entryInk && localSec < inSec
+        ? Math.min(pose.blur, fontSize * (1 - entryInk) * .34) : pose.blur
       skewX = pose.skewX
       pivotY = pose.pivotY
       clip = pose.clip
@@ -1152,7 +1163,8 @@ export function paintSubtitleText(
       scaleChar = 0.6 + 0.4 * cp
     }
     const highlighted = karaokeP > 0 ? item.index < karaokeP * total : item.accent
-    const accentOn = item.accent || (karaokeP > 0 && highlighted)
+    const spoken = !!wordRange && item.index >= wordRange[0] && item.index < wordRange[1] && item.ch.trim() !== ''
+    const accentOn = item.accent || spoken || (karaokeP > 0 && highlighted)
     // 重点词放大改色自己管关键词的放大（先正常大小进场，进完再弹大）
     if (accentOn && accentMode === 'scale' && anim !== 'accentPop') scaleChar *= accentScale
     glyphs.push({
@@ -1327,7 +1339,7 @@ export function paintSubtitleText(
         ctx.shadowOffsetY = fontSize * shadowY
       }
       // 动画指定的颜色（彩虹流光、乱码解码）优先于样式；强调底色块上的字除外（彩色字压在色块上会看不见）
-      if (accentOn && accentMode==='block' && blockTextColor) ctx.fillStyle=blockTextColor
+      if (accentOn && accentMode === 'block' && blockTextColor) ctx.fillStyle = blockTextColor
       else if (glyph.fill && !(accentOn && accentMode === 'block')) ctx.fillStyle = glyph.fill
       else if (style === 'gradient') ctx.fillStyle = gradientFill(0)
       else if (style === 'neon') ctx.fillStyle = accentOn ? accentColor : color
@@ -1393,7 +1405,7 @@ export function paintSubtitleText(
       let sdy = 0
       if (anim === 'up') sdy = (1 - secondP) * height * 0.06
       else if (anim === 'wave') sdy = Math.sin(localSec * 6 + item.index * 0.55) * secondSize * 0.14
-      else if (anim !== 'none' && anim !== 'karaoke' && anim !== 'roll' && anim !== 'wipe' && anim !== 'marker') {
+      else if (anim !== 'none' && anim !== 'karaoke' && anim !== 'wordLight' && anim !== 'roll' && anim !== 'wipe' && anim !== 'marker') {
         s = 0.7 + 0.3 * cp
       }
       secondGlyphs.push({ ch: item.ch, x: cx, y: y + sdy, s })
@@ -1775,24 +1787,24 @@ function timedToTarget(
  * 跟踪类效果的数据按素材帧号存，靠它对上「画面上正显示的那一帧」；
  * 图层栈里的条目是 ResolvedLayer（带 sourceTimeSec），类型上只声明了 clip / asset，所以这里宽松地取。
  */
-function targetSourceOf(item: { clip: Clip } | undefined,effect:AppliedEffect): Pick<AppliedEffect, 'srcTime' | 'targetClipId' | 'targetAssetId' | 'face'> {
+function targetSourceOf(item: { clip: Clip } | undefined, effect: AppliedEffect): Pick<AppliedEffect, 'srcTime' | 'targetClipId' | 'targetAssetId' | 'face'> {
   if (!item) return {}
   const sec = (item as { sourceTimeSec?: unknown }).sourceTimeSec
   const srcTime = typeof sec === 'number' && Number.isFinite(sec) ? sec : undefined
   // 分段人脸框（Clip.faceSpans）：小窗 / 主画面框按这一刻所在那一段的人脸取景，所有效果共用（没有分段就是 timedToTarget 给的 Clip.face）
-  const spans=item.clip.faceSpans
+  const spans = item.clip.faceSpans
   let face = spans?.length ? clipFaceAt(item.clip, srcTime) : undefined
   // Only blend the two measured still framings during the hand-off. Never follow per-frame face motion.
-  const fixedGlide = (effect.id==='fx-eb1-s3' && effect.params?.ease==='glide') ||
-    (effect.params?.softFraming===true && ((effect.id==='fx-eb1-s1' && effect.params.splitReading===true) || (effect.id==='fx-eb1-s2' && effect.params.sceneDepth===true)))
-  if(face && spans && srcTime!==undefined && fixedGlide){
-    const i=spans.findIndex(s=>s.from<=srcTime && srcTime<s.to)
-    const prev=spans[i-1],cur=spans[i]
-    if(prev?.sampleMode==='mean3' && cur?.sampleMode==='mean3' && Math.abs(prev.to-cur.from)<.05){
-      const u=Math.min(1,(srcTime-cur.from)/Math.min(cur.to-cur.from,Math.max(.05,Number(effect.params?.morphSec)||1.22)))
-      if(u<1){
-        const k=u*u*(3-2*u)
-        face={x:prev.x+(cur.x-prev.x)*k,y:prev.y+(cur.y-prev.y)*k,w:prev.w+(cur.w-prev.w)*k,h:prev.h+(cur.h-prev.h)*k}
+  const fixedGlide = (effect.id === 'fx-eb1-s3' && effect.params?.ease === 'glide') ||
+    (effect.params?.softFraming === true && ((effect.id === 'fx-eb1-s1' && effect.params.splitReading === true) || (effect.id === 'fx-eb1-s2' && effect.params.sceneDepth === true)))
+  if (face && spans && srcTime !== undefined && fixedGlide) {
+    const i = spans.findIndex(s => s.from <= srcTime && srcTime < s.to)
+    const prev = spans[i - 1], cur = spans[i]
+    if (prev?.sampleMode === 'mean3' && cur?.sampleMode === 'mean3' && Math.abs(prev.to - cur.from) < .05) {
+      const u = Math.min(1, (srcTime - cur.from) / Math.min(cur.to - cur.from, Math.max(.05, Number(effect.params?.morphSec) || 1.22)))
+      if (u < 1) {
+        const k = u * u * (3 - 2 * u)
+        face = { x: prev.x + (cur.x - prev.x) * k, y: prev.y + (cur.y - prev.y) * k, w: prev.w + (cur.w - prev.w) * k, h: prev.h + (cur.h - prev.h) * k }
       }
     }
   }
@@ -1819,7 +1831,7 @@ function localEffectsAt(
     if (effectTargetIndex(stack, i) !== index) continue
     const effect = layerEffect(stack[i], frame, fps)
     if (!effect || isSplitEffect(effect.id)) continue
-    fx.push({ ...timedToTarget(effect, stack[i].clip, target, fps, edges), ...targetSourceOf(stack[index],effect), layerIndex })
+    fx.push({ ...timedToTarget(effect, stack[i].clip, target, fps, edges), ...targetSourceOf(stack[index], effect), layerIndex })
   }
   return fx
 }
@@ -2942,7 +2954,7 @@ export class PreviewEngine {
       // 跟踪类效果要知道目标这一帧取的素材时间（见 targetSourceOf）
       flat.push({
         ...timedToTarget(effect, item.clip, stack[index]?.clip, this.project.fps, this.edgeTransitions),
-        ...targetSourceOf(stack[index],effect),
+        ...targetSourceOf(stack[index], effect),
         layerIndex
       })
     }
@@ -4114,9 +4126,17 @@ export class PreviewEngine {
     const picks = new Map<string, MaterialPick>()
     const paths = new Set<string>()
     const consumers = new Map<string, string[]>()
+    let e11Alpha: Set<string> | undefined
     const fps = Math.max(1, this.project.fps)
     const filled = stack.map((item, index): StackLayer => {
       // 自定义抠像跟踪过主体：逐帧遮罩文件先读起来（导出的准备遍在这里排进 rotoPending，settleSources 会等）
+      if (warm && item.asset.kind === 'effect' && item.clip.effect?.id === 'fx-eb2-s1' && item.clip.effect.params?.posterMode === true) {
+        const path = String(item.clip.effect.params.__posterRoto ?? '')
+        if (path) {
+          const job = warmRoto(path, this.toMediaUrl)
+          if (job) this.redrawWhenLoaded('roto:' + path, job)
+        }
+      }
       if (warm && item.asset.kind === 'effect' && item.clip.effect?.id === 'fx-brush-matte') {
         const roto = parseRotoRef((item.clip.effect.params as MotionValues | undefined)?.roto)
         if (roto) {
@@ -4152,11 +4172,11 @@ export class PreviewEngine {
             if (this.exporting) this.lipWaits.add(job)
             else this.redrawWhenLoaded(key, job)
           }
-          const drive = values.lipMode==='stream' ? {} : liveLipValues(this.project, timeline, item.clip, frame, ['ai','personal','transfer','hybrid'].includes(String(values.lipMode)) ? { ...values, drive: 'audio' } : values, wait)
+          const drive = values.lipMode === 'stream' ? {} : liveLipValues(this.project, timeline, item.clip, frame, ['ai', 'personal', 'transfer', 'hybrid'].includes(String(values.lipMode)) ? { ...values, drive: 'audio' } : values, wait)
           if (target && ref) {
-            const lipValues=values.lipMode==='stream' && this.clock.playing ? {...values,__streamPlaying:true} : values
+            const lipValues = values.lipMode === 'stream' && this.clock.playing ? { ...values, __streamPlaying: true } : values
             Object.assign(drive, advancedLips(this.project, timeline, item.clip, frame, lipValues, target, ref, refs, wait, this.exporting))
-            if (this.clock.playing && !this.exporting && values.lipMode==='stream' && values.nativePlayback===true)
+            if (this.clock.playing && !this.exporting && values.lipMode === 'stream' && values.nativePlayback === true)
               this.refineLipsOnPause = true
             if (this.clock.playing && !this.exporting) prefetchLips(this.project, timeline, item.clip, target, refs, frame, values)
           }
@@ -4207,6 +4227,13 @@ export class PreviewEngine {
           this.warmStill(this.toMediaUrl(pic))
         }
       }
+      const desk = item.clip.effect
+      if (desk && (desk.id === 'fx-eb6-vows-desk' || desk.id === 'fx-eb6-court-desk')) {
+        const clockFrame = frame ?? item.clip.startFrame
+        const graph = deskGraph(this.project, getTimeline(this.project, this.timelineId), clockFrame)
+        return { ...item, clip: { ...item.clip, effect: { ...desk,
+          params: { ...desk.params, __storyDesk: graph, __storyFrame: clockFrame } } } }
+      }
       const host = this.imageParamsOf(item)
       if (!host?.specs.length) return item
       const payload = item.clip[host.field]
@@ -4229,12 +4256,12 @@ export class PreviewEngine {
       }
       const keys = host.specs.filter(isMaterialSlot).map((spec) => spec.key).filter(key => {
         // 单镜字孔和换卷不收主画面，三窗的两条副机位只按显式绑定取片。
-        if (host.id.startsWith('fx-e11-ref-') || host.id === 'fx-e11-postcard' || host.id === 'fx-e11-projector' || E11_MASKS.some(s => e11Effect(s.mode) === host.id)) return Boolean(filled[key])
-        // Optional contact sheet angles are explicit. A vacant angle must leave the base shot visible.
-        return host.id !== 'fx-e11-contact' || (key !== 'img2' && key !== 'img3') || Boolean(filled[key])
+        if (host.id === 'fx-e11-vows' || host.id === 'fx-e11-court' || host.id === 'fx-e11-relay' || host.id.startsWith('fx-e11-ref-') || host.id === 'fx-e11-postcard' || host.id === 'fx-e11-projector' || host.id === 'fx-e11-ribbon' || E11_MASKS.some(s => e11Effect(s.mode) === host.id)) return Boolean(filled[key])
+        // 相纸只有第二镜头可自动收片。所有附加角度均显式绑定，空位不能拿走主画面。
+        return host.id !== 'fx-e11-contact' || key === 'img' || Boolean(filled[key])
       })
       const candidates = keys.length ? materialClipsFor(this.project, item.clip, this.timelineId) : []
-      if ((host.id === 'fx-eb1-s1' && stored.splitReading === true) || (host.id === 'fx-eb1-s2' && stored.sceneDepth === true) || (host.id==='fx-eb1-s3' && typeof stored.materialBlendSec==='number') || host.id === 'fx-er2-s1' || host.id === 'fx-er2-s3' || host.id === 'fx-er2-s5' || host.id === 'fx-er2-s6' || host.id === 'fx-er2-s7' || host.id === 'fx-er2-s8' || /^fx-er2-s(9|1[0-3])$/.test(host.id) || /^fx-er1-s1[1-5]$/.test(host.id) || host.id === 'fx-er1-px-layout' || host.id.startsWith('fx-er2-wcard-') || host.id.startsWith('fx-e2s-') || host.id.startsWith('fx-e15-') || host.id.startsWith('fx-e19-')) {
+      if ((host.id === 'fx-eb2-s1' && stored.posterMode === true) || (host.id === 'fx-eb1-s1' && stored.splitReading === true) || (host.id === 'fx-eb1-s2' && stored.sceneDepth === true) || (host.id === 'fx-eb1-s3' && typeof stored.materialBlendSec === 'number') || host.id === 'fx-er2-s1' || host.id === 'fx-er2-s3' || host.id === 'fx-er2-s5' || host.id === 'fx-er2-s6' || host.id === 'fx-er2-s7' || host.id === 'fx-er2-s8' || /^fx-er2-s(9|1[0-3])$/.test(host.id) || /^fx-er1-s1[1-5]$/.test(host.id) || host.id === 'fx-er1-px-layout' || host.id.startsWith('fx-er2-wcard-') || host.id.startsWith('fx-e2s-') || host.id.startsWith('fx-e15-') || host.id.startsWith('fx-e19-')) {
         // 面板上的素材位之外，仍把时间线素材收进版式，避免片段单独铺满并盖住 MG。
         // 白卡讲解的独立版式同理：素材轨比配图位多时，多出来的素材不收就会盖在口播上、进了人物窗（2026-12-01 多轨核对复现）。
         const manual = keys.filter((key) => typeof stored[key] === 'string' && String(stored[key]).trim()).length
@@ -4247,12 +4274,17 @@ export class PreviewEngine {
         const token = materialToken(pick.clip.id)
         patch[key] = token
         picks.set(token, pick)
+        if (host.id.startsWith('fx-e11-') && stored.treatment && stored.treatment !== 'classic' &&
+          pick.asset.alpha && /\.webm$/i.test(pick.asset.path) && pick.asset.nativeFps === fps) {
+          e11Alpha ??= new Set()
+          e11Alpha.add(pick.clip.id)
+        }
         consumers.set(pick.clip.id, [...(consumers.get(pick.clip.id) ?? []), item.clip.id])
         if (warm && pick.asset.kind === 'image') this.warmStill(this.sourceUrlOf(pick.asset))
       }
       // 每段素材的起点（相对效果条，秒）：并列句没填「出现时刻」时，第 N 个词在第 N 段素材出现时冒出来
       if (host.field === 'effect') {
-        if(host.id.startsWith('fx-e19-s'))patch.__storyIds=keys.map(key=>slots.get(key)?.asset.id??'').join(',')
+        if (host.id.startsWith('fx-e19-s')) patch.__storyIds = keys.map(key => slots.get(key)?.asset.id ?? '').join(',')
         patch.__materialAt = keys
           .map((key) => {
             const pick = slots.get(key)
@@ -4274,7 +4306,16 @@ export class PreviewEngine {
     const marked = consumers.size
       ? filled.map((item): StackLayer => {
         const by = consumers.get(item.clip.id)
-        return by ? { ...item, consumedBy: by } : item
+        if (!by) return item
+        const sec = item.sourceTimeSec
+        // WebM 的透明视频以毫秒记 PTS。30 fps 的第 74 帧写成 2467 ms，
+        // 停在 2466.667 ms 时浏览器可能仍显示前一帧。只修正新版精剪
+        // 同帧率、整帧取样的透明素材，保留精确的时间线、非整帧变速和音频时码。
+        if (e11Alpha?.has(item.clip.id) && Math.abs(sec * fps - Math.round(sec * fps)) < 1e-6) {
+          const pts = Math.round(sec * 1000) / 1000
+          if (pts > sec) return { ...item, consumedBy: by, sourceTimeSec: pts + .00001 }
+        }
+        return { ...item, consumedBy: by }
       })
       : filled
     const cut = frame === undefined ? marked : this.cutSubtitles(marked, frame)
@@ -4423,8 +4464,8 @@ export class PreviewEngine {
     if (!plate) {
       // 淘汰最久未绘制的槽。一次清空会恰好丢掉第 12、24… 个镜头的退场尾帧。
       if (this.materialPlates.size >= 12) {
-        const oldest=this.materialPlates.keys().next()
-        if(!oldest.done)this.materialPlates.delete(oldest.value)
+        const oldest = this.materialPlates.keys().next()
+        if (!oldest.done) this.materialPlates.delete(oldest.value)
       }
       plate = document.createElement('canvas')
     } else this.materialPlates.delete(item.clip.id)
@@ -4979,7 +5020,7 @@ export class PreviewEngine {
    *
    * 由调用方在确知是换工程时调（store 的 `projectEpoch` 变化就是那个信号）。
    */
-  resetMediaState(): void {
+  resetMediaState(initialFrame = 0): void {
     previewLog.log('media', 'info', '换工程：重置媒体状态', {
       旧源: this.currentMediaUrl ? this.currentMediaUrl.slice(-60) : '(无)',
       旧帧: this.clock.frame
@@ -4989,8 +5030,16 @@ export class PreviewEngine {
     // 上一份工程的加载没人再需要了；留着会让新工程的 draw 跟着一个无关的 promise 等
     this.loadingSrc = ''
     this.loadingWait = null
-    this.pendingFrame = 0
-    this.clock.frame = 0
+    // 打开工程后，外部控制可能在 React 恢复媒体之前已经定位。
+    // 取消旧工程排队的重画，异步 seek 完成时也必须画新工程的实际落点。
+    if (this.drawRaf) cancelAnimationFrame(this.drawRaf)
+    if (this.presentRaf) cancelAnimationFrame(this.presentRaf)
+    this.drawRaf = this.presentRaf = 0
+    this.presentWanted = null
+    this.presentSeq += 1
+    this.presentInFlight = false
+    this.pendingFrame = initialFrame
+    this.clock.frame = initialFrame
     this.seekQueuedSec = null
     // 在飞的 draw 全部作废：它们算的是上一份工程的图层
     this.drawToken += 1

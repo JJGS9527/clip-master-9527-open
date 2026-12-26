@@ -8,17 +8,35 @@ import type { Ctx } from './fxWcardKit'
 const TAU = Math.PI * 2
 export const BADGE_GLYPHS = new Set(['bulb', 'question', 'thumb', 'thumbdown', 'clock', 'bell', 'lock', 'gift', 'trophy', 'eye', 'plus'])
 
-function thumb(c: Ctx, r: number): void {
+/** 竖大拇指（踩 = 转 180°）：袖口 + 手掌轮廓，指节缝用圆底颜色画出来 */
+function thumb(c: Ctx, r: number, tone: string): void {
   c.beginPath()
-  c.roundRect(-0.12 * r, -0.08 * r, 0.5 * r, 0.5 * r, 0.1 * r)
-  c.roundRect(-0.46 * r, -0.04 * r, 0.24 * r, 0.46 * r, 0.05 * r)
+  c.roundRect(-0.5 * r, -0.04 * r, 0.2 * r, 0.5 * r, 0.05 * r)
+  c.fill()
+  c.beginPath()
+  c.moveTo(-0.22 * r, -0.01 * r)
+  c.lineTo(-0.1 * r, -0.04 * r)
+  c.bezierCurveTo(0, -0.14 * r, 0.03 * r, -0.28 * r, 0.03 * r, -0.4 * r)
+  c.bezierCurveTo(0.03 * r, -0.53 * r, 0.25 * r, -0.52 * r, 0.25 * r, -0.34 * r)
+  c.bezierCurveTo(0.25 * r, -0.24 * r, 0.22 * r, -0.14 * r, 0.19 * r, -0.07 * r)
+  c.lineTo(0.38 * r, -0.07 * r)
+  c.bezierCurveTo(0.52 * r, -0.07 * r, 0.52 * r, 0.11 * r, 0.41 * r, 0.11 * r)
+  c.bezierCurveTo(0.5 * r, 0.14 * r, 0.48 * r, 0.27 * r, 0.38 * r, 0.28 * r)
+  c.bezierCurveTo(0.45 * r, 0.31 * r, 0.42 * r, 0.47 * r, 0.3 * r, 0.47 * r)
+  c.lineTo(-0.02 * r, 0.47 * r)
+  c.lineTo(-0.22 * r, 0.39 * r)
+  c.closePath()
   c.fill()
   c.save()
-  c.translate(-0.02 * r, -0.04 * r)
-  c.rotate(-0.35)
+  c.strokeStyle = tone
+  c.lineWidth = 0.035 * r
+  c.lineCap = 'round'
   c.beginPath()
-  c.roundRect(-0.1 * r, -0.5 * r, 0.2 * r, 0.52 * r, 0.1 * r)
-  c.fill()
+  c.moveTo(0.22 * r, 0.11 * r)
+  c.lineTo(0.41 * r, 0.11 * r)
+  c.moveTo(0.22 * r, 0.28 * r)
+  c.lineTo(0.38 * r, 0.28 * r)
+  c.stroke()
   c.restore()
 }
 
@@ -46,7 +64,7 @@ export function badgeGlyph(c: Ctx, id: string, r: number, tone: string): void {
   } else if (id === 'thumb' || id === 'thumbdown') {
     c.save()
     if (id === 'thumbdown') c.rotate(Math.PI)
-    thumb(c, r)
+    thumb(c, r, tone)
     c.restore()
   } else if (id === 'clock') {
     c.beginPath()

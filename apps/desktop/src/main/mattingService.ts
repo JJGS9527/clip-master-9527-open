@@ -7,7 +7,8 @@ import { PNG } from 'pngjs'
 import { buildRotoFile, encodeRotoFrame, ROTO_EXT, type RotoBox } from '../../../../packages/preview-engine/src/rotoCodec'
 import { loadApiSettings } from './apiSettingsStore'
 import { probeAsset } from './media'
-import { FfmpegCancelledError, runFfmpeg } from './ffmpeg'
+import { FfmpegCancelledError, runFfmpeg, resolveBinaries } from './ffmpeg'
+import { industrialPosterMask } from './industrialPosterMask'
 import { resolveMattingModelWithFallback } from './localRuntime'
 import { mainCount, mainError, mainLog, mainSpan } from './fileLog'
 import { refineAlpha } from './mattingRefine'
@@ -424,6 +425,14 @@ async function applyMatting(
       throw new Error(`找不到源素材：${request.sourcePath}`)
     }
 
+    if (roto && request.effectId === 'fx-modnet' && request.posterAspect && /modnet-preview\.onnx$/i.test(modelPath)) {
+      const { ffmpeg } = await resolveBinaries()
+      if (!ffmpeg) throw Error('海报主讲需要 FFmpeg 解码原片')
+      return await industrialPosterMask({
+        request, model: modelPath, ffmpeg, cache: cacheRoot(request.projectDir), ort: await loadOrt(), check,
+        progress: progress => emit(onProgress, progress)
+      })
+    }
     const alphaPlate = request.alphaPlate && request.effectId==='fx-modnet' && !roto
     const size = alphaPlate && /modnet-preview\.onnx$/i.test(modelPath) ? 320 : inputSizeFor(request.effectId, modelPath)
     const occlusion = request.depthOcclusion === true && !alphaPlate && !roto

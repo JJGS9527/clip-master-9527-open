@@ -530,10 +530,11 @@ add({
 add({
   id: 'pk-social-coin-drop',
   name: '投币',
+  thumbAt: 1.75,
   box: [200, 220],
   at: [0.5, 0.4],
   kw: '投币 硬币 打赏 支持 投个币 币 B站 赞赏',
-  note: '金币一枚接一枚翻转着从上方落下，「叮」地掉进存钱罐投币口，罐子每接一枚就压扁回弹一下，投币数从 1 加到 2，罐子上方冒出「+1 币」',
+  note: '金币一枚接一枚翻转着从上方落下，「叮」地掉进小猪存钱罐背上的投币口，小猪每接一枚就压扁回弹一下，投币数从 1 加到 2，上方冒出「+1 币」',
   params: [pText('text', '文字', '投币'), pColor('accent', '罐子色', PINK)],
   draw: (s) => {
     const c = s.c
@@ -550,7 +551,7 @@ add({
         const y = K.lerp(-110, 0, ease.in2(u))
         const flip = Math.abs(Math.cos(u * PI * 3))
         c.save()
-        c.translate(0, y)
+        c.translate(-6, y)
         c.scale(Math.max(0.15, flip), 1)
         K.circ(c, 0, 0, 18)
         fill(c, K.rg(c, -5, -5, 1, 19, '#FFF3B0', YEL, '#D08A10'))
@@ -564,26 +565,72 @@ add({
     c.save()
     c.translate(0, 50)
     K.scaleAt(c, 0, 40, Math.max(0.001, e) * (1 + squash * 0.1), Math.max(0.001, e) * (1 - squash * 0.1))
-    const body = (): void => K.ell(c, 0, 0, 66, 46)
-    for (const d of [-1, 1]) {
-      rr(c, d * 34 - 8, 30, 16, 20, 5)
-      fill(c, shade(col, -0.3))
+    const dark = shade(col, -0.3)
+    const ear = (pts: number[]): void => {
+      c.moveTo(pts[0], pts[1])
+      c.quadraticCurveTo(pts[2], pts[3], pts[4], pts[5])
+      c.quadraticCurveTo(pts[6], pts[7], pts[8], pts[9])
+      c.closePath()
     }
-    cut(s, body, { w: 5 })
+    const farEar = [2, -40, 6, -62, 16, -66, 30, -56, 32, -40]
+    const nearEar = [24, -36, 32, -62, 46, -66, 56, -52, 52, -28]
+    const legs: Array<[number, boolean]> = [[-46, false], [-24, true], [12, false], [34, true]]
+    const tail = (): void => {
+      c.beginPath()
+      c.moveTo(-60, -6)
+      c.bezierCurveTo(-78, -4, -86, -26, -75, -27)
+      c.bezierCurveTo(-66, -28, -68, -13, -83, -14)
+    }
+    tail()
+    stroke(c, '#FFFFFF', 11)
+    tail()
+    stroke(c, dark, 5)
+    cut(s, () => {
+      c.beginPath()
+      for (const [x] of legs) K.rrSub(c, x, 28, 18, 28, 7)
+      ear(farEar)
+      ear(nearEar)
+      c.moveTo(64, 0)
+      c.ellipse(0, 0, 64, 46, 0, 0, TAU)
+      c.moveTo(78, 2)
+      c.ellipse(62, 2, 16, 19, 0, 0, TAU)
+    }, { w: 5 })
+    for (const [x, front] of legs) {
+      rr(c, x, 28, 18, 28, 7)
+      fill(c, front ? col : dark)
+      stroke(c, shade(col, -0.45), 2)
+    }
+    c.beginPath()
+    ear(farEar)
+    fill(c, dark)
+    const body = (): void => K.ell(c, 0, 0, 64, 46)
     body()
-    fill(c, K.rg(c, -20, -16, 4, 70, shade(col, 0.5), col, shade(col, -0.3)))
+    fill(c, K.rg(c, -20, -16, 4, 70, shade(col, 0.5), col, shade(col, -0.22)))
     K.gloss(s, body, -46, -10, 0.35)
-    K.ell(c, 62, -4, 12, 14)
-    fill(c, shade(col, 0.2))
-    K.circ(c, 58, -8, 3)
-    fill(c, shade(col, -0.5))
-    K.circ(c, 66, -8, 3)
-    fill(c, shade(col, -0.5))
-    K.circ(c, 22, -16, 4)
+    body()
+    stroke(c, shade(col, -0.45), 2)
+    c.beginPath()
+    ear(nearEar)
+    fill(c, shade(col, 0.05))
+    stroke(c, shade(col, -0.45), 2)
+    K.poly(c, [33, -40, 44, -55, 48, -36])
+    fill(c, shade(col, 0.45))
+    K.ell(c, 62, 2, 16, 19)
+    fill(c, shade(col, 0.3))
+    stroke(c, shade(col, -0.45), 2)
+    for (const x of [57, 68]) {
+      K.ell(c, x, 2, 3, 5.5)
+      fill(c, shade(col, -0.5))
+    }
+    K.circ(c, 32, -13, 5.5)
     fill(c, INK)
-    rrc(c, 0, -40, 34, 7, 3.5)
-    fill(c, shade(col, -0.55))
-    text(s, s.str('text', '投币'), -14, 8, { size: 18, font: F.hei, weight: 900, fill: '#FFFFFF', st: [[shade(col, -0.4), 3]] })
+    K.circ(c, 34, -15, 1.8)
+    fill(c, '#FFFFFF')
+    K.ell(c, 36, 12, 8, 4.5)
+    fill(c, rgba('#FFFFFF', 0.35))
+    rrc(c, -6, -38, 36, 8, 4)
+    fill(c, shade(col, -0.6))
+    text(s, s.str('text', '投币'), -14, 8, { size: 22, font: F.hei, weight: 900, fill: '#FFFFFF', st: [[shade(col, -0.4), 4]], maxW: 70 })
     c.restore()
     if (got > 0) {
       const last = drops[got - 1] + 0.45
@@ -591,7 +638,7 @@ add({
       if (fu < 1) {
         c.save()
         c.globalAlpha *= 1 - ease.in2(fu)
-        label(s, `+${got} 币`, 50, -10 - fu * 30, 20, YEL, 80)
+        text(s, `+${got} 币`, 56, -34 - fu * 30, { size: 24, font: F.hei, weight: 900, fill: YEL, st: [[INK, 5]], sh: ['rgba(0,0,0,0.3)', 5, 2], maxW: 80 })
         c.restore()
       }
     }
@@ -655,7 +702,7 @@ add({
   box: [220, 220],
   at: [0.5, 0.5],
   kw: '双击 双击点赞 爱心 喜欢 小红心 点赞 抖音 心动',
-  note: '手指在屏幕上「哒哒」点两下，点击处冒出两圈波纹，一颗大红心带着白描边歪着蹦出、放大到过冲再缩小并往上飘散，周围溅出小心心',
+  note: '手指在屏幕上「哒哒」点两下，点击处冒出两圈波纹，一颗大红心带着白描边歪着蹦出、放大到过冲再缩小，停一下往上飘散，周围溅出小心心；关掉「结尾淡出」爱心就一直留在画面上',
   params: [pColor('accent', '爱心色', RED)],
   draw: (s) => {
     const c = s.c
@@ -667,10 +714,11 @@ add({
     const u = s.still ? 0.45 : seg(t, 0.62, 1.8)
     if (u <= 0) return
     const sc = u < 0.25 ? K.lerp(0.2, 1.25, ease.out3(u / 0.25)) : u < 0.4 ? K.lerp(1.25, 1, ease.io2((u - 0.25) / 0.15)) : 1
-    const rise = s.still ? 0 : ease.in2(seg(u, 0.6, 1)) * 60
+    // 爱心飘走：关掉「结尾淡出」时留在画面上
+    const gone = s.still || !s.on('fadeOut', true) ? 0 : seg(t, 1.7, 2.3)
     c.save()
-    c.globalAlpha *= s.still ? 1 : 1 - seg(u, 0.75, 1)
-    c.translate(0, -10 - rise)
+    c.globalAlpha *= 1 - gone
+    c.translate(0, -10 - ease.in2(gone) * 60)
     c.rotate(-0.18)
     c.scale(sc, sc)
     const hp = (): void => K.heart(c, 0, 0, 60)
@@ -744,12 +792,13 @@ add({
   box: [240, 230],
   at: [0.78, 0.4],
   kw: '礼物 送礼 火箭 打赏 直播 刷礼物 感谢老板 大气',
-  note: '直播间礼物条从左滑入写着「送出 火箭 x1」，随后一枚紫粉渐变火箭从底部冲上来、尾焰拖出彩虹烟，飞过时洒下金币，礼物数 x1 → x10 连击跳动',
-  params: [pText('text', '昵称', '神秘老板'), pColor('accent', '火箭色', PURPLE)],
+  note: '直播间礼物条从左滑入写着「送出 火箭 x1」，随后一枚紫粉渐变火箭从底部喷着火冲上来、尾焰拖出彩虹烟，飞过时洒下金币，礼物数 x1 → x10 连击跳动',
+  params: [pText('text', '昵称', '神秘老板'), pColor('accent', '火箭色', PURPLE), pColor('accent2', '尾翼色', YEL)],
   draw: (s) => {
     const c = s.c
     const t = s.t
     const col = s.col('accent', PURPLE)
+    const finCol = s.col('accent2', YEL)
     const be = s.still ? 1 : ease.out3(s.in(0.4))
     c.save()
     c.translate((1 - be) * -240, 70)
@@ -766,52 +815,96 @@ add({
     const combo = s.still ? 10 : Math.min(10, 1 + Math.floor(Math.max(0, t - 0.6) * 6))
     const pop = s.still ? 1 : K.popScale(c01(((t - 0.6) * 6) % 1 * 2), 0.6, 1.6)
     c.save()
-    K.scaleAt(c, 72, 0, pop)
-    text(s, `x${combo}`, 72, 0, { size: 26, font: F.black, weight: 900, italic: true, fill: K.gold(c, -14, 14), st: [[INK, 4]] })
+    K.scaleAt(c, 52, 0, pop)
+    text(s, `x${combo}`, 52, 0, { size: 26, font: F.black, weight: 900, italic: true, fill: K.gold(c, -14, 14), st: [[INK, 4]], maxW: 52 })
     c.restore()
     c.restore()
     const u = s.still ? 0.55 : ease.io2(seg(t, 0.5, 1.8))
-    if (u > 0 && u < 1) {
-      const x = K.lerp(-60, 90, u)
-      const y = K.lerp(60, -130, u)
-      const ang = Math.atan2(-190, 150)
-      const rain = [PINK, YEL, CYAN, GREEN]
-      for (let i = 0; i < 4; i += 1) {
-        c.beginPath()
-        c.moveTo(x, y)
-        c.lineTo(x - 150 * Math.min(u, 0.6) + (i - 1.5) * 4, y + 190 * Math.min(u, 0.6) + (i - 1.5) * 3)
-        stroke(c, rgba(rain[i], 0.75), 5)
-      }
+    const fly = s.still ? 1 : 1 - seg(t, 1.8, 2.05)
+    if (u > 0 && fly > 0) {
+      const x = K.lerp(-60, 66, u)
+      const y = K.lerp(60, -76, u)
+      const ang = Math.atan2(-136, 126)
+      const dx = Math.cos(ang)
+      const dy = Math.sin(ang)
       c.save()
-      c.translate(x, y)
-      c.rotate(ang + PI / 2)
-      const body = (): void => {
+      c.globalAlpha *= fly
+      // 彩虹烟：从尾焰往后拖
+      const rain = [PINK, YEL, CYAN, GREEN]
+      const tail = 130 * Math.min(u, 0.6)
+      for (let i = 0; i < 4; i += 1) {
+        const off = (i - 1.5) * 5.5
         c.beginPath()
-        c.moveTo(0, -36)
-        c.bezierCurveTo(16, -20, 14, 14, 10, 28)
-        c.lineTo(-10, 28)
-        c.bezierCurveTo(-14, 14, -16, -20, 0, -36)
-        c.closePath()
+        c.moveTo(x - dx * 46 - dy * off, y - dy * 46 + dx * off)
+        c.lineTo(x - dx * (46 + tail) - dy * off * 1.6, y - dy * (46 + tail) + dx * off * 1.6)
+        stroke(c, rgba(rain[i], 0.75), 5.5)
       }
-      cut(s, body, { w: 3.5 })
-      body()
-      fill(c, lg(c, -14, 0, 14, 0, shade(col, -0.2), shade(col, 0.5), PINK))
-      K.circ(c, 0, -6, 6)
-      fill(c, '#BFEFFF')
-      stroke(c, '#FFFFFF', 2)
-      for (const d of [-1, 1]) {
-        K.poly(c, [d * 10, 12, d * 22, 32, d * 9, 28])
-        fill(c, YEL)
-      }
-      c.restore()
       for (let i = 0; i < 5; i += 1) {
         const v = (u * 5 + i * 0.2) % 1
         c.save()
         c.globalAlpha *= 1 - v
-        K.circ(c, x - 60 + i * 20, y + 30 + v * 60, 5)
+        K.circ(c, x - 66 + i * 18, y + 34 + v * 60, 5)
         fill(c, YEL)
         c.restore()
       }
+      c.translate(x, y)
+      c.rotate(ang + PI / 2)
+      // 尾焰
+      const flick = s.still ? 0 : Math.sin(t * 40) * 5
+      for (const [w, len, paint] of [[11, 34 + flick, '#FF7A1A'], [6, 20 + flick * 0.6, '#FFF3B0']] as Array<[number, number, string]>) {
+        c.beginPath()
+        c.moveTo(-w, 26)
+        c.quadraticCurveTo(-w, 26 + len * 0.6, 0, 26 + len)
+        c.quadraticCurveTo(w, 26 + len * 0.6, w, 26)
+        c.closePath()
+        fill(c, paint)
+      }
+      const body = (): void => {
+        c.moveTo(0, -46)
+        c.bezierCurveTo(20, -32, 22, -4, 15, 22)
+        c.lineTo(-15, 22)
+        c.bezierCurveTo(-22, -4, -20, -32, 0, -46)
+        c.closePath()
+      }
+      const fin = (d: number): void => {
+        c.moveTo(d * 14, -2)
+        c.bezierCurveTo(d * 28, 6, d * 31, 20, d * 30, 36)
+        c.lineTo(d * 13, 21)
+        c.closePath()
+      }
+      cut(s, () => {
+        c.beginPath()
+        body()
+        fin(1)
+        fin(-1)
+        K.rrSub(c, -11, 20, 22, 10, 3)
+      }, { w: 3.5 })
+      rr(c, -11, 20, 22, 10, 3)
+      fill(c, '#5C6072')
+      c.beginPath()
+      body()
+      fill(c, lg(c, -18, 0, 18, 0, shade(col, -0.22), shade(col, 0.55), col))
+      c.save()
+      c.beginPath()
+      body()
+      c.clip()
+      c.fillStyle = PINK
+      c.fillRect(-24, -50, 48, 22)
+      c.fillStyle = '#FFFFFF'
+      c.fillRect(-24, -28, 48, 3)
+      c.restore()
+      for (const d of [-1, 1]) {
+        c.beginPath()
+        fin(d)
+        fill(c, finCol)
+        stroke(c, shade(finCol, -0.3), 1.6)
+      }
+      rr(c, -2.5, 6, 5, 22, 2.5)
+      fill(c, shade(finCol, -0.15))
+      K.circ(c, 0, -10, 9)
+      fill(c, K.rg(c, -3, -13, 1, 10, '#FFFFFF', '#BFEFFF', '#4FA8E8'))
+      stroke(c, '#FFFFFF', 3.5)
+      c.restore()
     }
   }
 })

@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from 'node:f
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { MCP_SERVER_KEY, type McpExportSkillResult } from '../../shared/mcp'
+import { MANUAL_UPLOAD_INSTRUCTION } from '../../shared/manualUpload'
 import { buildZip } from '../zipWrite'
 import { kimiCodeHome } from './clientConfigs'
 
@@ -41,7 +42,7 @@ export function skillWorkflowLines(afterExport: string[] = []): string[] {
     '不合适的换本风格更贴的组件或改字，风格里没有贴的就用 motion_design（软件的动效设计窗口：write → render 看图 → save → add_motion）照这个风格的样子设计一个放上去。',
     '6. 改了画面（字幕、包装、效果、调色）就 capture_preview 抓帧看；交片前 check_timeline_health、review_video 体检。',
     '7. 封面：app_status 的「自动封面」开着（默认开）就在导出前按比例各做一张：auto_cover {action:"plan"} → apply 套模板 → edit_cover 换画面、改标题 → render_cover 看 → auto_cover save。',
-    '仅在用户明确要求将指定成片发布到指定账号和合集时，先 account_list 核对版本、目标与重复项，抖音桌面版或 Edge 网页版用 account_publish 直发一次，channel 必须取账号的 desktop 或 edge 原值。两端优先复用登录中的工作页，切号只能从“我的”主页操作。网页端没有可复用的页面时，才在已有 Edge 的地址栏搜索“抖音”并点击官网结果，不要输入或粘贴网址。用 account_list({videoId}) 查进度，working 时不要切换账号或刷新目录。只有 published 及回执表示成功。任务结束后仍有 submissionPending 时只用 account_list({videoId,verifyReceipt:true}) 复核作品列表，查不到回执也不可重投。导出、预览和送审不触发直发。账号管理开启后，AI 导出自动收录。用户要求送审时，先 account_list({refresh:true}) 对照账号、合集、已发记录，用 account_request_review({videoId, seriesId}) 在剪辑高手弹出预览。不要代点批准，不得把批准当作已发布。',
+    MANUAL_UPLOAD_INSTRUCTION,
     '- get_storage_settings 查当前、默认和待生效目录。用户要改首选项时用 set_storage_settings，仅传要改的 exportDir / projectDir / cacheRoot / assetRoot / freeMusicDir / freeSfxDir。dryRun 预检，reset 数组恢复默认。总缓存要重启，看 current 和 pendingCacheRoot。',
     '8. export_video 导出（时间线还是「时间线 1」这类默认名时，传 name 或先 rename_timeline 按内容起名；单次导出指定 outputDir，否则用软件当前目录，路径在结果的 outputs 里），save_project 保存（首次保存传完整 path 或先设 projectDir）。',
     ...afterExport,

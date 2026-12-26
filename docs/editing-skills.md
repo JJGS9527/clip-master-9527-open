@@ -1,4 +1,4 @@
-# 38 个剪辑技能 · 658 条实拍与动画样片
+# 38 个剪辑技能 · 659 条实拍与动画样片
 
 [进入样片播放器](https://jjgs9527.github.io/clip-master-9527-open/showcase.html)　·　[回看 53 项通用技能](skills.md)　·　[素材、音乐和校验记录](media/SHOWCASE-SOURCES.md)
 
@@ -64,7 +64,7 @@
 | 35 | [去掉旁人说话](https://jjgs9527.github.io/clip-master-9527-open/showcase.html#other-speakers/default) | 1 | 请开声音。用两种合成音色重现一次插话，对比原声和精剪。波形按实际剪辑点绘制，自动处理后还做了试听微调。 |
 | 36 | [黑框眼镜球](https://jjgs9527.github.io/clip-master-9527-open/showcase.html#glasses-ball/style1) | 9 | 从办公室讲解、测评版式、小球课堂到猜谜、反转短剧和五球口技。每组都能单独试听，观察表情、机位和动作如何配合。 |
 | 37 | [室内设计](https://jjgs9527.github.io/clip-master-9527-open/showcase.html#interior-design/style1) | 1 | 从户型图进入室内，看餐桌、书桌、窗户与通道的关系。使用仓库里的示例户型和 Blender 工具渲染。 |
-| 38 | [GSmotion 剪辑风格](https://jjgs9527.github.io/clip-master-9527-open/showcase.html#gsmotion/lightlab) | 3 | 让球沿斜面加速、场记板变成节拍器，再给滑板画面加信息条。三组都从开源脚本打包并在编辑器里应用。 |
+| 38 | [GSmotion 剪辑风格](https://jjgs9527.github.io/clip-master-9527-open/showcase.html#gsmotion/bluepaper) | 4 | [蓝纸片场](updates.md)演示视差与剪辑点，另有光迹实验室、真话印社、未来科技。 |
 
 ## 试着复现
 

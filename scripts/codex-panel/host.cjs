@@ -1,0 +1,20 @@
+const {app} = require('electron')
+const fs = require('node:fs')
+const path = require('node:path')
+const p = require('./paths.cjs')
+const { serve } = require('./surface.cjs')
+p.prepare()
+app.setAppPath(p.desktop)
+app.setVersion(require(path.join(p.desktop,'package.json')).version)
+app.setPath('userData', p.profile)
+app.setPath('sessionData', p.profile)
+app.setPath('crashDumps', path.join(p.temp,'Crashpad'))
+app.setAppLogsPath(path.join(p.temp,'electron'))
+if (!app.requestSingleInstanceLock()) app.exit(0)
+else {
+  const mcp = path.join(p.profile,'mcp-settings.json')
+  // 使用原生接口。各实例首次分配独立端口，之后尊重用户的设置和开关。
+  if (!fs.existsSync(mcp)) fs.writeFileSync(mcp, JSON.stringify({enabled:true,port:p.test?49530:49528,autoSpend:false}), {flag:'wx'})
+  app.once('kb-codex-editor-created',win=>serve(win,p))
+  require(path.join(p.out,'main/index.js'))
+}

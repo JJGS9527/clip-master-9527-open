@@ -2633,7 +2633,7 @@
   {
     "group": "声音与字幕",
     "name": "style_subtitles",
-    "description": "批量改字幕样式（一次提交、可撤销）。genre 传题材 id 就先套题材预设（style、anim、强调方式、配色、字体），params 里的再覆盖；已经用 emphasize_keywords 设过的关键词强调方式 / 颜色不会被题材预设换掉（真要换就在 params 里写 accentMode / accentColor）。只想挪位置、改字号就别传 genre，只给 params。默认改当前时间线全部字幕，clipIds / trackId 可以限定范围。关键词请用 emphasize_keywords。",
+    "description": "批量改字幕样式（一次提交、可撤销）。genre 传题材 id 就先套题材预设（style、anim、强调方式、配色、字体），params 里的再覆盖；已经用 emphasize_keywords 设过的关键词强调方式 / 颜色不会被题材预设换掉（真要换就在 params 里写 accentMode / accentColor）。只想挪位置、改字号就别传 genre，只给 params。默认改当前时间线全部字幕，clipIds / trackId 可以限定范围。关键词请用 emphasize_keywords。 选择 wordLight 可逐词高亮。",
     "params": [
       {
         "key": "genre",
@@ -2643,7 +2643,7 @@
       },
       {
         "key": "params",
-        "label": "style（default/outline/bar/block/pop/shadow/gradient/neon/card/underline/minimal/vhs/pill/glass）、anim（none/fade/up/down/left/right/pop/zoom/blur/rotate/shake/type/karaoke/jump/wave/roll/wipe/flip/stamp/glitch/flicker/flipBig；逐字入场 charRise 上…",
+        "label": "style（default/outline/bar/block/pop/shadow/gradient/neon/card/underline/minimal/vhs/pill/glass）、anim（none/fade/up/down/left/right/pop/zoom/blur/rotate/shake/type/karaoke/wordLight 逐词高亮/jump/wave/roll/wipe/flip/stamp/glitch/flicker/flipBig；逐字入场 charRise 上浮 / charDrop 弹落 / charFocus 聚焦 / charSmash 砸入 / whirl 旋风 / scatter 碎片聚合 / flyIn 飞入 / jelly 果冻 / scramble 乱码解码 / randomPop 随机闪现 / burst 中心展开 / gather 字距收拢 / riseMask 升起露出 / domino 多米诺 / neonOn 灯管点亮；整体 ghost 残影滑入 / spring 弹性拉伸 / marker 荧光笔底条；口播 altSides 逐字左右交替（双数字强调色）/ squeezeIn 向内收缩 / softReveal 柔光渐显 / tremble 放大颤抖 / popTilt 歪头弹出 / inkBlot 墨迹晕开 / bounceLine 整行弹落 / doodleUnder 手绘下划线；排版感（接上一句、做关键词）splitDim 上一句上下分割变暗 / pushDim 上一句被顶上去变暗 / rollStack 句子滚动 / keyTrack 关键词轨道 / accentPop 重点词放大改色 / bigUnder 关键词巨字垫底 / selectHi 鼠标选中 / slotRoll 数字滚码 / streakIn 拉丝冲入；头两侧（一句分成左右两半，中间空出人头，y 放到头的高度）sidesSlide 从外滑入 / sidesPop 逐字弹出 / sidesType 从中间往外打字（接上一句的四种由程序自动读同轨上一句，不用传上一句；关键词类要先有 keyword）；循环 pendulum 摇摆 / breathe 呼吸 / heartbeat 心跳 / float 漂动 / pulse 逐字脉冲 / rainbow 彩虹 / shine 流光 / jitter 手绘抖动）、color、accentColor、blockTextColor（底色块内的字色）、strokeColor、strokeWidth(0–0.6)、font（sans 黑体 / serif 宋体 / round 圆体 / kai 楷体 / mono 等宽；随程序自带的 douyin 抖音美好体 / kuaile 站酷快乐体 / marker 霞鹜漫黑 / longcang 龙藏体 / pixel 像素 12px；要在「设置 → 字体」下载的 xiaowei 站酷小薇 / mashan 马善政楷书 / xingshu 智漫行书 / maocao 刘建毛草 / lubri 滑油字 / pixel10 / pixel8 / pixelSans / silkscreen 像素西文，没下载时画出来是黑体）、weight(100–900)、y(字幕中心高度 0.05–0.95)、scale、accentMode（color/scale/block/underline）、accentScale、bgColor、bgOpacity、bgRadius、glow、glowColor、shadowY、lineHeight、letterSpacing、maxWidth、animSec、outSec、italic、selectColor（selectHi 选中框颜色）",
         "type": "object",
         "required": false
       },
@@ -3318,7 +3318,7 @@
   {
     "group": "时间线与导出",
     "name": "set_playhead",
-    "description": "移动播放头。frame 与 seconds 二选一。",
+    "description": "用 frame 或 seconds 定位播放头。播放中执行会停播，并将预览与时间线同步到目标帧。",
     "params": [
       {
         "key": "frame",
@@ -7202,7 +7202,7 @@
   {
     "group": "账号与平台",
     "name": "account_list",
-    "description": "需实验开关、用户授权或对应平台配置。账号管理。查询本机账号、合集目录、待归类成片、审批进度和已发布记录。换对话时先查进度再选片，每次 50 条。空 seriesId 的成片待归类。不能代替平台核验。",
+    "description": "仅在单独开启账号管理后可见。账号管理。查询本机账号、合集目录、待归类成片、审批进度和已发布记录。换对话时先查进度再选片，每次 50 条。空 seriesId 的成片待归类。不能代替平台核验。",
     "params": [
       {
         "key": "seriesId",
@@ -7239,7 +7239,7 @@
   {
     "group": "账号与平台",
     "name": "account_publish",
-    "description": "需实验开关、用户授权或对应平台配置。立即公开发布一条已绑定的抖音桌面版或 Edge 网页版成片，需传入匹配的通道。只有用户明确指示发布这条作品到指定账号及合集时可用。先 account_list 核对最新版本、资料、查重与目的地。结果为启动状态，必须再按 videoId 查询 published 回执，待核实不可重投。仅预览、送审、导出和扫描禁止调用。",
+    "description": "仅在单独开启账号管理后可见。仅限用户已开启账号管理并另行明确要求发布指定成片时使用。先核对账号、作品和合集，软件将请用户手动确认上传发布。导出交片时禁止调用。待核实的作品不可重投。",
     "params": [
       {
         "key": "videoId",
@@ -7304,7 +7304,7 @@
   {
     "group": "账号与平台",
     "name": "account_request_review",
-    "description": "需实验开关、用户授权或对应平台配置。针对 account_list 中的一条待发布成片，打开账号管理的预览和人工审批。未归类成片将归入指定合集。只送审，不上传、不发布、不能代点批准。审批后通过 account_list 查询。",
+    "description": "仅在单独开启账号管理后可见。针对 account_list 中的一条待发布成片，打开账号管理的预览和人工审批。未归类成片将归入指定合集。只送审，不上传、不发布、不能代点批准。审批后通过 account_list 查询。",
     "params": [
       {
         "key": "videoId",
@@ -7323,7 +7323,7 @@
   {
     "group": "时间线与导出",
     "name": "export_video",
-    "description": "交付单条成片时，根据成片实际内容写好 publishTitle 和 publishDescription（含话题），与文件名 name 独立。只保存草稿，绝不表示已经发布。触发导出（默认写进导出窗口设的目录，指定 outputDir 仅这一次生效，文件名 = 时间线名；目录里有同名文件时会弹框问用户覆盖还是改名；导出期间保持等待）。返回输出路径与条数。时间线还叫默认名（「时间线 1」这种）时不导出、先要你起名：传 name（= 先把这条时间线改成这个名字再导），或先调 rename_timeline。默认「完整合成」：画面按预览逐帧渲染（字幕、包装、叠加轨、MG 场景、转场全在），全部音轨混音——成品 = 预览。mode=fast 只拼最下面那条视频轨的片段和它们自带的声音（快十几倍，但字幕 / 包装 / 叠加 / 单独的配音配乐轨都不进成品），只适合纯剪辑的长视频。",
+    "description": "将一条或多条时间线导出到本地。默认完整合成。回复按成片给出标题、简介、封面和视频路径，用户自行上传。用 publishTitle、publishDescription 表示单条文案，批量用 publishCopies。标题、简介和话题不放来源网址或素材路径。",
     "params": [
       {
         "key": "outputDir",
@@ -7333,14 +7333,20 @@
       },
       {
         "key": "publishTitle",
-        "label": "平台发布标题，1 至 30 字。批量请逐条导出以绑定各自文案",
+        "label": "平台发布标题，1 至 30 字。批量用 publishCopies",
         "type": "string",
         "required": false
       },
       {
         "key": "publishDescription",
-        "label": "发布文案和最多 5 个 #话题，与标题配套，禁止虚构",
+        "label": "纯文字发布文案和最多 5 个 #话题，与标题配套，禁止虚构，不附素材地址或网址",
         "type": "string",
+        "required": false
+      },
+      {
+        "key": "publishCopies",
+        "label": "每项填写 timelineId、title、description，按时间线匹配。不要与单条文案参数混用。",
+        "type": "array",
         "required": false
       },
       {
@@ -7422,6 +7428,34 @@
         "label": "成片文件名（不带扩展名）：先把要导的那条时间线改成这个名字再导出（同 rename_timeline）。只导一条时可用；按视频标题 / 主题起，用户给过名字就用用户的",
         "type": "string",
         "required": false
+      },
+      {
+        "key": "audioBitrate",
+        "label": "完整合成的音频码率，与导出面板一致。默认 192k，细碎机械拟音可用 320k。",
+        "type": "string",
+        "required": false,
+        "options": [
+          {
+            "value": "96k",
+            "label": "96k"
+          },
+          {
+            "value": "128k",
+            "label": "128k"
+          },
+          {
+            "value": "192k",
+            "label": "192k"
+          },
+          {
+            "value": "256k",
+            "label": "256k"
+          },
+          {
+            "value": "320k",
+            "label": "320k"
+          }
+        ]
       },
       {
         "key": "videoBitrate",

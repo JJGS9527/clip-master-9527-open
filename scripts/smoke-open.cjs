@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// npm run smoke:open。仅用于配齐本地资源后的 Windows 工作目录。
+// npm run smoke:open 验收 Windows 公开版；另传 --full-workspace 时核对完整本地素材库。
 // 此文件运行两次，Node 建立独立目录，再由 Electron 加载真实构建与预加载脚本。
 // 本地 MCP 仅绑定回环地址，在独立配置里临时开启，测试结束时关闭。
 const fs=require('node:fs'),cp=require('node:child_process'),path=require('node:path')
@@ -10,7 +10,10 @@ if(!process.versions.electron){
   if(!fs.existsSync(path.join(A,'out/main/index.js')))throw Error('需要先运行 npm run build')
   fs.mkdirSync(root,{recursive:true})
   const scratch=fs.mkdtempSync(path.join(root,'run-'))
-  const env={...process.env,KB_OPEN_TEST_DIR:scratch,KB_OPEN_LIB_ROOT:path.join(O,'库')}
+  const full=process.argv.includes('--full-workspace')
+  const env={...process.env,KB_OPEN_TEST_DIR:scratch,KB_OPEN_SMOKE_FULL:full?'1':'0',
+    KB_OPEN_LIB_ROOT:path.resolve(process.env.KB_OPEN_LIB_ROOT||path.join(O,'库'))}
+  if(!full)cp.execFileSync(process.execPath,[path.join(S,'scripts/stage-open-previews.mjs')],{cwd:S,windowsHide:true,stdio:'inherit'})
   for(const key of ['APPDATA','LOCALAPPDATA','USERPROFILE','TEMP']){
     env[key]=path.join(scratch,key)
     fs.mkdirSync(env[key],{recursive:true})
@@ -63,7 +66,8 @@ app.once('browser-window-created',(_e,win)=>{
    const shot=async(name)=>{const pic=await wc.capturePage();fs.writeFileSync(path.join(dir,name+'.png'),pic.toPNG());log('screenshot',name,JSON.stringify(pic.getSize()))}
    let status
    const rpc=async(method,params={},authorized=true)=>{
-    const res=await fetch(status.url,{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json, text/event-stream',...(authorized?{Authorization:'Bearer '+status.token}:{})},body:JSON.stringify({jsonrpc:'2.0',id:++step,method,params})})
+    // 每次新建本地连接，避免同步生成素材时阻塞主线程并复用已过期的连接。
+    const res=await fetch(status.url,{method:'POST',headers:{Connection:'close','Content-Type':'application/json',Accept:'application/json, text/event-stream',...(authorized?{Authorization:'Bearer '+status.token}:{})},body:JSON.stringify({jsonrpc:'2.0',id:++step,method,params})})
     if(!authorized)return res.status
     if(!res.ok)throw Error('MCP http '+res.status)
     const raw=await res.text();const data=raw.trim().startsWith('{')?JSON.parse(raw):raw.split(/\r?\n/).filter(s=>s.startsWith('data:')).map(s=>JSON.parse(s.slice(5))).find(row=>row.id===step); if(data.error)throw Error(method+' '+JSON.stringify(data.error).slice(0,350));return data.result
@@ -114,7 +118,14 @@ app.once('browser-window-created',(_e,win)=>{
       if(key==='storageInfo')save('storage',value)
     }
     save('resources',resources)
-    assert(resources.skillPreviewList?.items>=52 && resources.freeMusicList.files>=5224 && resources.freeSfxList.files>=5000 && resources.mgSceneExample.list>100,'unexpected media inventory')
+    assert(resources.mgSceneExample.list>100,'MG examples missing')
+    if(process.env.KB_OPEN_SMOKE_FULL==='1'){
+      assert(resources.skillPreviewList?.items>=52 && resources.freeMusicList.files>=5224 && resources.freeSfxList.files>=5000,'unexpected full media inventory')
+    }else{
+      assert(resources.skillPreviewList?.items===38,'expected 38 editing skills')
+    }
+    const previews=JSON.parse(fs.readFileSync(path.join(dir,'previews.json'),'utf8'))
+    assert(JSON.stringify(previews).includes('bluepaper'),'missing Bluepaper preview')
     for(const field of ['assetRoot','cacheRoot','projectCacheRoot'])assert(resources.storageInfo[field].startsWith(dir),'outside temp '+field)
     status=await api('mcpStatus')
     assert(!status.running && !status.settings.enabled,'MCP should be off in clean profile')
@@ -131,13 +142,19 @@ app.once('browser-window-created',(_e,win)=>{
     log('listed',tools.length,prompts.length,res.length)
     const banned=/make_editor\w*|editor-style-\d|editor-remake-|blogger-style-|make_mv90s|koubo-highlight|koubo-mv-90s|剪辑师\s*(?:系列|\d)/i
     assert(!banned.test(JSON.stringify([tools,prompts,res,init])),'obsolete MCP tool/prompt/resource')
+    assert(!tools.some(t=>t.name.startsWith('account_')),'account management must be opt-in')
+    const exportProps=tools.find(t=>t.name==='export_video')?.inputSchema?.properties
+    assert(exportProps?.publishTitle && exportProps?.publishDescription && exportProps?.publishCopies && exportProps?.audioBitrate,'missing handoff fields')
     const styles=await call('list_styles')
     assert(!banned.test(styles.msg),'obsolete style list')
     await call('app_status')
     
-    const ffdir=path.join(O,'库','ffmpeg-n8.1-latest-win64-lgpl-shared-8.1','bin')
+    const ffroot=process.env.KB_OPEN_LIB_ROOT
+    const ffdir=fs.readdirSync(ffroot).filter(d=>/^ffmpeg-/i.test(d)).map(d=>path.join(ffroot,d,'bin'))
+      .find(d=>['ffmpeg.exe','ffprobe.exe'].every(file=>fs.existsSync(path.join(d,file))))
+    assert(ffdir,'npm run setup:ffmpeg is required')
     const fixture=path.join(dir,'测试输入.mp4'),project=path.join(dir,'独立工程.jjgs9527'),exportsDir=path.join(dir,'导出')
-    const run=(tool,...args)=>cp.execFileSync(path.join(ffdir,tool+'.exe'),args,{windowsHide:true,timeout:30000,encoding:'utf8'})
+    const run=(tool,...args)=>cp.execFileSync(path.join(ffdir,tool+'.exe'),args,{windowsHide:true,timeout:90000,encoding:'utf8'})
     run('ffmpeg','-hide_banner','-v','error','-f','lavfi','-i','testsrc2=s=640x360:r=24:d=3','-f','lavfi','-i','sine=f=440:sample_rate=48000:duration=3','-c:v','libopenh264','-b:v','1850k','-pix_fmt','yuv420p','-c:a','aac','-shortest',fixture)
     const chosen=await call('pick_style',{skill:'koubo-captions',style:'clean'})
     assert(!chosen.failed,'available style could not be selected')
@@ -166,12 +183,15 @@ app.once('browser-window-created',(_e,win)=>{
     const target=await api('exportDirInfo')
     log('default export',target.dir)
     assert(path.resolve(target.dir)===path.resolve(exportsDir),'unexpected export default')
-    await call('export_video',{name:'多轨与字幕合成测试',mode:'composite',publishTitle:'剪辑高手开源版预览',publishDescription:'本机多轨画面与字幕合成验收',skipCover:true})
+    const delivery=await call('export_video',{name:'多轨与字幕合成测试',mode:'composite',publishTitle:'剪辑高手开源版预览',publishDescription:'本机多轨画面与字幕合成验收 https://example.invalid/media',audioBitrate:'192k',skipCover:true})
     log('export files',fs.readdirSync(exportsDir).join(', '))
     assert(fs.readdirSync(exportsDir).some(f=>f.endsWith('.publish.json')),'missing text sidecar')
     const mp4=fs.readdirSync(exportsDir).find(f=>f.endsWith('.mp4'))
     assert(mp4,'no movie')
     const movie=path.join(exportsDir,mp4)
+    assert(['剪辑高手开源版预览','本机多轨画面与字幕合成验收','视频地址',movie].every(text=>delivery.msg.includes(text)),'missing manual upload summary')
+    const copy=JSON.parse(fs.readFileSync(movie.slice(0,-4)+'.publish.json','utf8'))
+    assert(!delivery.msg.includes('example.invalid') && !copy.description.includes('example.invalid'),'source URL leaked to upload fields')
     const report=JSON.parse(run('ffprobe','-v','error','-show_entries','stream=codec_type,codec_name,width,height,nb_frames,duration,sample_rate:format=duration,size','-of','json',movie))
     save('video',report);log('export',JSON.stringify(report))
     assert(report.streams.some(t=>t.codec_type==='video' && t.nb_frames==='72')&&report.streams.some(t=>t.codec_type==='audio'),'invalid streams')

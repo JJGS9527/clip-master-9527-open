@@ -69,8 +69,9 @@ function artParams(o: ArtPreset, doodle: boolean): ReturnType<typeof pText>[] {
     pSelect('style', '笔刷', o.style, HAND_STYLES.map((s) => [s, HAND_STYLE_LABEL[s]] as [string, string])),
     // 填了「逐字轮换色」就按它一个字一个色，主色 / 渐变不用（handLetter 的 fillOf：palette 优先）
     { ...pColor('color', '主色', o.color), when: [{ key: 'palette', is: [''] }] },
-    { ...pToggle('grad', '渐变（主色 → 渐变色）', Boolean(o.color2)), when: [{ key: 'palette', is: [''] }] },
-    { ...pColor('color2', '渐变终色', o.color2 ?? '#ffffff'), when: [{ key: 'grad', is: [true] }, { key: 'palette', is: [''] }] },
+    // 灯泡点阵一颗颗画灯珠：不走渐变，也不替换点画
+    { ...pToggle('grad', '渐变（主色 → 渐变色）', Boolean(o.color2)), when: [{ key: 'palette', is: [''] }, { key: 'style', not: ['dots'] }] },
+    { ...pColor('color2', '渐变终色', o.color2 ?? '#ffffff'), when: [{ key: 'grad', is: [true] }, { key: 'palette', is: [''] }, { key: 'style', not: ['dots'] }] },
     ...(doodle ? [] : [pText('palette', '逐字轮换色（逗号分隔，留空不用）', o.palette ?? '')]),
     pToggle('edgeOn', '外描边（贴纸白边 / 黑边）', Boolean(o.edge)),
     { ...pColor('edge', '描边色', o.edge ?? '#ffffff'), when: [{ key: 'edgeOn', is: [true] }] },
@@ -87,8 +88,8 @@ function artParams(o: ArtPreset, doodle: boolean): ReturnType<typeof pText>[] {
     ...(doodle
       ? []
       : [
-        pSelect('dots', '点画替换（拆字装饰）', o.dots ?? 'none', HAND_DOTS.map((s) => [s, HAND_DOT_LABEL[s]] as [string, string])),
-        { ...pColor('decorColor', '装饰色', o.decorColor ?? '#ff4d6d'), when: [{ key: 'dots', not: ['none'] }] },
+        { ...pSelect('dots', '点画替换（拆字装饰）', o.dots ?? 'none', HAND_DOTS.map((s) => [s, HAND_DOT_LABEL[s]] as [string, string])), when: [{ key: 'style', not: ['dots'] }] },
+        { ...pColor('decorColor', '装饰色', o.decorColor ?? '#ff4d6d'), when: [{ key: 'dots', not: ['none'] }, { key: 'style', not: ['dots'] }] },
         pToggle('swoosh', '字下毛笔拖尾', o.swoosh ?? false),
         { ...pColor('swooshColor', '拖尾色', o.swooshColor ?? o.color), when: [{ key: 'swoosh', is: [true] }] },
         pToggle('vertical', '竖排', o.vertical ?? false)
@@ -156,7 +157,10 @@ art('pk-art-brush', '毛笔书法字', '毛笔 书法 国风 墨迹 飞白 金�
   style: 'brush',
   text: '人间值得',
   color: '#111111',
-  dry: 0.45
+  dry: 0.45,
+  // 黑墨配白边：深色画面上也认得出
+  edge: '#ffffff',
+  edgeWidth: 0.07
 })
 art('pk-art-brush-gold', '黄色毛笔开场字', '开场 今天分享 黄字 毛笔 错落 网感', '网感开场常用：黄色毛笔大字每字歪一点，带深色立体底，逐笔写出（压在口播画面上也清楚）', {
   style: 'brush',
@@ -192,6 +196,9 @@ art('pk-art-pen', '手账签字笔', '手账 签字笔 日记 vlog 细线 草稿
   style: 'pen',
   text: 'my day\n今日份记录',
   color: '#1f3a93',
+  edge: '#ffffff',
+  edgeWidth: 0.08,
+  size: 46,
   messy: 0.2,
   wave: 0.3
 })
@@ -233,6 +240,8 @@ art('pk-art-heart-dots', '爱心点画字', '爱心 可爱 少女 恋爱 拆字 
   style: 'brush',
   text: '好可爱',
   color: '#2b2b2b',
+  edge: '#ffffff',
+  edgeWidth: 0.07,
   dots: 'heart',
   decorColor: '#ff4d6d',
   swoosh: true,
@@ -252,7 +261,7 @@ const DOODLES: Array<[string, string, string, string]> = [
   ['wave', '波浪下划线', '下划线 波浪线 强调', 'M4 50 C16 30 28 70 40 50 C52 30 64 70 76 50 C84 38 92 44 96 50'],
   ['crown', '手绘皇冠', '皇冠 第一 冠军 王者', 'M10 82 L14 30 L34 56 L50 18 L66 56 L86 30 L90 82 Z M10 82 L90 82'],
   ['sparkle', '手绘闪光', '闪光 亮晶晶 星光', 'M50 4 C54 40 60 46 96 50 C60 54 54 60 50 96 C46 60 40 54 4 50 C40 46 46 40 50 4 Z'],
-  ['smile', '手绘笑脸', '笑脸 开心 表情', 'M30 36 L30 42 M70 36 L70 42 M22 62 C36 84 64 84 78 62 M50 4 C78 4 96 24 96 50 C96 78 76 96 50 96 C22 96 4 76 4 50 C4 24 24 4 54 6']
+  ['smile', '手绘笑脸', '笑脸 开心 表情', 'M33 30 L33 44 M67 30 L67 44 M22 62 C36 84 64 84 78 62 M50 4 C78 4 96 24 96 50 C96 78 76 96 50 96 C22 96 4 76 4 50 C4 24 24 4 54 6']
 ]
 
 for (const [key, name, kw, d] of DOODLES) {

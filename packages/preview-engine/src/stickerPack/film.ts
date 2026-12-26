@@ -560,7 +560,7 @@ add({
     pText('en', '英文（留空不显示）', 'THE BEAUTIFUL CHINA'),
     pText('sub', '副标题（*星号* 内换强调色）', '山河壮丽　人间值得'),
     pColor('ink', '颜色', '#F4ECD8'),
-    pColor('subAccent', '强调色（*星号* 段）', '#F2B45A'),
+    { ...pColor('subAccent', '强调色（*星号* 段）', '#F2B45A'), when: [{ key: 'sub', has: '*' }] },
     pRange('shadow', '落影', 0.5, 0, 1, 0.01)
   ],
   draw: (s) => {

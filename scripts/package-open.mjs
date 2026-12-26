@@ -37,6 +37,7 @@ assert.equal(check, '954ac6237509737af17e9d84ce738ee91f21ed28c18ceb4663583d60cce
 const run = (script, ...args) => execFileSync(process.execPath, [join(root,script), ...args], {cwd:root,stdio:'inherit',windowsHide:true})
 run('scripts/verify-open.mjs', '--built')
 run('scripts/stage-open-previews.mjs')
+run('scripts/build-open-style.cjs')
 const work = join(desktop, 'release')
 if (existsSync(work)) assert(lstatSync(work).isDirectory() && !lstatSync(work).isSymbolicLink())
 mkdirSync(work,{recursive:true})
@@ -79,10 +80,39 @@ for (const name of ['ClipMaster9527Open.exe','resources/app.asar','resources/mg/
   assert(lstatSync(join(pkg,name)).size > 0, name)
 }
 for (const name of ffFiles) assert.equal(hash(readFileSync(join(pkg,'resources/库',ff,name))),hash(readFileSync(join(ffDir,name))),name)
+const style = '蓝纸片场.GSmotion'
+const styleFile = join(pkg, '风格包', style)
+mkdirSync(dirname(styleFile), {recursive:true})
+copyFileSync(join(desktop, 'out/open-styles', style), styleFile)
+copyFileSync(join(root, 'scripts/gsmotion/styles/bluepaper/README.md'), join(dirname(styleFile), '使用说明.md'))
+copyFileSync(join(root, 'scripts/gsmotion/styles/bluepaper/License/license.txt'), join(dirname(styleFile), '许可说明.txt'))
+assert.equal(hash(readFileSync(styleFile)), hash(readFileSync(join(desktop, 'out/open-styles', style))))
 const docs = join(pkg,'说明')
 mkdirSync(docs,{recursive:true})
-for (const file of ['LICENSE','NOTICE.md','THIRD-PARTY-LICENSES.txt','docs/portable.md','docs/media/SHOWCASE-SOURCES.md','docs/media/showcase-index.csv','docs/media/showcase-sources.csv']) {
-  copyFileSync(join(root,file), join(docs,basename(file)))
+const bundledDocs = ['LICENSE','NOTICE.md','THIRD-PARTY-LICENSES.txt','docs/portable.md','docs/updates.md','docs/media/SHOWCASE-SOURCES.md','docs/media/showcase-index.csv','docs/media/showcase-sources.csv']
+// 说明目录是扁平的。把随包文档互链留在本地，其余源码链接固定在本次发布标签。
+const linked = new Map(bundledDocs.map(file => [resolve(root, file), basename(file)]))
+linked.set(resolve(root, 'docs/media/skills/gsmotion/bluepaper.webp'), '../resources/素材/技能预览/koubo-gsmotion--bluepaper.webp')
+linked.set(resolve(root, 'scripts/gsmotion/styles/bluepaper/README.md'), '../风格包/使用说明.md')
+for (const file of bundledDocs) {
+  const src = join(root, file)
+  const dst = join(docs, basename(file))
+  if (!file.endsWith('.md')) {
+    copyFileSync(src, dst)
+    continue
+  }
+  const body = read(src).replace(/\]\(([^()\s#]+)(#[^()\s]+)?\)/g, (all, href, anchor = '') => {
+    if (/^(?:[a-z][a-z+.-]*:|\/\/)/i.test(href)) return all
+    const target = resolve(dirname(src), decodeURIComponent(href))
+    const local = linked.get(target)
+    if (local) return '](' + local + anchor + ')'
+    const rel = relative(root, target).split(sep)
+    assert(!rel.includes('..') && existsSync(target), '文档链接不存在 ' + href)
+    const kind = lstatSync(target).isDirectory() ? 'tree' : 'blob'
+    const url = 'https://github.com/JJGS9527/clip-master-9527-open/' + kind + '/v' + version + '/'
+    return '](' + url + rel.map(encodeURIComponent).join('/') + anchor + ')'
+  })
+  writeFileSync(dst, body)
 }
 const first = read(join(root,'docs/portable.md')).replace(/\n/g,'\r\n')
 writeFileSync(join(pkg,'先读我.txt'),'\uFEFF'+first)
@@ -96,7 +126,11 @@ writeFileSync(join(docs,'源码与更新.txt'), [
   'https://github.com/FFmpeg-Builds/FFmpeg-Builds/tree/c749f2e6531ef8ff4b83c5babe7af739d5243aa6'
 ].join('\r\n'))
 const all = readdirSync(pkg, {recursive:true})
-assert.equal(all.filter(n => n.startsWith(['resources','素材','技能预览',''].join(sep)) && n.endsWith('.mp4')).length,658)
+const previewIndex = JSON.parse(read(join(pkg, 'resources/素材/技能预览/styles.json'))).skills
+const sampleCount = Object.values(previewIndex).reduce((n, rows) => n + rows.length, 0)
+assert.equal(Object.keys(previewIndex).length, 38)
+assert(sampleCount >= 659 && previewIndex['koubo-gsmotion'].some(row => row.id === 'bluepaper'))
+assert.equal(all.filter(n => n.startsWith(['resources','素材','技能预览',''].join(sep)) && n.endsWith('.mp4')).length,sampleCount)
 for (const f of all) {
   assert(!/(?:^|[\\/])(?:用户数据|\.env(?:\..*)?|\.git|\.npmrc|\.kb-resource-secret)(?:$|[\\/])|\.(p12|pfx|key|pem)$/i.test(f),f)
   assert(!lstatSync(join(pkg,f)).isSymbolicLink(),f)

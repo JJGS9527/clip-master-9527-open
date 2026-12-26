@@ -11,6 +11,7 @@ import { previewLog } from '../previewLog'
 import { HISTORY_STICKERS } from './history'
 import { E19_STICKERS } from './editor19'
 import { LAW_STICKERS } from './law'
+import { JOURNAL_STICKERS } from './editor17'
 import { SCHOOL_STICKERS } from './school'
 import { SCIENCE_STICKERS } from './science'
 import { TALK_STICKERS } from './talk'
@@ -31,6 +32,7 @@ import { TEXT_STICKERS } from './text'
 import { DISCLAIMER_STICKERS } from './disclaimer'
 import { GUIDE_STICKERS } from './guide'
 import { EMOTION_STICKERS } from './emotion'
+import { MEME_STICKERS } from './meme'
 import { SPLIT_STICKERS } from './split'
 import { TEMPLATE_STICKERS } from './template'
 import { FILM_STICKERS } from './film'
@@ -57,6 +59,7 @@ export const STICKER_PACK: StickerAssetDef[] = [
   ...TALK_STICKERS,
   ...E19_STICKERS,
   ...LAW_STICKERS,
+  ...JOURNAL_STICKERS,
   ...SCHOOL_STICKERS,
   ...TRAVEL_STICKERS,
   // vlog 第二批（vxVlog.ts，pk-vlog-vx-：「Vlog综艺贴纸素材」里的片头字 / 录制 / 出镜互动 / 旅行 / 生活小图标 / 相框 / 装饰 / 文字排版 / 片尾），排在 vlog 最前面
@@ -82,6 +85,8 @@ export const STICKER_PACK: StickerAssetDef[] = [
   ...ART_STICKERS,
   ...GUIDE_STICKERS,
   ...EMOTION_STICKERS,
+  // 表情包：原创角色糯米猫配一句话（meme.ts，pk-meme-）
+  ...MEME_STICKERS,
   ...SPLIT_STICKERS,
   ...TEMPLATE_STICKERS,
   ...FILM_STICKERS

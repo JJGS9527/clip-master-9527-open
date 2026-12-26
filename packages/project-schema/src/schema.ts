@@ -377,6 +377,11 @@ export const ClipSchema = z.object({
   editor11MusicId: z.string().optional(),
   /** 上一次自动配乐曲线的帧、值对。只移除仍与生成时相同的曲线。 */
   editor11Envelope: z.string().optional(),
+  /** 同一乐段重排时沿用落轨拍点。旧工程没有此项，沿用自动分析。 */
+  editor11Rhythm: z.object({
+    basis: z.string(), requested: z.number().optional(), bpm: z.number(), source: z.string(),
+    grid: z.array(z.object({ frame:z.number(), beat:z.number(), downbeat:z.boolean(), power:z.number() })).max(8192)
+  }).optional(),
   id: z.string(),
   assetId: z.string(),
   trackId: z.string(),
@@ -1150,6 +1155,42 @@ export function projectView(project: Project, timelineId?: string): ProjectView 
   }
 }
 
+// Only active, explicitly grouped tags participate. Splitting a clip copies its
+// source interval, so two halves with the same index must still count as one.
+export function syncSpecIndices(timeline: Timeline): Timeline {
+  const groups = new Map<string, Clip[]>()
+  for (const clip of timeline.clips) {
+    const m = clip.motion
+    if (m?.id !== 'eb2-spec-tag' || !m.params?.indexSeries) continue
+    const key = String(m.params.indexSeries)
+    const list = groups.get(key) ?? []
+    list.push(clip)
+    groups.set(key, list)
+  }
+  if (!groups.size) return timeline
+  const locked = new Set(timeline.tracks.filter(track => track.locked).map(track => track.id))
+  const changes = new Map<Clip, string>()
+  for (const clips of groups.values()) {
+    if (clips.some(c => locked.has(c.trackId))) continue
+    clips.sort((a,b) => a.startFrame - b.startFrame)
+    let number = 0
+    let previous: Clip | undefined
+    for (const clip of clips) {
+      const old = clip.motion!.params?.index
+      if (!previous || previous.motion!.params?.index !== old ||
+          previous.outFrame !== clip.inFrame || !clip.inFrame) number++
+      const next = String(number).padStart(2, '0')
+      if (old !== next) changes.set(clip, next)
+      previous = clip
+    }
+  }
+  if (!changes.size) return timeline
+  return { ...timeline, clips: timeline.clips.map(clip => {
+    const index = changes.get(clip)
+    return index ? { ...clip, motion: { ...clip.motion!, params: { ...clip.motion!.params, index } } } : clip
+  }) }
+}
+
 export function mapTimeline(
   project: Project,
   timelineId: string,
@@ -1159,7 +1200,9 @@ export function mapTimeline(
   const timelines = project.timelines.map((timeline) => {
     if (timeline.id !== timelineId) return timeline
     hit = true
-    return mapper(timeline)
+    const next = mapper(timeline)
+    return next.clips !== timeline.clips && next.clips.length < timeline.clips.length
+      ? syncSpecIndices(next) : next
   })
   if (!hit) {
     // mapper 根本没跑：这条编辑操作彻底丢了，界面上表现为「点了没反应」

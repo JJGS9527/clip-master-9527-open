@@ -15,7 +15,7 @@ import {
   musicStyleIdOf,
   musicStyleLabel,
   musicStylesOfText,
-  pickChannelTrack,
+  pickChannelTrack, recentMusic,
   type ChannelTrack,
   type MusicChannel
 } from '../../../shared/musicChannel'
@@ -346,14 +346,16 @@ export async function placeChannelMusic(
       style: styleId || undefined,
       durationSec: ctx.durationSec,
       seed: `${str(args.title) || str(args.topic)}|${ctx.startSec.toFixed(1)}|${ctx.durationSec.toFixed(1)}`,
-      avoid
+      avoid, recent: args.editor2Rotate === true ? recentMusic(channel) : undefined
     })
     if (!pick) return gap('没有能用的曲子')
     chosen = pick.track
     if (styleId && !pick.styleMatched) styleNote = `「${label}」里没有标成「${musicStyleLabel(styleId)}」风格的曲子，挑了风格最接近的一首（不会去别的渠道拿）`
   }
   if (styleNote) notes.push(styleNote)
-  return placeTrack(channel, chosen, notes, ctx, deps, args)
+  const result = await placeTrack(channel, chosen, notes, ctx, deps, args)
+  if (result.ok === true && !wanted && args.editor2Rotate === true) recentMusic(channel, chosen)
+  return result
 }
 
 /** 把挑好的一首铺到配乐轨，按小节适配到这段长度（渠道挑的、收藏挑的都走这里） */

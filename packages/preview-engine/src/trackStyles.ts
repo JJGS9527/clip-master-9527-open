@@ -89,7 +89,7 @@ export type Cfg = {
   numFamily?: string
   /** 偏亮画面上自动阴影的浓度倍数（细字重的风格要更实一点才看得清；不写 = 1，29–33 不变） */
   textShadow?: number
-  brightShadow?: number
+  subContrast?: boolean; brightShadow?: number
   /** 人后大字按字距留的余量（占字号；写了以后大字以头为中心左右都不出画；不写 = 29–33 原来的算法） */
   fitPad?: number
   /** 偏亮画面上把强调色压暗（true = 压暗，原来 29–33 的做法）。不写 = 不压暗，保持原色、只加阴影（用户 2026-12-12：加了阴影的字不要变暗色） */
@@ -240,7 +240,14 @@ function makePen(cf: Cfg, onPaper: boolean, lumRef: { f: LumFn }): Pen {
       if (o.alpha !== undefined) c.globalAlpha *= o.alpha
       const al = o.align ?? 'center'
       glowAt(c, x, y, size)
-      const w = txtMark(c, s, x, y, size, { family: cf.family, weight: Math.max(cf.bodyW, 600), color: o.acc ? accAt(x, y, ACC) : TEXT, align: al }, { color: accAt(x, y, ACC) })
+      // Sample the whole line, including shoulders on either side of a dark neckline.
+      // Stroke follows the glyphs (including coloured spans), never a full-width plate.
+      const lift = cf.subContrast && !light && !onPaper && lumRef.f
+        ? Math.max(lumRef.f(x, y), lumRef.f(x - 2*size, y), lumRef.f(x + 2*size, y)) : 0
+      const k = Math.max(0,Math.min(1,(lift-.24)/.48))
+      const edge = cf.subContrast && !light && !onPaper ? {stroke: 'rgba(16,18,27,'+(.65+.30*k)+')', sw:size*(.079+.051*k)} : {}
+      if(lift>0) { c.shadowBlur = size*.12; c.shadowColor='rgba(12,15,23,.8)'; c.shadowOffsetY=size*.04 }
+      const w = txtMark(c, s, x, y, size, { ...edge, family: cf.family, weight: Math.max(cf.bodyW, 600), color: o.acc ? accAt(x, y, ACC) : TEXT, align: al }, { color: accAt(x, y, ACC) })
       c.restore()
       return w
     }
@@ -469,6 +476,7 @@ export function tuneTrackStyle(st: TrackStyle, t: TrackTune): TrackStyle {
   const font = t.font || ''
   const cfg: Cfg = {
     ...st.cfg,
+    subContrast: [29,30,32,33].includes(st.number) && t.autoShadow !== false,
     ...(t.text ? { text: t.text } : {}),
     ...(t.accent ? { accent: t.accent } : {}),
     ...(t.glowK !== undefined ? { glowK: t.glowK } : {}),
@@ -494,7 +502,7 @@ export const SHAKE = { amp: 0.06, follow: 0.85 }
 export const TRACK_STYLES: TrackStyle[] = [
   style({
     number: 29, name: '留白细字', oneLine: '白色黑体压在人后头顶和头两侧，淡暖黄只点关键词，不发光、没有底；全屏 MG 落在压暗的主画面或深色细网格上', subDefault: 's01',
-    cfg: { text: '#FFFFFF', accent: '#FFE6A3', accent2: '#E8E1D3', glow: '#FFFFFF', glowK: 0, head: 'Noto Sans SC', family: 'Noto Sans SC', mono: 'JetBrains Mono', headW: 700, bodyW: 500, spacing: 0.04, lineW: 1.6, dash: false, radius: 0.012, paper: '#1D1F22', paperLine: 'rgba(255,255,255,0.07)', paperTone: 'dark', ink: '#FFFFFF', inkAccent: '#FFE6A3' },
+    cfg: { brightShadow: 1.48, fitPad: 0.04, mgPickBigger: true, text: '#FFFFFF', accent: '#FFE6A3', accent2: '#E8E1D3', glow: '#FFFFFF', glowK: 0, head: 'Noto Sans SC', family: 'Noto Sans SC', mono: 'JetBrains Mono', headW: 700, bodyW: 500, spacing: 0.04, lineW: 1.6, dash: false, radius: 0.012, paper: '#1D1F22', paperLine: 'rgba(255,255,255,0.07)', paperTone: 'dark', ink: '#FFFFFF', inkAccent: '#FFE6A3' },
     fullBgs: ['dim', 'grid', 'solid'],
     kws: kwTable(['fade', 'rise', 'wipe', 'fade', 'rise'], 0), lists: listTable(['fade', 'rise', 'wipe'], 0), subs: subTable(0),
     mgs: mgTable(['top', 'below', 'full', 'below']), zooms: zoomTable(2),
@@ -503,7 +511,7 @@ export const TRACK_STYLES: TrackStyle[] = [
   }),
   style({
     number: 30, name: '宋体手札', oneLine: '暖白宋体带一层很淡的暖光，关键词淡杏色；字少、留白多；全屏 MG 落在模糊的主画面或奶白横线纸上', subDefault: 's01',
-    cfg: { text: '#FFF8EC', accent: '#F6CDB0', accent2: '#E9DCC6', glow: '#FFE2C4', glowK: 0.22, head: 'Noto Serif SC', family: 'Noto Serif SC', mono: 'JetBrains Mono', headW: 500, bodyW: 500, spacing: 0.08, lineW: 1.2, dash: false, radius: 0.004, paper: '#F4EFE6', paperLine: 'rgba(120,96,70,0.16)', paperTone: 'light', ink: '#4A3F35', inkAccent: '#B97A58' },
+    cfg: { brightShadow: 1.55, fitPad: 0.04, mgPickBigger: true, text: '#FFF8EC', accent: '#F6CDB0', accent2: '#E9DCC6', glow: '#FFE2C4', glowK: 0.22, head: 'Noto Serif SC', family: 'Noto Serif SC', mono: 'JetBrains Mono', headW: 500, bodyW: 500, spacing: 0.08, lineW: 1.2, dash: false, radius: 0.004, paper: '#F4EFE6', paperLine: 'rgba(120,96,70,0.16)', paperTone: 'light', ink: '#4A3F35', inkAccent: '#B97A58' },
     fullBgs: ['blur', 'lined', 'gradient'],
     kws: kwTable(['fade', 'blur', 'rise', 'type', 'fade'], 3), lists: listTable(['fade', 'blur', 'type'], 4), subs: subTable(7),
     mgs: mgTable(['below', 'top', 'full']), zooms: zoomTable(4),
@@ -512,7 +520,7 @@ export const TRACK_STYLES: TrackStyle[] = [
   }),
   style({
     number: 31, name: '冷光细线', oneLine: '冷白黑体和等宽数字，淡青色细线和很淡的青光；关键词像从屏幕里亮起来；全屏 MG 落在压暗的主画面、深蓝点阵或细边框上', subDefault: 's01',
-    cfg: { text: '#EEF7FF', accent: '#A8E6FF', accent2: '#CFE0F5', glow: '#9EDCFF', glowK: 0.32, head: 'Noto Sans SC', family: 'Noto Sans SC', mono: 'JetBrains Mono', headW: 900, bodyW: 500, spacing: 0.02, lineW: 1.4, dash: false, radius: 0, paper: '#111925', paperLine: 'rgba(168,230,255,0.16)', paperTone: 'dark', ink: '#EEF7FF', inkAccent: '#A8E6FF' },
+    cfg: { brightShadow: 1.46, fitPad: 0.04, mgPickBigger: true, text: '#EEF7FF', accent: '#A8E6FF', accent2: '#CFE0F5', glow: '#9EDCFF', glowK: 0.32, head: 'Noto Sans SC', family: 'Noto Sans SC', mono: 'JetBrains Mono', headW: 900, bodyW: 500, spacing: 0.02, lineW: 1.4, dash: false, radius: 0, paper: '#111925', paperLine: 'rgba(168,230,255,0.16)', paperTone: 'dark', ink: '#EEF7FF', inkAccent: '#A8E6FF' },
     fullBgs: ['dim', 'dots', 'frame'],
     kws: kwTable(['wipe', 'type', 'left', 'right', 'fade'], 6), lists: listTable(['wipe', 'type', 'left', 'right'], 8), subs: subTable(14),
     mgs: mgTable(['full', 'top', 'below', 'top']), zooms: zoomTable(9),
@@ -521,7 +529,7 @@ export const TRACK_STYLES: TrackStyle[] = [
   }),
   style({
     number: 32, name: '淡彩手记', oneLine: '手写体白字，淡粉、淡绿两种淡彩点重点，细虚线和小圆角；不发光；全屏 MG 落在模糊的主画面、颗粒纸或横线纸上', subDefault: 's01',
-    cfg: { text: '#FFFFFF', accent: '#FFC9D7', accent2: '#CDEBC6', glow: '#FFFFFF', glowK: 0, head: 'LXGW Marker Gothic', family: 'LXGW Marker Gothic', mono: 'JetBrains Mono', headW: 400, bodyW: 400, spacing: 0.03, lineW: 1.8, dash: true, radius: 0.03, paper: '#F6F1E8', paperLine: 'rgba(70,60,50,0.14)', paperTone: 'light', ink: '#3E3A35', inkAccent: '#D0849A' },
+    cfg: { brightShadow: 1.52, fitPad: 0.04, mgPickBigger: true, text: '#FFFFFF', accent: '#FFC9D7', accent2: '#CDEBC6', glow: '#FFFFFF', glowK: 0, head: 'LXGW Marker Gothic', family: 'LXGW Marker Gothic', mono: 'JetBrains Mono', headW: 400, bodyW: 400, spacing: 0.03, lineW: 1.8, dash: true, radius: 0.03, paper: '#F6F1E8', paperLine: 'rgba(70,60,50,0.14)', paperTone: 'light', ink: '#3E3A35', inkAccent: '#D0849A' },
     fullBgs: ['blur', 'grain', 'lined'],
     kws: kwTable(['type', 'swing', 'pop', 'rise', 'fade'], 9), lists: listTable(['type', 'swing', 'pop', 'rise'], 12), subs: subTable(17),
     mgs: mgTable(['below', 'full', 'top']), zooms: zoomTable(14),
@@ -530,7 +538,7 @@ export const TRACK_STYLES: TrackStyle[] = [
   }),
   style({
     number: 33, name: '编号极简', oneLine: '灰白特粗大字和编号压在人后，正文中等字重，淡蓝只给数字和关键词，极淡白光；全屏 MG 落在压暗的主画面、浅灰细边框或浅网格上', subDefault: 's01',
-    cfg: { text: '#F3F3F1', accent: '#C9DCFF', accent2: '#DADAD6', glow: '#FFFFFF', glowK: 0.14, head: 'Noto Sans SC', family: 'Noto Sans SC', mono: 'JetBrains Mono', headW: 900, bodyW: 500, spacing: -0.01, lineW: 1.5, dash: false, radius: 0.006, paper: '#F3F3F1', paperLine: 'rgba(40,40,40,0.12)', paperTone: 'light', ink: '#2A2A2A', inkAccent: '#4F72B0' },
+    cfg: { brightShadow: 1.35, fitPad: 0.04, mgPickBigger: true, text: '#F3F3F1', accent: '#C9DCFF', accent2: '#DADAD6', glow: '#FFFFFF', glowK: 0.14, head: 'Noto Sans SC', family: 'Noto Sans SC', mono: 'JetBrains Mono', headW: 900, bodyW: 500, spacing: -0.01, lineW: 1.5, dash: false, radius: 0.006, paper: '#F3F3F1', paperLine: 'rgba(40,40,40,0.12)', paperTone: 'light', ink: '#2A2A2A', inkAccent: '#4F72B0' },
     fullBgs: ['dim', 'frame', 'grid'],
     kws: kwTable(['left', 'right', 'rise', 'flip', 'wipe'], 5), lists: listTable(['left', 'right', 'flip', 'wipe'], 16), subs: subTable(10),
     mgs: mgTable(['top', 'full', 'below']), zooms: zoomTable(17),

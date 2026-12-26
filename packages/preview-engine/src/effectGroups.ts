@@ -135,8 +135,8 @@ export const EFFECT_PANEL_GROUPS: readonly EffectPanelGroup[] = [
   },
   {
     id: 'fg-editor17',
-    label: '案件解读 · 法律案件解读',
-    desc: '案卷拼贴。正讲、匿名人物与建筑、文书示意、时间轴、算式、分支和裁决。文书与标注可逐项改字。'
+    label: '法律案件解读',
+    desc: '案卷拼贴、案情速写、法理透镜和争点双栏。人物、实景、文书、期限、演算、条件和裁决均可逐镜调整。'
   },
   {
     id: 'fg-editor10half',

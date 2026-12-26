@@ -96,6 +96,8 @@ import type { MgAttachAudioRequest, MgFramesRequest, MgRenderRequest, MgSceneSav
 import { mgDataInstall, mgDataList } from './mgData'
 import type { MgDataInstallRequest } from '../shared/mgData'
 import { pickCoverSavePath, rememberExportOutput, writeCoverOutput } from './coverFiles'
+import { bindExportEditor, prepareManualUpload } from './exportMaterials'
+import type { UploadRequest } from '../shared/manualUpload'
 import { exportDirInfo, openExportDir, pickExportDir, resetExportDir, resolveExportTargets } from './exportDir'
 import type { ExportTargetsRequest } from '../shared/exportDir'
 import {
@@ -135,8 +137,8 @@ import type { MetahumanInstallTarget, MetahumanTalkRequest } from '../shared/met
 import { metahumanInstall, metahumanPickEngine, metahumanPickProject, metahumanSetupStatus } from './metahumanInstall'
 import type { HostEncodeStart, HostMatteCut } from '../shared/characterHost'
 import { bindAiLiveEditor, closeAiLive, registerAiLiveIpc } from './aiLiveWindow'
-import { attachDeskEditor, registerAccountDesk, openDeskStandalone } from './accountDesk/ipc'
-import { closeAllPublishWindows, registerAutoPublishIpc } from './autoPublish/ipc'
+import { attachDeskEditor, registerAccountDesk } from './accountDesk/ipc'
+import { attachPublishEditor, closeAllPublishWindows, registerAutoPublishIpc } from './autoPublish/ipc'
 import { closePreEditWindow, registerPreEditIpc } from './preEditWindow'
 import { closeQuickFlowWindow, registerQuickFlowIpc } from './quickFlowWindow'
 import { scriptedConfirmAnswer } from './scriptedConfirm'
@@ -464,7 +466,7 @@ async function showOpen(
     properties: options.properties,
     有父窗口: Boolean(window)
   })
-  const result = window
+  const result = window && !window.webContents.isOffscreen()
     ? await dialog.showOpenDialog(window, options)
     : await dialog.showOpenDialog(options)
   mainLog(cat, 'info', result.canceled ? '用户取消了选择' : '用户完成了选择', {
@@ -485,7 +487,7 @@ async function showSave(
     defaultPath: options.defaultPath,
     有父窗口: Boolean(window)
   })
-  const result = window
+  const result = window && !window.webContents.isOffscreen()
     ? await dialog.showSaveDialog(window, options)
     : await dialog.showSaveDialog(options)
   mainLog(cat, 'info', result.canceled ? '用户取消了保存' : '用户选定了保存路径', {
@@ -524,7 +526,7 @@ async function pickProjectSavePath(
     message: `这个文件夹里已经有「${basename(target.path)}」，要覆盖吗？`,
     detail: '目标文件已存在。选择「覆盖」会替换这份工程，选择「取消」可保留原文件。'
   }
-  const choice = window ? await dialog.showMessageBox(window, options) : await dialog.showMessageBox(options)
+  const choice = window && !window.webContents.isOffscreen() ? await dialog.showMessageBox(window, options) : await dialog.showMessageBox(options)
   const overwrite = choice.response === 0
   mainLog('project:save-as', 'info', '标准扩展名的工程已存在，覆盖确认', {
     文件: target.path,
@@ -547,6 +549,9 @@ function windowIcon(): string | undefined {
 
 function createWindow(): void {
   const startedAt = Date.now()
+  // 独立的 Codex 开发工作台只绘制编辑器自身。常规启动、安装版均保持原窗口行为。
+  const embedded = !app.isPackaged && !IS_HARDENED_BUILD && process.argv.includes('--kb-codex-panel') &&
+    app.listenerCount('kb-codex-editor-created') > 0
   const preloadMjs = join(__dirname, '../preload/index.mjs')
   const preloadJs = join(__dirname, '../preload/index.js')
   const preload = existsSync(preloadMjs) ? preloadMjs : preloadJs
@@ -566,8 +571,9 @@ function createWindow(): void {
   const initialBounds = initialWindowBounds(windowDefaults)
 
   const window = new BrowserWindow({
-    width: initialBounds.width,
-    height: initialBounds.height,
+    width: embedded ? 1440 : initialBounds.width,
+    height: embedded ? 900 : initialBounds.height,
+    ...(embedded ? { frame: false, useContentSize: true } : {}),
     ...(initialBounds.x !== undefined && initialBounds.y !== undefined ? { x: initialBounds.x, y: initialBounds.y } : {}),
     minWidth: windowDefaults.minWidth,
     minHeight: windowDefaults.minHeight,
@@ -578,6 +584,7 @@ function createWindow(): void {
     autoHideMenuBar: true,
     webPreferences: {
       preload,
+      ...(embedded ? { offscreen: true } : {}),
       contextIsolation: true,
       sandbox: false,
       webgl: true,
@@ -591,7 +598,7 @@ function createWindow(): void {
     }
   })
   windowStats.created += 1
-  trackWindowState(window, initialBounds, windowDefaults)
+  if (!embedded) trackWindowState(window, initialBounds, windowDefaults)
   // 主窗口的加载失败 / 无响应 / 控制台报错下面有专门一套（更详细），通用窗口监听跳过它
   markPrimaryWebContents(window.webContents, '主窗口')
   registerEditorSurface(window.webContents)
@@ -610,6 +617,7 @@ function createWindow(): void {
   installContextMenu(window)
 
   window.on('ready-to-show', () => {
+    if (embedded) return
     windowStats.shown += 1
     // 首屏耗时是「启动慢」这类反馈的唯一客观依据
     mainLog('window', 'info', 'ready-to-show，显示窗口', { 首屏耗时ms: Date.now() - startedAt, 最大化: initialBounds.maximized })
@@ -620,6 +628,8 @@ function createWindow(): void {
 
   const contents = window.webContents
   attachDeskEditor(contents)
+  attachPublishEditor(contents)
+  bindExportEditor(contents)
 
   contents.on('did-finish-load', () => {
     mainLog('window', 'info', '渲染进程加载完成', {
@@ -747,6 +757,9 @@ function createWindow(): void {
     mainLog('window', 'info', '主窗口已关闭')
   })
 
+  // 只将编辑器交给工作台。网页素材等功能也会创建离屏窗口，不能凭 offscreen 判断归属。
+  if (embedded) app.emit('kb-codex-editor-created', window)
+
   // 正式构建不认这个环境变量：否则设一下就能让软件加载别处的界面
   if (!IS_HARDENED_BUILD && process.env.ELECTRON_RENDERER_URL) {
     mainLog('window', 'info', '开发模式：加载 dev server', { url: process.env.ELECTRON_RENDERER_URL })
@@ -762,7 +775,7 @@ function createWindow(): void {
       mainError('window', '渲染产物 index.html 不存在，窗口会是白屏', undefined, { indexHtml })
     }
     // 不用 loadFile：file:// 和开发态不同源，localStorage 里的界面设置读不到（见 rendererOrigin.ts）
-    const url = rendererEntryUrl(rendererDir)
+    const url = rendererEntryUrl(rendererDir) + (embedded ? '?host=codex' : '')
     mainLog('window', 'info', '生产模式：加载本地界面', { indexHtml, url })
     void window.loadURL(url).catch((error: unknown) => {
       mainError('window', 'loadURL 失败', error, { indexHtml, url })
@@ -772,7 +785,7 @@ function createWindow(): void {
 
 /** 关窗口前的三选确认 + 「保存并退出」的握手。抽出来是为了让 close 回调保持可读。 */
 async function askAndClose(window: BrowserWindow, state: ProjectDirtyState): Promise<void> {
-  const choice = await dialog.showMessageBox(window, {
+  const prompt: Electron.MessageBoxOptions = {
     type: 'warning',
     buttons: ['保存并退出', '直接退出', '取消'],
     defaultId: 0,
@@ -783,7 +796,10 @@ async function askAndClose(window: BrowserWindow, state: ProjectDirtyState): Pro
     detail: state.hasPath
       ? '选择「保存并退出」会写回原来的工程文件。'
       : '这个工程还没保存过，选择「保存并退出」会先让你挑一个保存位置。'
-  })
+  }
+  const choice = window.webContents.isOffscreen()
+    ? await dialog.showMessageBox(prompt)
+    : await dialog.showMessageBox(window, prompt)
   mainLog('window', 'info', '关闭确认', {
     选择: ['保存并退出', '直接退出', '取消'][choice.response],
     工程: state.name,
@@ -853,11 +869,6 @@ app
      */
     installEditMenu()
     registerMediaProtocol()
-    if (!app.isPackaged && !IS_HARDENED_BUILD && process.argv.includes('--kb-account-desk')) {
-      registerAccountDesk()
-      openDeskStandalone()
-      return
-    }
     /**
      * 素材图目录要在**任何窗口渲染之前**就进 kb-media 白名单。
      *
@@ -2069,7 +2080,7 @@ app
           cancelId: options.cancelId ?? buttons.length - 1,
           noLink: true
         }
-        const result = window
+        const result = window && !window.webContents.isOffscreen()
           ? await dialog.showMessageBox(window, payload)
           : await dialog.showMessageBox(payload)
         mainLog('dialog:confirm', 'info', '确认框结果', {
@@ -2194,8 +2205,6 @@ app
           endFrame: typeof payload.endFrame === 'number' ? payload.endFrame : undefined,
           endFadeSec: typeof payload.endFadeSec === 'number' ? payload.endFadeSec : undefined
         })
-        // 同名封面只能写在导出过的视频旁边；渲染进程在合成成功之后才会来写
-        rememberExportOutput(outputPath)
         return { canceled: false as const, ...info, outputPath }
       }
     )
@@ -2204,6 +2213,7 @@ app
      * 导出目录（导出窗口顶部那一行，见 main/exportDir.ts）。
      * 目录由主进程定、存在主进程（userData\storage-settings.json）；打开目录也只打开这一个，不接受渲染进程给的路径。
      */
+    handleLogged('export:manualUpload', (event, request: UploadRequest) => prepareManualUpload(event.sender, request))
     handleLogged('export:dirInfo', () => exportDirInfo())
     handleLogged('export:pickDir', (event) => pickExportDir(BrowserWindow.fromWebContents(event.sender)))
     handleLogged('export:resetDir', () => resetExportDir())
@@ -2226,9 +2236,11 @@ app
     )
 
     // framesSent：帧走系统管道时渲染进程报它一共送了几帧，主进程等这些帧都从管道里读出来再关 ffmpeg
-    handleLogged('export:composite-finish', async (_event, jobId: string, framesSent?: number) =>
-      finishCompositeJob(jobId, undefined, typeof framesSent === 'number' && Number.isFinite(framesSent) ? framesSent : undefined)
-    )
+    handleLogged('export:composite-finish', async (_event, jobId: string, framesSent?: number) => {
+      const result = await finishCompositeJob(jobId, undefined, typeof framesSent === 'number' && Number.isFinite(framesSent) ? framesSent : undefined)
+      rememberExportOutput(result.outputPath)
+      return result
+    })
 
     handleLogged('export:composite-cancel', async (_event, jobId: string) => {
       await cancelCompositeJob(jobId)

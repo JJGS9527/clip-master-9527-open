@@ -39,6 +39,19 @@ const point=(m:M)=>({x:m.n('focusX',.5),y:m.n('focusY',.45),scale:m.n('magnify',
 const titles=(m:M)=>({caption:m.s('headline'),line:m.s('support')})
 const names=(m:M)=>[m.s('firstName'),m.s('secondName')]
 
+lens(2,'world','anchor','现场主讲',['现场环境','透明人物'],'原人物置于实景前，单独控制取景、光色与背景的运动。前景请选带透明通道的视频或图片。',[
+  S('setting','布光方式','2',[['2','冷暖反转'],['3','追踪解谜'],['4','分身对谈'],['5','城市画报'],['7','情绪天气'],['8','悬疑变调']]),
+  N('speakerSize','人物高度',1.08,.28,2.6,.01,'倍'),N('speakerX','人物中心',.5,0,1,.005),N('speakerBase','人物底边',1,.2,1.8,.005),
+  N('focusX','背景取景横坐标',.5,0,1,.005),N('focusY','背景取景纵坐标',.5,0,1,.005),N('sceneZoom','背景倍率',1.26,1,3,.01,'倍'),
+  C('fillColor','柔光颜色','#ffc480'),N('fillAlpha','柔光强度',.53,0,1,.01),
+  N('diffusion','背景虚化',.011,0,.05,.001),N('backLight','背景明度',.84,.25,1.6,.01),
+  N('sceneColor','背景饱和度',.95,0,2,.01),N('lowLight','下沿压暗',.58,0,1,.01),
+  N('shift','背景横移',.052,-.35,.35,.002,'','anim'),N('pushIn','人物推近',.042,-.23,.38,.002,'','anim'),pace
+],m=>[{film:Number(m.s('setting')),scale:m.n('speakerSize'),x:m.n('focusX'),y:m.n('focusY')},{presenter:{
+  subjectX:m.n('speakerX'),subjectY:m.n('speakerBase'),light:m.s('fillColor'),rim:m.n('fillAlpha'),
+  softness:m.n('diffusion'),depth:m.n('backLight'),zoom:m.n('sceneZoom'),grade:m.n('sceneColor'),
+  falloff:m.n('lowLight'),drift:m.n('pushIn'),pan:m.n('shift')}}])
+
 lens(1,'world','dolly','暗场实物推轨',['实物或透明模型'],'实物从侧光下向镜头靠近，标题始终位于物件下面。',[
   T('headline','实物题字','特写'),...typ,C('paperInk','题字颜色','#ecfcfe'),C('backDrop','暗场颜色','#040505'),
   N('magnify','物件比例',1,.42,1.68,.01),N('distance','向前推进',1,.01,2.5,.01,'倍','anim')

@@ -90,6 +90,8 @@ export type TrackFrameIn = {
   /** 字幕排法 id（整条片子一种；默认风格的 subDefault） */
   subKind?: string
   subScale?: number
+  subStartOpacity?: number
+  subSmallScale?: number
   /** 人物叙事 相对各镜头原有的阅读位置微调，旧工程不偏移。 */
   subShiftY?: number
   filmText?: FilmText19
@@ -360,7 +362,7 @@ function paintBody(c: Ctx, f: TrackFrameIn, i: number): Body {
       const v=s.visual
       const camera={s:1,dx:0,dy:0,rot:0,k:1,cx:W/2,cy:H/2,head:null}
       const face=screenHead(f,v.revision===2?camera:null)
-      const filmCut=!!(s.film && v.take && ['reaction','gift','location','vanish'].includes(v.take))
+      const filmCut=!!(s.film && v.take && ['reaction','gift','location','vanish','anchor'].includes(v.take))
       const cut=filmCut&&actor?.cut&&actor.crop
         ?{img:actor.cut,iw:W,ih:H}
         :actor?.cut&&(['world','climate','vanish'].includes(s.visual.mode)||filmCut)
@@ -490,7 +492,7 @@ function paintBody(c: Ctx, f: TrackFrameIn, i: number): Body {
   const mgP = c01((lt - 0.15) / (1.3 * (inSec / 0.55)))
   const mgQ = textQ
   const overlay = mg && mg.place !== 'full' ? mg : undefined
-  const chest = chestPos(W, H, head)
+  const chest = chestPos(W, H, head, st.number>=29 && st.number<=33 && !st.story && !st.lock)
   const subSize = S * (H > W ? 0.058 : 0.05) * (f.subScale ?? 1)
   /**
    * 叠加 MG 的位置（2026-12-10 用户定，手册 3.19.1 第 6 条）：
@@ -816,7 +818,11 @@ export function paintTrackFrame(c: Ctx, f0: TrackFrameIn): void {
     const fb: TrackFrameIn = { ...f, t: Math.max(f.t, s.t) }
     paintBody(A.ctx, fa, tr.j - 1)
     const bb = paintBody(B.ctx, fb, tr.j)
-    paintTransition(c, W, H, spec, tr.p, A.canvas, B.canvas, S / 1080)
+    if ((st.number===30 || [32,33].includes(st.number)&&(spec.from==='top'||spec.from==='bottom')) && !st.story && !s.trans && spec.kind==='push') {
+      // 暖色手札的自动过渡只换墨层，不把同一说话人上下堆叠。显式指定的转场保持原样。
+      c.drawImage(A.canvas,0,0,W,H)
+      c.save(); c.globalAlpha*=tr.p*tr.p*(3-2*tr.p); c.drawImage(B.canvas,0,0,W,H); c.restore()
+    } else paintTransition(c, W, H, spec, tr.p, A.canvas, B.canvas, S / 1080)
     body = bb
   } else {
     body = paintBody(c, f, sceneAt(f.scenes, f.t))
@@ -824,7 +830,7 @@ export function paintTrackFrame(c: Ctx, f0: TrackFrameIn): void {
   // 字幕：胸前，整条片子一种排法
   const subSpec = st.subs.find((x) => x.id === (f.subKind ?? st.subDefault)) ?? st.subs[0]!
   const subPos = (() => {
-    const cp=chestPos(W,H,body.head)
+    const cp=chestPos(W,H,body.head,st.number>=29 && st.number<=33 && !st.story && !st.lock)
     const pos=body.subY!==undefined?{x:body.subX??cp.x,y:body.subY}:cp
     if(!st.story||!f.subShiftY)return pos
     const margin=Math.min(H*.21,Math.max(H*.058,S*.095*(f.subScale??1)))
@@ -838,6 +844,6 @@ export function paintTrackFrame(c: Ctx, f0: TrackFrameIn): void {
   const handled=st.story&&current.revision===2&&!subSpec.draw&&subtitle19(c,W,H,st,subSpec.kind,f.sub,f.subT,subPos,f.subScale??1,!!body.reading,!!body.paper,current.role)
   if(handled){c.restore();return}
   if (subSpec.draw) { if (f.sub) subSpec.draw(c, { W, H, S, pen: body.paper ? st.penFull : st.pen, text: f.sub, st: f.subT, x: subPos.x, y: subPos.y, scale: f.subScale ?? 1, t: f.t }) }
-  else paintChestSub(c, W, H, S, body.paper ? st.penFull : st.pen, subSpec.kind, f.sub, f.subT, subPos, f.subScale ?? 1)
+  else paintChestSub(c, W, H, S, body.paper ? st.penFull : st.pen, subSpec.kind, f.sub, f.subT, subPos, f.subScale ?? 1, (st.number===29||st.number===32) && !st.story, f.subStartOpacity, f.subSmallScale)
   c.restore()
 }

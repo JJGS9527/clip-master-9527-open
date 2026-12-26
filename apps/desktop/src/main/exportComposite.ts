@@ -863,15 +863,15 @@ async function muxFinal(job: Job, audioPath: string | null, onLog?: (line: strin
     '-y',
     '-i',
     job.videoPath,
-    ...(audioPath ? ['-i', audioPath] : []),
+    // 画面已按 totalFrames 完整送入编码器。仅限制音轨的输入时长，不能用 -shortest
+    // 再裁已编码的画面。B 帧按解码顺序写入，14.4 秒样片最后一个包实际是 F429。
+    ...(audioPath ? ['-t', String(job.plan.totalFrames / job.plan.renderFps), '-i', audioPath] : []),
     '-map',
     '0:v:0',
     ...(audioPath ? ['-map', '1:a:0'] : []),
     '-c:v',
     'copy',
     ...(audioPath ? ['-c:a', 'copy'] : ['-an']),
-    // 时间线尾部可能有一段只有画面或只有声音，不截断会让成品比时间线长
-    '-shortest',
     ...(job.settings.container === 'mp4' || job.settings.container === 'mov'
       ? ['-movflags', '+faststart']
       : []),

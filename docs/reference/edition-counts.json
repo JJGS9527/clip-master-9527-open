@@ -1,0 +1,99 @@
+{
+  "version": "0.1.5",
+  "asOf": "2026-12-27",
+  "extraSkills": 22,
+  "open": {
+    "counter": "cloc 2.12",
+    "sections": {
+      "桌面应用": {
+        "files": 1180,
+        "code": 387706,
+        "comment": 51280,
+        "blank": 23985
+      },
+      "共享引擎与 SDK": {
+        "files": 993,
+        "code": 639012,
+        "comment": 47586,
+        "blank": 22309
+      },
+      "动效运行时与组件": {
+        "files": 92,
+        "code": 79824,
+        "comment": 7833,
+        "blank": 2239
+      },
+      "内置插件": {
+        "files": 12,
+        "code": 2834,
+        "comment": 256,
+        "blank": 254
+      },
+      "授权组件与配套服务": {
+        "files": 0,
+        "code": 0,
+        "comment": 0,
+        "blank": 0
+      }
+    },
+    "desktop": {
+      "files": 2277,
+      "code": 1109376,
+      "comment": 106955,
+      "blank": 48787
+    },
+    "all": {
+      "files": 2277,
+      "code": 1109376,
+      "comment": 106955,
+      "blank": 48787
+    }
+  },
+  "pro": {
+    "counter": "cloc 2.12",
+    "sections": {
+      "桌面应用": {
+        "files": 1443,
+        "code": 478220,
+        "comment": 57309,
+        "blank": 27866
+      },
+      "共享引擎与 SDK": {
+        "files": 1014,
+        "code": 644845,
+        "comment": 47650,
+        "blank": 22333
+      },
+      "动效运行时与组件": {
+        "files": 101,
+        "code": 86503,
+        "comment": 8122,
+        "blank": 2372
+      },
+      "内置插件": {
+        "files": 17,
+        "code": 3592,
+        "comment": 342,
+        "blank": 305
+      },
+      "授权组件与配套服务": {
+        "files": 45,
+        "code": 6539,
+        "comment": 617,
+        "blank": 639
+      }
+    },
+    "desktop": {
+      "files": 2575,
+      "code": 1213160,
+      "comment": 113423,
+      "blank": 52876
+    },
+    "all": {
+      "files": 2620,
+      "code": 1219699,
+      "comment": 114040,
+      "blank": 53515
+    }
+  }
+}

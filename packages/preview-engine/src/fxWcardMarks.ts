@@ -37,6 +37,12 @@ export function wcardGlyphIcon(c: Ctx, id: string, cx: number, cy: number, r: nu
     c.beginPath()
     c.arc(0, 0, r, 0, TAU)
     c.fill()
+    // 墨色圆底（锁）在深色画面上会看不见，加一圈细白边（白卡上看不出来）
+    if (BADGE_TONE[id] === 'ink') {
+      c.lineWidth = r * 0.07
+      c.strokeStyle = 'rgba(255,255,255,0.85)'
+      c.stroke()
+    }
     badgeGlyph(c, id, r, tone)
   } else if (SHAPE_GLYPHS.has(id)) shapeGlyph(c, id, r * 0.85, th, id === 'fire' ? th.no : undefined)
   c.restore()

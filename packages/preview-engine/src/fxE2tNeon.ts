@@ -22,17 +22,18 @@ const P: MotionParamDef[] = [
   { key: 'shadow', label: '字的柔阴影', type: 'range', group: 'look', default: 1, min: 0, max: 2, step: 0.05 },
   { key: 'radius', label: '面板圆角', type: 'range', group: 'look', default: 1, min: 0, max: 2.5, step: 0.05 },
   { key: 'hud', label: '取景器角标和 REC 计时常驻', type: 'toggle', group: 'look', default: true },
+  { key: 'hudTextScale', label: '取景器时间码和参数字号倍数', type: 'range', group: 'look', default: 1, min: .85, max: 1.4, step: .05, when: hudOn },
   { key: 'hudAlpha', label: '取景器元素不透明度', type: 'range', group: 'look', default: 0.85, min: 0.2, max: 1, step: 0.01, when: hudOn },
   { key: 'grid', label: '取景器三分线', type: 'toggle', group: 'look', default: false, when: hudOn },
   { key: 'vignette', label: '主画面暗角', type: 'range', group: 'look', default: 0.25, min: 0, max: 1, step: 0.05 }
 ]
-type Pal = { white: string; rec: string; amber: string; panel: string; head: string; mono: string; pa: number; sh: number; rad: number; hud: boolean; hudA: number; grid: boolean; vig: number }
+type Pal = { white: string; rec: string; amber: string; panel: string; head: string; mono: string; pa: number; sh: number; rad: number; hud: boolean; hudTextScale: number; hudA: number; grid: boolean; vig: number }
 function palette(v: MotionValues): Pal {
   const s = (k: string, d: string): string => strParam(v, k, d) || d
   return {
     white: s('white', '#fffaf2'), rec: s('rec', '#ff3b30'), amber: s('amber', '#ffb020'), panel: s('panel', '#16171b'),
     head: s('headFont', 'heavy'), mono: s('monoFont', 'bebas'), pa: numParam(v, 'panelAlpha', 0.78), sh: numParam(v, 'shadow', 1), rad: numParam(v, 'radius', 1),
-    hud: boolParam(v, 'hud', true), hudA: numParam(v, 'hudAlpha', 0.85), grid: boolParam(v, 'grid', false), vig: numParam(v, 'vignette', 0.25)
+    hud: boolParam(v, 'hud', true), hudTextScale: numParam(v,'hudTextScale',1), hudA: numParam(v, 'hudAlpha', 0.85), grid: boolParam(v, 'grid', false), vig: numParam(v, 'vignette', 0.25)
   }
 }
 const pal = (e: Env): Pal => e.p as unknown as Pal
@@ -194,13 +195,13 @@ const KW: Record<string, KwFn> = {
   slate: (g, b, ws) => {
     const p = pal(g)
     const s = jw(ws)
-    const w = Math.min(b.w * 0.7, g.S * 0.5)
+    const w = Math.min(b.w * 0.8, g.S * 0.60)
     const h = Math.min(b.h * 0.95, w * 0.5)
     const body = slateBox(g, { x: cx(b) - w / 2, y: b.y + b.h - h, w, h }, slateAngle(g))
-    M(g, 'SCENE', body.x + body.w * 0.05, body.y + body.h * 0.16, body.h * 0.12, alpha(p.white, 0.6), { align: 'left' })
+    M(g, 'SCENE', body.x + body.w * 0.05, body.y + body.h * 0.16, body.h * 0.15, alpha(p.white, 0.88), { align: 'left' })
     W(g, s, cx(body), body.y + body.h * 0.36, fit(g.c, s, p.head, body.h * 0.3, body.w * 0.9), p.white)
-    M(g, `TAKE ${(g.seed % 9) + 1}`, body.x + body.w * 0.25, body.y + body.h * 0.82, body.h * 0.13, p.amber)
-    M(g, tc(g.t), body.x + body.w * 0.75, body.y + body.h * 0.82, body.h * 0.13, p.white)
+    M(g, `TAKE ${(g.seed % 9) + 1}`, body.x + body.w * 0.25, body.y + body.h * 0.82, body.h * 0.16, p.amber)
+    M(g, tc(g.t), body.x + body.w * 0.75, body.y + body.h * 0.82, body.h * 0.147, p.white)
   },
   framed: (g, b, ws) => {
     const p = pal(g)
@@ -1188,7 +1189,7 @@ function hud(e: Env, onFull = false): void {
       c.stroke()
     }
   }
-  const s = e.S * 0.022
+  const s = e.S * (e.H>e.W ? .029 : .024) * p.hudTextScale
   recDot(e, b.x + s * 1.3, b.y + s * 1.4, s * 0.38)
   M(e, `REC  ${tc(e.t)}`, b.x + s * 2.1, b.y + s * 1.4, s, p.white, { align: 'left' })
   M(e, '4K · 25P', b.x + b.w - s * 3.6, b.y + s * 1.4, s, p.white, { align: 'right' })

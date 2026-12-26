@@ -78,6 +78,34 @@ function label(s: S, str: string, x: number, y: number, size: number, col: strin
   text(s, str, x, y, { size, font: F.fun, weight: 900, fill: col, st: [[INK, size * 0.34], [WHITE, size * 0.2]], sh: ['rgba(0,0,0,0.25)', 6, 3], maxW })
 }
 
+/**
+ * 卡通小手：fingers = [根 x, 根 y, 尖 x, 尖 y, 粗]，palm = [cx, cy, rx, ry]。
+ * 整只手先铺一圈白色刀模边，再逐根画手指（带深一点的描边分开指缝），最后盖上手掌。
+ */
+function toonHand(s: S, palm: [number, number, number, number], fingers: Array<[number, number, number, number, number]>, col: string): void {
+  const c = s.c
+  const line = (f: [number, number, number, number, number]): void => {
+    c.beginPath()
+    c.moveTo(f[0], f[1])
+    c.lineTo(f[2], f[3])
+  }
+  K.drop(s, 0.28, 6, 3)
+  K.ell(c, palm[0], palm[1], palm[2] + 4, palm[3] + 4)
+  fill(c, WHITE)
+  K.noShadow(c)
+  for (const f of fingers) {
+    line(f)
+    stroke(c, WHITE, f[4] + 7)
+  }
+  for (const f of fingers) {
+    line(f)
+    stroke(c, shade(col, -0.3), f[4] + 2)
+    stroke(c, col, f[4] - 1)
+  }
+  K.ell(c, palm[0], palm[1], palm[2], palm[3])
+  fill(c, lg(c, 0, palm[1] - palm[3], 0, palm[1] + palm[3], shade(col, 0.2), col))
+}
+
 /** Q 弹入场：返回 [sx, sy] */
 function squish(s: S, dur = 0.5, delay = 0): [number, number] {
   if (s.still) return [1, 1]
@@ -144,12 +172,13 @@ add({
   box: [220, 210],
   at: [0.5, 0.4],
   kw: '大哭 哭 哭了 泪目 呜呜 伤心 感动哭 泪流满面 破防',
-  note: '天蓝果冻小脸张大嘴嚎哭，两股泪水像水龙头一样从眼角喷出成弧线、落地溅起水花，脸随抽泣一抖一抖',
-  params: [pText('text', '文字', '呜呜呜'), pColor('accent', '脸色', SUN)],
+  note: '奶黄果冻小脸张大嘴嚎哭，两道泪河从眼角淌到下巴、溅起水珠，脸随抽泣一抖一抖',
+  params: [pText('text', '文字', '呜呜呜'), pColor('accent', '脸色', SUN), pColor('tear', '眼泪色', SKY)],
   draw: (s) => {
     const c = s.c
     const t = s.t
     const col = s.col('accent', SUN)
+    const tear = s.col('tear', SKY)
     const [sx, sy] = squish(s)
     const sob = s.still ? 0 : Math.abs(Math.sin(t * 9)) * 0.04
     c.save()
@@ -159,42 +188,57 @@ add({
     c.scale(sx, sy)
     for (const d of [-1, 1]) {
       c.beginPath()
-      c.moveTo(d * 30, -8)
-      c.quadraticCurveTo(d * 20, -16, d * 10, -8)
+      c.moveTo(d * 36, -9)
+      c.quadraticCurveTo(d * 24, -20, d * 12, -9)
       stroke(c, INK, 4)
+      c.beginPath()
+      c.moveTo(d * 34, -30)
+      c.lineTo(d * 12, -24)
+      stroke(c, INK, 3.4)
     }
-    K.ell(c, 0, 24, 18, 14 + (s.still ? 0 : Math.sin(t * 9) * 2))
+    K.ell(c, 0, 24, 15, 14 + (s.still ? 0 : Math.sin(t * 9) * 2))
     fill(c, '#7A2A3A')
-    K.ell(c, 0, 32, 10, 5)
+    K.ell(c, 0, 32, 9, 5)
     fill(c, '#FF8FA0')
+    // 泪河：眼角往下越淌越宽，底边随抽泣起伏
+    const flow = s.still ? 0 : (t * 2.4) % 1
+    for (const d of [-1, 1]) {
+      const wave = s.still ? 0 : Math.sin(t * 9 + d) * 3
+      const river = (): void => {
+        c.beginPath()
+        c.moveTo(d * 17, -8)
+        c.lineTo(d * 33, -8)
+        c.bezierCurveTo(d * 38, 14, d * 46, 30, d * 50, 52 + wave)
+        c.quadraticCurveTo(d * 42, 64 + wave, d * 36, 54)
+        c.quadraticCurveTo(d * 29, 46, d * 24, 56 - wave)
+        c.bezierCurveTo(d * 24, 34, d * 19, 12, d * 17, -8)
+        c.closePath()
+      }
+      cut(s, river, { w: 2.4, blur: 4, oy: 2 })
+      river()
+      fill(c, lg(c, 0, -8, 0, 60, shade(tear, 0.65), tear))
+      c.beginPath()
+      c.moveTo(d * 25, -2)
+      c.bezierCurveTo(d * 29, 14, d * 34, 28, d * 37, 46)
+      c.setLineDash([9, 7])
+      c.lineDashOffset = -flow * 16
+      stroke(c, rgba(WHITE, 0.95), 3.4)
+      c.setLineDash([])
+    }
     c.restore()
     for (const d of [-1, 1]) {
-      const pts: Pt[] = []
-      for (let i = 0; i <= 16; i += 1) {
-        const v = i / 16
-        pts.push([d * (22 + v * 66), -6 - Math.sin(v * PI) * 28 + v * v * 90])
-      }
-      const ph = s.still ? 0 : (t * 8) % 1
-      c.save()
-      K.smoothOpen(c, pts)
-      stroke(c, rgba(WHITE, 0.95), 12)
-      K.smoothOpen(c, pts)
-      c.setLineDash([10, 6])
-      c.lineDashOffset = -ph * 16
-      stroke(c, lg(c, 0, -30, 0, 90, '#BFE9FF', SKY), 8)
-      c.restore()
-      const end = pts[pts.length - 1]
       for (let k = 0; k < 3; k += 1) {
-        const u = s.still ? 0.5 : (t * 2.5 + k / 3) % 1
+        const u = s.still ? 0.3 + k * 0.2 : (t * 1.8 + k / 3) % 1
         c.save()
-        c.globalAlpha *= 1 - u
-        K.circ(c, end[0] + d * (k - 1) * 8 * u + d * u * 6, end[1] - Math.sin(u * PI) * 14, 3)
-        fill(c, SKY)
+        c.globalAlpha *= 1 - u * 0.8
+        K.circ(c, d * (52 + u * 22 + k * 4), 48 - Math.sin(u * PI) * 20 + u * 8, 4.2 - k * 0.6)
+        fill(c, shade(tear, 0.25))
+        stroke(c, WHITE, 1.4)
         c.restore()
       }
     }
     c.restore()
-    label(s, s.str('text', '呜呜呜'), 0, 92, 24, SKY, 160)
+    label(s, s.str('text', '呜呜呜'), 0, 84, 24, SKY, 160)
   }
 })
 
@@ -534,7 +578,7 @@ add({
     const crack = 1.0
     const beat = s.still || t > crack ? 0 : Math.max(0, Math.sin(t * 9)) * 0.1
     const u = s.still ? 0.7 : seg(t, crack, crack + 0.9)
-    const zig: Pt[] = [[2, -46], [-6, -26], [8, -10], [-6, 8], [6, 26], [0, 52]]
+    const zig: Pt[] = [[2, -46], [-9, -24], [10, -8], [-9, 10], [8, 28], [0, 52]]
     const half = (d: number): void => {
       c.beginPath()
       c.moveTo(zig[0][0], zig[0][1])
@@ -553,11 +597,11 @@ add({
     c.scale(1 + beat, 1 + beat)
     for (const d of [-1, 1]) {
       c.save()
-      c.translate(d * u * 18, ease.in2(u) * 20)
-      c.rotate(d * u * 0.3)
+      c.translate(d * u * 26, ease.in2(u) * 20)
+      c.rotate(d * u * 0.34)
       cut(s, () => half(d), { w: 4.5 })
       half(d)
-      fill(c, K.rg(c, d * 30, -30, 4, 80, shade(K.mix(col, '#9AA0AE', u * 0.8), 0.45), K.mix(col, '#7A808E', u * 0.8), shade(K.mix(col, '#5A606E', u * 0.8), -0.2)))
+      fill(c, K.rg(c, d * 30, -30, 4, 80, shade(K.mix(col, '#9AA0AE', u * 0.55), 0.45), K.mix(col, '#8A6E7E', u * 0.55), shade(K.mix(col, '#6A4E5E', u * 0.55), -0.2)))
       K.ell(c, d * 40, -36, 12, 7, d * -0.5)
       fill(c, rgba(WHITE, 0.5 * (1 - u * 0.6)))
       c.restore()
@@ -582,16 +626,17 @@ add({
   box: [240, 200],
   at: [0.5, 0.5],
   kw: '抱抱 拥抱 抱一下 安慰 温暖 治愈 hug 抱紧 陪伴',
-  note: '一粉一蓝两只果冻小团子从两边蹭过来紧紧抱在一起、互相挤压变形，闭眼微笑，头顶冒出一颗大爱心，上下轻轻摇',
-  params: [pText('text', '文字', '抱抱～'), pColor('accent', '左边色', '#FFC7D2')],
+  note: '一粉一蓝两只果冻小团子从两边蹭过来紧紧抱在一起、互相挤压变形，小手搂到对方身侧，闭眼微笑，头顶冒出一颗大爱心，上下轻轻摇',
+  params: [pText('text', '文字', '抱抱～'), pColor('accent', '左边色', '#FFC7D2'), pColor('right', '右边色', '#BFE2FF')],
   draw: (s) => {
     const c = s.c
     const t = s.t
     const col = s.col('accent', '#FFC7D2')
+    const col2 = s.col('right', '#BFE2FF')
     const u = s.still ? 1 : ease.out3(seg(t, 0.1, 0.7))
     const sq = s.still ? 0.12 : u >= 1 ? 0.12 + Math.sin(t * 3) * 0.04 : u * 0.12
     const bob = s.still ? 0 : Math.sin(t * 3) * 3
-    const pairs: Array<[number, string]> = [[-1, col], [1, '#BFE2FF']]
+    const pairs: Array<[number, string]> = [[-1, col], [1, col2]]
     for (const [d, cc] of pairs) {
       const x = d * K.lerp(110, 38, u)
       c.save()
@@ -602,13 +647,30 @@ add({
       c.arc(d * 4, 14, 5, 0.2, PI - 0.2)
       stroke(c, INK, 2.6)
       blush(s, d * 4, 6, 46, 0.5)
-      if (u >= 0.9) {
-        c.beginPath()
-        c.moveTo(-d * 20, 14)
-        c.quadraticCurveTo(-d * 50, 8, -d * 66, 24)
-        stroke(c, shade(cc, -0.1), 12)
-      }
       c.restore()
+    }
+    // 对方的小手从背后搂到自己身侧
+    const hold = s.still ? 1 : ease.back(seg(t, 0.6, 0.85), 2)
+    if (hold > 0) {
+      for (const [d] of pairs) {
+        const other = d < 0 ? col2 : col
+        c.save()
+        c.translate(d * 76, 14 + bob)
+        c.scale(Math.max(0.001, hold), Math.max(0.001, hold))
+        c.rotate(-d * 0.35)
+        const palm = (): void => K.ell(c, 0, 0, 14, 11)
+        cut(s, palm, { w: 3, blur: 5, oy: 2 })
+        palm()
+        fill(c, shade(other, -0.06))
+        stroke(c, shade(other, -0.35), 1.8)
+        for (let i = -1; i <= 1; i += 1) {
+          c.beginPath()
+          c.moveTo(-d * 4, i * 5)
+          c.lineTo(-d * 12, i * 6)
+          stroke(c, shade(other, -0.35), 1.6)
+        }
+        c.restore()
+      }
     }
     const he = s.still ? 1 : ease.back(seg(t, 0.7, 1.0), 2.4)
     if (he > 0) {
@@ -631,56 +693,65 @@ add({
   at: [0.8, 0.4],
   kw: '加油 冲鸭 努力 奋斗 打气 鼓励 fighting 你可以 坚持',
   note: '橙黄果冻小脸戴一条红色运动发带（上下两道白边、中间「冲鸭」），一只小拳头用力往上挥一下又一下，眼睛闪着星星光，周围迸出小火花，下方「加油！」',
-  params: [pText('text', '文字', '加油！'), pText('text2', '发带字', '冲鸭'), pColor('accent', '发带色', RED)],
+  params: [pText('text', '文字', '加油！'), pText('text2', '发带字', '冲鸭'), pColor('accent', '发带色', RED), pColor('face', '脸色', '#FFC85C')],
   draw: (s) => {
     const c = s.c
     const t = s.t
     const col = s.col('accent', RED)
+    const face = s.col('face', '#FFC85C')
     const [sx, sy] = squish(s)
     const ph = s.still ? 0.25 : (t * 1.6) % 1
     const pump = Math.sin(ph * TAU)
     c.save()
     c.translate(-8, -4 - Math.max(0, pump) * 4)
-    jelly(s, 0, 0, 56, '#FFC85C', sx, sy)
+    jelly(s, 0, 0, 56, face, sx, sy)
     c.save()
     c.scale(sx, sy)
     // 运动发带：一圈红色毛巾带、上下两道白边，不打结。原来是绑成结的「必胜」头巾（日式必胜鉢卷的样子），换掉了
-    rr(c, -56, -38, 112, 16, 6)
-    fill(c, lg(c, 0, -38, 0, -22, shade(col, 0.2), col))
-    for (const y of [-36.4, -23.6]) {
-      rr(c, -54, y - 0.6, 108, 1.2, 0.6)
+    rr(c, -55, -43, 110, 24, 8)
+    fill(c, lg(c, 0, -43, 0, -19, shade(col, 0.2), col))
+    for (const y of [-40.6, -21.6]) {
+      rr(c, -52, y - 0.8, 104, 1.6, 0.8)
       fill(c, rgba(WHITE, 0.85))
     }
-    text(s, s.str('text2', '冲鸭'), 0, -30, { size: 9.5, font: F.hei, weight: 900, fill: WHITE, sp: 3, maxW: 60 })
+    text(s, s.str('text2', '冲鸭'), 0, -30.6, { size: 14, font: F.hei, weight: 900, fill: WHITE, sp: 4, maxW: 72 })
     for (const d of [-1, 1]) {
-      K.star(c, d * 20, -2, 10, 4)
+      K.star(c, d * 20, 0, 11, 4.5)
       fill(c, INK)
-      K.circ(c, d * 20 - 2, -4, 2)
+      K.circ(c, d * 20 - 2, -2, 2.2)
       fill(c, WHITE)
     }
     c.beginPath()
-    c.moveTo(-14, 16)
-    c.quadraticCurveTo(0, 32, 14, 16)
+    c.moveTo(-14, 17)
+    c.quadraticCurveTo(0, 34, 14, 17)
     c.closePath()
     fill(c, '#7A2A3A')
     c.restore()
     c.restore()
     const fy = -10 - pump * 30
     c.save()
-    c.translate(64, fy)
-    c.rotate(-0.3)
-    const fist = (): void => rrc(c, 0, 0, 30, 34, 12)
+    c.translate(66, fy)
+    c.rotate(-0.25)
+    const skin = shade(face, 0.18)
+    rr(c, -11, 12, 22, 18, 6)
+    fill(c, shade(face, -0.08))
+    const fist = (): void => rrc(c, 0, 0, 36, 34, 12)
     cut(s, fist, { w: 3 })
     fist()
-    fill(c, lg(c, 0, -17, 0, 17, '#FFE09A', '#FFC85C'))
-    for (let i = 0; i < 3; i += 1) {
-      c.beginPath()
-      c.moveTo(-10, -8 + i * 8)
-      c.lineTo(6, -8 + i * 8)
-      stroke(c, rgba(INK, 0.4), 1.6)
+    fill(c, lg(c, 0, -17, 0, 17, shade(skin, 0.3), skin))
+    // 四个卷起的指节 + 横压在上面的拇指
+    for (let i = 0; i < 4; i += 1) {
+      rr(c, -18, -17 + i * 8.5, 17, 8.5, 4.2)
+      fill(c, skin)
+      stroke(c, rgba(INK, 0.45), 1.5)
     }
+    c.beginPath()
+    c.moveTo(12, 8)
+    c.quadraticCurveTo(2, 0, -5, -2)
+    stroke(c, rgba(INK, 0.45), 12.4)
+    stroke(c, shade(skin, 0.15), 9.4)
     c.restore()
-    if (!s.still && pump > 0.8) K.sparks(s, { n: 6, x: 64, y: fy - 20, t0: s.t - 0.05, dur: 0.3, r0: 6, r1: 26, size: 3, colors: [SUN, WHITE, col], kind: 'star', seed: 3 })
+    if (!s.still && pump > 0.8) K.sparks(s, { n: 6, x: 66, y: fy - 20, t0: s.t - 0.05, dur: 0.3, r0: 6, r1: 26, size: 3, colors: [SUN, WHITE, col], kind: 'star', seed: 3 })
     label(s, s.str('text', '加油！'), 0, 86, 28, '#FF8A1F', 160)
   }
 })
@@ -746,13 +817,14 @@ add({
     fill(c, lg(c, 0, -14, 0, 10, '#DFF4FF', SKY))
     c.restore()
     c.restore()
+    // 发抖线：脸两侧一里一外两道短弧
     for (const d of [-1, 1]) {
+      const jit = s.still ? 0 : K.noise(t * 24 + d * 7, 5) * 2.5
+      const a = d > 0 ? 0 : PI
       for (let i = 0; i < 2; i += 1) {
         c.beginPath()
-        c.moveTo(d * (72 + i * 8), -14 + i * 10)
-        c.lineTo(d * (78 + i * 8), -6 + i * 10)
-        c.lineTo(d * (72 + i * 8), 2 + i * 10)
-        stroke(c, WHITE, 2.6)
+        c.arc(sh + jit * d, -6, 69 + i * 10, a - 0.3 + i * 0.07, a + 0.3 - i * 0.07)
+        stroke(c, rgba(WHITE, 1 - i * 0.4), 3.4)
       }
     }
     label(s, s.str('text', '好紧张…'), 0, 84, 24, SKY, 160)
@@ -1156,14 +1228,14 @@ add({
   box: [210, 210],
   at: [0.2, 0.3],
   kw: '打招呼 你好 嗨 hi hello 挥手 欢迎 嘿 早上好',
-  note: '薄荷果冻小脸笑眯眯地举起小手左右用力挥，手边划出两道挥动弧线，头顶对话泡弹出「Hi~」',
+  note: '薄荷果冻小脸笑眯眯地张开小手左右用力挥，手边划出两道挥动弧线，头顶对话泡弹出「Hi~」',
   params: [pText('text', '文字', 'Hi~'), pColor('accent', '脸色', MINT)],
   draw: (s) => {
     const c = s.c
     const t = s.t
     const col = s.col('accent', MINT)
     const [sx, sy] = squish(s)
-    const wv = s.still ? 0.3 : Math.sin(t * 9) * 0.5
+    const wv = s.still ? 0.3 : Math.sin(t * 9) * 0.45
     c.save()
     c.translate(-14, 10)
     jelly(s, 0, 0, 54, col, sx, sy)
@@ -1178,27 +1250,23 @@ add({
     blush(s, 0, 4, 54, 0.5)
     c.restore()
     c.save()
-    c.translate(56, 6)
+    c.translate(62, 18)
     c.rotate(wv)
-    rr(c, -6, -40, 12, 40, 6)
-    fill(c, shade(col, 0.1))
-    const palm = (): void => K.circ(c, 0, -46, 16)
-    cut(s, palm, { w: 3 })
-    palm()
-    fill(c, lg(c, 0, -62, 0, -30, shade(col, 0.4), col))
-    for (let i = -1; i <= 1; i += 1) {
-      c.beginPath()
-      c.moveTo(i * 6, -52)
-      c.lineTo(i * 6, -62)
-      stroke(c, shade(col, -0.25), 2)
-    }
+    toonHand(s, [0, -38, 15, 16], [
+      [0, 2, 0, -30, 12],
+      [-9, -44, -17, -62, 10],
+      [-3, -48, -5, -70, 10],
+      [5, -48, 8, -69, 10],
+      [11, -42, 20, -58, 9.5],
+      [-9, -34, -24, -40, 10]
+    ], shade(col, 0.12))
     c.restore()
     for (const d of [-1, 1]) {
       c.save()
-      c.globalAlpha *= s.still ? 0.8 : Math.abs(wv) * 1.6
+      c.globalAlpha *= s.still ? 0.85 : Math.min(1, Math.abs(wv) * 2)
       c.beginPath()
-      c.arc(56, 6, 70, -PI / 2 + Math.min(d * 0.5, d * 0.75), -PI / 2 + Math.max(d * 0.5, d * 0.75))
-      stroke(c, WHITE, 3)
+      c.arc(62, 18, 86, -PI / 2 + Math.min(d * 0.45, d * 0.68), -PI / 2 + Math.max(d * 0.45, d * 0.68))
+      stroke(c, WHITE, 3.4)
       c.restore()
     }
     c.restore()
@@ -1320,33 +1388,42 @@ add({
   draw: (s) => {
     const c = s.c
     const col = s.col('accent', MINT)
-    jelly(s, -10, -14, 58, col)
-    K.circ(c, -30, -18, 6)
+    jelly(s, -14, -14, 58, col)
+    K.circ(c, -34, -18, 6)
     fill(c, INK)
     c.beginPath()
-    c.moveTo(0, -18)
-    c.lineTo(12, -22)
-    c.moveTo(0, -18)
-    c.lineTo(12, -12)
+    c.moveTo(-4, -18)
+    c.lineTo(8, -22)
+    c.moveTo(-4, -18)
+    c.lineTo(8, -12)
     stroke(c, INK, 3.4)
     c.beginPath()
-    c.arc(-10, 2, 10, 0.2, PI - 0.2)
+    c.arc(-14, 2, 10, 0.2, PI - 0.2)
     stroke(c, INK, 3.4)
-    blush(s, -10, -10, 58, 0.5)
+    blush(s, -14, -10, 58, 0.5)
+    // OK 手：拇指食指扣成圈，另外三指往上张开
     c.save()
-    c.translate(62, -4)
-    const ok = (): void => K.circ(c, 0, 0, 14)
-    cut(s, ok, { w: 3 })
-    c.beginPath()
-    c.arc(0, 0, 13, 0, TAU)
-    c.arc(0, 0, 6, 0, TAU, true)
-    c.fillStyle = shade(col, 0.2)
-    c.fill('evenodd')
-    for (let i = 0; i < 3; i += 1) {
-      rr(c, 6 + i * 7, -34 + i * 2, 7, 26 - i * 2, 3.5)
-      fill(c, shade(col, 0.2))
-      stroke(c, shade(col, -0.25), 1.4)
+    c.translate(62, 4)
+    const skin = shade(col, 0.12)
+    const sleeve = (): void => K.poly(c, [-4, 24, 24, 20, 32, 42, 4, 46])
+    cut(s, sleeve, { w: 3, blur: 6, oy: 2 })
+    sleeve()
+    fill(c, lg(c, 0, 20, 0, 46, shade(col, -0.05), shade(col, -0.25)))
+    toonHand(s, [6, 10, 17, 18], [
+      [0, 2, -5, -38, 10],
+      [9, 0, 12, -38, 10],
+      [16, 6, 28, -29, 9.5]
+    ], skin)
+    const ring = (): void => {
+      c.beginPath()
+      c.ellipse(-13, 4, 11, 13, -0.5, 0, TAU)
     }
+    ring()
+    stroke(c, WHITE, 16)
+    ring()
+    stroke(c, shade(skin, -0.3), 12)
+    ring()
+    stroke(c, skin, 9)
     c.restore()
     label(s, s.str('text', '好哒'), 0, 72, 24, shade(col, -0.35), 140)
   }
@@ -1427,36 +1504,56 @@ add({
   at: [0.5, 0.4],
   kw: '谢谢 感谢 感恩 多谢 谢谢你 thanks 拜托 合十',
   note: '粉色果冻小脸闭眼微笑、双手在胸前合十，背后一圈柔和光晕，头顶一颗小爱心',
-  params: [pText('text', '文字', '谢谢你'), pColor('accent', '脸色', '#FFC7D2')],
+  params: [pText('text', '文字', '谢谢你'), pColor('accent', '脸色', '#FFC7D2'), pColor('skin', '手的颜色', '#FFD3B0'), pColor('cuff', '袖口色', '#FF8FAF')],
   draw: (s) => {
     const c = s.c
     const col = s.col('accent', '#FFC7D2')
+    const skin = s.col('skin', '#FFD3B0')
+    const cuff = s.col('cuff', '#FF8FAF')
     K.circ(c, 0, -14, 84)
     fill(c, K.rg(c, 0, -14, 40, 84, rgba(SUN, 0.45), rgba(SUN, 0)))
-    jelly(s, 0, -20, 56, col)
-    happyEyes(s, 0, -22, 56)
+    jelly(s, 0, -22, 56, col)
+    happyEyes(s, 0, -26, 56)
     c.beginPath()
-    c.arc(0, -4, 7, 0.2, PI - 0.2)
+    c.arc(0, -12, 7, 0.2, PI - 0.2)
     stroke(c, INK, 3)
-    blush(s, 0, -16, 56, 0.6)
-    const hands = (): void => {
-      c.beginPath()
-      c.moveTo(0, 6)
-      c.quadraticCurveTo(-16, 20, -14, 46)
-      c.lineTo(14, 46)
-      c.quadraticCurveTo(16, 20, 0, 6)
-      c.closePath()
+    blush(s, 0, -22, 56, 0.6)
+    // 合十：两只手掌并在一起，指尖朝上、拇指在外侧，下面接两截袖口
+    for (const d of [-1, 1]) {
+      const sleeve = (): void => K.poly(c, [0, 40, d * 19, 36, d * 32, 56, d * 8, 62, 0, 56])
+      cut(s, sleeve, { w: 3, blur: 6, oy: 2 })
+      sleeve()
+      fill(c, lg(c, 0, 36, 0, 62, shade(cuff, 0.2), cuff))
     }
-    cut(s, hands, { w: 3 })
-    hands()
-    fill(c, lg(c, 0, 6, 0, 46, shade(col, 0.4), col))
+    for (const d of [-1, 1]) {
+      const palm = (): void => {
+        c.beginPath()
+        c.moveTo(0, -2)
+        c.bezierCurveTo(d * 9, -2, d * 11, 8, d * 13, 18)
+        c.lineTo(d * 22, 28)
+        c.quadraticCurveTo(d * 25, 35, d * 18, 35)
+        c.lineTo(d * 15, 33)
+        c.lineTo(d * 17, 41)
+        c.lineTo(0, 46)
+        c.closePath()
+      }
+      cut(s, palm, { w: 3, blur: 6, oy: 2 })
+      palm()
+      fill(c, lg(c, d * 20, 0, 0, 46, shade(skin, 0.3), skin, shade(skin, -0.1)))
+      c.beginPath()
+      c.moveTo(d * 4, 6)
+      c.lineTo(d * 7, 24)
+      c.moveTo(d * 8, 12)
+      c.lineTo(d * 11, 27)
+      stroke(c, rgba(INK, 0.28), 1.5)
+    }
     c.beginPath()
-    c.moveTo(0, 10)
-    c.lineTo(0, 44)
-    stroke(c, shade(col, -0.25), 1.6)
+    c.moveTo(0, 0)
+    c.lineTo(0, 45)
+    stroke(c, rgba(INK, 0.45), 2)
     K.heart(c, 0, -94, 10)
     fill(c, PINK)
-    label(s, s.str('text', '谢谢你'), 0, 74, 24, PINK, 150)
+    label(s, s.str('text', '谢谢你'), 0, 77, 24, PINK, 150)
   }
 })
 
@@ -1552,10 +1649,12 @@ add({
     const pts: Pt[] = []
     for (let i = 0; i <= 50; i += 1) {
       const a = i * 0.7
-      pts.push([Math.cos(a) * (14 + K.rnd(i, 3) * 14) + i * 0.2 - 5, -84 + Math.sin(a) * (8 + K.rnd(i, 4) * 8)])
+      pts.push([Math.cos(a) * (14 + K.rnd(i, 3) * 14) + i * 0.2 - 5, -82 + Math.sin(a) * (8 + K.rnd(i, 4) * 8)])
     }
     K.smoothOpen(c, pts)
-    stroke(c, rgba(INK, 0.75), 2)
+    stroke(c, rgba(WHITE, 0.92), 6.5)
+    K.smoothOpen(c, pts)
+    stroke(c, rgba(INK, 0.9), 2.4)
     c.save()
     c.translate(10, 74)
     c.rotate(-0.08)

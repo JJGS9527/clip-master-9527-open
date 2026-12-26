@@ -6102,6 +6102,45 @@ select,
   background: var(--panel-2);
 }
 
+.agent-msg--delivery {
+  width: min(100%, 550px);
+  max-width: 100%;
+  box-sizing: border-box;
+  overflow-wrap: anywhere;
+}
+
+.manual-upload {
+  margin: 10px 0 4px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel);
+}
+
+.manual-upload > header, .manual-upload__field > div:first-child {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.manual-upload > header { font-size: 13px; }
+.manual-upload__field { margin-top: 10px; }
+.manual-upload__field b, .manual-upload small { font-size: 11px; font-weight: 500; color: var(--muted); }
+.manual-upload > small { display: block; margin-top: 8px; }
+.manual-upload__field button {
+  padding: 3px 9px;
+  font-size: 11px;
+  border-radius: 5px;
+  border: 1px solid var(--border);
+  color: inherit;
+  background: var(--panel-2);
+  cursor: pointer;
+}
+.manual-upload__field button:hover, .manual-upload__field button:focus-visible { border-color: var(--accent); }
+.manual-upload__value { margin-top: 3px; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; user-select: text; }
+
+
 .agent-typing {
   color: var(--muted);
   font-size: 12px;

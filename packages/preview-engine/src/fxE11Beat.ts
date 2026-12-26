@@ -1,3 +1,4 @@
+import { developLayer, sceneTone } from './fxE11Palette'
 import { E11_BEAT_EFFECT, E11_BEAT_STYLE, E11_BEAT_VARIANTS, type E11BeatVariant } from '@kb/project-schema'
 import { coverAt } from './fxAdHost'
 import type { Eb3Painter } from './fxEb3'
@@ -22,6 +23,7 @@ export const E11_BEAT_ASSET: EffectAssetDef = {
   id: E11_BEAT_EFFECT, name: E11_BEAT_STYLE.component, category: 'editor11', durationFrames: 20,
   params: [
     P.image('img', '下一层画面'),
+    sceneTone(),
     P.pick('variant', '变换方式', 'spiral-domino', E11_BEAT_VARIANTS.map(([id, label]) => [id, label])),
     P.pick('framing', '下一层取景方式', 'contain', [['contain', '保留全画面'], ['cover', '居中填满']]),
     P.num('finish', '完成位置／效果条', 1, .45, 1, .01),
@@ -107,7 +109,9 @@ let incomingCanvas: HTMLCanvasElement | undefined
 function paintBeat(c: Ctx, w: number, h: number, hero: CanvasImageSource | null, next: Pict, v: MotionValues, p: number): void {
   if (p <= 0) return
   if (p >= 1) {
-    coverAt(c, next.img, next.iw, next.ih, 0, 0, w, h, .5, .5)
+    const contain=strParam(v,'treatment','classic')!=='classic'&&strParam(v,'framing','contain')==='contain'
+    if(contain){c.fillStyle='#000';c.fillRect(0,0,w,h)}
+    coverAt(c, next.img, next.iw, next.ih, 0, 0, w, h, .5, .5,1,contain)
     return
   }
   const mode = strParam(v, 'variant', 'spiral-domino') as E11BeatVariant
@@ -329,7 +333,21 @@ export const paintE11Beat: Eb3Painter = (work, c, _box, item, v, tools) => {
     (Math.max(1 / 240, (item.duration ?? .65) - frameSec) * clamp(numParam(v, 'finish', 1), .45, 1)))
   c.save()
   c.setTransform(1, 0, 0, 1, 0, 0)
-  paintBeat(c, work.width, work.height, tools.snapshot('e11-beat-outgoing', work), next, v, progress)
+  const raw=tools.snapshot('e11-beat-outgoing',work)
+  const tone=strParam(v,'treatment','classic')
+  let outgoing:CanvasImageSource|null=raw,incoming=next
+  if(tone!=='classic'){
+    const p=pictOf(raw)
+    if(p){
+      outgoing=developLayer(p,0,work.width,work.height,tone).img
+      c.drawImage(outgoing,0,0,work.width,work.height)
+    }
+    const scale=Math.min(work.width/next.iw,work.height/next.ih)
+    const keep=strParam(v,'framing','contain')==='contain'
+    incoming=developLayer(next,1,keep?Math.max(1,Math.round(next.iw*scale)):work.width,
+      keep?Math.max(1,Math.round(next.ih*scale)):work.height,tone)
+  }
+  paintBeat(c,work.width,work.height,outgoing,incoming,v,progress)
   c.restore()
 }
 

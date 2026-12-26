@@ -1510,6 +1510,8 @@ export type PackSpec = {
   sec?: number
   /** 内容外框（单位，宽 × 高），缩略图按它居中缩放 */
   box?: [number, number]
+  /** 内容中心在原点下方多少单位（默认 0）；只影响缩略图摆位 */
+  thumbCy?: number
   /** 默认位置（画面比例） */
   at?: [number, number]
   /**
@@ -1713,7 +1715,8 @@ export function pack(spec: PackSpec): StickerAssetDef {
     note: spec.note,
     sub: still ? '静态' : '动态',
     keywords: spec.kw,
-    thumb: { x: 0.5, y: 0.5, size: thumbSize(box) / scale, ...(still ? {} : { __clipSec: Math.max(sec, (spec.thumbAt ?? 2.2) / 0.55) }) },
+    // 100 单位 = 短边 0.3：内容中心往下偏 thumbCy 单位时，缩略图里整体往上挪回来
+    thumb: { x: 0.5, y: 0.5 - (spec.thumbCy ?? 0) * 0.003 * thumbSize(box), size: thumbSize(box) / scale, ...(still ? {} : { __clipSec: Math.max(sec, (spec.thumbAt ?? 2.2) / 0.55) }) },
     draw: (ctx, p, w, h, params) => {
       const v: MotionValues = params ?? {}
       const d = Math.max(0.2, numOf(v.__clipSec, sec))

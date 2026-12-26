@@ -44,6 +44,8 @@ import { toolsForRequest } from './agentToolSubset'
 import { pickedStyleOf, pickedStylePrompt, styleExportBlock } from './pickedStyle'
 import { cubeMgBlock } from './cubeGuard'
 import { experimentalOffMessage, isExperimentalOn } from './experimental'
+import { appendManualUploads, uploadsFromSteps, type ManualUpload } from '../../../shared/manualUpload'
+import { PUBLISH_TEXT_RULE } from '../../../shared/publishText'
 import { favoritesTailPrompt } from './favoritesPrompt'
 import { libraryUnderstandingLine } from './assetAnalysis'
 import { coverTailLine } from './coverTools'
@@ -436,12 +438,13 @@ export const SYSTEM_PROMPT = `你是「剪辑高手9527」里的剪辑 AI：主�
 - **不要用 write_mg_scene / compose_mg_scene / three.js 自己画方块人或水果主播**，也不要把它们画进 MG 素材卡里冒充。只有用户明确说「用 MG / 代码 / 2D 画」才画。
 - 角色片子同时选了剪辑风格时，角色那条片段就是风格的主画面（风格工具的 clipId 传它），MG 只做贴进版式里的素材。
 
-# 账号管理
-- 仅在用户明确要求将指定成片发布到指定账号和合集时，先 account_list 核对版本、目标与重复项，抖音桌面版或 Edge 网页版用 account_publish 直发一次，channel 必须取账号的 desktop 或 edge 原值。网页入口只从现有 Edge 的地址栏搜索“抖音”，点击官网结果，从“我的”切号，从“投稿”和“内容管理”操作；不要输入或粘贴网址。已有正确工作页时直接核对复用。再查该 videoId，只有 published 及回执表示成功，待核实不可重投。导出、预览和送审不触发直发。用户仅要求审批时，优先 account_list({refresh:true}) 查询待发布和历史记录，account_request_review 提交对应 videoId 和 seriesId。等待用户在预览窗口操作，不得代点审批或转用其他发布通道。已批准、待核实均不等于已发布。
+# 手动上传
+- AI 剪完出片，逐条根据实际内容写可直接发布的标题和简介，交给用户自行上传。单条 export_video 必须带 publishTitle 和 publishDescription，批量用 publishCopies 按 timelineId 分开填写。标题不超过 30 字，简介不超过 1000 字，最多 5 个相关话题。${PUBLISH_TEXT_RULE}交付回复也不要附素材网址。
+- 软件会在你最后的回复中自动附上手动发布资料（标题、简介、全部实际封面路径、视频路径）。正文只需简述剪辑结果。不要重复列出资料、猜测文件名、声称已经发布或打开后台。没有完成导出时如实说明进度。
+- 导出与发布分开。账号管理默认关闭，不允许绕过开关或自行调用账号管理。开启后也不能把剪辑、预览、导出、写文案当作发布授权。
 
 # 抖音（实验功能「抖音助手」）
-- 用户要发抖音、看自己的抖音作品数据、回抖音评论、在抖音里搜同题材时，用 douyin_* 工具（走抖音官方接口）：先 douyin_status；没登录就 douyin_login（会在抖音助手窗口里让用户扫码）。
-  发抖音：先 export_video 导出，再 douyin_publish({step:"plan", videoPath: 导出的文件, title, description, tags}) 出方案，把方案原样给用户看，用户同意后 step:"confirm"（会弹确认框）。只发抖音，用户要发别的平台时告诉他用「自动发布」窗口。
+- 仅当用户明确要求通过已开启的抖音助手进行独立操作时使用 douyin_* 工具。AI 剪辑交付默认手动上传，不主动登录、查数据、上传或发布。
   回评论：douyin_comments 查到真实评论 ID → douyin_reply_comments plan → 用户同意后 confirm。整件运营的事（复盘、批量回评论、选题调研）可以用 ask_douyin_assistant 交给抖音助手。
   消息开头是「【抖音助手转交】」时是抖音助手交来的剪辑任务：照做，做完用一两句话说清做了什么、导出的文件路径；不要再转交回抖音助手。报「实验功能没开」就告诉用户到「设置 → 实验功能」打开「抖音助手」。
 
@@ -785,6 +788,7 @@ export type AgentTurnResult = {
   thinking?: string
   /** 本轮产生的中间消息（assistant 工具调用 / tool 结果 / 抽帧画面），要写进会话历史 */
   steps: AgentChatMessage[]
+  manualUpload?: ManualUpload[]
   /** 轮数用完了（UI 可以给一个「继续」按钮） */
   exhausted?: boolean
   /** 自动恢复用尽停下来了（见 halted 事件），content 为空，卡片上已经有说明 */
@@ -910,8 +914,13 @@ function toolOutcome(content: string): { ok: boolean; message: string } {
 export async function runAgentTurn(input: AgentTurnInput): Promise<AgentTurnResult> {
   const started = performance.now()
   const meter = new TurnUsageMeter()
-  const result = await runAgentLoop(input, meter)
-  return { ...withVoiceFooter(result, started), ms: Math.round(performance.now() - started), usage: meter.totals() }
+  const result = withVoiceFooter(await runAgentLoop(input, meter), started)
+  const materials = uploadsFromSteps(result.steps)
+  return {
+    ...result,
+    ...(materials.length && !input.stage ? { manualUpload: materials, content: appendManualUploads(result.content, materials) } : {}),
+    ms: Math.round(performance.now() - started), usage: meter.totals()
+  }
 }
 
 /**

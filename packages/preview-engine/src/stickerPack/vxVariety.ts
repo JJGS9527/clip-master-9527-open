@@ -8,7 +8,7 @@
 
 import type { StickerAssetDef } from '../stickers'
 import * as K from './kit'
-import { PI, TAU, c01, cut, drop, ease, fill, lg, noShadow, pColor, pSelect, pText, pToggle, pack, rgba, rr, rrc, seg, shade, shadow, stroke, text, type PackSpec, type Paint, type Pt, type S } from './kit'
+import { PI, TAU, c01, cut, drop, ease, fill, lg, noShadow, pColor, pRange, pSelect, pText, pToggle, pack, rgba, rr, rrc, seg, shade, shadow, stroke, text, type PackSpec, type Paint, type Pt, type S } from './kit'
 import { icn, popIn, smiley as smileyLine, tornRect, widthOf } from './vxKit'
 
 export const VX_VARIETY_STICKERS: StickerAssetDef[] = []
@@ -729,16 +729,25 @@ add({
   box: [250, 120],
   at: [0.5, 0.3],
   kw: '花字 综艺 真有趣 有意思 好玩 字幕 黑字 黄笔刷 箭头',
-  note: '明黄马克笔刷从左往右刷开，黑色手写感「真有趣」一个字一个字盖章似的按上去，右边手绘箭头一笔划出、之后往右上一戳一戳。点评、吐槽时用',
-  params: [pText('text', '文字', '真有趣'), pColor('accent', '笔刷色', YEL), pColor('accent2', '字色', INK)],
+  note: '明黄马克笔刷从左往右刷开，带白边的黑色手写感「真有趣」一个字一个字盖章似的按上去，右边手绘箭头一笔划出、之后往右上一戳一戳。点评、吐槽时用',
+  params: [
+    pText('text', '文字', '真有趣'),
+    pColor('accent', '笔刷色', YEL),
+    pColor('accent2', '字色', INK),
+    pRange('rimWidth', '字和箭头的描边粗细', 5, 0, 10, 0.5),
+    { ...pColor('rim', '描边色', '#FFFFFF'), when: [{ key: 'rimWidth', not: [0] }] }
+  ],
   draw: (s) => {
     const c = s.c
     const t = s.t
     const inkCol = s.col('accent2', INK)
+    const rw = s.num('rimWidth', 5)
+    const rim = s.col('rim', '#FFFFFF')
     c.save()
     c.rotate(-0.07)
-    brush(s, -14, 6, 200, 50, -0.06, s.col('accent', YEL), s.still ? 1 : ease.out3(seg(t, 0, 0.4)), 11, { dry: 1.1, streak: 6 })
-    K.chars(s, s.str('text', '真有趣'), -18, 2, { size: 50, font: MK, weight: 400, fill: inkCol, st: [[inkCol, 1.6]], maxW: 170, sp: 2 }, (i, n) => {
+    brush(s, -14, 4, 204, 62, -0.06, s.col('accent', YEL), s.still ? 1 : ease.out3(seg(t, 0, 0.4)), 11, { dry: 1.1, streak: 6 })
+    const st: Array<[string, number]> = rw > 0 ? [[rim, 1.6 + rw * 2], [inkCol, 1.6]] : [[inkCol, 1.6]]
+    K.chars(s, s.str('text', '真有趣'), -18, 2, { size: 50, font: MK, weight: 400, fill: inkCol, st, maxW: 170, sp: 2 }, (i, n) => {
       if (s.still) return { r: (i % 2 ? 0.05 : -0.04), y: i === 1 ? -2 : 1 }
       const u = seg(t, 0.3 + i * 0.12, 0.42 + i * 0.12)
       if (u <= 0) return null
@@ -751,12 +760,14 @@ add({
     c.save()
     c.translate(poke, -poke * 0.6)
     const shaft: Pt[] = [[76, 22], [90, 14], [106, 2], [122, -12]]
-    taperU(c, shaft, au, 3.6, 2.8, inkCol)
-    if (au >= 0.98) {
-      line(c, [[106, -14], [124, -14], [118, 2]], 3.4, inkCol)
+    const arrow = (col: string, grow: number): void => {
+      taperU(c, shaft, au, 3.6 + grow, 2.8 + grow, col)
+      if (au >= 0.98) line(c, [[106, -14], [124, -14], [118, 2]], 3.4 + grow, col)
+      K.circ(c, 74, 24, (2.6 + grow / 2) * au)
+      fill(c, col)
     }
-    K.circ(c, 74, 24, 2.6 * au)
-    fill(c, inkCol)
+    if (rw > 0 && au > 0) arrow(rim, rw * 1.6)
+    arrow(inkCol, 0)
     c.restore()
   }
 })
@@ -1532,17 +1543,40 @@ add({
   box: [130, 110],
   at: [0.8, 0.5],
   kw: '喇叭 扩音器 大声 宣布 通知 喊话 综艺 道具 号外',
-  note: '黑色扩音喇叭弹出来，一下一下「喊」：喇叭往前一顶，喇叭口冒出三道声波撇',
-  params: [pColor('accent', '喇叭色', '#1C2230')],
+  note: '带白边的黑色扩音喇叭弹出来，一下一下「喊」：喇叭往前一顶，喇叭口冒出三道声波撇',
+  params: [
+    pColor('accent', '喇叭色', '#1C2230'),
+    pRange('rimWidth', '外圈白边宽', 4.5, 0, 9, 0.5),
+    { ...pColor('rim', '外圈白边色', '#FFFFFF'), when: [{ key: 'rimWidth', not: [0] }] }
+  ],
   draw: (s) => {
     const c = s.c
     const t = s.t
     const body = s.col('accent', '#1C2230')
+    const rw = s.num('rimWidth', 4.5)
+    const rim = s.col('rim', '#FFFFFF')
     const k = popIn(s, 0.4, 0, 2)
     const shout = s.still ? 1 : Math.max(0, Math.sin(((t - 0.4) / 1.1) * TAU)) * (t > 0.4 ? 1 : 0)
     around(c, 0, 0, k, -0.2, () => {
       c.save()
       c.translate(shout * 3, 0)
+      // 整只喇叭的刀模白边（深色画面上也看得清）
+      if (rw > 0) {
+        cut(s, () => {
+          c.beginPath()
+          K.rrSub(c, -26, 8, 12, 26, 4)
+          c.moveTo(-44, -10)
+          c.lineTo(-10, -14)
+          c.lineTo(34, -38)
+          c.lineTo(34, 30)
+          c.lineTo(-10, 10)
+          c.lineTo(-44, 8)
+          c.closePath()
+          K.rrSub(c, -52, -12, 12, 22, 4)
+          c.moveTo(43, -4)
+          c.ellipse(34, -4, 9, 34, 0, 0, TAU)
+        }, { w: rw, edge: rim, blur: 8, oy: 3 })
+      }
       // 手柄
       rr(c, -26, 8, 12, 26, 4)
       fill(c, body)
@@ -1566,7 +1600,11 @@ add({
       const fu = s.still ? 1 : shout
       for (let i = 0; i < 3; i += 1) {
         const a = -0.55 + i * 0.55
-        flick(c, 52 + Math.cos(a) * 4, -4 + Math.sin(a) * 26, 14 + fu * 4, a, 3, INK, c01(fu * 1.6 - i * 0.2))
+        const x = 54 + Math.cos(a) * 4
+        const y = -4 + Math.sin(a) * 26
+        const u = c01(fu * 1.6 - i * 0.2)
+        if (rw > 0) flick(c, x, y, 14 + fu * 4, a, 3 + rw * 1.3, rim, u)
+        flick(c, x, y, 14 + fu * 4, a, 3, INK, u)
       }
     })
   }

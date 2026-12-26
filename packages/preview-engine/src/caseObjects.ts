@@ -12,7 +12,13 @@ export const CASE_PROPS: Array<[string, string]> = [
   ['letter', '信件'],
   ['scales', '天平'],
   ['calendar', '台历'],
-  ['lens', '放大镜']
+  ['lens', '放大镜'],
+  ['handover', '交接钥匙'],
+  ['lawbook', '法条书签'],
+  ['checklist', '证据清单'],
+  ['signing', '申请书与笔'],
+  ['paystub', '工资凭条'],
+  ['calculator', '计算器']
 ]
 export function evidenceObject(
   c: Ctx,
@@ -25,10 +31,13 @@ export function evidenceObject(
   ink: string,
   light: string,
   gold: string,
-  stroke: number
+  stroke: number,
+  scaleDetails = false
 ) {
   const turn = Math.PI * 2
   const pen = stroke
+  // 旧版案卷保持固定的币缘与镜圈，期刊风格和独立贴纸的细节跟随笔触。
+  const detail = scaleDetails ? stroke / 3.55 : 1
   const line = (x: number, y: number, u: number, v: number, col = light, w = pen) => rule(c, x, y, u, v, col, w)
   const path = (cmd: string, fill: string, border = gold, w = pen) => {
     const shape = new Path2D(cmd)
@@ -155,15 +164,15 @@ export function evidenceObject(
             1.35
           )
       }
-      oval(x, y - N * 11, 48, 13, ink, gold, 2.4)
-      oval(x, y - N * 11, 34, 8, '', light, 1.1)
+      oval(x, y - N * 11, 48, 13, ink, gold, 2.4 * detail)
+      oval(x, y - N * 11, 34, 8, '', light, 1.1 * detail)
     }
     stack(26, 45, 10)
     stack(-54, 57, 5)
     c.translate(91, 18)
     c.rotate(0.19 + 0.065 * m)
-    oval(0, 0, 37, 47, ink, gold, 4)
-    oval(0, 0, 30, 39, ink, light, 1.4)
+    oval(0, 0, 37, 47, ink, gold, 4 * detail)
+    oval(0, 0, 30, 39, ink, light, 1.4 * detail)
     line(-11, -9, 0, -18, gold, 5)
     line(0, -18, 0, 19, gold, 5)
     line(-10, 19, 10, 19, gold, 5)
@@ -196,14 +205,98 @@ export function evidenceObject(
         if (j === 2 && i === 4) oval(x, y, 10, 10, '', gold)
         line(x - 3, y, x + 3, y, j === 2 && i === 4 ? gold : light, 4)
       }
+  } else if (kind === 'handover') {
+    c.rotate(-.23 + .068*m)
+    oval(-90,-5,44,44,ink,light,pen*1.4)
+    oval(-90,-5,37,37,'',gold,pen*.7)
+    path('M-48 -21H94L115 0L97 16H86L77 7L67 16H44L34 4L23 16H-49Z',ink,light,pen*1.32)
+    line(-33,-7,91,-7,gold,pen*1.53)
+    oval(-40,0,27,27,ink,gold,pen*1.43)
+    oval(-43,0,11,11,ink,light)
+    c.rotate(-.27-.08*m)
+    path('M-77 23L-55 18H55Q62 18 62 25V62Q62 69 55 69H-55L-77 51Z',ink,gold)
+    oval(-56,41,6,6,ink,light)
+    line(-35,42,38,42,light,pen*1.7)
+  } else if (kind === 'lawbook') {
+    c.rotate(-.054 + m*.025)
+    path('M-114 -34Q-69 -58 0 -32Q64 -60 115 -34L125 59Q68 40 0 71Q-58 40 -125 59Z',ink,light,pen*1.45)
+    path('M-105 -53Q-65 -75 0 -46L0 55Q-53 29 -113 45Z',ink,gold)
+    path('M0 -46Q58 -75 105 -53L113 45Q59 29 0 55Z',ink,gold)
+    for(const sign of [-1,1]){
+      c.save()
+      c.scale(sign,1)
+      for(let i=0;i<5;i++){
+        const y=-21+i*13
+        path('M16 '+y+'q30 -12 '+(i===4?'44 -10':'75 -8'),'',light,i===0?pen*1.6:pen*.73)
+      }
+      c.restore()
+    }
+    path('M55 -62L74 -61L76 -6L66 -15L57 -5Z',gold)
+    line(0,-46,0,55,light)
+  } else if (kind === 'checklist'||kind === 'signing'){
+    c.translate(-10,0)
+    c.rotate(-.063+.025*m)
+    block(-77,-67,152,136,4,ink,gold)
+    block(-68,-74,153,137,4,ink,light)
+    line(-47,-53,41,-53,gold,pen*1.58)
+    if(kind==='checklist'){
+      for(let i=0;i<3;i++){
+        const y=-24+i*33
+        block(-48,y-10,19,19,3,ink)
+        line(-13,y-1,i===0?48:36,y-1,light,pen*.8)
+        const f=Math.min(1,Math.max(0,(p-.2*i)*1.7))
+        tint(f,()=>path('M-46 '+y+'l7 6 15 -18','',gold,pen*1.5))
+      }
+      c.rotate(.11+m*.07)
+      line(100,33,131,66,light,pen*4.5)
+      oval(76,12,35,35,ink,gold,pen*1.42)
+      line(54,4,95,4,light,pen*1.1)
+      line(54,17,82,17,light)
+      path('M57 28L91 -13Q107 17 79 35Z',gold+'32','')
+    }else{
+      for(let i=0;i<3;i++)line(-47,-30+17*i,i===2?18:52,-30+17*i,light,pen*.78)
+      line(-48,46,37,46,gold)
+      c.translate(12*p+3*m,0)
+      path('M22 40L31 11L108 -61L124 -45L48 28Z',ink,light,pen*1.5)
+      path('M22 40L31 11L48 28Z',gold)
+      line(96,-49,112,-33,gold,pen*1.4)
+      line(113,-24,82,5,light,pen*1.4)
+    }
+  } else if (kind === 'paystub'){
+    c.rotate(-.101+.045*m)
+    block(-107,-48,198,112,5,ink,gold)
+    block(-99,-63,202,110,4,ink,light)
+    line(-98,-33,103,-33,light)
+    line(-75,-49,-21,-49,gold,pen*1.6)
+    for(let i=0;i<3;i++){
+      line(-74,-16+i*21,-32,-16+i*21,light,pen*.8)
+      line(-6,-16+i*21,21,-16+i*21,gold)
+    }
+    c.translate(76,26-14*(1-p))
+    oval(0,0,45,45,ink,gold,pen*1.35)
+    oval(0,0,36,36,'',light,pen*.69)
+    path('M-16 -19L0 -1L16 -19M0 -1V23M-17 1H17M-17 11H17','',gold,pen*1.58)
+  } else if (kind === 'calculator'){
+    c.rotate(-.14+m*.048)
+    block(-67,-66,136,150,11,ink,gold)
+    block(-67,-76,136,150,11,ink,light)
+    block(-51,-60,104,34,4,ink,gold)
+    for(let i=0;i<4;i++){
+      block(33-i*16,-51,9,17,2,ink,i===0?gold:light)
+    }
+    for(let j=0;j<3;j++)for(let i=0;i<4;i++){
+      const r=i===3&&j===2,x=-50+i*28,y=-12+j*26
+      block(x,y,18,17,3,r?gold:ink,i===3?gold:light)
+      if(r){line(x+4,y+6,x+14,y+6,ink,pen*.58);line(x+4,y+11,x+14,y+11,ink,pen*.58)}
+    }
   } else if (kind === 'lens') {
     c.translate(-13 + 9 * m, -9)
     c.rotate(-0.18 + 0.065 * m)
-    line(45, 46, 110, 110, light, 22)
+    line(45, 46, 110, 110, light, 16 + 6 * detail)
     line(45, 46, 110, 110, ink, 16)
     line(50, 65, 76, 91, gold, 3)
-    oval(0, 0, 62, 62, ink, gold, 7)
-    oval(0, 0, 52, 52, ink, light, 2)
+    oval(0, 0, 62, 62, ink, gold, 7 * detail)
+    oval(0, 0, 52, 52, ink, light, 2 * detail)
     path('M-37 -14 Q-29 -36 -8 -39', '', gold, 5)
     tint(0.25, () => path('M-37 33L33 -36Q57 0 15 31Q-8 54 -37 33Z', light, ''))
   } else {

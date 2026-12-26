@@ -102,7 +102,7 @@ function clapBoard(s: K.S, open: number, text: string, accent: string): void {
   c.restore()
 }
 
-function filmStrip(s: K.S, x: number, y: number, w: number, h: number, u = 1): void {
+function filmStrip(s: K.S, x: number, y: number, w: number, h: number, u = 1, frame = '#FFB35A'): void {
   const c = s.c
   c.save()
   c.translate(x, y)
@@ -125,7 +125,7 @@ function filmStrip(s: K.S, x: number, y: number, w: number, h: number, u = 1): v
   for (let px = -w / 2 + 24; px < w / 2; px += 42) {
     if (px + 24 < -ww / 2 || px > ww / 2) continue
     K.rr(c, px - 15, -h / 2 + 17, 30, h - 34, 3)
-    K.fill(c, K.lg(c, 0, -20, 0, 20, '#FFB35A', '#6FCBFF'))
+    K.fill(c, K.lg(c, 0, -20, 0, 20, frame, '#6FCBFF'))
   }
   c.restore()
   c.restore()
@@ -512,7 +512,7 @@ add({
   box: [190, 150],
   at: [0.22, 0.72],
   kw: '色卡 白平衡 调色 色彩 校色 color checker',
-  note: '色卡从旁边滑入后每个色块依次点亮，最后白平衡吸管扫过',
+  note: '色卡从旁边滑入后每个色块依次点亮，最后一道柔光扫过卡面',
   params: [K.pText('text', '标签', 'COLOR'), K.pColor('accent', '边框色', '#FFFFFF')],
   draw: (s) => {
     const c = s.c
@@ -522,7 +522,7 @@ add({
     c.translate((1 - e) * -44, 0)
     c.rotate(-0.08)
     const card = (): void => K.rrc(c, 0, 0, 154, 104, 12)
-    K.cut(s, card, { w: 4 })
+    K.cut(s, card, { w: 4, edge: s.col('accent', '#FFFFFF') })
     card()
     K.fill(c, '#20242C')
     const cols = ['#B75A4A', '#D8A15F', '#E2CF6A', '#5FB56A', '#50A8D8', '#695BD7', '#FFFFFF', '#BFC4CC', '#7F858E', '#3D424A', '#E3445A', '#23B8A7']
@@ -534,15 +534,9 @@ add({
       K.fill(c, K.rgba(col, 0.25 + 0.75 * u))
     })
     K.text(s, s.str('text', 'COLOR'), 0, 40, { size: 12, font: K.F.cond, weight: 800, fill: s.col('accent', '#FFFFFF'), sp: 2, maxW: 90 })
+    const scan = s.still ? 0 : K.seg(s.ph(2.3, 0.1), 0, 0.6)
+    K.glint(s, card, scan, 80, 18, 0.45)
     c.restore()
-    const scan = s.still ? 0.65 : K.seg(s.ph(2.3, 0.1), 0, 0.6)
-    if (scan > 0 && scan < 1) {
-      const x = K.lerp(-72, 72, scan)
-      c.beginPath()
-      c.moveTo(x, -62)
-      c.lineTo(x + 18, 46)
-      K.stroke(c, '#FFFFFF', 2.2)
-    }
   }
 })
 
@@ -702,7 +696,7 @@ add({
     const u = s.still ? 1 : K.ease.out3(s.in(0.8, 0.1))
     c.save()
     c.rotate(-0.08 + s.osc(2.8) * 0.015)
-    filmStrip(s, 0, 0, 220, 72, u)
+    filmStrip(s, 0, 0, 220, 72, u, s.col('accent', '#FFB35A'))
     c.restore()
   }
 })
@@ -790,7 +784,9 @@ function camcorder(s: K.S, tally: boolean, col = '#2F3542'): void {
 add({
   id: 'pk-shoot-tripod',
   name: '三脚架',
-  box: [150, 200],
+  box: [150, 210],
+  // 内容从云台上的摄像机一直到底部标签，中心偏下；缩略图按这个中心摆
+  thumbCy: 23,
   at: [0.82, 0.62],
   kw: '三脚架 脚架 机位 摄像机 架机位 稳定 拍摄 片场 就位',
   note: '三脚架腿一节一节伸出来撑开站稳，云台上的摄像机左右摇一下镜头，红色 tally 灯开始闪，底下胶囊标签「机位就绪」',
@@ -850,7 +846,7 @@ add({
   box: [240, 180],
   at: [0.24, 0.24],
   kw: '防风麦 毛毛麦 防风罩 枪麦 收音 录音 挑杆 采访 声音',
-  note: '挑杆上的毛毛防风罩被风吹得毛一层层翻动，风线从左往右掠过，下方电平表随声音跳动、峰值红格偶尔亮',
+  note: '挑杆上的毛毛防风罩被风吹得绒毛一层层翻动，风线从左往右掠过，下方电平表随声音跳动、峰值红格偶尔亮',
   params: [K.pText('text', '标签', 'AUDIO'), K.pColor('accent', '毛色', '#8C8F98')],
   draw: (s) => {
     const c = s.c
@@ -860,39 +856,54 @@ add({
     const tt = s.still ? 0.7 : t
     c.save()
     K.scaleAt(c, 0, 0, Math.max(0.001, e))
-    c.translate(0, -16 + Math.sin(tt * 1.4) * 2)
-    c.rotate(-0.08)
-    // 挑杆
-    K.rr(c, 40, -5, 80, 10, 5)
-    K.fill(c, K.lg(c, 0, -5, 0, 5, '#9AA3B2', '#3A404C'))
-    K.rr(c, 30, -12, 18, 24, 5)
+    c.translate(0, -12 + Math.sin(tt * 1.4) * 2)
+    // 挑杆：从麦尾斜着往右下伸
+    c.beginPath()
+    c.moveTo(62, 0)
+    c.lineTo(112, 34)
+    K.stroke(c, '#FFFFFF', 12)
+    K.stroke(c, '#4A525F', 7)
+    // 麦克风尾和减震圈
+    const tail = (): void => K.rr(c, 36, -10, 32, 20, 6)
+    K.cut(s, tail, { w: 3 })
+    tail()
+    K.fill(c, K.lg(c, 0, -10, 0, 10, '#4B5360', '#14171D'))
+    const mount = (): void => K.rr(c, 34, -20, 11, 40, 4)
+    K.cut(s, mount, { w: 2.5 })
+    mount()
     K.fill(c, '#1E2229')
-    // 毛：多层短弧线，风向右偏
-    const cx = -14
-    const RX = 62
-    const RY = 30
-    const fur = (): void => K.ell(c, cx, 0, RX, RY)
-    K.cut(s, fur, { w: 4 })
-    fur()
-    K.fill(c, K.lg(c, 0, -RY, 0, RY, K.shade(col, 0.35), col, K.shade(col, -0.45)))
-    for (let layer = 0; layer < 3; layer += 1) {
-      const n = 46
-      for (let i = 0; i < n; i += 1) {
-        const a = (i / n) * K.TAU + layer * 0.07
-        const rx = RX * (1 - layer * 0.22)
-        const ry = RY * (1 - layer * 0.22)
-        const x = cx + Math.cos(a) * rx
-        const y = Math.sin(a) * ry
-        const wind = Math.sin(tt * 7 + i * 0.6 + layer) * 0.5 + 0.7
-        const len = 9 - layer * 2
-        const dir = a + 0.6 * wind
-        c.beginPath()
-        c.moveTo(x, y)
-        c.quadraticCurveTo(x + Math.cos(a) * len * 0.6, y + Math.sin(a) * len * 0.6, x + Math.cos(dir) * len, y + Math.sin(dir) * len)
-        K.stroke(c, layer === 0 ? K.shade(col, 0.15) : layer === 1 ? K.shade(col, 0.4) : K.shade(col, 0.6), 2.2 - layer * 0.4)
+    // 防风毛罩：圆头胶囊形，表面和边缘都是往右下飘的细绒
+    const cx = -20
+    const L = 58
+    const R = 29
+    const fur = (): void => {
+      const pts: K.Pt[] = []
+      for (let i = 0; i < 56; i += 1) {
+        const a = (i / 56) * K.TAU - Math.PI / 2 + 0.01
+        const end = Math.cos(a) >= 0 ? cx + (L - R) : cx - (L - R)
+        const jag = i % 2 ? 1.035 : 0.99
+        pts.push([end + Math.cos(a) * R * jag, Math.sin(a) * R * jag])
       }
+      K.smoothClosed(c, pts)
     }
-    K.gloss(s, fur, -RY, -4, 0.22)
+    K.cut(s, fur, { w: 3.5 })
+    fur()
+    K.fill(c, K.lg(c, 0, -R, 0, R, K.shade(col, 0.3), col, K.shade(col, -0.45)))
+    c.lineCap = 'round'
+    for (let i = 0; i < 300; i += 1) {
+      const a = K.rnd(i, 1) * K.TAU
+      const q = Math.sqrt(K.rnd(i, 2))
+      const bx = cx + (K.rnd(i, 3) * 2 - 1) * (L - R)
+      const x = bx + Math.cos(a) * R * q
+      const y = Math.sin(a) * R * q
+      const dir = 0.45 + (K.rnd(i, 4) - 0.5) * 1.1 + Math.sin(tt * 7 + i * 0.37) * 0.2
+      const len = 5 + K.rnd(i, 5) * 7
+      const tone = 0.35 - ((y + R) / (R * 2)) * 0.6 + (K.rnd(i, 6) - 0.5) * 0.5
+      c.beginPath()
+      c.moveTo(x, y)
+      c.quadraticCurveTo(x + Math.cos(dir - 0.5) * len * 0.55, y + Math.sin(dir - 0.5) * len * 0.55, x + Math.cos(dir) * len, y + Math.sin(dir) * len)
+      K.stroke(c, K.shade(col, Math.max(-0.5, Math.min(0.7, tone))), 1.3)
+    }
     c.restore()
     // 风线
     if (!s.still) {
@@ -1547,8 +1558,8 @@ add({
     K.cut(s, card, { w: 4.5 })
     card()
     K.fill(c, K.lg(c, 0, -54, 0, 54, '#FFFFFF', '#ECEFF5'))
-    K.text(s, s.str('text', 'SHOT LIST'), -24, -34, { size: 17, font: K.F.cond, weight: 800, fill: INK, align: 'left', maxW: 110 })
-    K.rr(c, 54, -48, 34, 22, 6)
+    K.text(s, s.str('text', 'SHOT LIST'), -70, -34, { size: 17, font: K.F.cond, weight: 800, fill: INK, align: 'left', maxW: 112 })
+    K.rr(c, 50, -48, 34, 22, 6)
     K.fill(c, s.col('accent', GREEN))
     for (let i = 0; i < 3; i += 1) {
       const y = -12 + i * 26

@@ -123,8 +123,8 @@ export const EXPERIMENTAL_FEATURES: readonly ExperimentalFeature[] = [
   {
     id: 'accountDesk',
     label: '账号管理',
-    desc: '在独立窗口管理多个账号、合集和成片目录。AI 导出的成片自动进入预览，Codex 可查询进度和提交审批。你批准后可按账号设置交给 Edge 网页版或抖音桌面版填写，最后由你发布并登记。',
-    entries: '停止接收 AI 成片、关闭账号窗口和 Agent 查询及送审，保留已有记录',
+    desc: '默认手动上传。AI 剪完会提供标题、简介和可复制的封面与视频地址。开启后可另行管理账号、合集与审核，AI 请求发布仍需你确认。',
+    entries: '关闭时不收片、不查询账号、不打开账号窗口或上传，已有记录保留',
     offByDefault: true
   },
   {
@@ -135,7 +135,8 @@ export const EXPERIMENTAL_FEATURES: readonly ExperimentalFeature[] = [
       '抖音默认走抖音官方接口（抖音开放平台的官方组件，第一次用时从抖音官方下载，扫码登录；作品描述按「标题 / 简介 / #话题 / AI 声明」分行），发布窗口里能切回网页脚本。' +
       '其余平台用电脑上的 Microsoft Edge / Google Chrome 打开网页（发布专用的浏览器资料夹，第一次在里面登录，之后记住），按脚本模拟鼠标键盘上传、填写、发布；碰到验证码会停下来等你。' +
       '平台网页改版会让某一步失效：第一次用某个平台先关掉「填完自动点发布」试一次。软件要开着才会到点发。',
-    entries: '菜单栏上的「自动发布」按钮不显示（已经排好的定时任务照样会到点发；在发布窗口里可以删掉）'
+    entries: '关闭时停止定时队列，关闭发布窗口，保留已有任务。再次启用会恢复队列。',
+    offByDefault: true
   },
   {
     id: 'douyinDownload',

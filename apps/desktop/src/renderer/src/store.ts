@@ -174,7 +174,7 @@ const SUBTITLE_STYLE_KEYS = [
  * 而 schema 里它是「可选的正整数」。以前这里一律写 0，改过字幕样式（或 AI 调过 style_subtitles / emphasize_keywords）
  * 的工程保存后就再也打不开（2026-10-13 罗斯福那份，连自动保存草稿一起）。
  */
-const SUBTITLE_ANIM_KEYS = ['anim', 'ease', 'animSec', 'outSec', 'outMode', 'cursor', 'rollDim', 'rollBlur']
+const SUBTITLE_ANIM_KEYS = ['anim', 'ease', 'animSec', 'outSec', 'subStartOpacity', 'outMode', 'cursor', 'rollDim', 'rollBlur']
 
 /**
  * 复合片段操作的统一返回值。

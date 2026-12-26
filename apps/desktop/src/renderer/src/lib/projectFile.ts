@@ -290,11 +290,11 @@ function restoreProjectCover(raw: unknown): void {
   }
 }
 
-function syncDirtyToMain(): void {
+export async function syncDirtyToMain(): Promise<boolean> {
   const { dirty } = useProjectFile.getState()
   const state = useEditor.getState()
   // 关窗口的拦截点在主进程，它读不到渲染进程的 store，所以脏状态必须主动推过去
-  void window.desktop
+  return (await window.desktop
     ?.setProjectDirty({
       dirty,
       name: state.project.name,
@@ -306,7 +306,8 @@ function syncDirtyToMain(): void {
         dirty,
         detail: error instanceof Error ? error.message : String(error)
       })
-    })
+      return false
+    })) ?? false
 }
 
 function setDirty(dirty: boolean): void {
@@ -511,7 +512,7 @@ export async function confirmDiscardChanges(what: string): Promise<boolean> {
   uiAction('project', '未保存修改确认', { 操作: what, 选择: choice })
   if (choice === 2 || choice < 0) return false
   if (choice === 1) return true
-  return saveProject()
+  return (await saveProject()) && !useProjectFile.getState().dirty
 }
 
 // ---------------------------------------------------------------------------
@@ -976,7 +977,8 @@ export function installProjectFileWatch(): () => void {
         uiFail('project', '关闭前保存失败', error)
         ok = false
       }
-      window.desktop.reportCloseSave(ok)
+      // 保存期间如果又改了工程，保留窗口，避免关掉尚未写盘的内容。
+      window.desktop.reportCloseSave(ok && !useProjectFile.getState().dirty)
     })()
   })
 

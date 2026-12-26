@@ -192,19 +192,21 @@ function smiley(s: S, x: number, y: number, r: number, col = INK, w = 2.6, blink
   for (const d of [-1, 1]) {
     const ex = x + d * r * 0.36
     const ey = y - r * 0.22
+    // 眼睛和嘴也带白晕，深色画面上才看得见
     if (blink > 0.5) {
       c.beginPath()
       c.moveTo(ex - r * 0.1, ey)
       c.lineTo(ex + r * 0.1, ey)
-      stroke(c, col, w * 0.9)
+      inkLine(c, col, w * 0.9)
     } else {
       K.ell(c, ex, ey, r * 0.075, r * 0.11)
+      stroke(c, HALO, 2.6)
       fill(c, col)
     }
   }
   c.beginPath()
   c.arc(x, y + r * 0.02, r * 0.5, 0.18 * PI, 0.82 * PI)
-  stroke(c, col, w)
+  inkLine(c, col, w)
 }
 
 /** 手绘描边心（线稿） */
@@ -653,12 +655,15 @@ add({
     c.beginPath()
     c.rect(x0 - 10, -20, (w + 20) * ein, 40)
     c.clip()
+    // 剩下那段轨道：浅色底 + 半透明线色，深浅画面上都看得见
     c.beginPath()
     c.moveTo(x0, 0)
     c.lineTo(x0 + w, 0)
-    c.strokeStyle = lg(c, x0, 0, x0 + w, 0, rgba(col, 0.35), rgba(col, 0))
-    c.lineWidth = 1.8
-    c.stroke()
+    stroke(c, lg(c, x0, 0, x0 + w, 0, 'rgba(255,255,255,0.7)', 'rgba(255,255,255,0.45)'), 4.6)
+    c.beginPath()
+    c.moveTo(x0, 0)
+    c.lineTo(x0 + w, 0)
+    stroke(c, rgba(col, 0.3), 2)
     c.beginPath()
     c.moveTo(x0, 0)
     c.lineTo(x0 + w * u, 0)
@@ -1402,7 +1407,18 @@ add({
     const tw = s.still ? 1 : 1 + 0.08 * Math.sin(s.t * 3.4)
     c.scale(tw, tw)
     c.rotate(s.osc(3.6) * 0.06)
-    dab(c, -4, -2, 9, s.col('accent', '#F2C14E'), at(s, 0.5, 0.3), 0.9)
+    // 底色按星形铺、往右下错开一点（手账套色没对齐的味道）
+    const fu = at(s, 0.5, 0.3)
+    if (fu > 0) {
+      const pts = starPts(3, 5, 26, 12)
+      c.save()
+      c.globalAlpha *= 0.92 * fu
+      c.beginPath()
+      pts.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y)))
+      c.closePath()
+      fill(c, s.col('accent', '#F2C14E'))
+      c.restore()
+    }
     line2(s, starPts(0, 2, 26, 12), s.col('ink', INK), 2.8, at(s, 0, 0.7, ease.io2), 4, 0.3)
   }
 })
@@ -1422,12 +1438,16 @@ add({
     c.rotate(-0.06)
     const u = at(s, 0.5, 0.3)
     if (u > 0) {
+      // 底色按心形铺、往右下错开一点，左上留一道高光
       c.save()
-      c.globalAlpha *= 0.8 * u
+      c.globalAlpha *= 0.92 * u
       c.beginPath()
-      c.moveTo(4, -8)
-      c.lineTo(-2, 8)
-      stroke(c, s.col('accent', '#C98B7A'), 6)
+      heartPts(3, 3, 26).forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y)))
+      c.closePath()
+      fill(c, s.col('accent', '#C98B7A'))
+      c.beginPath()
+      c.arc(-9, -6, 9, Math.PI * 1.05, Math.PI * 1.45)
+      stroke(c, rgba('#FFFFFF', 0.85), 3.2)
       c.restore()
     }
     line2(s, heartPts(0, 0, 26), s.col('ink', INK), 2.8, at(s, 0, 0.7, ease.io2), 5, 0.3)

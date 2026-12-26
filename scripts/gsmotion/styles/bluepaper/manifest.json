@@ -1,0 +1,63 @@
+{
+  "format": "GSmotion",
+  "formatVersion": "2.0.0",
+  "type": "style",
+  "id": "cn.clipmaster.blue-paper-studio",
+  "version": "1.0.2",
+  "name": "蓝纸片场",
+  "author": "剪辑高手9527 · 风格工作室",
+  "description": "把教程口播编成蓝底大字、纸景插画和操作演示，让小摄影师跟着语义带路。",
+  "tags": [
+    "原创风格",
+    "知识教程",
+    "蓝白编排",
+    "操作示意",
+    "多画幅"
+  ],
+  "languages": [
+    "zh-CN",
+    "en"
+  ],
+  "aspectRatios": [
+    "9:16",
+    "16:9",
+    "1:1",
+    "3:4",
+    "4:3",
+    "4:5",
+    "5:4",
+    "2:3",
+    "3:2",
+    "21:9",
+    "2:1",
+    "1:2",
+    "16:10",
+    "10:16",
+    "9:19.5",
+    "2.39:1"
+  ],
+  "entry": {
+    "rules": "AI/rules.json",
+    "theme": "Design/theme.json",
+    "scenes": "Scenes/scenes.json",
+    "program": [
+      "Design/studio.js",
+      "AI/edit.js",
+      "Drawing/ink.js",
+      "Motion/guide.js",
+      "Drawing/props.js",
+      "Scenes/journey.js",
+      "Scenes/workbench.js",
+      "Scenes/showcase.js",
+      "Typography/titles.js",
+      "Layout/compose.js"
+    ]
+  },
+  "permissions": [],
+  "dependencies": [],
+  "license": "原创风格程序和图形，授权随工程使用和修改。外部原片的权利归原作者。",
+  "preview": {
+    "cover": "Preview/cover.jpg",
+    "video": "Preview/demo.webm"
+  }
+}

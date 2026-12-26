@@ -7,9 +7,9 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/JJGS9527/clip-master-9527-open/releases/download/v0.1.4/ClipMaster9527Open-0.1.4-Windows-x64.zip"><picture><source media="(max-width: 640px)" srcset="docs/media/readme/download-small.webp"><img src="docs/media/readme/download.webp" width="32%" alt="Download the Windows x64 portable build, about 1 GiB"></picture></a>
-  <a href="https://jjgs9527.github.io/clip-master-9527-open/film/"><picture><source media="(max-width: 640px)" srcset="docs/media/readme/film-small.webp"><img src="docs/media/readme/film.webp" width="32%" alt="Play the open-source film The Next Frame Is Yours, 2 min 20 s, 1080p"></picture></a>
-  <a href="https://jjgs9527.github.io/clip-master-9527-open/showcase.html"><picture><source media="(max-width: 640px)" srcset="docs/media/readme/clips-small.webp"><img src="docs/media/readme/clips.webp" width="32%" alt="Browse 658 sample clips from 38 editing skills"></picture></a>
+  <a href="https://github.com/JJGS9527/clip-master-9527-open/releases/download/v0.1.5/ClipMaster9527Open-0.1.5-Windows-x64.zip"><img src="docs/media/readme/download-en.svg" width="32%" alt="Download the Windows x64 portable build, about 1 GiB"></a>
+  <a href="https://jjgs9527.github.io/clip-master-9527-open/film/"><img src="docs/media/readme/film-en.svg" width="32%" alt="Play the open-source film The Next Frame Is Yours, 2 min 20 s, 1080p"></a>
+  <a href="https://jjgs9527.github.io/clip-master-9527-open/showcase.html"><img src="docs/media/readme/clips-en.svg" width="32%" alt="Browse 659 sample clips from 38 editing skills"></a>
 </p>
 
 <p align="center">
@@ -17,12 +17,19 @@
 </p>
 
 <p align="center">
-  <a href="https://jjgs9527.github.io/clip-master-9527-open/">Homepage (Chinese)</a> · <a href="https://github.com/JJGS9527/clip-master-9527-open/releases/tag/v0.1.4">v0.1.4</a> · <a href="LICENSE"><code>GPL-3.0-only</code></a>
+  <a href="https://jjgs9527.github.io/clip-master-9527-open/">Homepage (Chinese)</a> · <a href="https://github.com/JJGS9527/clip-master-9527-open/releases/tag/v0.1.5">v0.1.5</a> · <a href="LICENSE"><code>GPL-3.0-only</code></a>
 </p>
 
 **ClipMaster9527 Open** (剪辑高手9527 开源版) is a free multitrack video editor for Windows x64. You can cut, voice and animate by hand, or let AI assistants such as Codex adjust shots and captions through the [built-in MCP server](#agent), then fine-tune the result on the timeline.
 
-[**Download the portable build**](https://github.com/JJGS9527/clip-master-9527-open/releases/download/v0.1.4/ClipMaster9527Open-0.1.4-Windows-x64.zip), [extract the whole ZIP](docs/portable.md) and double-click `ClipMaster9527Open.exe`. `No sign-up, no license key.` The package includes FFmpeg and [658 sample clips](#samples). Large models and external software are [set up separately when you need them](docs/setup.md). Paid cloud services are billed by their providers.
+[**Download the portable build**](https://github.com/JJGS9527/clip-master-9527-open/releases/download/v0.1.5/ClipMaster9527Open-0.1.5-Windows-x64.zip), [extract the whole ZIP](docs/portable.md) and double-click `ClipMaster9527Open.exe`. `No sign-up, no license key.` The package includes FFmpeg and [659 sample clips](#samples). Large models and external software are [set up separately when you need them](docs/setup.md). Paid cloud services are billed by their providers.
+
+**v0.1.5 · Export and upload by hand**
+After an AI edit, the built-in chat and MCP return a title, caption and full paths to each cover and video. Paste a path into your file picker. Account management and automatic publishing are off by default.
+
+Try word highlighting, head-locked framing and the Bluepaper illustrated tutorial style. Drag the file from the portable build’s “风格包” folder into the media library. The source build also includes a [Codex workspace](scripts/codex-panel/README.md).
+
+[What's new](docs/updates.md) · [Watch Bluepaper](https://jjgs9527.github.io/clip-master-9527-open/showcase.html#gsmotion/bluepaper) · [Download the style](https://github.com/JJGS9527/clip-master-9527-open/releases/download/v0.1.5/Bluepaper-1.0.2.GSmotion)
 
 > The app interface, the documents under `docs/` and the demo videos are in Simplified Chinese. Menu paths below give the Chinese label first, followed by an English translation.
 
@@ -92,7 +99,7 @@ Open `设置 → MCP 接口（外部 Agent）` (Settings → MCP interface (exte
 
 Codex was tested over both HTTP and STDIO; the skateboard example uses HTTP. For Doubao desktop, WorkBuddy and Claude Code the config templates were checked, but the clients have not each been tested live yet. The demo script set the call order and the cut points.
 
-In full mode the development build lists [282 tools](docs/reference/mcp.md). Plugins, experimental switches and the tool scope change the list. Start with `read_timeline` to read the edit, then use `capture_preview` to look at a composited frame.
+With the bundled plugins loaded, full mode listed [279 tools](docs/reference/mcp.md). Three additional tools appear only when you enable account management. Start with `read_timeline` to read the edit, then use `capture_preview` to look at a composited frame.
 
 The server is off by default. The connection token only authenticates local clients, so keep it on this machine. [Connection and permissions](docs/mcp.md)　·　[Tool parameters (JSON)](docs/reference/mcp-index.json)
 
@@ -127,7 +134,7 @@ These are the eight styles of skill 1, Visual Design (画面设计). For other s
 
 In Character Host (角色主播) you can pick each character on its own, such as the cartoon boy, the fox, the headphone dog or the orange cat. Listen to a sample first, then try it with your own voice-over. To carry one effect through a whole video, choose 「成片编排」 (arrange full video). To work on a single shot, choose 「单独使用」 (use on its own).
 
-[**Browse 658 samples from 38 editing skills**](https://jjgs9527.github.io/clip-master-9527-open/showcase.html)　·　[Skill index](docs/editing-skills.md)　·　[Media sources and credits](docs/media/SHOWCASE-SOURCES.md)
+[**Browse 659 samples from 38 editing skills**](https://jjgs9527.github.io/clip-master-9527-open/showcase.html)　·　[Skill index](docs/editing-skills.md)　·　[Media sources and credits](docs/media/SHOWCASE-SOURCES.md)
 
 In the app, open `对话 → 技能与任务` (Chat → Skills and tasks). All 37 editing styles and the 1 industry editing skill have samples. Another 15 utility skills handle transcription, cleanup and delivery. Some samples contain fast cuts and flashes.
 
@@ -212,7 +219,7 @@ In [Hand-drawn animation](docs/guide.md#handanim), draw a small boat frame by fr
 
 [Motion design](docs/guide.md#motiondesign) makes reusable titles, charts and animations. The [AI canvas](docs/guide.md#canvas) connects reference images, prompts and generation jobs as nodes. The image shows how the nodes are organized; actual generation needs a configured service.
 
-v0.1.4 defines 17 experimental features, and 16 of them appear in Settings. With a fresh config, the portable build keeps them all off. Plugins, models, external hosts, character projects and platform authorization are prepared per feature.
+v0.1.5 defines 17 experimental features, and 16 of them appear in Settings. With a fresh config, the portable build keeps them all off. Plugins, models, external hosts, character projects and platform authorization are prepared per feature.
 
 - **Creation and assistance**　3D compositing, hand-drawn animation, tutorial screen recording, mouse-swarm intro, fruit assistant, quick workflows.
 - **Character animation**　Blender block-figure presenter, MetaHuman digital-human host, Blender podcast expression balls, Blender singing character. The AIR SUIT motion-capture dance MV is hidden for now.
@@ -223,20 +230,20 @@ v0.1.4 defines 17 experimental features, and 16 of them appear in Settings. With
 </details>
 
 <details>
-<summary>Motion graphics, transitions and parameters · 8,496 entries</summary>
+<summary>Motion graphics, transitions and parameters · 8,589 entries</summary>
 
 The [online catalog](https://jjgs9527.github.io/clip-master-9527-open/catalog.html) filters by name, description and parameter. Try looking up [chroma key](https://jjgs9527.github.io/clip-master-9527-open/catalog.html?q=fx-chroma), or compare [the face-slimming parameter of the two beauty levels](https://jjgs9527.github.io/clip-master-9527-open/catalog.html?q=美颜%20瘦脸). Expand an entry to see its default value, range, options and display conditions.
 
 | Picture and text | Entries | Workspace and tools | Entries |
 |---|---:|---|---:|
-| [Motion graphics](https://jjgs9527.github.io/clip-master-9527-open/catalog.html?kind=动效) | 3,316 | [Dockable panels](docs/guide.md) | 21 |
-| [Video effects](https://jjgs9527.github.io/clip-master-9527-open/catalog.html?kind=视频效果) | 3,225 | [Shortcut commands](docs/reference/shortcuts.md) | 63 |
-| [Stickers](https://jjgs9527.github.io/clip-master-9527-open/catalog.html?kind=贴纸) | 1,032 | [General skills](docs/skills.md) | 53 |
-| [Transitions](https://jjgs9527.github.io/clip-master-9527-open/catalog.html?kind=转场) | 357 | [MCP tools](docs/reference/mcp.md) | 282 |
-| [Caption animations](https://jjgs9527.github.io/clip-master-9527-open/catalog.html?kind=字幕动画) | 68 | [TTS engines and models](docs/reference/voice.md) | 62 |
-| [Experimental features](docs/experiments.md) | 17 | **Total** | **8,496** |
+| [Motion graphics](https://jjgs9527.github.io/clip-master-9527-open/catalog.html?kind=动效) | 3,338 | [Dockable panels](docs/guide.md) | 21 |
+| [Video effects](https://jjgs9527.github.io/clip-master-9527-open/catalog.html?kind=视频效果) | 3,273 | [Shortcut commands](docs/reference/shortcuts.md) | 63 |
+| [Stickers](https://jjgs9527.github.io/clip-master-9527-open/catalog.html?kind=贴纸) | 1,054 | [General skills](docs/skills.md) | 53 |
+| [Transitions](https://jjgs9527.github.io/clip-master-9527-open/catalog.html?kind=转场) | 357 | [MCP tools incl. 3 optional](docs/reference/mcp.md) | 282 |
+| [Caption animations](https://jjgs9527.github.io/clip-master-9527-open/catalog.html?kind=字幕动画) | 69 | [TTS engines and models](docs/reference/voice.md) | 62 |
+| [Experimental features](docs/experiments.md) | 17 | **Total** | **8,589** |
 
-Counted from the v0.1.4 registry, including presets, no-animation options, hidden items and placeholder entries. Several presets may share one implementation. [See what was tested](docs/validation.md)
+Counted from the v0.1.5 registry, including presets, no-animation options, hidden items and placeholder entries. Several presets may share one implementation. [See what was tested](docs/validation.md)
 
 </details>
 
@@ -244,14 +251,14 @@ Counted from the v0.1.4 registry, including presets, no-animation options, hidde
 
 ## Open source or Pro?
 
-<a href="docs/editions.md"><picture><source media="(max-width: 640px)" srcset="docs/media/readme/edition-small.webp"><img src="docs/media/readme/edition.webp" width="100%" alt="Open source: free, 53 skills, 1,093,000 lines of desktop code. Pro: CNY 198, 75 skills, 1,178,078 lines. Click for the detailed comparison."></picture></a>
+<a href="docs/editions.md"><picture><source media="(max-width: 640px)" srcset="docs/media/readme/edition-en-small.svg"><img src="docs/media/readme/edition-en.svg" width="100%" alt="Open source: free, 53 skills, 1,109,376 lines of desktop code. Pro: CNY 198, 75 skills, 1,213,160 lines. Click for the detailed comparison."></picture></a>
 
 Both editions support multitrack editing, captions and voice-over, portrait effects, animation, 3D compositing and the built-in MCP server.
 
 - **Open source**　`Free, no license key`. Includes 38 editing skills and 15 utility skills.
 - **Pro**　`CNY 198, activated with a license key`. Adds 22 skills in the Editor series (剪辑师) on top of these 53. They plan clip selection, shots and caption pacing for each kind of content.
 
-The desktop source code differs by **85,078 lines**. Both editions are counted the same way, code lines only. Comments, blank lines, dependencies, models and licensing services are not counted.
+The desktop source code differs by **103,784 lines**. Both editions are counted the same way, code lines only. Comments, blank lines, dependencies, models and licensing services are not counted.
 
 [Editions and code size](docs/editions.md#size) · [General skills](docs/skills.md) · [Open-source verification record](docs/validation.md#activation-check)
 

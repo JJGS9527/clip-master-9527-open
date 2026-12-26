@@ -1765,9 +1765,10 @@ add({
   id: 'pk-talk-reveal',
   name: '揭秘',
   box: [240, 140],
+  thumbCy: 18,
   at: [0.5, 0.2],
   kw: '揭秘 真相 放大镜 原来 揭晓 秘密 打码',
-  note: '答案先打着马赛克，放大镜从左往右扫过去：扫过的地方揭开，镜片里是放大的清晰字',
+  note: '答案先打着马赛克，放大镜从左往右扫过去：扫过的地方揭开、镜片里是放大的清晰字，扫完停到答案右下方',
   params: [pText('text', '答案', '原来如此'), pText('text2', '眉题', '真相是'), pColor('accent', '眉题色', '#FFD23A')],
   draw: (s) => {
     const c = s.c
@@ -1775,8 +1776,9 @@ add({
     const e = ease.out3(s.in(0.35))
     const str = s.str('text', '原来如此')
     const lu = s.still ? 1 : ease.io2(seg(s.t, 0.4, 1.5))
-    const lx = lerp(-112, 74, lu)
-    const ly = 12 + (lu >= 1 ? s.osc(2, 0.25) * 2 : 0)
+    const lx = lerp(-112, 100, lu)
+    // 扫完往右下让开，不压最后一个字
+    const ly = 12 + 24 * ease.io2(seg(lu, 0.72, 1)) + (lu >= 1 ? s.osc(2, 0.25) * 2 : 0)
     const content = (k: number, cx: number, cy: number): void => {
       c.save()
       if (k !== 1) scaleAt(c, cx, cy, k)
@@ -1818,10 +1820,12 @@ add({
     c.save()
     c.globalAlpha *= e
     c.save()
-    c.translate(lx + 22, ly + 22)
-    c.rotate(PI / 4)
+    // 手柄接在镜圈上，停下时转向更朝下
+    const ha = lerp(PI / 4, PI / 3, ease.io2(seg(lu, 0.72, 1)))
+    c.translate(lx + Math.cos(ha) * 31, ly + Math.sin(ha) * 31)
+    c.rotate(ha)
     drop(s, 0.4, 8, 4)
-    rr(c, 8, -6, 40, 12, 6)
+    rr(c, 1, -6, 42, 12, 6)
     fill(c, lg(c, 0, -6, 0, 6, '#3A3F48', '#15171B'))
     c.restore()
     c.save()
@@ -2069,18 +2073,19 @@ add({
   id: 'pk-talk-thrice',
   name: '重要的事说三遍',
   still: true,
-  box: [240, 160],
+  box: [240, 176],
+  thumbCy: 4,
   at: [0.5, 0.2],
   kw: '重要 说三遍 强调 对话框 重复',
-  note: '蓝、黄、红三个对话框由小到大叠在一起，每个都喊「重要！」，下面一行小标题',
+  note: '蓝、黄、红三个对话框由小到大依次错开，每个都喊「重要！」，下面一行小标题',
   params: [pText('text', '对话框', '重要！'), pText('text2', '标题', '重要的事说三遍')],
   draw: (s) => {
     const c = s.c
     const word = s.str('text', '重要！')
     const items: Array<{ x: number; y: number; w: number; h: number; tx: number; ty: number; col: string; size: number }> = [
-      { x: -114, y: -74, w: 94, h: 42, tx: -90, ty: -20, col: '#4F7BFF', size: 19 },
-      { x: -60, y: -50, w: 108, h: 50, tx: -36, ty: 12, col: '#FFB020', size: 24 },
-      { x: -4, y: -24, w: 122, h: 60, tx: 30, ty: 50, col: '#FF3B5C', size: 31 }
+      { x: -118, y: -82, w: 92, h: 40, tx: -100, ty: -28, col: '#4F7BFF', size: 19 },
+      { x: -68, y: -40, w: 108, h: 46, tx: -48, ty: 20, col: '#FFB020', size: 24 },
+      { x: -4, y: 6, w: 122, h: 54, tx: 22, ty: 74, col: '#FF3B5C', size: 30 }
     ]
     items.forEach((b) => {
       const path = (): void => bubble(c, b.x, b.y, b.w, b.h, b.h * 0.34, b.tx, b.ty, 12)
@@ -2090,7 +2095,7 @@ add({
       gloss(s, path, b.y, b.y + b.h * 0.45, 0.3)
       text(s, word, b.x + b.w / 2, b.y + b.h / 2 + 0.5, { size: b.size, weight: 900, fill: '#FFFFFF', st: [[shade(b.col, -0.45), b.size * 0.16]], maxW: b.w - 14 })
     })
-    text(s, s.str('text2', '重要的事说三遍'), 0, 70, { size: 19, weight: 900, fill: '#FFFFFF', st: [['#1B1D23', 7]], sh: ['rgba(0,0,0,0.35)', 6, 3], sp: 1, maxW: 220 })
+    text(s, s.str('text2', '重要的事说三遍'), 0, 90, { size: 19, weight: 900, fill: '#FFFFFF', st: [['#1B1D23', 7]], sh: ['rgba(0,0,0,0.35)', 6, 3], sp: 1, maxW: 220 })
   }
 })
 

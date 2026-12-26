@@ -18,7 +18,7 @@ import { useSettings } from '../store/settingsStore'
 import { useTemplates } from '../store/templateStore'
 import type { AgentToolResult } from './agentTools'
 import { COVER_ASPECTS } from './coverDraw'
-import { exportVariantSidecars } from './coverExport'
+import { exportCoverSidecars, exportVariantSidecars } from './coverExport'
 import { COVER_PRESETS, COVER_PRESET_TAGS, nativeRatio, type CoverPresetDef } from './coverPresets'
 import { applyCoverPreset } from './coverPresetUse'
 import { applyCoverTemplate } from './coverTemplates'
@@ -280,7 +280,7 @@ export async function runAutoCoverTool(name: string, args: Record<string, unknow
 export function autoCoverStatus(): Record<string, unknown> {
   const ratios = autoCoverRatios()
   if (!ratios.length) {
-    return { 开着: false, 说明: '设置 → AI 剪辑 → 封面 里关着（或一个比例都没勾）：用户没要封面就不做' }
+    return { 开着: false, 说明: '设置 → AI 剪辑 → 封面 里关着（或一个比例都没勾）：不自动设计新封面。导出会优先使用工程封面，没有设计稿时从成片选帧。明确不要封面时传 skipCover:true' }
   }
   const missing = missingRatios()
   return {
@@ -324,8 +324,10 @@ export function autoCoverExportBlock(): string | null {
   )
 }
 
-/** AI 导出视频成功后：比例版本写到每个视频旁边（自动封面开着、有版本时） */
+/** 优先交付工程里已设计的封面。关闭自动设计时也保留用户自己制作的封面。 */
 export async function exportAutoCoverSidecars(outputs: string[]): Promise<string> {
-  if (!autoCoverRatios().length || !Object.keys(useCover.getState().variants).length) return ''
-  return exportVariantSidecars(outputs, 'png')
+  if (autoCoverRatios().length && Object.keys(useCover.getState().variants).length) {
+    return exportVariantSidecars(outputs, 'png')
+  }
+  return exportCoverSidecars(outputs, 'png')
 }

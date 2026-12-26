@@ -16,7 +16,16 @@ function landscape(c:Ctx,w:number,h:number,night:boolean){
 }
 function sketch(c:Ctx,w:number,h:number,key:string){
   const b=box(0,0,w,h)
-  if(key==='report'||key==='letter'){
+  if(key==='speaker'){
+    const x=.5*w
+    ellipse(c,x,.54*h,.252*w,.33*h,'#201f39')
+    ellipse(c,x,.97*h,.46*w,.318*h,'#246788')
+    rect(c,box(.44*w,.478*h,.12*w,.219*h),'#efb489',.03*w)
+    ellipse(c,x,.391*h,.195*w,.156*h,'#fccba2')
+    ellipse(c,x,.289*h,.204*w,.071*h,'#211e34')
+    for(const z of [-1,1])ellipse(c,x+z*.076*w,.409*h,.014*w,.011*h,'#201d32')
+    c.strokeStyle='#bf5d47';c.lineWidth=w*.012;c.beginPath();c.arc(x,.451*h,w*.035,.12,2.96);c.stroke()
+  }else if(key==='report'||key==='letter'){
     const hot=key==='report'?'#be402e':'#147483'
     rect(c,b,'#fffdf2');rect(c,box(.11*w,.12*h,w*.49,h*.052),hot)
     for(let j=0;j<12;j++){
@@ -62,7 +71,7 @@ function sketch(c:Ctx,w:number,h:number,key:string){
   }else landscape(c,w,h,key==='evening')
 }
 const gallery:Record<string,string[]>={
-  dolly:['button'],impact:['key'],fold:['evening','street'],period:['report','letter'],trace:['report'],
+  anchor:['evening','speaker'],dolly:['button'],impact:['key'],fold:['evening','street'],period:['report','letter'],trace:['report'],
   ticket:['street'],duel:['left','right'],cover:['street','car'],trip:['street','report','letter'],
   window:['street','evening'],balance:['card'],atlas:['letter','report','evening'],front:['street','evening'],
   rip:['street','letter','evening'],erase:['table','coffee'],page:['letter'],ledger:['report'],
@@ -75,7 +84,7 @@ export function filmExamples19(take:string){
     const hit=cache.get(key)
     if(hit)return [hit]
     const cv=document.createElement('canvas')
-    const iw=cv.width=480,ih=cv.height=key==='report'||key==='letter'?576:key==='coffee'?480:320
+    const iw=cv.width=480,ih=cv.height=key==='report'||key==='letter'?576:key==='coffee'?480:key==='speaker'?710:320
     const ctx=cv.getContext('2d')
     if(!ctx)return []
     sketch(ctx,iw,ih,key)

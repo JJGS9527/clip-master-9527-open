@@ -306,21 +306,22 @@ export const TEXT_DESIGNS: SaasDesign[] = [
       let total = ws.reduce((a, b) => a + b, 0)
       const sc = Math.min(1, MW(sx, 1.05) / total)
       total *= sc
-      const per = 1.2 / Math.max(1, s.length)
+      const inset = sx.s('region')==='box' && c.canvas.height>c.canvas.width
+      const per = (inset ? .39 : 1.2) / Math.max(1, s.length)
       c.save()
       c.translate(w / 2 - total / 2, y)
       c.scale(sc, sc)
       let x = 0
       const fill = titleFill(sx, 0, size)
       s.forEach((ch, i) => {
-        const at = 0.2 + i * per
+        const at = (inset ? .02 : 0.2) + i * per
         const appear = c01((sx.T - i * 0.02) / 0.15)
         const solved = sx.T >= at + 0.25
         if (appear > 0 && ch.trim()) {
           let glyph = ch
           let col: string | CanvasGradient = fill
           if (!solved) {
-            const set = /[\u4e00-\u9fff]/.test(ch) ? cjk : pool
+            const set = inset ? '01/·' : /[\u4e00-\u9fff]/.test(ch) ? cjk : pool
             glyph = set[Math.floor(H(i, Math.floor(t * 20)) * set.length)]
             col = al(pal.a2, 0.75)
           }

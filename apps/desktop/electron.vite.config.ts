@@ -52,8 +52,8 @@ function mgWorkerHash(): string {
   return createHash('sha256').update(readFileSync(resolve(__dirname, 'resources/mg/worker.cjs'))).digest('hex')
 }
 
-export default defineConfig(({ command }): ElectronViteConfig => {
-  const dev = command === 'serve'
+export default defineConfig(({ command, mode }): ElectronViteConfig => {
+  const dev = command === 'serve' || (mode === 'codex-panel' && process.env.KB_OPEN_CODEX_PANEL === '1')
   const buildDate = buildDateStamp()
   const bridge = compileDouyinBridge(__dirname)
   const appVersion = String((JSON.parse(readFileSync(resolve(__dirname, 'package.json'), 'utf8')) as { version?: string }).version ?? '')

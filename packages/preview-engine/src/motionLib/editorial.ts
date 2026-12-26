@@ -288,6 +288,7 @@ const revealStep = motion({
     const k = reveal(m)
     const narrow = w < h * 1.5
     const spacing = w * 0.08
+    if (!m.s('stamp').trim() && !m.s('label').trim()) return
     const cardY = y + (1 - k) * h * 0.15
     const rowH = Math.min(h * 0.76, w * 0.68)
     const top = cardY + (h - rowH) * 0.4
@@ -375,13 +376,13 @@ const processProgress = motion({
   id: 'eb2-process-progress', name: '机制看板 · 步骤进度', cat: 'eb2', sec: 4, build: 0.3,
   note: '将当前步骤、总步骤与要看的证据组合在一起。',
   params: [...bounds, ...palette('#192A47', '#235CC1', '#F5F8FE'), timing(0.29), typeScale,
-    P.num('current', '当前步骤', 2, 1, 8, 1), P.num('total', '总步骤', 4, 1, 8, 1),
+    P.num('current', '当前步骤', 2, 1, 999, 1), P.num('total', '总步骤', 4, 1, 999, 1),
     P.num('corner', '步骤框圆角比例', 0.17, 0, 0.48, 0.01),
     P.text('label', '步骤说明', '识别引起变化的动作')],
   draw(m) {
     const { c, x, y, w, h, ink, accent, paper } = panel(m)
     const k = reveal(m)
-    const total = Math.round(m.n('total'))
+    const total = Math.max(1, Math.round(m.n('total')))
     const current = Math.min(total, Math.round(m.n('current')))
     const short = w / Math.max(h, 1) > 4
     const corner = Math.min(w,h) * m.n('corner')
@@ -391,12 +392,14 @@ const processProgress = motion({
     fillRR(c, x + 1, y + 1, w - 2, h - 2, corner, paper)
     outlineLabel(c, { x: x + 2, y: y + 2, w: w - 4, h: h - 4 }, rgba(accent, 0.55), corner, Math.max(1, m.h * 0.0018))
     const railY = y + h * (short ? 0.76 : 0.77)
-    const slot = (w - 2 * pad) / total
+    const slots = Math.min(total, Math.max(8, Math.min(32, Math.floor(w / 8))))
+    const slot = (w - 2 * pad) / slots
     const barH = Math.min(h * 0.095, slot * 0.31)
-    for (let i = 0; i < total; i += 1) {
+    for (let i = 0; i < slots; i += 1) {
       const start = x + pad + i * slot
       fillRR(c, start, railY, slot * 0.86, barH, barH / 2, rgba(accent, 0.18))
-      if (i < current) fillRR(c, start, railY, slot * 0.86 * k, barH, barH / 2, accent)
+      const done = Math.min(1, current / total * slots - i)
+      if (done > 0) fillRR(c, start, railY, slot * 0.86 * k * done, barH, barH / 2, accent)
     }
     const step = String(current).padStart(2, '0') + ' / ' + String(total).padStart(2, '0')
     leftText(c, step, x + pad, y + h * (short ? 0.4 : 0.29),

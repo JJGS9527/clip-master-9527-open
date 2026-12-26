@@ -32,6 +32,7 @@ export type EffectFontDef = {
 export const EFFECT_FONTS: readonly EffectFontDef[] = [
   { key: 'heavy', label: '思源黑体 Heavy（中文粗黑）', family: 'KB Heavy SC', weight: 900, file: 'noto-sans-sc-900.woff2', license: 'ofl-1.1', latin: false },
   { key: 'douyin', label: '抖音美好体', family: 'KB Douyin', weight: 700, file: 'douyin-sans-700.ttf', license: 'ofl-1.1', latin: false },
+  { key: 'light', label: '思源黑体 Light（中文细黑）', family: 'KB Light SC', weight: 300, file: 'noto-sans-sc-300.woff2', license: 'ofl-1.1', latin: false },
   { key: 'serif', label: '思源宋体 Heavy', family: 'KB Serif SC', weight: 900, file: 'noto-serif-sc-900.woff2', license: 'ofl-1.1', latin: false },
   { key: 'kuaile', label: '站酷快乐体', family: 'KB KuaiLe', weight: 400, file: 'zcool-kuaile-400.woff2', license: 'ofl-1.1', latin: false },
   { key: 'marker', label: '霞鹜漫黑（手写感）', family: 'KB Marker', weight: 400, file: 'lxgw-marker-gothic-400.woff', license: 'ofl-1.1', latin: false },

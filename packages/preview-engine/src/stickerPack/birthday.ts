@@ -121,7 +121,8 @@ function cake(s: K.S, x: number, y: number, col: string, candles = true): void {
   c.restore()
 }
 
-function balloon(s: K.S, x: number, y: number, rx: number, ry: number, col: string, heart = false): void {
+/** tie：绳子末端要汇到的点（气球串系在一起）；不给就自己垂下一段 */
+function balloon(s: K.S, x: number, y: number, rx: number, ry: number, col: string, heart = false, tie?: K.Pt): void {
   const c = s.c
   const wob = s.still ? 0 : Math.sin(s.t * 1.8 + x) * 3
   c.save()
@@ -141,8 +142,14 @@ function balloon(s: K.S, x: number, y: number, rx: number, ry: number, col: stri
   c.restore()
   c.save()
   c.beginPath()
-  c.moveTo(x + wob, y + ry + 7)
-  c.bezierCurveTo(x + wob - 8, y + ry + 34, x + wob + 10, y + ry + 50, x - 2, y + ry + 75)
+  if (tie) {
+    const top = y + (s.still ? 0 : Math.sin(s.t * 2.1 + y) * 2) + ry + 7
+    c.moveTo(x + wob, top)
+    c.bezierCurveTo(x + wob - 8, top + 22, tie[0] + (x - tie[0]) * 0.25, tie[1] - 28, tie[0], tie[1])
+  } else {
+    c.moveTo(x + wob, y + ry + 7)
+    c.bezierCurveTo(x + wob - 8, y + ry + 34, x + wob + 10, y + ry + 50, x - 2, y + ry + 75)
+  }
   K.stroke(c, 'rgba(255,255,255,0.85)', 1.5)
   c.restore()
 }
@@ -177,15 +184,23 @@ function gift(s: K.S, x: number, y: number, w: number, h: number, col: string, o
   K.fill(c, '#FFE9A8')
   K.rr(c, -w / 2, -6, w, 12, 2)
   K.fill(c, 'rgba(255,255,255,0.28)')
-  for (const d of [-1, 1]) {
-    c.save()
-    c.translate(d * w * 0.24, -h / 2 + 8)
-    c.rotate(d * (-0.7 * open))
-    K.rr(c, -w * 0.27, -11, w * 0.54, 22, 6)
-    K.fill(c, K.lg(c, 0, -11, 0, 11, K.shade(col, 0.35), K.shade(col, -0.08)))
-    c.restore()
+  // 打开时盒口露出深色内壁，整个盒盖连蝴蝶结一起掀到左上方
+  const o = c01b(open)
+  if (o > 0.02) {
+    K.rr(c, -w / 2 + 6, -h / 2 + 12, w - 12, 10 * o + 2, 4)
+    K.fill(c, K.shade(col, -0.55))
   }
-  bow(s, 0, -h / 2 - 11 - open * 18, RED, 0.65 + 0.12 * open)
+  c.save()
+  c.translate(-w * 0.2 * open, -h / 2 + 8 - 66 * open)
+  c.rotate(-0.3 * open)
+  const lid = (): void => K.rr(c, -w * 0.53, -11, w * 1.06, 22, 6)
+  K.cut(s, lid, { w: 2.5, blur: 6, oy: 2 })
+  lid()
+  K.fill(c, K.lg(c, 0, -11, 0, 11, K.shade(col, 0.35), K.shade(col, -0.08)))
+  K.rr(c, -7, -11, 14, 22, 1)
+  K.fill(c, '#FFE9A8')
+  bow(s, 0, -19, RED, 0.65 + 0.12 * open)
+  c.restore()
   c.restore()
 }
 
@@ -304,8 +319,17 @@ add({
     K.fill(c, '#FFF3F6')
     K.noShadow(c)
     const num = s.str('text', '18').slice(0, 3)
+    // 烛芯：从数字顶上伸到火苗根
+    for (let i = 0; i < num.length; i += 1) {
+      const x = (i - (num.length - 1) / 2) * 42
+      c.beginPath()
+      c.moveTo(x, -34)
+      c.quadraticCurveTo(x + 2, -44, x, -52)
+      K.stroke(c, '#FFFFFF', 6)
+      K.stroke(c, '#5A3A2A', 2.6)
+    }
     K.block(s, num, 0, -8, { size: 82, font: K.F.black, weight: 900, fill: K.lg(c, 0, -54, 0, 38, K.shade(col, 0.35), col, K.shade(col, -0.25)), st: [['#FFFFFF', 8]], sh: ['rgba(0,0,0,0.28)', 8, 4], maxW: 120 }, 4, K.shade(col, -0.55))
-    for (let i = 0; i < num.length; i += 1) flame(s, (i - (num.length - 1) / 2) * 42, -76, 0.42, i)
+    for (let i = 0; i < num.length; i += 1) flame(s, (i - (num.length - 1) / 2) * 42, -54, 0.42, i)
     c.restore()
     K.twinkle(s, -72, -70, 6, '#FFFFFF', 1.3, 0.2)
     K.twinkle(s, 72, 48, 5, YELLOW, 1.4, 0.5)
@@ -325,11 +349,12 @@ add({
     const e = K.ease.out3(s.in(0.55))
     c.save()
     c.translate(0, (1 - e) * 80)
-    balloon(s, -54, -18, 23, 33, s.col('accent', PINK))
-    balloon(s, -18, -54, 24, 35, YELLOW)
-    balloon(s, 24, -30, 24, 36, MINT)
-    balloon(s, 58, -66, 22, 32, LAV)
-    balloon(s, 0, 0, 22, 32, SKY)
+    const knot: K.Pt = [0, 96]
+    balloon(s, -54, -18, 23, 33, s.col('accent', PINK), false, knot)
+    balloon(s, -18, -54, 24, 35, YELLOW, false, knot)
+    balloon(s, 24, -30, 24, 36, MINT, false, knot)
+    balloon(s, 58, -66, 22, 32, LAV, false, knot)
+    balloon(s, 0, 0, 22, 32, SKY, false, knot)
     bow(s, 0, 96, RED, 0.55)
     c.restore()
   }
@@ -359,7 +384,7 @@ add({
 add({
   id: 'pk-birthday-gift-open',
   name: '礼物开箱',
-  box: [200, 190],
+  box: [200, 220],
   at: [0.5, 0.36],
   kw: '礼物 礼盒 打开 惊喜 gift present 生日礼物',
   note: '礼物盒先抖两下再打开，蝴蝶结弹起，星星和彩纸从盒子里冒出来。',
@@ -375,8 +400,8 @@ add({
     if (open > 0.2) {
       c.save()
       c.globalAlpha *= open
-      K.scaleAt(c, 0, -42, open)
-      pill(s, 0, -42, 82, 34, YELLOW, s.str('text', '惊喜!'), 18)
+      K.scaleAt(c, 0, -22, open)
+      pill(s, 0, -22, 82, 34, YELLOW, s.str('text', '惊喜!'), 18)
       c.restore()
     }
     c.restore()
@@ -582,36 +607,39 @@ add({
   box: [150, 200],
   at: [0.24, 0.36],
   kw: '棒棒糖 糖果 lollipop 儿童 可爱 生日',
-  note: '旋涡棒棒糖转着弹入，糖面过一道高光，下面丝带轻轻摆。',
+  note: '旋涡棒棒糖弹入后糖面原地转圈，插在木棍上，下面丝带轻轻摆。',
   params: [K.pColor('accent', '糖果色', PINK)],
   draw: (s) => {
     const c = s.c
     const e = K.ease.back(s.in(0.4), 2)
     c.save()
     K.scaleAt(c, 0, 20, Math.max(0.001, e))
-    c.rotate(s.still ? 0.2 : s.t * 1.1)
+    // 木棍在糖后面
+    K.rr(c, -4.5, -20, 9, 124, 4.5)
+    K.drop(s, 0.25, 5, 2)
+    K.fill(c, K.lg(c, -4.5, 0, 4.5, 0, '#F2D7B2', '#B9824B'))
+    K.noShadow(c)
     const disc = (): void => K.circ(c, 0, -34, 48)
     K.cut(s, disc, { w: 4.5 })
     disc()
     K.fill(c, '#FFFFFF')
-    c.lineWidth = 10
-    c.lineCap = 'round'
+    c.save()
+    c.translate(0, -34)
+    c.rotate(s.still ? 0.2 : s.t * 1.1)
     c.beginPath()
     for (let i = 0; i <= 90; i += 1) {
       const u = i / 90
-      const r = u * 45
+      const r = u * 43
       const a = u * K.TAU * 3.1
       const x = Math.cos(a) * r
-      const y = -34 + Math.sin(a) * r
+      const y = Math.sin(a) * r
       if (i === 0) c.moveTo(x, y)
       else c.lineTo(x, y)
     }
     K.stroke(c, s.col('accent', PINK), 9)
     c.restore()
-    c.save()
-    K.rr(c, -4, 14, 8, 90, 4)
-    K.fill(c, K.lg(c, -4, 0, 4, 0, '#F2D7B2', '#B9824B'))
-    bow(s, 0, 26 + (s.still ? 0 : s.osc(1.8) * 2), YELLOW, 0.42)
+    K.gloss(s, disc, -82, -34, 0.45)
+    bow(s, 0, 30 + (s.still ? 0 : s.osc(1.8) * 2), YELLOW, 0.42)
     c.restore()
   }
 })
@@ -697,11 +725,11 @@ add({
 add({
   id: 'pk-birthday-long-noodle',
   name: '长寿面',
-  box: [210, 170],
+  box: [210, 210],
   at: [0.5, 0.42],
   kw: '长寿面 寿宴 面条 长辈 祝寿 longevity noodles',
-  note: '一碗长寿面冒热气，筷子夹起一根面条上下拉动，寿宴氛围温暖。',
-  params: [K.pText('text', '小牌', '福寿绵长'), K.pColor('accent', '碗色', RED)],
+  note: '一碗长寿面冒热气，一双筷子夹起几根面条上下拉动，寿宴氛围温暖。',
+  params: [K.pText('text', '小牌', '福寿绵长'), K.pColor('accent', '碗色', RED), K.pColor('stick', '筷子色', '#9A5322')],
   draw: (s) => {
     const c = s.c
     const e = K.ease.out3(s.in(0.4))
@@ -712,8 +740,8 @@ add({
       c.save()
       c.globalAlpha *= (1 - ph) * 0.55
       c.beginPath()
-      c.moveTo(-30 + i * 22, -26 - ph * 36)
-      c.bezierCurveTo(-40 + i * 22, -44 - ph * 40, -14 + i * 22, -58 - ph * 44, -24 + i * 22, -76 - ph * 52)
+      c.moveTo(-58 + i * 20, -16 - ph * 30)
+      c.bezierCurveTo(-68 + i * 20, -34 - ph * 34, -44 + i * 20, -48 - ph * 38, -54 + i * 20, -66 - ph * 44)
       K.stroke(c, '#FFFFFF', 3)
       c.restore()
     }
@@ -729,18 +757,35 @@ add({
     K.fill(c, K.lg(c, 0, -8, 0, 70, K.shade(s.col('accent', RED), 0.2), s.col('accent', RED), K.shade(s.col('accent', RED), -0.3)))
     K.ell(c, 0, -8, 78, 18)
     K.fill(c, '#FFF5D6')
+    K.stroke(c, '#FFFFFF', 3)
     for (let i = 0; i < 7; i += 1) {
       c.beginPath()
       c.arc(-50 + i * 16, -8, 18, 0.1 * K.PI, 0.9 * K.PI)
       K.stroke(c, '#E8C55E', 3)
     }
+    for (const [x, y] of [[-40, -10], [-26, -2], [40, -8], [52, -14]] as Array<[number, number]>) {
+      K.circ(c, x, y, 3.2)
+      K.stroke(c, '#5DB04F', 2.2)
+    }
     const lift = s.still ? 0.55 : 0.5 + 0.5 * Math.sin(s.t * 2.2)
-    K.rr(c, -4, -92 + lift * 24, 8, 88 - lift * 24, 4)
-    K.fill(c, '#E8C55E')
-    K.rr(c, -48, -82, 108, 5, 2)
-    K.fill(c, '#8B4A1D')
-    K.rr(c, -44, -70, 108, 5, 2)
-    K.fill(c, '#8B4A1D')
+    const ty = -36 - lift * 22
+    // 面条从筷子尖垂进汤里
+    for (let i = 0; i < 5; i += 1) {
+      const x = -6 + i * 7
+      c.beginPath()
+      c.moveTo(x, ty - 2 + i)
+      c.bezierCurveTo(x - 9, ty + 14, x + 9, ty * 0.4, x - 3 + (i - 2) * 3, -6)
+      K.stroke(c, '#FFFFFF', 5.4)
+      K.stroke(c, '#EDC95C', 3.4)
+    }
+    const stick = s.col('stick', '#9A5322')
+    for (const [x0, y0, x1, y1] of [[-16, ty - 8, 92, ty - 46], [-10, ty + 6, 98, ty - 30]] as Array<[number, number, number, number]>) {
+      c.beginPath()
+      c.moveTo(x0, y0)
+      c.lineTo(x1, y1)
+      K.stroke(c, '#FFFFFF', 10)
+      K.stroke(c, stick, 6.4)
+    }
     c.restore()
     pill(s, 0, 86, 112, 30, YELLOW, s.str('text', '福寿绵长'), 15)
   }
@@ -857,24 +902,37 @@ add({
   at: [0.5, 0.5],
   scale: 0.75,
   kw: '自拍框 相机 边框 生日 vlog 打卡 selfie frame',
-  note: '生日相机自拍框弹入，四角灯泡闪动，底部标签可改。',
-  params: [K.pText('text', '底部字', 'Birthday Vlog'), K.pColor('accent', '边框色', PINK)],
+  note: '生日自拍框弹入，中间透空露出画面，四角灯泡闪动，底部标签可改。',
+  params: [
+    K.pText('text', '底部字', 'Birthday Vlog'),
+    K.pColor('accent', '边框色', PINK),
+    K.pSelect('inside', '框里面', 'none', [['none', '透空（露出画面）'], ['white', '铺白底']])
+  ],
   draw: (s) => {
     const c = s.c
     const e = K.ease.back(s.in(0.42), 1.8)
     c.save()
     K.scaleAt(c, 0, 0, Math.max(0.001, e))
     const outer = (): void => K.rrc(c, 0, 0, 218, 234, 22)
-    K.cut(s, outer, { w: 4.5 })
+    if (s.str('inside', 'none') === 'white') {
+      outer()
+      K.fill(c, '#FFFFFF')
+    }
+    outer()
+    K.drop(s, 0.32, 10, 4)
+    K.stroke(c, '#FFFFFF', 19)
+    K.noShadow(c)
     outer()
     K.stroke(c, K.lg(c, -109, -117, 109, 117, K.shade(s.col('accent', PINK), 0.25), s.col('accent', PINK), SKY), 10)
-    K.rrc(c, 0, 0, 166, 160, 16)
-    K.stroke(c, '#FFFFFF', 3)
-    pill(s, 0, 94, 156, 34, s.col('accent', PINK), s.str('text', 'Birthday Vlog'), 15)
-    for (const [x, y, off] of [[-82, -92, 0], [82, -92, 0.2], [-82, 70, 0.4], [82, 70, 0.6]] as Array<[number, number, number]>) {
+    K.rrc(c, 0, 0, 196, 212, 14)
+    K.stroke(c, K.rgba('#FFFFFF', 0.9), 2)
+    pill(s, 0, 108, 156, 34, s.col('accent', PINK), s.str('text', 'Birthday Vlog'), 15)
+    for (const [x, y, off] of [[-102, -110, 0], [102, -110, 0.2], [-102, 110, 0.4], [102, 110, 0.6]] as Array<[number, number, number]>) {
       const bright = s.still ? 1 : 0.55 + 0.45 * Math.max(0, Math.sin((s.t * 1.3 + off) * K.TAU))
+      K.circ(c, x, y, 11)
+      K.fill(c, '#FFFFFF')
       K.circ(c, x, y, 8)
-      K.fill(c, K.rgba(YELLOW, bright))
+      K.fill(c, K.mix('#FFF3C4', YELLOW, bright))
     }
     c.restore()
   }
@@ -1167,7 +1225,8 @@ add({
     const tap = s.still ? 0 : Math.sin(K.seg(t, 1.3, 1.55) * K.PI) * 8
     c.save()
     c.translate(wx, wy + tap)
-    c.rotate(K.lerp(-0.5, 0.3, u))
+    // 停下时棒杆朝右下，不从字上穿过
+    c.rotate(K.lerp(-0.5, -0.85, u))
     wand(s, col)
     c.restore()
     K.sparks(s, { n: 10, x: wx, y: wy, t0: 1.45, dur: 0.6, r0: 18, r1: 60, size: 3.4, colors: [col, '#FFFFFF', PINK], kind: 'star', seed: 9 })
@@ -1524,11 +1583,11 @@ add({
     K.rrc(c, 0, 0, 150, 98, 8)
     K.stroke(c, K.rgba(INK, 0.25), 1.3)
     c.restore()
-    K.text(s, s.str('text', '给最棒的你'), 0, -10, { size: 24, font: K.F.kai, weight: 800, fill: INK, maxW: 138 })
-    K.text(s, s.str('text2', 'Happy Birthday'), 0, 20, { size: 18, font: K.F.script, weight: 800, fill: s.col('accent', PINK), maxW: 132 })
+    K.text(s, s.str('text', '给最棒的你'), 0, -17, { size: 24, font: K.F.kai, weight: 800, fill: INK, maxW: 138 })
+    K.text(s, s.str('text2', 'Happy Birthday'), 0, 12, { size: 18, font: K.F.script, weight: 800, fill: s.col('accent', PINK), maxW: 132 })
     K.heart(c, 58, -38, 9)
     K.fill(c, s.col('accent', PINK))
-    gift(s, -58, 38, 34, 28, SKY, 0)
+    gift(s, -76, 48, 30, 22, SKY, 0)
   }
 })
 

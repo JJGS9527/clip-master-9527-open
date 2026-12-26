@@ -47,6 +47,7 @@ import type { ReadDocumentResult } from '../shared/documentText'
 import type { SkillFileEntry, SkillFileResult, SkillImportResult, SkillSaveRequest } from '../shared/skillFiles'
 import type { CoverPickSaveRequest, CoverPickSaveResult, CoverWriteRequest, CoverWriteResult } from '../shared/coverFile'
 import type { ExportDirChangeResult, ExportDirInfo, ExportTargetsRequest, ExportTargetsResult } from '../shared/exportDir'
+import type { ManualUpload, UploadRequest } from '../shared/manualUpload'
 import type {
   TemplateExportRequest,
   TemplateFileResult,
@@ -905,6 +906,7 @@ export type DesktopApi = {
    * 目录里有同名文件时主进程会弹一次框问覆盖 / 自动改名 / 取消。
    */
   exportTargets: (request: ExportTargetsRequest) => Promise<ExportTargetsResult>
+  prepareManualUpload: (request: UploadRequest) => Promise<ManualUpload>
   /**
    * 完整合成导出：建帧管道。
    *
@@ -1443,6 +1445,7 @@ export type DesktopApi = {
    * 模拟鼠标键盘上传视频、填标题和 #话题、换封面，可定时
    */
   accountDesk: import('../shared/accountDesk').DeskApi
+  autoPublishEnable: (on: boolean) => Promise<void>
   autoPublishOpen: () => Promise<boolean>
   autoPublishState: () => Promise<PublishState>
   autoPublishSave: (draft: PublishJobDraft) => Promise<{ ok: true; job: PublishJob } | { ok: false; message: string }>
@@ -1943,6 +1946,7 @@ const api: DesktopApi = {
   exportResetDir: () => invokeLogged('export:resetDir'),
   exportOpenDir: () => invokeLogged('export:openDir'),
   exportTargets: (request) => invokeLogged('export:targets', request),
+  prepareManualUpload: request => invokeLogged('export:manualUpload', request),
   compositeExportBegin: (payload) => invokeLogged('export:composite-begin', payload),
   compositeExportFrame: (jobId, frame) => invokeLogged('export:composite-frame', jobId, frame),
   compositeFramePipeOpen: (jobId, path, frameBytes) => framePipeOpen(jobId, path, frameBytes),
@@ -2291,11 +2295,12 @@ const api: DesktopApi = {
     enable: on => invokeLogged('accountDesk:enable', on),
     open: () => invokeLogged('accountDesk:open'),
     run: cmd => invokeLogged('accountDesk:run', cmd),
-    exports: (paths, copy) => invokeLogged('accountDesk:exports', paths, copy),
+    exports: paths => invokeLogged('accountDesk:exports', paths),
     agent: args => invokeLogged('accountDesk:agent', args),
     pick: kind => invokeLogged('accountDesk:pick', kind),
     onChanged: fn => subscribe('accountDesk:changed', fn)
   },
+  autoPublishEnable: on => invokeLogged('autoPublish:enable', on),
   autoPublishOpen: () => invokeLogged('autoPublish:open'),
   autoPublishState: () => invokeLogged('autoPublish:state'),
   autoPublishSave: (draft) => invokeLogged('autoPublish:save', draft),

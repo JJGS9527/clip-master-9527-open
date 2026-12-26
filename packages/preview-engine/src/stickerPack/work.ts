@@ -131,27 +131,33 @@ add({
   at: [0.18, 0.28],
   kw: '工牌 员工牌 职场 上班 打工人 badge',
   note: '挂绳垂下，工牌弹入后像刚走进办公室一样轻轻左右晃，头像和姓名条清晰可见',
-  params: [pText('text', '姓名', '职场人'), pColor('accent', '主色', BLUE)],
+  params: [pText('text', '姓名', '职场人'), pColor('accent', '主色', BLUE), pColor('lanyard', '挂绳色', '#596274')],
   draw: (s) => {
     const c = s.c
+    const col = s.col('accent', BLUE)
     c.save()
     intro(s)
     const swing = s.still ? 0 : s.osc(1.7) * 0.08
     c.rotate(swing)
+    // 两股挂绳一直收进卡扣里
     c.beginPath()
-    c.moveTo(-34, -90)
-    c.quadraticCurveTo(0, -42, 34, -90)
-    stroke(c, '#596274', 5)
-    rrc(c, 0, -48, 40, 16, 8)
-    fill(c, lg(c, -20, -56, 20, -40, '#7C879A', '#424A59'))
+    c.moveTo(-36, -92)
+    c.lineTo(-5, -48)
+    c.moveTo(36, -92)
+    c.lineTo(5, -48)
+    stroke(c, s.col('lanyard', '#596274'), 6)
     card(s, -58, -43, 116, 130, 15, '#F5FBFF')
-    circ(c, -28, 0, 20)
-    fill(c, lg(c, -48, -20, -8, 20, shade(s.col('accent', BLUE), 0.3), s.col('accent', BLUE)))
-    text(s, 'ID', -28, 0, { size: 14, font: F.cond, weight: 900, fill: '#FFFFFF' })
-    text(s, s.str('text', '职场人'), 20, -4, { size: 19, font: F.hei, weight: 900, fill: INK, align: 'center', maxW: 58 })
-    smallLine(c, -42, 34, 84, rgba(s.col('accent', BLUE), 0.35))
+    rrc(c, 0, -45, 32, 17, 6)
+    fill(c, lg(c, -16, -54, 16, -36, '#C3CBD8', '#566072'))
+    rrc(c, 0, -45, 14, 5, 2.5)
+    fill(c, '#3A4252')
+    circ(c, -30, 0, 19)
+    fill(c, lg(c, -49, -19, -11, 19, shade(col, 0.3), col))
+    text(s, 'ID', -30, 0, { size: 14, font: F.cond, weight: 900, fill: '#FFFFFF' })
+    text(s, s.str('text', '职场人'), 23, 0, { size: 18, font: F.hei, weight: 900, fill: INK, maxW: 56 })
+    smallLine(c, -42, 34, 84, rgba(col, 0.35))
     smallLine(c, -42, 50, 58)
-    label(s, 0, 75, 76, 24, s.col('accent', BLUE), 'ON DUTY', 11)
+    label(s, 0, 72, 76, 22, col, 'ON DUTY', 11)
     glint(s, () => rr(c, -58, -43, 116, 130, 15), s.ph(2.8), 70, 13, 0.45)
     c.restore()
   }
@@ -258,27 +264,31 @@ add({
   box: [210, 155],
   at: [0.5, 0.22],
   kw: '打卡 上班 考勤 成功 打卡机 clock in',
-  note: '打卡机从下方弹出，卡片插入后一声盖章，屏幕跳出「已打卡」和绿色勾',
-  params: [pText('text', '屏幕文字', '已打卡'), pColor('accent', '主色', GREEN)],
+  note: '打卡机从下方弹出，考勤卡从上面插进卡槽后一声盖章，屏幕跳出「已打卡」和绿色勾',
+  params: [pText('text', '屏幕文字', '已打卡'), pColor('accent', '主色', GREEN), pColor('body', '机身色', '#F2F4F7')],
   draw: (s) => {
     const c = s.c
     c.save()
     intro(s)
+    c.translate(0, 10)
+    // 考勤卡插进卡槽：下半截被机身挡住
     const insert = s.still ? 1 : ease.out3(seg(s.t, 0.35, 0.9))
     c.save()
-    c.translate(-52 + insert * 34, -52 + insert * 46)
-    c.rotate(rad(-7))
-    card(s, -46, -24, 80, 52, 8, '#EAF4FF')
-    text(s, '9:00', -7, -2, { size: 18, font: F.cond, weight: 900, fill: BLUE })
+    c.translate(0, lerp(-28, 0, insert))
+    card(s, -30, -86, 60, 70, 6, '#DCEBFF')
+    text(s, '9:00', 0, -69, { size: 17, font: F.cond, weight: 900, fill: BLUE })
+    smallLine(c, -18, -55, 36, rgba(BLUE, 0.3))
     c.restore()
-    card(s, -76, -45, 152, 104, 18, '#F2F4F7')
-    rr(c, -58, -29, 116, 34, 9)
+    card(s, -76, -42, 152, 106, 18, s.col('body', '#F2F4F7'))
+    rr(c, -42, -48, 84, 10, 5)
+    fill(c, '#3A4252')
+    rr(c, -58, -26, 116, 36, 9)
     fill(c, '#202837')
-    text(s, s.str('text', '已打卡'), 0, -12, { size: 23, font: F.hei, weight: 900, fill: '#A8FFBD', maxW: 96 })
-    const pts = checkPts(0, 36, 34)
+    text(s, s.str('text', '已打卡'), 0, -7, { size: 23, font: F.hei, weight: 900, fill: '#A8FFBD', maxW: 96 })
+    const pts = checkPts(0, 38, 34)
     trim(c, pts, s.still ? 1 : ease.out3(seg(s.t, 0.85, 1.15)))
     stroke(c, s.col('accent', GREEN), 7)
-    sparks(s, { n: 12, x: 37, y: 25, t0: 1.08, r1: 34, colors: [s.col('accent', GREEN), YELLOW, '#FFFFFF'], seed: 12 })
+    sparks(s, { n: 12, x: 37, y: 27, t0: 1.08, r1: 34, colors: [s.col('accent', GREEN), YELLOW, '#FFFFFF'], seed: 12 })
     c.restore()
   }
 })
@@ -289,25 +299,43 @@ add({
   box: [175, 150],
   at: [0.75, 0.55],
   kw: '公文包 商务 职场 上班 出差 briefcase',
-  note: '公文包落地回弹，金属扣发亮，常驻时轻微上下晃动像刚拎起来',
-  params: [pText('text', '标签', 'BUSINESS'), pColor('accent', '皮革色', '#A96A3A')],
+  note: '公文包落地回弹，翻盖带缝线、金属扣发亮，常驻时轻微上下晃动像刚拎起来',
+  params: [pText('text', '标签', 'BUSINESS'), pColor('accent', '皮革色', '#A96A3A'), pColor('metal', '金属扣色', '#E9C25A')],
   draw: (s) => {
     const c = s.c
     c.save()
     intro(s)
     c.translate(0, s.still ? 0 : s.osc(2.2) * 2)
     const col = s.col('accent', '#A96A3A')
+    const metal = s.col('metal', '#E9C25A')
     rr(c, -31, -58, 62, 26, 10)
-    stroke(c, shade(col, -0.35), 6)
+    stroke(c, shade(col, -0.35), 7)
     const body = (): void => rr(c, -72, -40, 144, 94, 15)
     cut(s, body, { w: 3.4 })
     body()
-    fill(c, lg(c, -70, -40, 70, 54, shade(col, 0.25), col, shade(col, -0.28)))
-    rr(c, -72, -12, 144, 16, 0)
-    fill(c, rgba('#000000', 0.12))
-    rrc(c, 0, -4, 27, 21, 5)
-    fill(c, lg(c, -14, -14, 14, 8, '#FFE899', '#B98724'))
-    text(s, s.str('text', 'BUSINESS'), 0, 34, { size: 13, font: F.cond, weight: 900, fill: 'rgba(255,255,255,0.82)', sp: 1.8, maxW: 112 })
+    fill(c, lg(c, -70, -40, 70, 54, shade(col, 0.2), col, shade(col, -0.28)))
+    // 翻盖
+    c.beginPath()
+    c.moveTo(-72, -25)
+    c.arcTo(-72, -40, -57, -40, 15)
+    c.lineTo(57, -40)
+    c.arcTo(72, -40, 72, -25, 15)
+    c.lineTo(72, -10)
+    c.quadraticCurveTo(0, 16, -72, -10)
+    c.closePath()
+    fill(c, lg(c, 0, -40, 0, 8, shade(col, 0.16), shade(col, -0.14)))
+    stroke(c, rgba('#000000', 0.22), 1.6)
+    c.beginPath()
+    c.moveTo(-66, -15)
+    c.quadraticCurveTo(0, 9, 66, -15)
+    c.setLineDash([5, 4])
+    stroke(c, rgba('#FFFFFF', 0.5), 1.6)
+    c.setLineDash([])
+    rrc(c, 0, 3, 26, 22, 5)
+    fill(c, lg(c, -13, -8, 13, 14, shade(metal, 0.45), metal, shade(metal, -0.3)))
+    circ(c, 0, 5, 3.4)
+    fill(c, shade(metal, -0.55))
+    text(s, s.str('text', 'BUSINESS'), 0, 35, { size: 13, font: F.cond, weight: 900, fill: 'rgba(255,255,255,0.85)', sp: 1.8, maxW: 112 })
     glint(s, body, s.ph(3), 80, 12, 0.45)
     c.restore()
   }
@@ -320,17 +348,19 @@ add({
   at: [0.54, 0.32],
   kw: '电脑 屏幕 弹窗 消息 提醒 办公',
   note: '电脑屏幕亮起，右上角消息弹窗滑入并轻轻呼吸，适合办公桌面叠加',
-  params: [pText('text', '弹窗文字', '新任务来了'), pColor('accent', '弹窗色', BLUE)],
+  params: [pText('text', '弹窗文字', '新任务来了'), pColor('accent', '弹窗色', BLUE), pColor('screen', '屏幕色', '#182236')],
   draw: (s) => {
     const c = s.c
+    const col = s.col('accent', BLUE)
+    const screen = s.col('screen', '#182236')
     c.save()
     intro(s)
     card(s, -82, -52, 164, 104, 12, '#DDE7F5')
     rr(c, -66, -36, 132, 72, 8)
-    fill(c, lg(c, -66, -36, 66, 36, '#182236', '#2E4168'))
-    smallLine(c, -48, -12, 62, 'rgba(255,255,255,0.18)')
-    smallLine(c, -48, 3, 86, 'rgba(255,255,255,0.14)')
-    smallLine(c, -48, 18, 45, 'rgba(255,255,255,0.12)')
+    fill(c, lg(c, -66, -36, 66, 36, screen, shade(screen, 0.14)))
+    smallLine(c, -48, -6, 62, 'rgba(255,255,255,0.22)')
+    smallLine(c, -48, 8, 86, 'rgba(255,255,255,0.18)')
+    smallLine(c, -48, 22, 45, 'rgba(255,255,255,0.15)')
     rr(c, -16, 53, 32, 23, 4)
     fill(c, '#768292')
     rr(c, -54, 74, 108, 8, 4)
@@ -339,14 +369,14 @@ add({
     c.save()
     c.translate((1 - u) * 54, -4 + (s.still ? 0 : s.osc(1.8) * 1.2))
     c.globalAlpha *= u
-    rrc(c, 38, -32, 112, 44, 12)
+    rrc(c, 36, -32, 118, 40, 12)
     drop(s, 0.35, 9, 4)
-    fill(c, lg(c, -18, -54, 94, -10, shade(s.col('accent', BLUE), 0.24), s.col('accent', BLUE)))
+    fill(c, lg(c, -23, -52, 95, -12, shade(col, 0.24), col))
     noShadow(c)
-    circ(c, -8, -32, 9)
+    circ(c, -8, -32, 10)
     fill(c, '#FFFFFF')
-    text(s, '!', -8, -31, { size: 15, font: F.black, weight: 900, fill: s.col('accent', BLUE) })
-    text(s, s.str('text', '新任务来了'), 31, -31, { size: 15, font: F.hei, weight: 900, fill: '#FFFFFF', align: 'center', maxW: 78 })
+    text(s, '!', -8, -31.5, { size: 16, font: F.black, weight: 900, fill: col })
+    text(s, s.str('text', '新任务来了'), 8, -31.5, { size: 16, font: F.hei, weight: 900, fill: '#FFFFFF', align: 'left', maxW: 82 })
     c.restore()
     c.restore()
   }
@@ -452,29 +482,39 @@ add({
   at: [0.22, 0.52],
   kw: '回形针 附件 文件 办公 文具 paperclip',
   note: '金属回形针从上方掉下夹住纸角，常驻时有轻微弹性晃动和金属扫光',
-  params: [pText('text', '小字', '附件'), pColor('accent', '金属色', '#7B8EA8')],
+  params: [pText('text', '小字', '附件'), pColor('accent', '金属色', '#7B8EA8'), pColor('paper', '纸色', '#FFFDF7')],
   draw: (s) => {
     const c = s.c
     c.save()
     intro(s)
-    c.rotate((s.still ? 0 : s.osc(2) * 0.04) + rad(-13))
-    card(s, -35, -39, 90, 110, 9, '#FFFDF7')
-    smallLine(c, -18, -6, 54)
-    smallLine(c, -18, 12, 42)
-    text(s, s.str('text', '附件'), 10, 44, { size: 16, font: F.hei, weight: 900, fill: rgba(INK, 0.6), maxW: 54 })
+    c.rotate((s.still ? 0 : s.osc(2) * 0.04) + rad(-10))
+    card(s, -35, -39, 90, 110, 9, s.col('paper', '#FFFDF7'))
+    smallLine(c, 14, -8, 30)
+    smallLine(c, 14, 8, 24)
+    smallLine(c, -20, 46, 58)
+    text(s, s.str('text', '附件'), 24, 30, { size: 15, font: F.hei, weight: 900, fill: rgba(INK, 0.6), maxW: 44 })
     const col = s.col('accent', '#7B8EA8')
-    c.beginPath()
-    c.moveTo(-20, -44)
-    c.bezierCurveTo(-48, -36, -45, 12, -17, 15)
-    c.bezierCurveTo(14, 18, 26, -30, -1, -31)
-    c.bezierCurveTo(-21, -32, -26, 4, -6, 5)
-    stroke(c, '#FFFFFF', 13)
-    c.beginPath()
-    c.moveTo(-20, -44)
-    c.bezierCurveTo(-48, -36, -45, 12, -17, 15)
-    c.bezierCurveTo(14, 18, 26, -30, -1, -31)
-    c.bezierCurveTo(-21, -32, -26, 4, -6, 5)
-    stroke(c, lg(c, -45, -44, 25, 18, shade(col, 0.5), col, shade(col, -0.25)), 6)
+    // 回形针：三个 U 形弯套在一起
+    const wire = (): void => {
+      c.beginPath()
+      c.moveTo(9, -18)
+      c.lineTo(9, 30)
+      c.arc(0, 30, 9, 0, PI)
+      c.lineTo(-9, -34)
+      c.arc(5.5, -34, 14.5, PI, 0)
+      c.lineTo(20, 38)
+      c.arc(0, 38, 20, 0, PI)
+      c.lineTo(-20, -20)
+    }
+    c.save()
+    c.translate(-15, -30 + (s.still ? 0 : (1 - ease.out3(seg(s.t, 0.15, 0.55))) * -40))
+    wire()
+    drop(s, 0.3, 4, 2)
+    stroke(c, '#FFFFFF', 9)
+    noShadow(c)
+    wire()
+    stroke(c, lg(c, -20, -48, 20, 58, shade(col, 0.45), col, shade(col, -0.3)), 5)
+    c.restore()
     c.restore()
   }
 })
@@ -486,22 +526,33 @@ add({
   at: [0.2, 0.38],
   kw: '计算器 算账 报价 预算 财务 calculator',
   note: '计算器按键逐个亮起，屏幕数字从 0 滚到默认金额，适合报价预算类口播',
-  params: [pText('text', '金额', '¥9527'), pColor('accent', '主色', CYAN)],
+  params: [pText('text', '金额', '¥9527'), pColor('accent', '主色', CYAN), pColor('body', '机身色', '#3B475A'), pColor('op', '运算键色', ORANGE)],
   draw: (s) => {
     const c = s.c
     c.save()
     intro(s)
-    card(s, -58, -78, 116, 156, 17, '#EFF5F7')
-    rr(c, -42, -62, 84, 34, 8)
-    fill(c, '#213040')
-    text(s, s.str('text', '¥9527'), 0, -44, { size: 22, font: F.cond, weight: 900, fill: '#B9FFD8', maxW: 74 })
+    card(s, -58, -78, 116, 156, 17, s.col('body', '#3B475A'))
+    rr(c, -46, -66, 92, 36, 8)
+    fill(c, '#14202C')
+    const u = s.still ? 1 : ease.out3(seg(s.t, 0.45, 1.7))
+    text(s, K.countUp(s.str('text', '¥9527'), u), 40, -47, { size: 24, font: F.cond, weight: 900, fill: '#B9FFD8', align: 'right', maxW: 82 })
+    const ops = ['÷', '×', '−', '=']
     for (let j = 0; j < 4; j += 1) {
-      for (let i = 0; i < 3; i += 1) {
-        const k = j * 3 + i
-        const on = s.still ? (k === 10 ? 1 : 0) : Math.max(0, 1 - Math.abs(s.t - (0.55 + k * 0.08)) * 5)
-        rr(c, -39 + i * 28, -12 + j * 25, 22, 18, 5)
-        fill(c, on > 0 ? rgba(s.col('accent', CYAN), 0.35 + on * 0.55) : '#FFFFFF')
-        stroke(c, 'rgba(38,50,65,0.12)', 1)
+      for (let i = 0; i < 4; i += 1) {
+        const k = j * 4 + i
+        const on = s.still ? (k === 9 ? 1 : 0) : Math.max(0, 1 - Math.abs(s.t - (0.55 + k * 0.07)) * 5)
+        const x = -46 + i * 24
+        const y = -20 + j * 23
+        const base = i === 3 ? s.col('op', ORANGE) : '#F4F7FA'
+        rr(c, x, y, 20, 18, 5)
+        fill(c, on > 0 ? K.mix(base, s.col('accent', CYAN), 0.35 + on * 0.55) : base)
+        stroke(c, 'rgba(0,0,0,0.2)', 1)
+        if (i === 3) {
+          text(s, ops[j], x + 10, y + 9.5, { size: 14, font: F.black, weight: 900, fill: '#FFFFFF' })
+        } else {
+          circ(c, x + 10, y + 9, 2.6)
+          fill(c, 'rgba(38,50,65,0.55)')
+        }
       }
     }
     c.restore()
@@ -511,11 +562,11 @@ add({
 add({
   id: 'pk-work-salary',
   name: '工资到账',
-  box: [180, 170],
+  box: [180, 190],
   at: [0.74, 0.3],
   kw: '工资 薪水 钱袋 到账 money salary 发薪',
   note: '钱袋从上方砸下弹起，金币从袋口蹦出，底部标签显示工资到账',
-  params: [pText('text', '文案', '工资到账'), pColor('accent', '钱袋色', '#D8A84A')],
+  params: [pText('text', '文案', '工资到账'), pColor('accent', '钱袋色', '#D8A84A'), pColor('tag', '标签色', GREEN)],
   draw: (s) => {
     const c = s.c
     c.save()
@@ -524,31 +575,44 @@ add({
     c.translate(0, -bounce)
     const col = s.col('accent', '#D8A84A')
     c.beginPath()
-    c.moveTo(-24, -46)
-    c.quadraticCurveTo(0, -64, 24, -46)
+    c.moveTo(-26, -52)
+    c.quadraticCurveTo(-8, -42, 0, -54)
+    c.quadraticCurveTo(10, -42, 26, -52)
     c.lineTo(14, -26)
     c.lineTo(-14, -26)
     c.closePath()
-    fill(c, lg(c, -24, -64, 24, -26, shade(col, 0.35), col))
+    fill(c, lg(c, -24, -54, 24, -26, shade(col, 0.35), col))
+    stroke(c, '#FFFFFF', 2.5)
     const bag = (): void => {
       c.beginPath()
-      c.moveTo(-20, -29)
-      c.bezierCurveTo(-67, -18, -62, 68, 0, 72)
-      c.bezierCurveTo(62, 68, 67, -18, 20, -29)
+      c.moveTo(-18, -29)
+      c.bezierCurveTo(-67, -10, -62, 68, 0, 72)
+      c.bezierCurveTo(62, 68, 67, -10, 18, -29)
       c.closePath()
     }
     cut(s, bag, { w: 3.5 })
     bag()
     fill(c, lg(c, -56, -30, 50, 74, shade(col, 0.32), col, shade(col, -0.2)))
-    text(s, '￥', 0, 20, { size: 52, font: F.black, weight: 900, fill: '#FFFFFF', st: [[shade(col, -0.3), 4]] })
+    // 扎口绳
+    c.beginPath()
+    c.moveTo(-20, -28)
+    c.quadraticCurveTo(0, -20, 20, -28)
+    stroke(c, shade(col, -0.45), 7)
+    c.beginPath()
+    c.moveTo(10, -24)
+    c.quadraticCurveTo(30, -18, 27, -2)
+    stroke(c, shade(col, -0.45), 3.5)
+    text(s, '￥', 0, 22, { size: 50, font: F.black, weight: 900, fill: '#FFFFFF', st: [[shade(col, -0.3), 4]] })
     for (let i = 0; i < 5; i += 1) {
       const u = s.still ? rnd(i, 6) : s.ph(1.4, i * 0.17)
       const x = -52 + i * 26 + Math.sin(u * TAU) * 4
-      const y = -72 + u * 35
-      circ(c, x, y, 8)
-      fill(c, lg(c, x - 8, y - 8, x + 8, y + 8, '#FFF0A6', '#E3A72B'))
+      const y = -80 + u * 30
+      circ(c, x, y, 9)
+      fill(c, lg(c, x - 9, y - 9, x + 9, y + 9, '#FFF0A6', '#E3A72B'))
+      stroke(c, '#B9801C', 1.6)
+      text(s, '￥', x, y + 0.5, { size: 10, font: F.black, weight: 900, fill: '#8A5A10' })
     }
-    label(s, 0, 88, 112, 28, GREEN, s.str('text', '工资到账'), 15)
+    label(s, 0, 86, 112, 28, s.col('tag', GREEN), s.str('text', '工资到账'), 15)
     c.restore()
   }
 })
@@ -559,19 +623,31 @@ add({
   box: [195, 165],
   at: [0.5, 0.23],
   kw: '加薪 涨薪 上升 箭头 收入 职场',
-  note: '数字从 0 滚到加薪百分比，粗箭头向上冲出并带尾迹，常驻时箭头轻轻脉冲',
-  params: [pText('text', '涨幅', '+30%'), pColor('accent', '箭头色', GREEN)],
+  note: '数字从 0 滚到加薪百分比，折线箭头一路向上冲出去，常驻时箭头尖轻轻脉冲',
+  params: [pText('text', '涨幅', '+30%'), pColor('accent', '箭头色', GREEN), pColor('card', '卡片色', '#F6FFF8')],
   draw: (s) => {
     const c = s.c
     c.save()
     intro(s)
-    card(s, -80, -52, 160, 104, 18, '#F6FFF8')
+    const col = s.col('accent', GREEN)
+    card(s, -80, -52, 160, 104, 18, s.col('card', '#F6FFF8'))
+    for (let i = 0; i < 3; i += 1) smallLine(c, -64, -4 + i * 17, 128, 'rgba(38,50,65,0.07)')
     const u = s.still ? 1 : ease.out3(seg(s.t, 0.35, 1.05))
-    poly(c, [-45, 30, -6, -8, 14, 12, 58, -40, 70, -28, 17, 36, -5, 15, -34, 44])
-    fill(c, lg(c, -40, 40, 66, -40, shade(s.col('accent', GREEN), 0.3), s.col('accent', GREEN)))
-    text(s, s.str('text', '+30%'), -26, -17, { size: 38, font: F.black, weight: 900, fill: s.col('accent', GREEN), st: [['#FFFFFF', 7]], maxW: 88 })
-    ringProgress(s, 48, 27, 18, u, s.col('accent', GREEN), 4)
-    spark(c, 66, -50, 10 + (s.still ? 0 : s.osc(1.2) * 2), 0.22, s.t)
+    const line: Array<[number, number]> = [[-62, 36], [-30, 10], [-8, 24], [48, -28]]
+    trim(c, line, u)
+    stroke(c, lg(c, -62, 36, 48, -28, shade(col, 0.3), col), 11)
+    const tip = K.along(line, u)
+    c.save()
+    c.translate(tip.x, tip.y)
+    c.rotate(tip.a)
+    const pulse = s.still ? 1 : 1 + Math.max(0, s.osc(1.2)) * 0.14
+    c.scale(pulse, pulse)
+    poly(c, [20, 0, -5, -15, -5, 15])
+    fill(c, col)
+    stroke(c, col, 3)
+    c.restore()
+    text(s, K.countUp(s.str('text', '+30%'), u), -34, -25, { size: 32, font: F.black, weight: 900, fill: col, st: [['#FFFFFF', 6]], maxW: 84 })
+    spark(c, 70, -54, 10 + (s.still ? 0 : s.osc(1.2) * 2), 0.22, s.t)
     fill(c, YELLOW)
     c.restore()
   }
@@ -652,31 +728,58 @@ add({
   at: [0.76, 0.2],
   kw: '点子 灵感 灯泡 想法 创意 idea',
   note: '灯泡先暗后亮，暖黄色光晕呼吸，周围小光线依次弹出',
-  params: [pText('text', '文字', 'IDEA'), pColor('accent', '光色', YELLOW)],
+  params: [pText('text', '文字', 'IDEA'), pColor('accent', '光色', YELLOW), pColor('base', '灯头色', '#8A93A3')],
   draw: (s) => {
     const c = s.c
     c.save()
     intro(s)
+    c.translate(0, 8)
+    const col = s.col('accent', YELLOW)
+    const base = s.col('base', '#8A93A3')
     const on = s.still ? 1 : ease.out3(seg(s.t, 0.42, 0.82))
     if (on > 0) {
-      circ(c, 0, -15, 62)
-      fill(c, rgba(s.col('accent', YELLOW), 0.12 + on * 0.18))
+      circ(c, 0, -28, 58)
+      fill(c, rgba(col, on * (0.2 + (s.still ? 0 : Math.max(0, s.osc(1.8)) * 0.1))))
     }
-    for (let i = 0; i < 9; i += 1) {
+    for (let i = 0; i < 7; i += 1) {
       const u = s.still ? 1 : seg(s.t, 0.62 + i * 0.03, 0.95 + i * 0.03)
-      const a = -PI + (i / 8) * PI
+      const a = -PI - 0.12 + (i / 6) * (PI + 0.24)
       c.beginPath()
-      c.moveTo(Math.cos(a) * 55, -22 + Math.sin(a) * 55)
-      c.lineTo(Math.cos(a) * (55 + 18 * u), -22 + Math.sin(a) * (55 + 18 * u))
-      stroke(c, rgba(s.col('accent', YELLOW), u), 3)
+      c.moveTo(Math.cos(a) * 52, -28 + Math.sin(a) * 52)
+      c.lineTo(Math.cos(a) * (52 + 17 * u), -28 + Math.sin(a) * (52 + 17 * u))
+      stroke(c, rgba(col, u), 4)
     }
-    circ(c, 0, -22, 42)
+    const glass = (): void => {
+      c.beginPath()
+      c.moveTo(-18, 30)
+      c.bezierCurveTo(-18, 14, -40, 4, -40, -24)
+      c.arc(0, -24, 40, PI, 0)
+      c.bezierCurveTo(40, 4, 18, 14, 18, 30)
+      c.closePath()
+    }
+    glass()
     drop(s, 0.25, 9, 3)
-    fill(c, lg(c, -25, -58, 25, 22, '#FFF9CC', s.col('accent', YELLOW), '#F3A93B'))
+    fill(c, lg(c, -25, -60, 25, 28, K.mix('#C9CFD8', '#FFF9CC', on), K.mix('#9AA3B2', col, on), K.mix('#7D8696', '#F3A93B', on)))
     noShadow(c)
-    rr(c, -22, 17, 44, 34, 8)
-    fill(c, lg(c, 0, 17, 0, 51, '#818998', '#404856'))
-    text(s, s.str('text', 'IDEA'), 0, -21, { size: 15, font: F.cond, weight: 900, fill: rgba(INK, 0.72), sp: 1.4, maxW: 58 })
+    glass()
+    stroke(c, '#FFFFFF', 2.4)
+    // 灯丝
+    poly(c, [-8, 30, -11, 8, -5, 14, 0, 7, 5, 14, 11, 8, 8, 30], false)
+    stroke(c, rgba('#A85F10', 0.7), 2.2)
+    c.beginPath()
+    c.arc(0, -24, 31, PI * 1.08, PI * 1.36)
+    stroke(c, 'rgba(255,255,255,0.85)', 4.5)
+    rr(c, -19, 29, 38, 25, 4)
+    fill(c, lg(c, -19, 29, 19, 29, shade(base, -0.2), shade(base, 0.4), shade(base, -0.25)))
+    for (let i = 0; i < 3; i += 1) {
+      c.beginPath()
+      c.moveTo(-19, 37 + i * 6.5)
+      c.lineTo(19, 34 + i * 6.5)
+      stroke(c, shade(base, -0.45), 1.8)
+    }
+    rr(c, -8, 53, 16, 8, 3)
+    fill(c, '#3A4150')
+    text(s, s.str('text', 'IDEA'), 0, -26, { size: 17, font: F.cond, weight: 900, fill: rgba(INK, 0.75), sp: 1.4, maxW: 60 })
     c.restore()
   }
 })
@@ -721,12 +824,13 @@ add({
   box: [160, 175],
   at: [0.76, 0.48],
   kw: '电话 铃声 客户 来电 销售 沟通 phone',
-  note: '复古电话左右抖动，两侧声波不断扩散，屏幕可改为客户来电',
-  params: [pText('text', '来电', '客户来电'), pColor('accent', '电话色', ORANGE)],
+  note: '复古拨盘电话的听筒抖动响铃，两侧声波不断扩散，下面写来电人',
+  params: [pText('text', '来电', '客户来电'), pColor('accent', '电话色', ORANGE), pColor('dial', '拨盘色', '#FFF7E8')],
   draw: (s) => {
     const c = s.c
     c.save()
     intro(s)
+    const col = s.col('accent', ORANGE)
     const shake = s.still ? 0 : Math.sin(s.t * 32) * 2
     c.translate(shake, 0)
     for (let i = 0; i < 2; i += 1) {
@@ -735,21 +839,60 @@ add({
       c.save()
       c.globalAlpha *= 1 - u
       c.beginPath()
-      c.arc(side * 54, -8, 18 + u * 28, -PI / 2, PI / 2, side < 0)
-      stroke(c, rgba(s.col('accent', ORANGE), 0.7), 3)
+      c.arc(side * 60, -24, 12 + u * 22, side > 0 ? -PI * 0.35 : PI * 0.65, side > 0 ? PI * 0.35 : PI * 1.35)
+      stroke(c, rgba(col, 0.8), 3.2)
       c.restore()
     }
-    rr(c, -55, -42, 110, 42, 20)
-    fill(c, lg(c, -55, -42, 55, 0, shade(s.col('accent', ORANGE), 0.25), s.col('accent', ORANGE)))
-    rr(c, -41, -12, 82, 70, 20)
-    drop(s, 0.32, 9, 4)
-    fill(c, lg(c, -41, -12, 41, 58, shade(s.col('accent', ORANGE), 0.1), s.col('accent', ORANGE), shade(s.col('accent', ORANGE), -0.25)))
-    noShadow(c)
-    for (let i = 0; i < 9; i += 1) {
-      circ(c, -20 + (i % 3) * 20, 10 + Math.floor(i / 3) * 16, 5)
-      fill(c, 'rgba(255,255,255,0.8)')
+    const body = (): void => {
+      c.beginPath()
+      c.moveTo(-30, -12)
+      c.lineTo(30, -12)
+      c.quadraticCurveTo(38, -12, 40, -4)
+      c.lineTo(52, 50)
+      c.quadraticCurveTo(54, 62, 42, 62)
+      c.lineTo(-42, 62)
+      c.quadraticCurveTo(-54, 62, -52, 50)
+      c.lineTo(-40, -4)
+      c.quadraticCurveTo(-38, -12, -30, -12)
+      c.closePath()
     }
-    text(s, s.str('text', '客户来电'), 0, 75, { size: 17, font: F.hei, weight: 900, fill: '#FFFFFF', st: [[INK, 4]], maxW: 116 })
+    cut(s, body, { w: 3 })
+    body()
+    fill(c, lg(c, -52, -12, 52, 62, shade(col, 0.2), col, shade(col, -0.25)))
+    for (const side of [-1, 1]) {
+      rr(c, side * 24 - 6, -28, 12, 18, 3)
+      fill(c, shade(col, -0.25))
+    }
+    // 听筒：弧形握把 + 两头
+    c.save()
+    c.translate(0, s.still ? 0 : -Math.abs(Math.sin(s.t * 32)) * 2.5)
+    c.beginPath()
+    c.moveTo(-46, -30)
+    c.bezierCurveTo(-30, -60, 30, -60, 46, -30)
+    drop(s, 0.28, 7, 3)
+    stroke(c, '#FFFFFF', 20)
+    noShadow(c)
+    c.beginPath()
+    c.moveTo(-46, -30)
+    c.bezierCurveTo(-30, -60, 30, -60, 46, -30)
+    stroke(c, col, 14)
+    for (const side of [-1, 1]) {
+      rrc(c, side * 47, -29, 30, 22, 9)
+      fill(c, lg(c, side * 47, -40, side * 47, -18, shade(col, 0.25), shade(col, -0.15)))
+      stroke(c, '#FFFFFF', 2.6)
+    }
+    c.restore()
+    circ(c, 0, 24, 25)
+    fill(c, s.col('dial', '#FFF7E8'))
+    stroke(c, rgba(INK, 0.25), 2)
+    for (let i = 0; i < 9; i += 1) {
+      const a = PI * 0.42 + (i / 8) * PI * 1.5
+      circ(c, Math.cos(a) * 16, 24 + Math.sin(a) * 16, 4.2)
+      fill(c, shade(col, -0.4))
+    }
+    circ(c, 0, 24, 7)
+    fill(c, col)
+    text(s, s.str('text', '客户来电'), 0, 79, { size: 17, font: F.hei, weight: 900, fill: '#FFFFFF', st: [[INK, 4]], maxW: 116 })
     c.restore()
   }
 })
@@ -761,41 +904,64 @@ add({
   at: [0.24, 0.72],
   kw: '摸鱼 小鱼 划水 上班 偷懒 打工人 fish',
   note: '蓝色小鱼在水波里游动，尾巴摆动，气泡缓慢上升，俏皮表达摸鱼',
-  params: [pText('text', '标签', '摸鱼'), pColor('accent', '鱼色', CYAN)],
+  params: [pText('text', '标签', '摸鱼'), pColor('accent', '鱼色', CYAN), pColor('wave', '水波色', BLUE)],
   draw: (s) => {
     const c = s.c
     c.save()
     intro(s)
+    const wave = s.col('wave', BLUE)
     c.save()
-    c.globalAlpha *= 0.75
-    c.beginPath()
-    for (let i = 0; i <= 32; i += 1) {
-      const x = -82 + i * 5.2
-      const y = 34 + Math.sin(i * 0.65 + s.t * 2.4) * 5
-      if (i === 0) c.moveTo(x, y)
-      else c.lineTo(x, y)
+    c.globalAlpha *= 0.85
+    for (let row = 0; row < 2; row += 1) {
+      c.beginPath()
+      for (let i = 0; i <= 32; i += 1) {
+        const x = -82 + i * 5.2 + row * 6
+        const y = 32 + row * 9 + Math.sin(i * 0.65 + s.t * 2.4 + row) * 4.5
+        if (i === 0) c.moveTo(x, y)
+        else c.lineTo(x, y)
+      }
+      stroke(c, rgba(wave, row ? 0.45 : 0.75), 3.4)
     }
-    stroke(c, rgba(BLUE, 0.45), 3)
     c.restore()
     const swim = s.still ? 0 : s.osc(2.2) * 10
     c.translate(swim, 0)
     const col = s.col('accent', CYAN)
-    c.beginPath()
-    c.ellipse(0, -5, 48, 27, 0, 0, TAU)
-    drop(s, 0.25, 7, 3)
-    fill(c, lg(c, -45, -28, 45, 18, shade(col, 0.35), col, shade(col, -0.22)))
-    noShadow(c)
     const tail = s.still ? 0 : Math.sin(s.t * 8) * 8
-    poly(c, [-47, -5, -82, -25 + tail, -74, -5, -82, 18 - tail])
-    fill(c, shade(col, -0.08))
-    circ(c, 25, -12, 4)
-    fill(c, INK)
-    for (let i = 0; i < 4; i += 1) {
-      const ph = s.still ? rnd(i, 2) : s.ph(1.8, i * 0.21)
-      circ(c, 48 + i * 13, -18 - ph * 36, 3 + i)
-      fill(c, rgba(BLUE, 0.28 * (1 - ph)))
+    const tailPath = (): void => poly(c, [-40, -5, -78, -28 + tail, -68, -5, -78, 20 - tail])
+    const fin = (): void => poly(c, [-20, -28, 6, -46, 20, -28])
+    const body = (): void => {
+      c.beginPath()
+      c.ellipse(0, -5, 48, 28, 0, 0, TAU)
     }
-    label(s, 0, 57, 72, 28, BLUE, s.str('text', '摸鱼'), 16)
+    cut(s, body, { w: 3 })
+    tailPath()
+    fill(c, shade(col, -0.1))
+    stroke(c, '#FFFFFF', 2.6)
+    fin()
+    fill(c, shade(col, -0.15))
+    stroke(c, '#FFFFFF', 2.6)
+    body()
+    fill(c, lg(c, -45, -30, 45, 20, shade(col, 0.35), col, shade(col, -0.22)))
+    c.beginPath()
+    c.arc(34, -5, 22, PI * 0.74, PI * 1.26)
+    stroke(c, rgba(INK, 0.3), 2.4)
+    poly(c, [-4, 6, -20, 20, 8, 17])
+    fill(c, shade(col, -0.18))
+    circ(c, 27, -13, 7)
+    fill(c, '#FFFFFF')
+    circ(c, 29, -13, 4)
+    fill(c, INK)
+    c.beginPath()
+    c.moveTo(46, 3)
+    c.quadraticCurveTo(39, 8, 34, 2)
+    stroke(c, rgba(INK, 0.6), 2.6)
+    for (let i = 0; i < 4; i += 1) {
+      const ph = s.still ? 0.2 + i * 0.18 : s.ph(1.8, i * 0.21)
+      circ(c, 54 + i * 10, -18 - ph * 36, 3.5 + i)
+      fill(c, rgba('#BFE9FF', 0.6 * (1 - ph) + 0.15))
+      stroke(c, rgba('#FFFFFF', 0.8 * (1 - ph) + 0.1), 1.2)
+    }
+    label(s, 0, 62, 72, 26, BLUE, s.str('text', '摸鱼'), 16)
     c.restore()
   }
 })
@@ -806,33 +972,70 @@ add({
   box: [190, 180],
   at: [0.72, 0.27],
   kw: '加班 熬夜 月亮 台灯 办公 晚上 overtime',
-  note: '月亮挂在上方，台灯咔哒亮起照在桌面上，灯光轻微呼吸',
-  params: [pText('text', '标签', '加班中'), pColor('accent', '灯光色', YELLOW)],
+  note: '弯月挂在上方，桌上的台灯咔哒亮起，一束光照在桌面上轻微呼吸',
+  params: [pText('text', '标签', '加班中'), pColor('accent', '灯光色', YELLOW), pColor('lamp', '灯身色', '#6E82A8')],
   draw: (s) => {
     const c = s.c
     c.save()
     intro(s)
+    const light = s.col('accent', YELLOW)
+    const lamp = s.col('lamp', '#6E82A8')
     const on = s.still ? 1 : ease.out3(seg(s.t, 0.48, 0.88))
-    circ(c, -47, -55, 24)
+    // 弯月：大圆里挖掉偏右上的一个圆
+    c.save()
+    c.beginPath()
+    c.rect(-200, -200, 400, 400)
+    c.arc(-44, -66, 19, 0, TAU)
+    c.clip('evenodd')
+    circ(c, -54, -58, 22)
     fill(c, '#FFE99A')
-    circ(c, -35, -63, 23)
-    fill(c, '#263241')
+    c.restore()
     for (let i = 0; i < 4; i += 1) {
-      spark(c, 20 + i * 18, -74 + rnd(i, 5) * 24, 5, 0.25, s.t)
-      fill(c, 'rgba(255,255,255,0.75)')
+      spark(c, -14 + i * 24, -76 + rnd(i, 5) * 26, 5.5, 0.25, s.t)
+      fill(c, 'rgba(255,255,255,0.8)')
     }
     c.save()
-    c.globalAlpha *= on * 0.75
-    poly(c, [-12, -8, 45, -8, 92, 76, -58, 76])
-    fill(c, lg(c, 16, -8, 14, 76, rgba(s.col('accent', YELLOW), 0.5), rgba(s.col('accent', YELLOW), 0)))
+    c.globalAlpha *= on * (s.still ? 0.9 : 0.85 + s.osc(2.4) * 0.12)
+    poly(c, [-6, -16, 22, 12, 34, 58, -76, 58])
+    fill(c, lg(c, 0, -16, 0, 58, rgba(light, 0.75), rgba(light, 0.08)))
     c.restore()
-    rr(c, 20, -9, 70, 22, 7)
-    fill(c, '#5B6371')
-    rr(c, 47, -7, 8, 72, 4)
-    fill(c, '#485260')
-    rr(c, 5, 62, 92, 11, 5)
-    fill(c, '#5B6371')
-    label(s, -3, 92, 90, 28, PURPLE, s.str('text', '加班中'), 15)
+    // 桌面
+    rr(c, -86, 58, 172, 10, 5)
+    fill(c, lg(c, 0, 58, 0, 68, '#B9895F', '#7C573A'))
+    // 灯杆和底座
+    c.beginPath()
+    c.moveTo(48, 54)
+    c.lineTo(68, 10)
+    c.lineTo(32, -30)
+    stroke(c, '#FFFFFF', 11)
+    stroke(c, shade(lamp, -0.15), 6.5)
+    circ(c, 68, 10, 6.5)
+    fill(c, lamp)
+    stroke(c, '#FFFFFF', 2)
+    K.ell(c, 48, 55, 25, 7)
+    fill(c, lg(c, 23, 48, 73, 62, shade(lamp, 0.25), shade(lamp, -0.2)))
+    stroke(c, '#FFFFFF', 2)
+    // 灯罩（朝左下）
+    const head = (): void => {
+      c.beginPath()
+      c.moveTo(20, -42)
+      c.quadraticCurveTo(46, -52, 44, -22)
+      c.lineTo(22, 12)
+      c.lineTo(-10, -20)
+      c.closePath()
+    }
+    cut(s, head, { w: 2.6 })
+    head()
+    fill(c, lg(c, -10, -42, 44, 12, shade(lamp, 0.35), lamp, shade(lamp, -0.3)))
+    K.ell(c, 6, -4, 22, 7, PI / 4)
+    fill(c, K.mix('#3A4252', light, on))
+    c.save()
+    c.globalAlpha *= on
+    K.glow(s, light, 16)
+    K.ell(c, 6, -4, 14, 4, PI / 4)
+    fill(c, '#FFFBE4')
+    c.restore()
+    label(s, -20, 82, 90, 24, PURPLE, s.str('text', '加班中'), 15)
     c.restore()
   }
 })
@@ -845,20 +1048,20 @@ add({
   at: [0.22, 0.2],
   kw: '996 警示 加班 打工人 注意 warning',
   note: '黄黑警示牌静态贴纸，适合吐槽加班与高压节奏',
-  params: [pText('text', '文字', '996'), pColor('accent', '警示色', YELLOW)],
+  params: [pText('text', '文字', '996'), pColor('accent', '警示色', YELLOW), pColor('ink', '数字色', RED)],
   draw: (s) => {
     const c = s.c
     c.save()
     intro(s, 0.32, 0, 0)
-    const path = (): void => rrc(c, 0, 0, 150, 88, 12)
+    const path = (): void => rrc(c, 0, 0, 156, 96, 12)
     cut(s, path, { w: 3.6 })
     stripes(s, path, s.col('accent', YELLOW), INK, 16, -0.62)
     path()
     stroke(c, '#FFFFFF', 3)
-    rrc(c, 0, 0, 112, 52, 8)
-    fill(c, 'rgba(255,255,255,0.88)')
-    text(s, s.str('text', '996'), 0, -2, { size: 42, font: F.black, weight: 900, fill: RED, st: [[INK, 3]], maxW: 98 })
-    text(s, 'WARNING', 0, 35, { size: 10, font: F.cond, weight: 900, fill: INK, sp: 2 })
+    rrc(c, 0, 0, 122, 68, 9)
+    fill(c, '#FFFDF3')
+    text(s, s.str('text', '996'), 0, -9, { size: 40, font: F.black, weight: 900, fill: s.col('ink', RED), st: [[INK, 3]], maxW: 106 })
+    text(s, 'WARNING', 0, 22, { size: 12, font: F.cond, weight: 900, fill: INK, sp: 3 })
     c.restore()
   }
 })
@@ -975,22 +1178,40 @@ add({
   box: [120, 190],
   at: [0.18, 0.42],
   kw: '领带 面试 商务 正装 职场 tie',
-  note: '商务领带静态贴纸，带高光和描边，适合面试与管理类内容',
-  params: [pText('text', '小字', 'JOB'), pColor('accent', '领带色', PURPLE)],
+  note: '衬衫领口打好的斜纹领带静态贴纸，适合面试与管理类内容',
+  params: [pText('text', '小字', 'JOB'), pColor('accent', '领带色', PURPLE), pColor('collar', '衣领色', '#FFFFFF'), pColor('stripe', '条纹色', '#FFFFFF')],
   draw: (s) => {
     const c = s.c
     c.save()
     intro(s, 0.32, 0, 0)
     const col = s.col('accent', PURPLE)
-    poly(c, [-25, -74, 25, -74, 15, -38, -15, -38])
+    const collar = s.col('collar', '#FFFFFF')
+    for (const side of [-1, 1]) {
+      poly(c, [side * 6, -74, side * 40, -90, side * 52, -50, side * 24, -46])
+      drop(s, 0.28, 7, 3)
+      fill(c, lg(c, 0, -90, 0, -46, shade(collar, 0.2), shade(collar, -0.08)))
+      noShadow(c)
+      stroke(c, 'rgba(38,50,65,0.3)', 1.6)
+    }
+    poly(c, [-22, -74, 22, -74, 13, -42, -13, -42])
     drop(s, 0.28, 8, 4)
-    fill(c, lg(c, -25, -74, 25, -38, shade(col, 0.35), col))
+    fill(c, lg(c, -22, -74, 22, -42, shade(col, 0.35), col))
     noShadow(c)
-    poly(c, [-16, -34, 16, -34, 36, 58, 0, 86, -36, 58])
-    fill(c, lg(c, -36, -34, 36, 86, shade(col, 0.2), col, shade(col, -0.22)))
-    poly(c, [-4, -34, 16, -34, 36, 58, 0, 86])
-    fill(c, 'rgba(255,255,255,0.14)')
-    text(s, s.str('text', 'JOB'), 0, 20, { size: 15, font: F.cond, weight: 900, fill: '#FFFFFF', sp: 2, maxW: 52 })
+    const body = (): void => poly(c, [-13, -40, 13, -40, 33, 58, 0, 88, -33, 58])
+    body()
+    drop(s, 0.28, 8, 4)
+    fill(c, lg(c, -33, -40, 33, 88, shade(col, 0.2), col, shade(col, -0.22)))
+    noShadow(c)
+    c.save()
+    body()
+    c.clip()
+    const stripe = s.col('stripe', '#FFFFFF')
+    for (let y = -24; y < 100; y += 26) {
+      poly(c, [-40, y, 40, y - 28, 40, y - 20, -40, y + 8])
+      fill(c, rgba(stripe, 0.32))
+    }
+    c.restore()
+    text(s, s.str('text', 'JOB'), 0, 34, { size: 15, font: F.cond, weight: 900, fill: '#FFFFFF', st: [[shade(col, -0.35), 3]], sp: 2, maxW: 46 })
     c.restore()
   }
 })
@@ -1080,44 +1301,35 @@ add({
 const SKIN_A = '#FFD2A8'
 const SKIN_B = '#C98B5E'
 
-/** 西装袖 + 侧握的手（朝右），原点在手掌中心 */
-function shakeHand(s: S, skin: string, sleeve: string, cuff = '#FFFFFF'): void {
+/** 西装袖 + 衬衫袖口 + 手掌（朝右），两手交握处在原点 */
+function shakeArm(s: S, skin: string, sleeve: string, cuff = '#FFFFFF'): void {
   const c = s.c
-  K.rr(c, -110, -20, 70, 40, 8)
-  K.fill(c, K.lg(c, 0, -20, 0, 20, K.shade(sleeve, 0.25), sleeve, K.shade(sleeve, -0.35)))
+  K.rr(c, -112, -19, 66, 38, 9)
+  K.fill(c, K.lg(c, 0, -19, 0, 19, K.shade(sleeve, 0.25), sleeve, K.shade(sleeve, -0.35)))
   K.stroke(c, INK, 2.6)
-  K.rr(c, -46, -17, 12, 34, 4)
+  K.rr(c, -50, -18, 12, 36, 4)
   K.fill(c, cuff)
   K.stroke(c, INK, 2.2)
-  K.circ(c, -40, 0, 2.4)
+  K.circ(c, -44, 8, 2.4)
   K.fill(c, '#C9A24A')
-  const palm = (): void => {
-    c.beginPath()
-    c.moveTo(-36, -15)
-    c.quadraticCurveTo(-10, -24, 14, -16)
-    c.quadraticCurveTo(30, -12, 36, -2)
-    c.quadraticCurveTo(38, 8, 26, 12)
-    c.quadraticCurveTo(4, 20, -36, 15)
-    c.closePath()
-  }
-  palm()
-  K.fill(c, K.lg(c, 0, -22, 0, 18, K.shade(skin, 0.25), skin, K.shade(skin, -0.2)))
-  K.stroke(c, INK, 2.6)
-  for (let i = 0; i < 3; i += 1) {
-    c.beginPath()
-    c.moveTo(4 + i * 9, -14 + i * 2)
-    c.quadraticCurveTo(10 + i * 9, -2, 6 + i * 8, 10)
-    K.stroke(c, K.rgba(INK, 0.45), 1.6)
-  }
-  // 拇指压在上面
   c.beginPath()
-  c.moveTo(-14, -16)
-  c.quadraticCurveTo(6, -30, 24, -22)
-  c.quadraticCurveTo(30, -18, 24, -14)
-  c.quadraticCurveTo(6, -14, -6, -8)
+  c.moveTo(-40, -15)
+  c.quadraticCurveTo(-18, -23, 4, -18)
+  c.quadraticCurveTo(24, -13, 27, -1)
+  c.quadraticCurveTo(28, 13, 12, 17)
+  c.quadraticCurveTo(-12, 21, -40, 15)
   c.closePath()
-  K.fill(c, K.shade(skin, 0.1))
-  K.stroke(c, INK, 2.4)
+  K.fill(c, K.lg(c, 0, -22, 0, 18, K.shade(skin, 0.25), skin, K.shade(skin, -0.18)))
+  K.stroke(c, INK, 2.6)
+}
+
+/** 一根手指 / 拇指：带深色描边的粗曲线 */
+function finger(c: CanvasRenderingContext2D, x0: number, y0: number, cx: number, cy: number, x1: number, y1: number, w: number, skin: string): void {
+  c.beginPath()
+  c.moveTo(x0, y0)
+  c.quadraticCurveTo(cx, cy, x1, y1)
+  K.stroke(c, INK, w + 4.4)
+  K.stroke(c, skin, w)
 }
 
 add({
@@ -1126,31 +1338,48 @@ add({
   box: [250, 200],
   at: [0.5, 0.62],
   kw: '握手 成交 合作 签约 达成 共识 双赢 商务 谈判 deal',
-  note: '两只西装袖的手从两侧伸进来「啪」地握在一起，上下摇两下，握点迸出金色火花和冲击环，上方弹出金框「成交！」与 DEAL 小字',
-  params: [pText('text', '文字', '成交！'), pColor('accent', '西装色', '#2E3A59')],
+  note: '两只西装袖的手从两侧伸进来「啪」地握在一起，上下摇两下，握点迸出金色火花和冲击环，上方弹出金框「成交！」',
+  params: [
+    pText('text', '文字', '成交！'),
+    pColor('accent', '西装色', '#2E3A59'),
+    pColor('skinA', '左手肤色', SKIN_A),
+    pColor('skinB', '右手肤色', SKIN_B),
+    pColor('plate', '成交牌色', '#B3202A')
+  ],
   draw: (s) => {
     const c = s.c
     const t = s.t
     const col = s.col('accent', '#2E3A59')
+    const skinA = s.col('skinA', SKIN_A)
+    const skinB = s.col('skinB', SKIN_B)
     const hit = 0.45
     const u = s.still ? 1 : K.ease.out3(seg(t, 0, hit))
     const shake = s.still ? 0 : Math.sin(seg(t, hit, hit + 0.9) * TAU * 2) * 8 * (1 - seg(t, hit, hit + 0.9))
+    const off = K.lerp(120, 0, u)
+    const side = (dir: number, draw: () => void): void => {
+      c.save()
+      c.translate(dir * off, 0)
+      draw()
+      c.restore()
+    }
     c.save()
     c.translate(0, 26 + shake)
-    c.save()
-    c.translate(-K.lerp(120, 10, u), 0)
-    shakeHand(s, SKIN_A, col)
-    c.restore()
-    c.save()
-    c.translate(K.lerp(120, 10, u), 4)
-    c.scale(-1, 1)
-    shakeHand(s, SKIN_B, K.shade(col, -0.25), '#E8F0FF')
-    c.restore()
+    // 右手（后）→ 左手 → 右手四指扣住左手下缘 → 左手拇指压在右手上
+    side(1, () => {
+      c.scale(-1, 1)
+      shakeArm(s, skinB, K.shade(col, -0.25), '#E8F0FF')
+    })
+    side(-1, () => shakeArm(s, skinA, col))
+    side(1, () => {
+      for (let i = 3; i >= 0; i -= 1) finger(c, -12 + i * 10, 6, -15 + i * 10, 22, -23 + i * 10, 17, 8.6, skinB)
+    })
+    side(-1, () => finger(c, -20, -13, 1, -31, 19, -13, 11, K.shade(skinA, 0.08)))
     c.restore()
     K.ring(s, 0, 20, hit, 18, 110, '#FFE7A0', 6, 0.5)
     K.sparks(s, { n: 12, y: 20, t0: hit, dur: 0.7, r0: 20, r1: 100, size: 3.6, colors: [YELLOW, '#FFFFFF', ORANGE], kind: 'star', seed: 7 })
     const be = s.still ? 1 : K.ease.back(seg(t, hit + 0.1, hit + 0.45), 2.4)
     if (be > 0) {
+      const plateCol = s.col('plate', '#B3202A')
       c.save()
       K.scaleAt(c, 0, -58, Math.max(0.001, be))
       const plate = (): void => rrc(c, 0, -58, 124, 46, 12)
@@ -1158,7 +1387,7 @@ add({
       plate()
       fill(c, K.gold(c, -81, -35))
       rrc(c, 0, -58, 112, 34, 8)
-      fill(c, lg(c, 0, -75, 0, -41, '#B3202A', '#7A1018'))
+      fill(c, lg(c, 0, -75, 0, -41, plateCol, K.shade(plateCol, -0.33)))
       text(s, s.str('text', '成交！'), 0, -59, { size: 24, font: F.hei, weight: 900, fill: '#FFE7A0', sp: 3, maxW: 100 })
       c.restore()
       K.twinkle(s, 70, -80, 6, '#FFFFFF', 1.2, 0)

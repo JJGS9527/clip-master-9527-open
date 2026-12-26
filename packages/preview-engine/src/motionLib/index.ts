@@ -12,6 +12,7 @@ import { CHARTS_B } from './chartsB'
 import { CHARTS_C } from './chartsC'
 import { TALK } from './talk'
 import { LAW } from './law'
+import { JOURNAL_MOTIONS } from '../caseJournal'
 import { SCHOOL } from './school'
 import { TRAVEL } from './travel'
 import { VLOG } from './vlog'
@@ -141,6 +142,7 @@ export const MOTION_LIBRARY: MotionAssetDef[] = [
   ...SHIYI,
   ...TALK,
   ...LAW,
+  ...JOURNAL_MOTIONS,
   ...SCHOOL,
   ...TRAVEL,
   // Vlog 第二批（vxVlog.ts，vx-vlog-：「排版-开发2」贴纸图里的片头字 / 取景框 / 打招呼 / 旅行路线 / 生活图标 / 相框 / 片尾），排在 Vlog 最前面

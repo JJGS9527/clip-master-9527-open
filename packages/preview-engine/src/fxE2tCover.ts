@@ -30,6 +30,23 @@ function palette(v: MotionValues): Pal {
 const pal = (e: Env): Pal => e.p as unknown as Pal
 const grow = (g: G, d: number, dur: number): number => Ez.out3(clamp((g.lt - d) / dur))
 const jw = (ws: string[]): string => ws.join('')
+// The outer animation works in the final measured screen rectangle. Reserve
+// top clearance here, independent of the stamp's own radial expansion.
+export function coverSlamStart(b: Pick<Box,'y'|'h'>, shortSide:number, max:number) {
+  return Math.max(1,Math.min(max,1 + 2*(b.y - shortSide*.043)/Math.max(b.h,1)))
+}
+let badgeSegmenter: Intl.Segmenter | undefined
+// Long Chinese phrases should use the middle two chords of the seal. Never
+// split a Latin identifier or a number to make the seal look fuller.
+export function coverBadgeLines(s: string): string[] {
+  if (s.length < 5 || !/^[\u3400-\u9fff]+$/.test(s) || typeof Intl.Segmenter !== 'function') return [s]
+  badgeSegmenter ??= new Intl.Segmenter('zh', {granularity:'word'})
+  const cuts = Array.from(badgeSegmenter.segment(s), w => w.index)
+    .filter(i => i >= 2 && i <= s.length - 2 && Math.max(i,s.length-i)<=Math.ceil(s.length*.68))
+    .sort((a,b) => Math.abs(2*a-s.length)-Math.abs(2*b-s.length) || b-a)
+  const at = cuts[0]
+  return at ? [s.slice(0,at),s.slice(at)] : [s]
+}
 const isNum = (s: string): boolean => /^[\d\s.,%$¥+\-×x/]+$/.test(s)
 const fontOf = (p: Pal, s: string): string => (isNum(s) ? p.num : p.head)
 
@@ -115,8 +132,12 @@ const KW: Record<string, KwFn> = {
     const size = fit(g.c, s, fontOf(p, s), Math.min(b.h * 0.95, g.S * 0.32), b.w * 0.96)
     const k = grow(g, 0, 0.25)
     const w = measure(g.c, s, fontOf(p, s), size)
+    if (!s || k<=0) return
+    g.c.save()
+    g.c.globalAlpha *= k
     block(g, { x: cx(b) - (w * 0.55 + size * 0.2) * k, y: b.y + b.h - size * 0.98, w: (w * 1.1 + size * 0.4) * k, h: size * 0.86 }, p.red)
-    print(g, s, cx(b), b.y + b.h - size * 0.53, size, p.white, { a: grow(g, 0.1, 0.15) })
+    print(g, s, cx(b), b.y + b.h - size * 0.53, size, p.white, { a: 1 })
+    g.c.restore()
   },
   crop: (g, b, ws) => {
     const p = pal(g)
@@ -140,7 +161,8 @@ const KW: Record<string, KwFn> = {
   badge: (g, b, ws) => {
     const p = pal(g)
     const s = jw(ws)
-    const r = Math.min(b.h * 0.48, g.S * 0.12) * Ez.back(grow(g, 0, 0.3))
+    const r = Math.min(b.h / 2.16, Math.min(b.h * .45, g.S * .16, b.w * .35) * Ez.back(grow(g, 0, .3)))
+    if (r < 1) return
     const x = clamp(cx(b) + g.head.w * 0.9, b.x + r * 1.1, b.x + b.w - r * 1.1)
     const y = b.y + b.h - r * 1.1
     g.c.save()
@@ -155,7 +177,14 @@ const KW: Record<string, KwFn> = {
     g.c.closePath()
     g.c.fillStyle = p.red
     g.c.fill()
-    txt(g.c, s, 0, 0, fontOf(p, s), fit(g.c, s, fontOf(p, s), r * 0.6, r * 1.5), p.white)
+    const lines = coverBadgeLines(s)
+    const font = fontOf(p,s)
+    if (lines.length === 1) {
+      txt(g.c, s, 0, 0, font, fit(g.c, s, font, r * .67, r * 1.64), p.white)
+    } else {
+      const size = Math.min(...lines.map(line=>fit(g.c, line, font, r * .52, r * 1.48)))
+      lines.forEach((line,i)=>txt(g.c, line, 0, (i-.5)*size*1.11, font, size, p.white))
+    }
     g.c.restore()
   },
   band: (g, b, ws) => {
@@ -1158,7 +1187,7 @@ const MG: Record<string, MgFn> = {
 // ── 入场动画（20）────────────────────────────────────────────────────
 
 const AN: Record<string, AnimFn> = {
-  slam: (c, b, p) => (A.scale(c, b, p, 1.8, Ez.out4), A.fade(c, p * 5), 1),
+  slam: (c, b, p, S) => (A.scale(c, b, p, coverSlamStart(b,S,1.8), Ez.out4), A.fade(c, p * 5), 1),
   tilt: (c, b, p) => (A.rotate(c, b, (1 - Ez.back(p)) * 0.25, 0, 1), A.fade(c, p * 3), 1),
   cut: (c, b, p) => {
     const q = Ez.out3(p)
@@ -1172,7 +1201,7 @@ const AN: Record<string, AnimFn> = {
     return 1
   },
   wipe: (c, b, p) => (A.clip(c, b, Ez.io3(p), 'l'), 1),
-  stamp: (c, b, p) => (A.scale(c, b, clamp(p * 1.8), 2, (x) => x), A.fade(c, p * 5), 1),
+  stamp: (c, b, p, S) => (A.scale(c, b, clamp(p * 1.8), coverSlamStart(b,S,2), (x) => x), A.fade(c, p * 5), 1),
   flip: (c, b, p) => (A.scaleXY(c, b, Math.max(0.02, Math.abs(Math.cos((1 - Ez.out3(p)) * Math.PI * 0.5))), 1), 1),
   drop: (c, _b, p, S) => (A.move(c, p, 0, -S * 0.1, Ez.out4), A.fade(c, p * 3), 1),
   slidel: (c, b, p) => (A.move(c, p, -b.w * 0.5, 0, Ez.out4), 1),

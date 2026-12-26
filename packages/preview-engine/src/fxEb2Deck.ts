@@ -1,6 +1,6 @@
 /**
  * 人像排版 整片版式底板（一条效果条盖住整段口播，效果窗口「人像排版」组）：
- * - fx-eb2-s1「工业说明书」：暖灰纸，炭黑线框窗（右上斜切），安全橙是全片唯一的彩色；顶部分隔线；
+ * - fx-eb2-s1「工业说明书」：新工程走 industrialPoster，保留以下老工程路径。暖灰纸，炭黑线框窗（右上斜切），安全橙是全片唯一的彩色；顶部分隔线；
  *   讲参数时真人缩成右上角的讲解员小窗（下面贴「SPEAKER」黑标签），素材窗左下角橙色 FIG 标签，并置时两窗各一个 A / B 方块；
  *   章节处橙色板从左边推进来（Anton 巨号 + 粗斜体章节名）。版式过渡默认机械两段式（先横移再竖移）。
  * - fx-eb2-s2「教辅讲义」：米白纸 + 极淡横格线，真人窗后面垫一块钴蓝套色色块（比窗口晚 0.05 秒到位，像套色错位），
@@ -18,6 +18,7 @@
  * 素材从时间线上收（8 个素材位 img…img8，__materialAt 给起点），mat / pair 取「起点 ≤ 当前时刻的最后一张」。
  */
 import { boolParam as bool, numParam as num, strParam as str, type MotionParamDef, type MotionValues } from './motionParams'
+import { paintIndustrialPoster, POSTER_PARAMS } from './industrialPoster'
 import { KIT_EFFECTS, paintStyleKit } from './styleKit'
 import type { Eb2EffectDef } from './fxEb2'
 import type { Eb3Painter } from './fxEb3'
@@ -296,6 +297,35 @@ export function eb2DeckGeom(style: string, state: DeckState, aspect: number, opt
   }
   if (g.host && s === 's2' && opts.block !== false && BLOCK_STATES.has(state)) g.block = blockOf(g.host, opts.blockDX ?? 0.015, opts.blockDY ?? 0.02)
   if (g.host && (s === 's1' || s === 's3' || s === 's5') && state === 'cards') g.tag = tagOf(g.host, portrait, band)
+  // The stress cut is intentionally a single continuous portrait. The original
+  // landscape label sits inside that shot, not on its own presenter shelf.
+  if(verticalSlot(a)&&s==='s20'&&(state==='talk'||state==='title'||state==='cover')){
+    return {...g,host:[.045,.035,.955,.961],column:[.096,SLOT_BAND[3]+.035,.904,.907],subBand:[...SLOT_BAND]}
+  }
+  // These three reference decks replace the presenter with proof in landscape.
+  // A vertical slot reserves the lower third, so keep the source and its legend there.
+  if(verticalSlot(a) && (s==='s19'||s==='s22'||s==='s23') && state==='mat'){
+    const thumb:Rect=[.55,SLOT_BAND[3]+.022,.941,.942]
+    const caption:Rect=[.065,SLOT_BAND[3]+.057,.505,.903]
+    const inset=s==='s22' ? .045 : s==='s19' ? .066 : .058
+    return {...g,mat:[inset,.046,1-inset,SLOT_BAND[1]-.018],host:left?mirrorRect(thumb):thumb,
+      caption:left?mirrorRect(caption):caption,subBand:[...SLOT_BAND]}
+  }
+  if(verticalSlot(a)&&s==='s19'&&state==='cards'){
+    const proof:Rect=[.073,.062,.927,SLOT_BAND[1]-.024]
+    return {...g,host:[.19,SLOT_BAND[3]+.019,.81,.952],column:proof,cards:proof,subBand:[...SLOT_BAND]}
+  }
+  // 机制看板的进度条属于说明区。三层按面积重排会把两路画面都挤到字幕上方。
+  if(s==='s13'&&state==='pair'&&verticalSlot(a)){
+    const thumb:Rect=[.564,SLOT_BAND[3]+.024,.934,.942]
+    const note:Rect=[.055,SLOT_BAND[3]+.048,.517,.912]
+    return {...g,mat:[.055,.053,.945,SLOT_BAND[1]-.024],host:left?mirrorRect(thumb):thumb,
+      caption:left?mirrorRect(note):note,subBand:[...SLOT_BAND]}
+  }
+  // 编号章节原配方主持人固定在下层。通用分层按面积排序会把两层颠倒。
+  if(s==='s21'&&verticalSlot(a)&&(state==='talk'||state==='title')&&g.column&&g.host){
+    return {...g,column:[.075,.065,.925,SLOT_BAND[1]-.035],host:[.15,SLOT_BAND[3]+.018,.85,.956],subBand:[...SLOT_BAND]}
+  }
   return slotGeom(g, a, { full: state === 'close' })
 }
 
@@ -428,7 +458,7 @@ const DEF: Record<Eb2DeckStyle, Defaults> = {
     grain: 0.02, radius: 0, shadow: 0.28, morphSec: 0.4, openSec: 0.85, matShade: 0.25, warm: 0
   },
   s1: {
-    name: '人像排版·工业说明书（整片版式底板：暖灰纸 + 炭黑线框斜切窗 + 安全橙信号色，顶部分隔线，讲解员小窗 / 素材 FIG 标 / A·B 并置，章节橙板推入，机械两段式移动）',
+    name: '人像排版·工业说明书（海报主讲 · 黑橙斜体与分层人物）',
     paper: '#E4E1DA',
     ink: '#151515',
     ink2: '#8E908C',
@@ -505,6 +535,12 @@ function sharedParams(s: Eb2DeckStyle): MotionParamDef[] {
   const d = DEF[s]
   return [
     ...DECK_PAGE_PARAMS,
+    ...(['s1','s2','s3','s4','s5','s6','s7','s8','s9'].includes(s) ? [{
+      ...R('captionScale', '素材图注字号倍数', 'look', 0.8, 1.85, 0.05, 1),
+      whenAny: [{ key: 'beats', has: 'mat' }, { key: 'beats', has: 'pair' }]
+    }] : []),
+    ...(['s7','s9','s11','s12','s14','s15','s16','s17','s20'].includes(s) ?
+      [T('infoWindows','信息底板时段（起秒 止秒，用 | 分隔。留空常亮，off 关闭）','')] : []),
     T(
       'beats',
       `版式编排（「秒 状态」用 | 分隔：talk 正讲 / close 近景 /${s === 's4' ? ' cover 封面 /' : ' cards 讲解员小窗 + 卡片区 /'} mat @ 素材 / pair @ 并置 / title 02 章节页 / x 让位 / blank 只画纸；也可写「秒,秒,秒」按顺序轮换）`,
@@ -702,7 +738,10 @@ export const EB2_DECK_ASSETS: Eb2EffectDef[] = (Object.keys(IDS) as Eb2DeckStyle
   name: DEF[s].name,
   category: 'eb2' as const,
   durationFrames: 300,
-  params: [...sharedParams(s), ...ownParams(s)]
+  params: s === 's1' ? [...POSTER_PARAMS, ...[...sharedParams(s), ...ownParams(s)].map(def =>
+    ['paper','ink','accent','grain','morphSec','matPush'].includes(def.key) || /^img\d*$/.test(def.key) ? def :
+      { ...def, when: [...(def.when ?? []), { key: 'posterMode', not: [true] }] }
+  )] : [...sharedParams(s), ...ownParams(s)]
 })).concat(KIT_EFFECTS.filter((k) => k.category === 'eb2') as Eb2EffectDef[])
 export const EB2_DECK_IDS: ReadonlySet<string> = new Set([...Object.values(IDS), 'fx-eb2-kit'])
 
@@ -881,6 +920,15 @@ function frameWin(g: Ctx, b: Box, o: Frame1, paint: () => void): void {
 }
 
 /** 实色小标签：(x, y) 左上角，返回宽 */
+/** A protected diagram owns its entire rectangle, including titles and axis labels. */
+export function diagramLabelSlot(host: Box, W: number, H: number, fs: number): Box | null {
+  const left = host.x + host.w / 2 >= W / 2
+  const x = left ? W * .09 : host.x + host.w + W * .042
+  const right = left ? host.x - W * .042 : W * .91
+  const h = 1.75 * fs
+  if (right-x < Math.max(W*.25,fs*6) || host.y < H*.65 || host.h < h) return null
+  return {x,y:Math.min(H*.914 - h,host.y+(host.h-h)/2),w:right-x,h}
+}
 function chip(g: Ctx, text: string, x: number, y: number, px: number, o: { bg: string; fg: string; fam?: FamKey; weight?: number; italic?: boolean; track?: number; maxW?: number }): number {
   if (!text) return 0
   const fam = o.fam ?? 'mono'
@@ -994,6 +1042,8 @@ function s2Cover(g: Ctx, slab: Box, chap: Chap, v: MotionValues, W: number, H: n
 /** s4：左页推出栏目开篇——栏目字、巨号宋体章节数字（栏目红，0.9 透明度）、章节名，逐行从遮罩下面推上来 */
 function s4Page(g: Ctx, col: Box, chap: Chap, v: MotionValues, pal: Pal, H: number, age: number, out: number): void {
   if (out <= 0.003) return
+  // The chapter, including the subtitle, occupies .66 of its design height.
+  H = Math.min(H, col.h / .68)
   const dur = clamp(num(v, 'pageSec', 0.32), 0.05, 2)
   const step = (i: number): number => easeOutQuart((age - i * dur * 0.3) / dur)
   g.save()
@@ -1182,6 +1232,8 @@ function rollDigits(g: Ctx, from: string, to: string, x: number, yBase: number, 
 /** s5 章节页：Anton 巨大年份（或章节号）竖向滚码落定 + 思源黑体 900 章节名余下的字 + 军绿粗线 */
 function s5Year(g: Ctx, col: Box, roll: { from: string; to: string; rest: string }, chap: Chap, v: MotionValues, pal: Pal, W: number, H: number, age: number, out: number): void {
   if (out <= 0.003 || age <= 0) return
+  // Reserve room for the rolled number, title, and optional byline inside the panel.
+  H = Math.min(H, col.h / (chap.sub ? .58 : .49))
   const dur = clamp(num(v, 'yearSec', 0.9), 0.1, 4)
   g.save()
   g.globalAlpha *= out * c01(age / 0.12)
@@ -1318,12 +1370,30 @@ function makePainter(s: Eb2DeckStyle): Eb3Painter {
   return (work, ctx, box, item, v, tools) => {
     const { W, H } = frameOf(work)
     if (W < 8 || H < 8) return
+    if (s === 's1' && bool(v, 'posterMode', false)) return paintIndustrialPoster(work,ctx,box,item,v,tools)
     const d = DEF[s]
     const t = timeOf(item)
     const dur = Math.max(0.5, item.duration ?? 10)
     const rows = parseDeckBeats(str(v, 'beats', ''))
     const morph = clamp(num(v, 'morphSec', d.morphSec), 0.05, 3)
     const st = deckStateAt(rows, t, morph)
+    const windows=str(v,'infoWindows','').trim()
+    let panelPresence=windows?0:1
+    if(windows && windows!=='off'){
+      for (const run of windows.split('|')){
+        const [a,b]=run.trim().split(/\s+/).map(Number)
+        if(!(b>a)) continue
+        const lag = (s === 's15' || s === 's16') ? 0.16 : s === 's17' ? 0.12 : 0.015
+        const fade=Math.min((b-a)/3,.16)
+        panelPresence=Math.max(panelPresence,smooth(clamp(Math.min(t-a-lag,b-t-.06)/fade,0,1)))
+      }
+    }
+    // A chapter title waits for the host move. Use its real local easing,
+    // including custom morph durations, so a blank plate cannot lead the type.
+    const chapterReveal = st.to === 'title' ? smooth((st.age - morph * 0.72) / morph) : 0
+    if (st.to === 'title' && windows && saasDeck(s)) {
+      panelPresence = Math.min(panelPresence, chapterReveal)
+    }
     // 让位：画面原样透过，给整屏换版式的零件
     if (st.to === 'x') return
     const snap = tools.snapshot('eb2deck', work)
@@ -1346,7 +1416,17 @@ function makePainter(s: Eb2DeckStyle): Eb3Painter {
       backAmt: over
     }
     const edition = (gopts.editorial || s === 's10' || s === 's13' || saasDeck(s)) ? editorialDesign(`fx-eb2-${s}`) : undefined
-    const geo = eb2DeckLerp(s, st.from, st.to, st.k, aspect, gopts)
+    let geo = eb2DeckLerp(s, st.from, st.to, st.k, aspect, gopts)
+    // A cold seek can enter the layout morph after the source clip ends.
+    // During playback pictAt holds the outgoing frame. With no frame at all,
+    // use the real presenter layout, not a labelled empty material rectangle.
+    const pick = geo.mat ? pickMaterial(v, t) : null
+    const pict = pick ? pictAt(tools, pick.path) : null
+    const automatic = geo.mat && !pict && rows.some(row => /^(safe|live)~/.test(row.arg ?? ''))
+    if (geo.mat && !pict && automatic && (pick || st.from==='mat' || st.from==='pair')) {
+      const fallback = st.to==='mat'||st.to==='pair' ? 'wide' : st.to
+      geo = eb2DeckLerp(s, fallback, fallback, 1, aspect, gopts)
+    }
     const pal: Pal = { paper: colorOf(v, 'paper', d.paper), ink: colorOf(v, 'ink', d.ink), ink2: colorOf(v, 'ink2', d.ink2), accent: colorOf(v, 'accent', d.accent) }
     const px = (r: Rect): Box => rectPx(r, W, H)
 
@@ -1414,13 +1494,13 @@ function makePainter(s: Eb2DeckStyle): Eb3Painter {
       if (info) {
         const opacity = clamp(num(v, 'panelOpacity', light ? 0.85 : 0.15), 0, 1)
         const panelColor = colorOf(v, 'panelColor', reelDeck(s) && !light ? d.accent : light ? '#FFFFFF' : '#6474BA')
-        ctx.fillStyle = rgba(panelColor, opacity * chromeA)
+        ctx.fillStyle = rgba(panelColor, opacity * chromeA * panelPresence)
         roundedFill(ctx, px(info), page.radius)
       }
     }
     if (framedDeck(s)) {
       ctx.save()
-      ctx.globalAlpha *= clamp(num(v, 'gridInk', s === 's6' ? 0.19 : s === 's8' ? 0.62 : 0.14), 0, 1)
+      ctx.globalAlpha *= ((s==='s7'||s==='s9')?panelPresence:1) * clamp(num(v, 'gridInk', s === 's6' ? 0.19 : s === 's8' ? 0.62 : 0.14), 0, 1)
       ctx.strokeStyle = pal.ink
       ctx.lineWidth = H * 0.0016
       ctx.beginPath()
@@ -1485,20 +1565,24 @@ function makePainter(s: Eb2DeckStyle): Eb3Painter {
     const warm = clamp(num(v, 'warm', d.warm), -1, 1)
 
     // 素材：起点 ≤ 当前时刻的最后一张，在这一段里慢推
-    const pick = geo.mat ? pickMaterial(v, t) : null
-    const pict = pick ? pictAt(tools, pick.path) : null
     const figN = pad2((pick?.index ?? 0) + 1)
     const beatT = st.beat?.t ?? 0
     const span = Math.max(1, Math.min(Number.isFinite(st.next) ? st.next - beatT : dur - beatT, 12))
     const zMat = 1 + clamp(num(v, 'matPush', 0.03), 0, 0.5) * smooth(st.age / span)
-    const fit = str(v, 'matFit', 'cover')
+    const beatArg=st.beat?.arg??''
+    const protectedFrame=beatArg==='safe'||beatArg==='solo-safe'||beatArg.startsWith('safe~')
+    const fit = protectedFrame?'contain':str(v, 'matFit', 'cover')
     const matShade = clamp(num(v, 'matShade', d.matShade), 0, 1)
     const out = Number.isFinite(st.next) ? c01((st.next - t) / 0.3) : 1
     const capA = (st.to === 'mat' || st.to === 'pair' ? c01((st.age - morph * 0.6) / 0.3) : 0) * out * lift.a
-    const caption = str(v, 'caption', '').trim()
+    const captionScale = clamp(num(v, 'captionScale', 1), .8, 1.85)
+    let caption = str(v, 'caption', '').trim()
+    if(!caption && /^(safe|live)~/.test(beatArg)){
+      try { caption=decodeURIComponent(beatArg.slice(5)) } catch { /* tolerate a hand-edited beat */ }
+    }
     const parts = caption.split('/').map((x) => x.trim())
 
-    if (s === 's13' && st.to === 'mat' && st.beat?.arg === 'solo' && pict) {
+    if (s === 's13' && st.to === 'mat' && (st.beat?.arg === 'solo'||st.beat?.arg==='solo-safe') && pict) {
       const b = px([0.046, 0.05, 0.954, eb2DeckBand(s, aspect) - 0.025])
       frameWin(ctx, b, { cut: 0, r: radius, lineW: H * 0.0025, lineC: pal.accent, shadow, alpha: 1, ink: pal.ink, H }, () => {
         matContent(ctx, pict, b, fit, zMat, pal, H)
@@ -1508,6 +1592,12 @@ function makePainter(s: Eb2DeckStyle): Eb3Painter {
       return
     }
     const hb = shiftBox(px(geo.host), lift.dx, lift.dy)
+    const materialChip = (text:string,x:number,y:number,fs:number,opt:Parameters<typeof chip>[5]):number => {
+      if (!protectedFrame || aspect >= 1 || st.to !== 'mat') return chip(ctx,text,x,y,fs,opt)
+      const slot = diagramLabelSlot(hb,W,H,fs)
+      // Wait for the host to enter the portrait inset. Never flash over the diagram.
+      return slot ? chip(ctx,text,slot.x,slot.y,fs,{...opt,maxW:slot.w}) : 0
+    }
     const paintHost = (b: Box, r: number): void => {
       drawHost(ctx, snap, content, b, deckFocus(content, b, focus, zoom, faceAt), { zoom, radius: r })
       warmOver(ctx, b, r, warm)
@@ -1555,10 +1645,10 @@ function makePainter(s: Eb2DeckStyle): Eb3Painter {
       if (mb && capA > 0.003) {
         ctx.save()
         ctx.globalAlpha *= capA
-        const fs = 0.019 * H
+        const fs = 0.019 * H * captionScale
         if (st.to === 'mat') {
           const label = `${str(v, 'fig', 'FIG.#').replace(/#/g, figN)}${caption ? ` — ${caption}` : ''}`
-          chip(ctx, label, mb.x + f1.lineW, mb.y + mb.h - f1.lineW - fs * 1.75, fs, { bg: pal.accent, fg: pal.ink, maxW: mb.w - f1.lineW * 2 })
+          materialChip(label, mb.x + f1.lineW, mb.y + mb.h - f1.lineW - fs * 1.75, fs, { bg: pal.accent, fg: pal.ink, maxW: mb.w - f1.lineW * 2 })
         } else if (st.to === 'pair') {
           // 两窗顶边各一个橙色方块：A / B（后面跟图注）
           const m0 = mb
@@ -1614,10 +1704,10 @@ function makePainter(s: Eb2DeckStyle): Eb3Painter {
       if (mb && capA > 0.003) {
         ctx.save()
         ctx.globalAlpha *= capA
-        const fs = 0.02 * H
+        const fs = 0.02 * H * captionScale
         const lab = colorOf(v, 'labelColor', '#FFE14D')
         const o = { bg: lab, fg: pal.ink, fam: 'sans' as const, weight: 800, italic: true, track: 0.02 }
-        if (st.to === 'mat') chip(ctx, `图 ${figN}${caption ? ` · ${caption}` : ''}`, mb.x + fw, mb.y + fw, fs, { ...o, maxW: mb.w - fw * 2 })
+        if (st.to === 'mat') materialChip(`图 ${figN}${caption ? ` · ${caption}` : ''}`, mb.x + fw, mb.y + fw, fs, { ...o, maxW: mb.w - fw * 2 })
         else if (st.to === 'pair') {
           const m0 = mb
           const pm = partFor(m0, hb)
@@ -1683,10 +1773,10 @@ function makePainter(s: Eb2DeckStyle): Eb3Painter {
       if (mb && capA > 0.003) {
         ctx.save()
         ctx.globalAlpha *= capA
-        const fs = 0.02 * H
+        const fs = 0.02 * H * captionScale
         if (s === 's3') {
           const red = { bg: pal.accent, fg: '#FFFFFF', fam: 'sans' as const, weight: 900 }
-          if (st.to === 'mat') chip(ctx, `${str(v, 'exhibit', '证据 #').replace(/#/g, figN)}${caption ? `  ${caption}` : ''}`, mb.x + fw, mb.y + fw, fs, { ...red, maxW: mb.w - fw * 2 })
+          if (st.to === 'mat') materialChip(`${str(v, 'exhibit', '证据 #').replace(/#/g, figN)}${caption ? `  ${caption}` : ''}`, mb.x + fw, mb.y + fw, fs, { ...red, maxW: mb.w - fw * 2 })
           else if (st.to === 'pair') {
             const m0 = mb
             const pm = partFor(m0, hb)
@@ -1699,7 +1789,7 @@ function makePainter(s: Eb2DeckStyle): Eb3Painter {
           }
         } else {
           const tagO = { bg: labelC, fg: pal.ink, fam: 'mono' as const, weight: 500 }
-          if (st.to === 'mat') chip(ctx, `${str(v, 'fig', '图 #').replace(/#/g, figN)}${caption ? `  ${caption}` : ''}`, mb.x, mb.y + mb.h - fs * 1.75, fs, { ...tagO, maxW: mb.w })
+          if (st.to === 'mat') materialChip(`${str(v, 'fig', '图 #').replace(/#/g, figN)}${caption ? `  ${caption}` : ''}`, mb.x, mb.y + mb.h - fs * 1.75, fs, { ...tagO, maxW: mb.w })
           else if (st.to === 'pair') {
             const m0 = mb
             const pm = partFor(m0, hb)
@@ -1724,7 +1814,7 @@ function makePainter(s: Eb2DeckStyle): Eb3Painter {
         })
       }
       const hidesHost = (state: DeckState): boolean =>
-        (s === 's19' && state === 'cards') || ((s === 's19' || s === 's22' || s === 's23') && state === 'mat')
+        !verticalSlot(aspect) && ((s === 's19' && state === 'cards') || ((s === 's19' || s === 's22' || s === 's23') && state === 'mat'))
       const opacity = mixHostOpacity(st.from, st.to, st.k, hidesHost)
       if (opacity > 0.003) frame(hb, lift.a * opacity, () => paintHost(hb, radius))
     } else if (framedDeck(s)) {
@@ -1749,7 +1839,10 @@ function makePainter(s: Eb2DeckStyle): Eb3Painter {
         const b = px(r)
         ctx.save()
         ctx.globalAlpha *= capA
-        setF(ctx, Math.min(b.h * 0.55, H * 0.027), 700, 'sans')
+        const fs = Math.min(b.h * 0.55, H * 0.027) * captionScale
+        const fit = captionScale === 1 ? undefined :
+          fitText(ctx, text, Math.min(b.h * .88, fs), b.w, p => setF(ctx, p, 700, 'sans'))
+        setF(ctx, fit?.px ?? fs, 700, 'sans')
         ctx.fillStyle = pal.ink
         ctx.textAlign = 'left'
         ctx.textBaseline = 'middle'
@@ -1795,6 +1888,16 @@ function makePainter(s: Eb2DeckStyle): Eb3Painter {
         ctx.fill()
       }
       paintHost(hb, radius)
+      // Give an overlaid dark magazine title a paper-colour falloff on hair.
+      // Keep the original live crop and the colour of an explicit masthead.
+      if (covA > .003 && verticalSlot(aspect) && !str(v, 'masthead', 'FEATURE').trim()) {
+        const fade = ctx.createLinearGradient(0, 0, 0, H * .276)
+        fade.addColorStop(0, rgba(pal.paper, covA * .96))
+        fade.addColorStop(.56, rgba(pal.paper, covA * .79))
+        fade.addColorStop(1, rgba(pal.paper, 0))
+        ctx.fillStyle = fade
+        ctx.fillRect(0, 0, W, H * .276)
+      }
       // 图片署名：满版人像右下角一行很小的字
       const credit = str(v, 'credit', '摄影 / 本期主讲').trim()
       const crA = c01((hh - 0.45) / 0.15)
@@ -1827,10 +1930,10 @@ function makePainter(s: Eb2DeckStyle): Eb3Painter {
         const text = st.to === 'mat' ? caption : partFor(mb, hb) || (parts.length === 1 ? caption : '')
         if (text) {
           const cb = shiftBox(px(geo.caption), lift.dx + slide, lift.dy)
-          const fs = 0.022 * H
+          const fs = 0.022 * H * captionScale
           ctx.save()
           ctx.globalAlpha *= capA
-          chip(ctx, text, cb.x, cb.y + cb.h - fs * 1.75, fs, { bg: rgba(pal.paper, 0.94), fg: pal.ink, fam: 'cormorant', weight: 500, italic: true, track: 0, maxW: cb.w })
+          chip(ctx, text, cb.x, cb.y + cb.h - fs * 1.75, fs, { bg: rgba(pal.paper, 0.94), fg: pal.ink, fam: 'cormorant', weight: captionScale>1 ? 700 : 500, italic: true, track: 0, maxW: cb.w })
           ctx.restore()
         }
       }
@@ -1861,7 +1964,7 @@ function makePainter(s: Eb2DeckStyle): Eb3Painter {
         const { kin, kout } = slabK(age, t, st.next, clamp(num(v, 'coverSec', 0.25), 0.05, 2))
         s2Cover(ctx, px(geo.slab), chap, v, W, H, kin, kout)
       } else if (edition && geo.column) {
-        const reveal = smooth((age - morph * 0.72) / morph)
+        const reveal = chapterReveal
         const titleBox = px(geo.column)
         if (s === 's21' && bool(v, 'alternateChapter', true) && Number(chap.num) % 2 === 0) {
           ctx.save()

@@ -54,6 +54,10 @@ const EXPORT_CSS = `
 .frame .t { position: absolute; right: 3px; bottom: 1px; color: #fff; font-size: 10px; text-shadow: 0 0 3px rgba(0, 0, 0, .9); }
 .empty { grid-column: 1 / -1; color: var(--muted); font-size: 12px; padding: 4px 0; }
 .path { margin-top: 6px; color: var(--muted); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.upload { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 9px; }
+.upload strong { font-size: 12px; }
+.upload .row { align-items: flex-start; margin: 8px 0 1px; }
+.upload .value { white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; font-size: 13px; line-height: 1.55; }
 .fnote { margin-top: 4px; color: var(--accent); font-size: 12px; }
 .fnote:empty { display: none; }
 .msg { margin: 2px 0 8px; }
@@ -409,7 +413,38 @@ const EXPORT_SCRIPT = `
       resize();
     });
   }
-  function fileCard(path, loudness) {
+  function uploadRow(card, label, value) {
+    if (!isText(value)) return;
+    var bar = document.createElement('div');
+    bar.className = 'row';
+    var name = document.createElement('span');
+    name.textContent = label;
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'btn';
+    btn.textContent = '复制';
+    btn.setAttribute('aria-label', '复制' + label);
+    var body = document.createElement('div');
+    body.className = 'value';
+    body.textContent = value;
+    btn.addEventListener('click', async function () {
+      try {
+        await navigator.clipboard.writeText(value);
+        btn.textContent = '已复制';
+      } catch (err) {
+        var selection = window.getSelection();
+        var range = document.createRange();
+        range.selectNodeContents(body);
+        if (selection) { selection.removeAllRanges(); selection.addRange(range); }
+        btn.textContent = '请手动复制';
+      }
+    });
+    bar.appendChild(name);
+    bar.appendChild(btn);
+    card.appendChild(bar);
+    card.appendChild(body);
+  }
+  function fileCard(path, loudness, item) {
     var box = document.createElement('div');
     box.className = 'file';
     box.innerHTML =
@@ -449,6 +484,25 @@ const EXPORT_SCRIPT = `
       button.title = '这个对话软件不让卡片调工具';
       fnote.textContent = '在对话里说「打开成片所在的文件夹」';
     }
+    if (item) {
+      box.querySelector('.path').hidden = true;
+      var card = document.createElement('section');
+      card.className = 'upload';
+      card.innerHTML = '<strong>手动发布资料</strong>';
+      uploadRow(card, '标题', item.title);
+      uploadRow(card, '简介', item.description);
+      (Array.isArray(item.covers) ? item.covers : []).forEach(function (cover) {
+        uploadRow(card, '封面地址' + (cover.ratio ? '（' + cover.ratio + '）' : cover.frame ? '（成片截帧）' : ''), cover.path);
+      });
+      uploadRow(card, '视频地址', path);
+      [item.coverNote, item.warning].filter(isText).forEach(function (note) {
+        var p = document.createElement('div');
+        p.className = 'fnote';
+        p.textContent = note;
+        card.appendChild(p);
+      });
+      box.appendChild(card);
+    }
     return box;
   }
   function renderNothing(data) {
@@ -486,7 +540,11 @@ const EXPORT_SCRIPT = `
     header(partial ? (data.canceled ? '导出中途取消' : '导出没有全部完成') : '成片已导出', count + (how ? ' · ' + how : ''), partial ? 'warn' : 'ok');
     var louds = asList(data['响度']);
     var aligned = louds.length === outputs.length;
-    for (var i = 0; i < outputs.length; i++) root.appendChild(fileCard(outputs[i], aligned ? louds[i] : ''));
+    var handoffs = Array.isArray(data.manualUpload) ? data.manualUpload : [];
+    for (var i = 0; i < outputs.length; i++) {
+      var item = handoffs.find(function (row) { return row && row.videoPath === outputs[i]; });
+      root.appendChild(fileCard(outputs[i], aligned ? louds[i] : '', item));
+    }
     if (louds.length && !aligned) addList('响度', louds.map(function (item) { return loudShort(item); }));
     addList('提醒', asList(data['提醒']));
     addList('画面结束后的声音', asList(data['画面结束后的声音']));

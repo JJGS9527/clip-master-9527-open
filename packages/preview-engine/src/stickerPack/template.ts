@@ -50,6 +50,54 @@ function els(s: S, fn: (g: E.G, x: X) => void): void {
 /** 入场进度（缓出）：delay 秒后开始、dur 秒走完；静态恒 1 */
 const kin = (s: S, dur: number, delay = 0): number => (s.still ? 1 : ease.out3(s.in(dur, delay)))
 
+/** 嫩叶枝（贴纸用）：一根弯茎，两侧交错长尖头叶、梢上一片；按 k 从下往上长。R = 半高 */
+function leafSprig(g: E.G, x: number, y: number, R: number, col: string, k: number, rot: number): void {
+  if (k <= 0) return
+  const c = g.c
+  const stem = (t: number): [number, number] => [2 * (1 - t) * t * R * 0.3, R * (1 - t) * (1 - t) - R * t * t]
+  c.save()
+  c.translate(x, y)
+  c.rotate((rot * Math.PI) / 180)
+  c.lineCap = 'round'
+  c.beginPath()
+  const grow = Math.min(1, k * 2)
+  for (let i = 0; i <= 20; i += 1) {
+    const [px, py] = stem((i / 20) * grow)
+    if (i === 0) c.moveTo(px, py)
+    else c.lineTo(px, py)
+  }
+  c.strokeStyle = col
+  c.lineWidth = R * 0.08
+  c.stroke()
+  const leaves: Array<[number, number, number]> = [[0.2, -1, 0.62], [0.34, 1, 0.6], [0.52, -1, 0.56], [0.66, 1, 0.52], [1, 0, 0.5]]
+  leaves.forEach(([t, side, len], i) => {
+    const e = Math.max(0, Math.min(1, (k - 0.25 - i * 0.1) / 0.3))
+    if (e <= 0) return
+    const [px, py] = stem(t)
+    const [qx, qy] = stem(Math.max(0, t - 0.04))
+    const dir = Math.atan2(py - qy, px - qx) + side * 0.9
+    const L = R * len * e
+    const W = L * 0.3
+    c.save()
+    c.translate(px, py)
+    c.rotate(dir)
+    c.beginPath()
+    c.moveTo(0, 0)
+    c.bezierCurveTo(L * 0.2, -W * 1.25, L * 0.66, -W, L, 0)
+    c.bezierCurveTo(L * 0.66, W, L * 0.2, W * 1.25, 0, 0)
+    c.fillStyle = col
+    c.fill()
+    c.beginPath()
+    c.moveTo(L * 0.08, 0)
+    c.lineTo(L * 0.72, 0)
+    c.strokeStyle = 'rgba(255,255,255,0.45)'
+    c.lineWidth = R * 0.028
+    c.stroke()
+    c.restore()
+  })
+  c.restore()
+}
+
 const widest = E.widestW
 
 /**
@@ -583,8 +631,8 @@ add({
   note: 'VS 带回弹弹出来；样式可选白圆红字、黄笔刷爆点黑字、黄色手写小 vs、描边大字',
   params: [
     pSelect('look', '样式', 'circle', [['circle', '白圆红字'], ['splash', '黄笔刷爆点'], ['script', '黄色手写'], ['outline', '描边大字']]),
-    pColor('accent', '红字 / 描边', '#F0454B'),
-    pColor('accent2', '黄色', YELLOW)
+    { ...pColor('accent', '红字 / 描边', '#F0454B'), when: [{ key: 'look', is: ['circle', 'outline'] }] },
+    { ...pColor('accent2', '黄色', YELLOW), when: [{ key: 'look', is: ['splash', 'script'] }] }
   ],
   draw: (s) =>
     els(s, (g) => {
@@ -887,8 +935,8 @@ add({
     els(s, (g) => {
       const u = g.u
       const col = s.col('accent', '#5E9E45')
-      E.dSprig(g, 2 * u, -1 * u, 6.8, col, kin(s, 1), 20)
-      E.dSprig(g, -1.3 * u, 1.8 * u, 4.3, rgba(col, 0.82), kin(s, 0.9, 0.25), -28)
+      leafSprig(g, 2 * u, -1 * u, 6.8 * u, col, kin(s, 1), 20)
+      leafSprig(g, -1.3 * u, 1.8 * u, 4.3 * u, rgba(col, 0.86), kin(s, 0.9, 0.25), -28)
     })
 })
 

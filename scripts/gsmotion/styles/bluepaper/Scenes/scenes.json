@@ -1,0 +1,619 @@
+[
+  {
+    "id": "voice",
+    "name": "面对镜头",
+    "stage": {
+      "subject": "none",
+      "objects": [
+        {
+          "id": "paper",
+          "name": "底纸",
+          "x": 0.5,
+          "y": 0.5,
+          "z": 0,
+          "keys": [
+            {
+              "at": 0
+            }
+          ],
+          "draw": [
+            {
+              "op": "box",
+              "x": 0,
+              "y": 0,
+              "w": 2600,
+              "h": 1200,
+              "fill": "$paper"
+            }
+          ]
+        }
+      ],
+      "events": []
+    }
+  },
+  {
+    "id": "cover",
+    "name": "观点大字",
+    "stage": {
+      "subject": "none",
+      "objects": [
+        {
+          "id": "paper",
+          "name": "底纸",
+          "x": 0.5,
+          "y": 0.5,
+          "z": 0,
+          "keys": [
+            {
+              "at": 0
+            }
+          ],
+          "draw": [
+            {
+              "op": "box",
+              "x": 0,
+              "y": 0,
+              "w": 2600,
+              "h": 1200,
+              "fill": "$paper"
+            }
+          ]
+        }
+      ],
+      "events": []
+    }
+  },
+  {
+    "id": "act",
+    "name": "章节停顿",
+    "stage": {
+      "subject": "none",
+      "objects": [
+        {
+          "id": "paper",
+          "name": "底纸",
+          "x": 0.5,
+          "y": 0.5,
+          "z": 0,
+          "keys": [
+            {
+              "at": 0
+            }
+          ],
+          "draw": [
+            {
+              "op": "box",
+              "x": 0,
+              "y": 0,
+              "w": 2600,
+              "h": 1200,
+              "fill": "$paper"
+            }
+          ]
+        }
+      ],
+      "events": []
+    }
+  },
+  {
+    "id": "steps",
+    "name": "目录逐项",
+    "stage": {
+      "subject": "none",
+      "objects": [
+        {
+          "id": "paper",
+          "name": "底纸",
+          "x": 0.5,
+          "y": 0.5,
+          "z": 0,
+          "keys": [
+            {
+              "at": 0
+            }
+          ],
+          "draw": [
+            {
+              "op": "box",
+              "x": 0,
+              "y": 0,
+              "w": 2600,
+              "h": 1200,
+              "fill": "$paper"
+            }
+          ]
+        }
+      ],
+      "events": []
+    }
+  },
+  {
+    "id": "inspect",
+    "name": "对象特写",
+    "stage": {
+      "subject": "none",
+      "objects": [
+        {
+          "id": "paper",
+          "name": "底纸",
+          "x": 0.5,
+          "y": 0.5,
+          "z": 0,
+          "keys": [
+            {
+              "at": 0
+            }
+          ],
+          "draw": [
+            {
+              "op": "box",
+              "x": 0,
+              "y": 0,
+              "w": 2600,
+              "h": 1200,
+              "fill": "$paper"
+            }
+          ]
+        }
+      ],
+      "events": []
+    }
+  },
+  {
+    "id": "desk",
+    "name": "案头讲解",
+    "stage": {
+      "subject": "none",
+      "objects": [
+        {
+          "id": "paper",
+          "name": "底纸",
+          "x": 0.5,
+          "y": 0.5,
+          "z": 0,
+          "keys": [
+            {
+              "at": 0
+            }
+          ],
+          "draw": [
+            {
+              "op": "box",
+              "x": 0,
+              "y": 0,
+              "w": 2600,
+              "h": 1200,
+              "fill": "$paper"
+            }
+          ]
+        }
+      ],
+      "events": []
+    }
+  },
+  {
+    "id": "folder",
+    "name": "素材归档",
+    "stage": {
+      "subject": "none",
+      "objects": [
+        {
+          "id": "paper",
+          "name": "底纸",
+          "x": 0.5,
+          "y": 0.5,
+          "z": 0,
+          "keys": [
+            {
+              "at": 0
+            }
+          ],
+          "draw": [
+            {
+              "op": "box",
+              "x": 0,
+              "y": 0,
+              "w": 2600,
+              "h": 1200,
+              "fill": "$paper"
+            }
+          ]
+        }
+      ],
+      "events": []
+    }
+  },
+  {
+    "id": "edit",
+    "name": "剪辑操作",
+    "stage": {
+      "subject": "none",
+      "objects": [
+        {
+          "id": "paper",
+          "name": "底纸",
+          "x": 0.5,
+          "y": 0.5,
+          "z": 0,
+          "keys": [
+            {
+              "at": 0
+            }
+          ],
+          "draw": [
+            {
+              "op": "box",
+              "x": 0,
+              "y": 0,
+              "w": 2600,
+              "h": 1200,
+              "fill": "$paper"
+            }
+          ]
+        }
+      ],
+      "events": []
+    }
+  },
+  {
+    "id": "mix",
+    "name": "原声编排",
+    "stage": {
+      "subject": "none",
+      "objects": [
+        {
+          "id": "paper",
+          "name": "底纸",
+          "x": 0.5,
+          "y": 0.5,
+          "z": 0,
+          "keys": [
+            {
+              "at": 0
+            }
+          ],
+          "draw": [
+            {
+              "op": "box",
+              "x": 0,
+              "y": 0,
+              "w": 2600,
+              "h": 1200,
+              "fill": "$paper"
+            }
+          ]
+        }
+      ],
+      "events": [
+        {
+          "id": "touch",
+          "at": 0.4,
+          "sound": {
+            "sfx": "click",
+            "gain": -20
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "mark",
+    "name": "框选审片",
+    "stage": {
+      "subject": "none",
+      "objects": [
+        {
+          "id": "paper",
+          "name": "底纸",
+          "x": 0.5,
+          "y": 0.5,
+          "z": 0,
+          "keys": [
+            {
+              "at": 0
+            }
+          ],
+          "draw": [
+            {
+              "op": "box",
+              "x": 0,
+              "y": 0,
+              "w": 2600,
+              "h": 1200,
+              "fill": "$paper"
+            }
+          ]
+        }
+      ],
+      "events": []
+    }
+  },
+  {
+    "id": "prompt",
+    "name": "文稿示范",
+    "stage": {
+      "subject": "none",
+      "objects": [
+        {
+          "id": "paper",
+          "name": "底纸",
+          "x": 0.5,
+          "y": 0.5,
+          "z": 0,
+          "keys": [
+            {
+              "at": 0
+            }
+          ],
+          "draw": [
+            {
+              "op": "box",
+              "x": 0,
+              "y": 0,
+              "w": 2600,
+              "h": 1200,
+              "fill": "$paper"
+            }
+          ]
+        }
+      ],
+      "events": []
+    }
+  },
+  {
+    "id": "compare",
+    "name": "同屏对照",
+    "stage": {
+      "subject": "none",
+      "objects": [
+        {
+          "id": "paper",
+          "name": "底纸",
+          "x": 0.5,
+          "y": 0.5,
+          "z": 0,
+          "keys": [
+            {
+              "at": 0
+            }
+          ],
+          "draw": [
+            {
+              "op": "box",
+              "x": 0,
+              "y": 0,
+              "w": 2600,
+              "h": 1200,
+              "fill": "$paper"
+            }
+          ]
+        }
+      ],
+      "events": []
+    }
+  },
+  {
+    "id": "land",
+    "name": "远近景别",
+    "stage": {
+      "subject": "none",
+      "objects": [
+        {
+          "id": "paper",
+          "name": "底纸",
+          "x": 0.5,
+          "y": 0.5,
+          "z": 0,
+          "keys": [
+            {
+              "at": 0
+            }
+          ],
+          "draw": [
+            {
+              "op": "box",
+              "x": 0,
+              "y": 0,
+              "w": 2600,
+              "h": 1200,
+              "fill": "$paper"
+            }
+          ]
+        }
+      ],
+      "events": []
+    }
+  },
+  {
+    "id": "travel",
+    "name": "旅途视差",
+    "stage": {
+      "subject": "none",
+      "objects": [
+        {
+          "id": "paper",
+          "name": "底纸",
+          "x": 0.5,
+          "y": 0.5,
+          "z": 0,
+          "keys": [
+            {
+              "at": 0
+            }
+          ],
+          "draw": [
+            {
+              "op": "box",
+              "x": 0,
+              "y": 0,
+              "w": 2600,
+              "h": 1200,
+              "fill": "$paper"
+            }
+          ]
+        }
+      ],
+      "events": []
+    }
+  },
+  {
+    "id": "drink",
+    "name": "接触与水花",
+    "stage": {
+      "subject": "none",
+      "objects": [
+        {
+          "id": "paper",
+          "name": "底纸",
+          "x": 0.5,
+          "y": 0.5,
+          "z": 0,
+          "keys": [
+            {
+              "at": 0
+            }
+          ],
+          "draw": [
+            {
+              "op": "box",
+              "x": 0,
+              "y": 0,
+              "w": 2600,
+              "h": 1200,
+              "fill": "$paper"
+            }
+          ]
+        }
+      ],
+      "events": []
+    }
+  },
+  {
+    "id": "collection",
+    "name": "样本陈列",
+    "stage": {
+      "subject": "none",
+      "objects": [
+        {
+          "id": "paper",
+          "name": "底纸",
+          "x": 0.5,
+          "y": 0.5,
+          "z": 0,
+          "keys": [
+            {
+              "at": 0
+            }
+          ],
+          "draw": [
+            {
+              "op": "box",
+              "x": 0,
+              "y": 0,
+              "w": 2600,
+              "h": 1200,
+              "fill": "$paper"
+            }
+          ]
+        }
+      ],
+      "events": []
+    }
+  },
+  {
+    "id": "chat",
+    "name": "对话和反馈",
+    "stage": {
+      "subject": "none",
+      "objects": [
+        {
+          "id": "paper",
+          "name": "底纸",
+          "x": 0.5,
+          "y": 0.5,
+          "z": 0,
+          "keys": [
+            {
+              "at": 0
+            }
+          ],
+          "draw": [
+            {
+              "op": "box",
+              "x": 0,
+              "y": 0,
+              "w": 2600,
+              "h": 1200,
+              "fill": "$paper"
+            }
+          ]
+        }
+      ],
+      "events": []
+    }
+  },
+  {
+    "id": "data",
+    "name": "数字拆解",
+    "stage": {
+      "subject": "none",
+      "objects": [
+        {
+          "id": "paper",
+          "name": "底纸",
+          "x": 0.5,
+          "y": 0.5,
+          "z": 0,
+          "keys": [
+            {
+              "at": 0
+            }
+          ],
+          "draw": [
+            {
+              "op": "box",
+              "x": 0,
+              "y": 0,
+              "w": 2600,
+              "h": 1200,
+              "fill": "$paper"
+            }
+          ]
+        }
+      ],
+      "events": []
+    }
+  },
+  {
+    "id": "outro",
+    "name": "谢幕相纸",
+    "stage": {
+      "subject": "none",
+      "objects": [
+        {
+          "id": "paper",
+          "name": "底纸",
+          "x": 0.5,
+          "y": 0.5,
+          "z": 0,
+          "keys": [
+            {
+              "at": 0
+            }
+          ],
+          "draw": [
+            {
+              "op": "box",
+              "x": 0,
+              "y": 0,
+              "w": 2600,
+              "h": 1200,
+              "fill": "$paper"
+            }
+          ]
+        }
+      ],
+      "events": []
+    }
+  }
+]

@@ -283,10 +283,10 @@ export function Preview() {
      */
     if (engineEpochRef.current === projectEpoch) return
     engineEpochRef.current = projectEpoch
-    engine.resetMediaState()
     const state = useEditor.getState()
     const id = state.project.activeTimelineId
     const frame = playheadOf(state, id)
+    engine.resetMediaState(frame)
     publishPlayhead(id, frame)
     // 不带 presentOnly：要让它真的去建源、发 seek
     void engine.drawFrame(frame)

@@ -5,6 +5,7 @@ import { depth, weatherFilm } from './editor19Film/atmosphere'
 import { pageFilm, financial, investigate } from './editor19Film/documents'
 import { album, dialogue } from './editor19Film/editorial'
 import { comic, tabletop } from './editor19Film/objects'
+import { locationPresenter } from './editor19Film/presenter'
 import { evidence } from './editor19Film/evidence'
 import type { E19Visual } from './editor19Media'
 import type { Cast19 } from './editor19Stage'
@@ -20,6 +21,7 @@ export function paintFilm19(c:Ctx,W:number,H:number,time:number,dur:number,v:E19
   try{
     c.beginPath();c.rect(0,0,W,H);c.clip()
     c.imageSmoothingEnabled=true;c.imageSmoothingQuality='high'
+    if(v.take==='anchor')return locationPresenter(f)
     if(v.take==='live')return live(f)
     if(v.take==='page')return pageFilm(f)
     return render(f)

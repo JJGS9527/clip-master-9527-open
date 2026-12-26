@@ -633,8 +633,8 @@ add({
       const u = s.still ? 1 : seg(t, t0, t0 + 0.45)
       if (u <= 0) return
       const yy = y - (1 - ease.bounce(u)) * 140
-      // 最上面那枚落定后来回「翻」，但只翻到侧面就回来，钱文一直朝外
-      const spin = s.still ? 1 : i === 2 && u >= 1 ? 0.55 + 0.45 * Math.cos((t - 0.95) * 2.4) : Math.cos((1 - u) * TAU * 2)
+      // 最上面那枚落定后轻轻左右翻一点，钱文一直看得清（相位让缩略图停在正面）
+      const spin = s.still ? 1 : i === 2 && u >= 1 ? 0.8 + 0.2 * Math.cos((t - 2.2) * 2.4) : Math.cos((1 - u) * TAU * 2)
       coin(s, x, yy, r, spin, chars)
     })
     const le = s.still ? 1 : ease.out3(seg(t, 1.0, 1.3))
@@ -1618,35 +1618,57 @@ add({
 /** 白鸽（朝右飞），flap -1..1 = 翅膀位置 */
 function dove(s: S, flap: number): void {
   const c = s.c
+  const edge = 'rgba(70,82,104,0.55)'
+  // 翅膀：前缘一道弧到翅尖，后缘几瓣羽毛收回肩膀
   const wing = (front: boolean): void => {
     c.save()
-    c.translate(-4, -6)
-    c.rotate(front ? -0.3 - flap * 0.9 : -0.6 - flap * 0.7)
+    c.translate(front ? 2 : 6, front ? -5 : -8)
+    c.rotate(front ? 0.05 - flap * 0.55 : 0.4 - flap * 0.45)
     c.beginPath()
-    c.moveTo(0, 0)
-    c.bezierCurveTo(-10, -30, -34, -40, -50, -34)
-    c.bezierCurveTo(-40, -24, -30, -10, -12, 4)
+    c.moveTo(7, 0)
+    c.bezierCurveTo(6, -20, -6, -40, -28, -48)
+    c.quadraticCurveTo(-30, -36, -19, -35)
+    c.quadraticCurveTo(-27, -25, -15, -24)
+    c.quadraticCurveTo(-21, -13, -10, -13)
+    c.quadraticCurveTo(-12, -3, -8, 2)
     c.closePath()
-    fill(c, front ? '#FFFFFF' : '#DCE1E8')
-    if (front) stroke(c, 'rgba(60,70,80,0.35)', 1.2)
+    fill(c, front ? lg(c, -28, -48, 6, 0, '#E7ECF3', '#FFFFFF') : '#C9D1DE')
+    stroke(c, edge, 1.3)
     c.restore()
   }
   wing(false)
+  // 扇形尾羽
+  for (const [a, col] of [[-0.34, '#DCE2EC'], [0.02, '#EFF2F7'], [0.36, '#FFFFFF']] as Array<[number, string]>) {
+    c.save()
+    c.translate(-12, 4)
+    c.rotate(a)
+    c.beginPath()
+    c.moveTo(0, -5)
+    c.quadraticCurveTo(-18, -7, -28, -4)
+    c.quadraticCurveTo(-32, 0, -28, 4)
+    c.quadraticCurveTo(-18, 5, 0, 5)
+    c.closePath()
+    fill(c, col)
+    stroke(c, edge, 1.1)
+    c.restore()
+  }
+  // 身子和头
   c.beginPath()
-  c.moveTo(30, -6)
-  c.bezierCurveTo(22, -16, 4, -14, -10, -6)
-  c.lineTo(-34, 4)
-  c.lineTo(-30, 10)
-  c.lineTo(-10, 6)
-  c.bezierCurveTo(6, 12, 24, 6, 30, -6)
+  c.moveTo(20, -18)
+  c.bezierCurveTo(30, -18, 33, -8, 29, -3)
+  c.bezierCurveTo(27, 8, 16, 15, 2, 14)
+  c.bezierCurveTo(-8, 13, -16, 9, -17, 4)
+  c.bezierCurveTo(-12, -4, 0, -5, 9, -8)
+  c.bezierCurveTo(10, -14, 14, -18, 20, -18)
   c.closePath()
   drop(s, 0.3, 8, 4)
-  fill(c, lg(c, 0, -16, 0, 12, '#FFFFFF', '#E4E8EE'))
+  fill(c, lg(c, 0, -18, 0, 15, '#FFFFFF', '#E6EAF1'))
   noShadow(c)
-  K.circ(c, 26, -8, 1.8)
+  stroke(c, edge, 1.3)
+  K.circ(c, 23, -11, 2)
   fill(c, INK)
-  K.poly(c, [32, -7, 38, -5, 32, -4])
-  fill(c, '#E8A23A')
+  K.poly(c, [30, -10, 39, -7, 30, -5])
+  fill(c, '#EFA23C')
   wing(true)
 }
 
@@ -2294,12 +2316,19 @@ add({
   still: true,
   box: [200, 190],
   at: [0.8, 0.26],
-  kw: '古城 古建筑 宝塔 屋檐 城楼 古镇 剪影 中式建筑',
-  note: '圆窗里一座三层飞檐宝塔的剪影，背后一轮朱红夕阳和两道远山，窗下一行「古城」',
-  params: [pText('text', '文字', '古城'), pColor('accent', '夕阳色', ZHU)],
+  kw: '古城 古建筑 城楼 城门 屋檐 古镇 中式建筑',
+  note: '圆窗里一座中式城楼：青砖城墙开着拱门，上面两层飞檐歇山顶楼阁、红柱金窗，背后淡金色天空和远山，窗下一行「古城」',
+  params: [
+    pText('text', '文字', '古城'),
+    pColor('accent', '夕阳色', '#F0A64A'),
+    pColor('wall', '城墙色', '#9A7A62'),
+    pColor('roof', '瓦色', '#2F554C')
+  ],
   draw: (s) => {
     const c = s.c
-    const col = s.col('accent', ZHU)
+    const sun = s.col('accent', '#F0A64A')
+    const wall = s.col('wall', '#9A7A62')
+    const roofCol = s.col('roof', '#2F554C')
     const cy = -10
     const R = 72
     const win = (): void => K.circ(c, 0, cy, R)
@@ -2307,38 +2336,90 @@ add({
     c.save()
     win()
     c.clip()
-    c.fillStyle = lg(c, 0, cy - R, 0, cy + R, '#F6E2C4', '#EFC9A0')
+    c.fillStyle = lg(c, 0, cy - R, 0, cy + R, '#BFD6E6', '#F6E3C0', '#F2CF9E')
     c.fillRect(-R, cy - R, R * 2, R * 2)
-    K.circ(c, 28, cy - 10, 26)
-    fill(c, rgba(col, 0.9))
+    K.circ(c, 46, cy - 40, 11)
+    fill(c, sun)
     c.beginPath()
-    c.moveTo(-R, cy + 40)
-    c.quadraticCurveTo(-30, cy + 10, 0, cy + 30)
-    c.quadraticCurveTo(40, cy + 8, R, cy + 30)
+    c.moveTo(-R, cy + 26)
+    c.quadraticCurveTo(-46, cy - 6, -20, cy + 18)
+    c.quadraticCurveTo(24, cy - 14, R, cy + 16)
     c.lineTo(R, cy + R)
     c.lineTo(-R, cy + R)
     c.closePath()
-    fill(c, 'rgba(90,80,70,0.45)')
-    c.fillStyle = INK
-    const px = -18
-    for (let i = 0; i < 3; i += 1) {
-      const y = cy + 50 - i * 28
-      const w = 34 - i * 7
-      rr(c, px - w / 2 + 4, y - 18, w - 8, 18, 1)
-      c.fill()
-      c.beginPath()
-      c.moveTo(px - w / 2 - 12, y - 16)
-      c.quadraticCurveTo(px - w / 2, y - 18, px - w / 2 + 2, y - 26)
-      c.lineTo(px + w / 2 - 2, y - 26)
-      c.quadraticCurveTo(px + w / 2, y - 18, px + w / 2 + 12, y - 16)
-      c.lineTo(px + w / 2 + 12, y - 14)
-      c.lineTo(px - w / 2 - 12, y - 14)
-      c.closePath()
-      c.fill()
+    fill(c, 'rgba(110,130,120,0.35)')
+    // 城墙 + 垛口 + 拱门
+    const base = cy + 38
+    rr(c, -R, base, R * 2, R, 1)
+    fill(c, lg(c, 0, base, 0, base + 34, shade(wall, 0.12), shade(wall, -0.18)))
+    for (let x = -R; x < R; x += 14) {
+      rr(c, x + 2, base - 7, 9, 8, 1)
+      fill(c, shade(wall, 0.05))
     }
-    rr(c, px - 1.5, cy - 48, 3, 14, 1)
-    c.fill()
-    c.fillRect(-R, cy + 50, R * 2, 30)
+    c.strokeStyle = 'rgba(60,35,20,0.28)'
+    c.lineWidth = 1
+    for (let row = 0; row < 3; row += 1) {
+      const y = base + 7 + row * 8
+      c.beginPath()
+      c.moveTo(-R, y)
+      c.lineTo(R, y)
+      for (let x = -R + (row % 2 ? 7 : 0); x < R; x += 14) {
+        c.moveTo(x, y - 8)
+        c.lineTo(x, y)
+      }
+      c.stroke()
+    }
+    c.beginPath()
+    c.moveTo(-13, base + 36)
+    c.lineTo(-13, base + 18)
+    c.arc(0, base + 18, 13, PI, 0)
+    c.lineTo(13, base + 36)
+    c.closePath()
+    fill(c, '#3A2418')
+    stroke(c, shade(wall, 0.25), 2.4)
+    // 楼阁两层：红柱 + 金窗格
+    const hall = (y0: number, y1: number, half: number): void => {
+      rr(c, -half, y0, half * 2, y1 - y0, 1)
+      fill(c, '#E8B96A')
+      for (let i = 0; i <= 6; i += 1) {
+        const x = -half + (i / 6) * half * 2
+        rr(c, x - 2, y0, 4, y1 - y0, 1)
+        fill(c, '#A62E24')
+      }
+      rr(c, -half, y1 - 4, half * 2, 4, 1)
+      fill(c, '#7E1F18')
+    }
+    // 歇山顶：檐角上翘
+    const eave = (y: number, half: number, h: number): void => {
+      c.beginPath()
+      c.moveTo(-half - 12, y - 8)
+      c.quadraticCurveTo(-half - 2, y + 1, -half + 10, y)
+      c.lineTo(half - 10, y)
+      c.quadraticCurveTo(half + 2, y + 1, half + 12, y - 8)
+      c.quadraticCurveTo(half - 6, y - 5, half * 0.6, y - h)
+      c.lineTo(-half * 0.6, y - h)
+      c.quadraticCurveTo(-half + 6, y - 5, -half - 12, y - 8)
+      c.closePath()
+      fill(c, lg(c, 0, y - h, 0, y, shade(roofCol, 0.2), shade(roofCol, -0.15)))
+      c.strokeStyle = 'rgba(255,255,255,0.18)'
+      c.lineWidth = 1
+      for (let x = -half * 0.55; x <= half * 0.55; x += 6) {
+        c.beginPath()
+        c.moveTo(x, y - h + 2)
+        c.lineTo(x * 1.35, y - 2)
+        c.stroke()
+      }
+      rr(c, -half * 0.6 - 3, y - h - 3, half * 1.2 + 6, 4, 2)
+      fill(c, '#D9A441')
+      for (const d of [-1, 1]) {
+        K.circ(c, d * (half * 0.6 + 2), y - h - 4, 3)
+        fill(c, '#D9A441')
+      }
+    }
+    hall(base - 24, base - 6, 38)
+    eave(base - 24, 44, 13)
+    hall(base - 52, base - 37, 24)
+    eave(base - 52, 30, 14)
     c.restore()
     win()
     stroke(c, '#5A3A1E', 3)
@@ -2431,11 +2512,12 @@ add({
   id: 'pk-history-jade',
   name: '君子如玉',
   still: true,
-  box: [140, 250],
+  box: [160, 265],
+  thumbCy: 8,
   scale: 0.85,
   at: [0.82, 0.3],
   kw: '玉佩 玉 君子 古风 配饰 和田玉 玉璧 温润',
-  note: '一枚系着红绳和流苏的青白玉佩，中间圆孔、刻着云纹，下方小字「君子如玉」',
+  note: '一枚系着红绳和流苏的青白玉佩，中间圆孔、刻着云纹，下方书法字「君子如玉」',
   params: [pText('text', '文字', '君子如玉'), pColor('accent', '玉色', JADE)],
   draw: (s) => {
     const c = s.c
@@ -2482,6 +2564,6 @@ add({
       c.lineTo(-6 + i * 1.5, cy + 100)
       stroke(c, i % 2 ? ZHU : shade(ZHU, -0.25), 1.4)
     }
-    brushText(s, s.str('text', '君子如玉'), 0, cy + 118, 18, INK, 120, 4)
+    text(s, s.str('text', '君子如玉'), 0, cy + 124, { size: 28, font: F.brush, weight: 400, fill: INK, st: [[rgba(XUAN, 0.96), 7]], sh: ['rgba(0,0,0,0.3)', 6, 2], sp: 4, maxW: 150 })
   }
 })

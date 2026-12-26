@@ -728,6 +728,7 @@ export const catalog: Record<string, Option[]> = {
     {"id":"style1","name":"刁钻的业主","desc":"按同一张图俯视演示改造，再走进屋内看吊顶、灯光和家具细节。","hint":"make_interior_style1"},
   ],
   'koubo-gsmotion': [
+    {"id":"bluepaper","name":"蓝纸片场","desc":"把教程口播编成蓝底大字、纸景插画和操作演示，让小摄影师跟着语义带路。"},
     {"id":"lightlab","name":"光迹实验室","desc":"用深空光照、采样点与运动矢量，跟随一个物体逐步拆解科学原理。"},
     {"id":"press","name":"真话印社","desc":"按原声转录即时绘制套色插画，编排运动轨迹、人物分屏和全演示动画。"},
     {"id":"future","name":"未来科技","desc":"把口播重点编成动态数据卡、分类标记和聚焦提示。"},

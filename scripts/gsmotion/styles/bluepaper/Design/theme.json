@@ -1,0 +1,14 @@
+{
+  "accent": "#1555BA",
+  "ink": "#091831",
+  "paper": "#F5F1E5",
+  "signal": "#DC482E",
+  "captions": {
+    "enabled": true,
+    "color": "#FFFEF8",
+    "background": "#0B101D",
+    "opacity": 0.79,
+    "scale": 0.87,
+    "y": 0.87
+  }
+}

@@ -38,6 +38,8 @@ import { useEditor } from '../store'
 import { useSettings } from '../store/settingsStore'
 // 思考块 / 工具卡 / 运行状态条与动效设计窗口共用，见 AgentThread.tsx
 import { RunStatusBar, ThinkingBlock, ToolRow } from './AgentThread'
+import { ManualUploadReply } from './ManualUploadReply'
+import { appendManualUploads } from '../../../shared/manualUpload'
 import { DraftAttachmentStrip, MessageImages, MessageTexts } from './ChatAttachments'
 import { AgentSkillsTab } from './AgentSkillsTab'
 import { AgentSkillPreviews } from './AgentSkillPreviews'
@@ -1077,14 +1079,16 @@ export function AgentPanel({
                   )
                 }
                 return (
-                  <article key={message.id} className={`agent-msg agent-msg--${message.role}`}>
+                  <article key={message.id} className={`agent-msg agent-msg--${message.role}${message.manualUpload?.length ? ' agent-msg--delivery' : ''}`}>
                     <span>{message.role === 'user' ? '你' : 'AI'}</span>
                     {message.role === 'user' && message.images?.length ? <MessageImages images={message.images} /> : null}
                     {message.role === 'user' && message.texts?.length ? <MessageTexts texts={message.texts} /> : null}
                     {message.thinking?.trim() ? (
                       <ThinkingBlock text={message.thinking} live={Boolean(message.streaming)} />
                     ) : null}
-                    {message.content ? (
+                    {message.role === 'assistant' && message.manualUpload?.length ? (
+                      <ManualUploadReply text={message.content} items={message.manualUpload} copy={onCopy} />
+                    ) : message.content ? (
                       <p className={message.streaming ? 'is-streaming' : ''}>{message.content}</p>
                     ) : null}
                     {message.role === 'assistant' && message.runStats && !message.streaming && message.content.trim() ? (
@@ -1094,7 +1098,7 @@ export function AgentPanel({
                     ) : null}
                     {!message.streaming && message.content.trim() ? (
                       <div className="agent-msg__acts">
-                        <button type="button" title="复制这条消息" onClick={() => void onCopy(message.content)}>
+                        <button type="button" title="复制这条消息" onClick={() => void onCopy(message.manualUpload?.length ? appendManualUploads(message.content, message.manualUpload) : message.content)}>
                           复制
                         </button>
                         {message.role === 'user' ? (

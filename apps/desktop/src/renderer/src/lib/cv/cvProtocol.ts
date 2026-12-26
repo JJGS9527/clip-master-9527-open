@@ -23,6 +23,8 @@ export type CvTrackRequest = {
   region: number[]
   /** 人脸跟踪：参考帧上选中的那张脸（不给就挑区域里最大的一张） */
   face?: { x: number; y: number; w: number; h: number } | null
+  /** 人脸跟踪：位姿的跨帧高斯平滑（帧，默认 1.5）。0 = 原样给出，自己按跳切分段平滑时用 */
+  faceSmooth?: number
   /** 分析帧长边（越大越准越慢）；默认平面 960、人脸 640 */
   maxSide?: number
   /**

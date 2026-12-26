@@ -502,22 +502,35 @@ add(
     at: [0.56, 0.2],
     kw: '黑线 尴尬 无语 汗 冷场 囧 动漫 漫画',
     note: '漫画里额头上的三道竖黑线，从上往下一道道垂下来。尴尬、被噎住、冷场时放在脑门上，配一声乌鸦叫',
-    params: [pColor('color', '线的颜色', '#2B2F45')],
+    params: [pColor('color', '线的颜色', '#2B2F45'), pRange('weight', '线粗', 1, 0.5, 2, 0.05), pRange('len', '线长', 1, 0.6, 1.6, 0.05)],
     draw: (s) => {
       const c = s.c
       const col = s.col('color', '#2B2F45')
+      const weight = s.num('weight', 1)
       const lens = [52, 64, 46]
-      lens.forEach((len, i) => {
+      lens.forEach((len0, i) => {
         const k = ease.out3(s.in(0.32, i * 0.1))
         if (k <= 0) return
+        const len = len0 * s.num('len', 1) * k
         const x = (i - 1) * 16
         const y0 = -36
         const sway = s.still ? 0 : noise(s.t * 2 + i * 3, 4) * 0.6
-        c.beginPath()
-        c.moveTo(x, y0)
-        c.lineTo(x + sway, y0 + len * k)
-        stroke(c, 'rgba(255,255,255,0.55)', 7.5)
-        stroke(c, col, 4.2)
+        // 漫画黑线：起笔粗、往下收尖
+        const a = 4 * weight
+        const b = 1.1 * weight
+        const line = (): void => {
+          c.beginPath()
+          c.moveTo(x - a, y0)
+          c.quadraticCurveTo(x - a * 0.55, y0 + len * 0.55, x + sway - b, y0 + len)
+          c.arc(x + sway, y0 + len, b, Math.PI, 0, true)
+          c.quadraticCurveTo(x + a * 0.55, y0 + len * 0.55, x + a, y0)
+          c.arc(x, y0, a, 0, Math.PI, true)
+          c.closePath()
+        }
+        line()
+        stroke(c, 'rgba(255,255,255,0.75)', 3.6)
+        line()
+        fill(c, col)
       })
     }
   },

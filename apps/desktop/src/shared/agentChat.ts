@@ -1164,7 +1164,7 @@ export const AGENT_TOOLS: AgentToolDef[] = [
           type: 'object',
           description:
             'style（default/outline/bar/block/pop/shadow/gradient/neon/card/underline/minimal/vhs/pill/glass）、' +
-            'anim（none/fade/up/down/left/right/pop/zoom/blur/rotate/shake/type/karaoke/jump/wave/roll/wipe/flip/stamp/glitch/flicker/flipBig；' +
+            'anim（none/fade/up/down/left/right/pop/zoom/blur/rotate/shake/type/karaoke/wordLight 逐词高亮/jump/wave/roll/wipe/flip/stamp/glitch/flicker/flipBig；' +
             '逐字入场 charRise 上浮 / charDrop 弹落 / charFocus 聚焦 / charSmash 砸入 / whirl 旋风 / scatter 碎片聚合 / flyIn 飞入 / jelly 果冻 / ' +
             'scramble 乱码解码 / randomPop 随机闪现 / burst 中心展开 / gather 字距收拢 / riseMask 升起露出 / domino 多米诺 / neonOn 灯管点亮；' +
             '整体 ghost 残影滑入 / spring 弹性拉伸 / marker 荧光笔底条；' +
@@ -3551,36 +3551,42 @@ export const AGENT_TOOLS: AgentToolDef[] = [
   {
     name: 'account_list',
     description: '账号管理。查询本机账号、合集目录、待归类成片、审批进度和已发布记录。换对话时先查进度再选片，每次 50 条。空 seriesId 的成片待归类。不能代替平台核验。',
-    parameters: { type: 'object', properties: {
-      seriesId: { type: 'string', description: '只看这个合集' },
-      refresh: { type: 'boolean', description: '只在需要发现新增作品时传 true 重扫目录，查进度和回执时省略。先处理 inProgress，再核对下一条候选 next' },
-      videoId: { type: 'string', description: '查询单条文案、审批记录、提交状态和回执' },
-      verifyReceipt: { type: 'boolean', description: '仅限已进入提交阶段、待核实的指定 videoId。只在目标账号作品列表按完整标题和文案复核唯一回执，不投递视频，不能与 refresh 同用。' },
-      offset: { type: 'number', description: '下一页起始位置，从 0 开始' }
-    } }
+    parameters: {
+      type: 'object', properties: {
+        seriesId: { type: 'string', description: '只看这个合集' },
+        refresh: { type: 'boolean', description: '只在需要发现新增作品时传 true 重扫目录，查进度和回执时省略。先处理 inProgress，再核对下一条候选 next' },
+        videoId: { type: 'string', description: '查询单条文案、审批记录、提交状态和回执' },
+        verifyReceipt: { type: 'boolean', description: '仅限已进入提交阶段、待核实的指定 videoId。只在目标账号作品列表按完整标题和文案复核唯一回执，不投递视频，不能与 refresh 同用。' },
+        offset: { type: 'number', description: '下一页起始位置，从 0 开始' }
+      }
+    }
   },
   {
     name: 'account_publish',
-    description: '立即公开发布一条已绑定的抖音桌面版或 Edge 网页版成片，需传入匹配的通道。只有用户明确指示发布这条作品到指定账号及合集时可用。先 account_list 核对最新版本、资料、查重与目的地。结果为启动状态，必须再按 videoId 查询 published 回执，待核实不可重投。仅预览、送审、导出和扫描禁止调用。',
-    parameters: { type:'object', properties: {
-      videoId:{type:'string'}, revision:{type:'integer'}, title:{type:'string'},
-      channel:{type:'string',enum:['desktop','edge'],description:'与 account_list 返回的账号通道一致。Edge 必须显式指定，桌面版向下兼容省略。'},
-      accountId:{type:'string'}, accountName:{type:'string', description:'账号的准确昵称'},
-      seriesId:{type:'string'}, collection:{type:'string', description:'合集的 remote 原值，无平台合集时明确传空字符串'}
-    }, required:['videoId','revision','title','accountId','accountName','seriesId','collection'] }
+    description: '仅限用户已开启账号管理并另行明确要求发布指定成片时使用。先核对账号、作品和合集，软件将请用户手动确认上传发布。导出交片时禁止调用。待核实的作品不可重投。',
+    parameters: {
+      type: 'object', properties: {
+        videoId: { type: 'string' }, revision: { type: 'integer' }, title: { type: 'string' },
+        channel: { type: 'string', enum: ['desktop', 'edge'], description: '与 account_list 返回的账号通道一致。Edge 必须显式指定，桌面版向下兼容省略。' },
+        accountId: { type: 'string' }, accountName: { type: 'string', description: '账号的准确昵称' },
+        seriesId: { type: 'string' }, collection: { type: 'string', description: '合集的 remote 原值，无平台合集时明确传空字符串' }
+      }, required: ['videoId', 'revision', 'title', 'accountId', 'accountName', 'seriesId', 'collection']
+    }
   },
   {
     name: 'account_request_review',
     description: '针对 account_list 中的一条待发布成片，打开账号管理的预览和人工审批。未归类成片将归入指定合集。只送审，不上传、不发布、不能代点批准。审批后通过 account_list 查询。',
-    parameters: { type: 'object', properties: {
-      videoId: { type: 'string', description: '来自 account_list 的 videoId' },
-      seriesId: { type: 'string', description: '对应目标账号的合集 id' }
-    }, required: ['videoId', 'seriesId'] }
+    parameters: {
+      type: 'object', properties: {
+        videoId: { type: 'string', description: '来自 account_list 的 videoId' },
+        seriesId: { type: 'string', description: '对应目标账号的合集 id' }
+      }, required: ['videoId', 'seriesId']
+    }
   },
   {
     name: 'export_video',
     description:
-      '交付单条成片时，根据成片实际内容写好 publishTitle 和 publishDescription（含话题），与文件名 name 独立。只保存草稿，绝不表示已经发布。' +
+      '发布标题、简介和话题不含素材来源地址或网址，保留必要的纯文字署名。交付成片时按实际内容填写发布标题和简介（单条用 publishTitle、publishDescription，批量用 publishCopies）。manualUpload 逐条返回标题、简介、每种封面和视频的完整路径，供用户手动上传。内置对话自动附上资料，外部助手请逐项转述。不要调用发布工具。' +
       '触发导出（默认写进导出窗口设的目录，指定 outputDir 仅这一次生效，文件名 = 时间线名；目录里有同名文件时会弹框问用户覆盖还是改名；导出期间保持等待）。返回输出路径与条数。' +
       '时间线还叫默认名（「时间线 1」这种）时不导出、先要你起名：传 name（= 先把这条时间线改成这个名字再导），或先调 rename_timeline。' +
       '默认「完整合成」：画面按预览逐帧渲染（字幕、包装、叠加轨、MG 场景、转场全在），全部音轨混音——成品 = 预览。' +
@@ -3591,8 +3597,14 @@ export const AGENT_TOOLS: AgentToolDef[] = [
       type: 'object',
       properties: {
         outputDir: { type: 'string', description: '仅本次导出的绝对目录，自动创建，不改变默认值。写不进去则失败，不换到其他盘。' },
-        publishTitle: { type: 'string', maxLength: 30, description: '平台发布标题，1 至 30 字。批量请逐条导出以绑定各自文案' },
-        publishDescription: { type: 'string', maxLength: 1000, description: '发布文案和最多 5 个 #话题，与标题配套，禁止虚构' },
+        publishTitle: { type: 'string', maxLength: 30, description: '平台发布标题，1 至 30 字。批量用 publishCopies' },
+        publishDescription: { type: 'string', maxLength: 1000, description: '纯文字发布文案和最多 5 个 #话题，与标题配套，禁止虚构，不附素材地址或网址' },
+        publishCopies: {
+          type: 'array', description: '批量导出时每条时间线各自的纯文字标题与简介，不附素材地址或网址，不与单条文案参数混用',
+          items: { type: 'object', properties: {
+            timelineId: { type: 'string' }, title: { type: 'string', maxLength: 30 }, description: { type: 'string', maxLength: 1000 }
+          }, required: ['timelineId', 'title', 'description'] }
+        },
         mode: { type: 'string', enum: ['composite', 'fast'], description: '默认 composite（完整合成）；fast = 只拼主视频轨' },
         loudness: {
           type: 'number',
@@ -3619,6 +3631,7 @@ export const AGENT_TOOLS: AgentToolDef[] = [
           description:
             '成片文件名（不带扩展名）：先把要导的那条时间线改成这个名字再导出（同 rename_timeline）。只导一条时可用；按视频标题 / 主题起，用户给过名字就用用户的'
         },
+        audioBitrate: { type: 'string', enum: ['96k', '128k', '192k', '256k', '320k'], description: '完整合成的音频码率，与导出面板一致。默认 192k，细碎机械拟音可用 320k。' },
         videoBitrate: { type: 'string', description: '码率，如 "12M"；不传用质量档（CQ 23）' }
       }
     }
@@ -5120,7 +5133,7 @@ export const AGENT_TOOLS: AgentToolDef[] = [
         timelineId: { type: 'string', description: 'playback：回放哪条时间线（默认当前）' },
         fit: { type: 'boolean', description: 'start：录的时候片段一变就自动适应时间线（默认 true）' },
         quality: { type: 'string', enum: ['source', '1080', '720'], description: '默认 source 按录制区域的真实像素采集，最高 4K。1080 和 720 限制输出分辨率，不放大。' },
-        fps: { type: 'number', enum: [30,60], description: 'start 和 playback 默认 30 帧，也可选 60 帧' },
+        fps: { type: 'number', enum: [30, 60], description: 'start 和 playback 默认 30 帧，也可选 60 帧' },
         sweepSec: { type: 'number', description: 'stop：停之前播放头从头扫到尾用几秒（默认 3，0 = 不扫）' }
       },
       required: ['action']
@@ -5138,7 +5151,7 @@ export const AGENT_TOOLS: AgentToolDef[] = [
         area: { type: 'string', enum: ['window', 'timeline', 'preview'] },
         action: { type: 'string', enum: ['play', 'sweep', 'still'] },
         quality: { type: 'string', enum: ['source', '1080', '720'], description: '默认 source 按录制区域的真实像素采集，最高 4K。1080 和 720 限制输出分辨率，不放大。' },
-        fps: { type: 'number', enum: [30,60], description: '默认 30 帧，也可选 60 帧' },
+        fps: { type: 'number', enum: [30, 60], description: '默认 30 帧，也可选 60 帧' },
         seconds: { type: 'number', description: '录几秒（默认 6）' },
         fromSec: { type: 'number', description: '播放 / 扫描从时间线第几秒开始（默认 0）' },
         toSec: { type: 'number', description: 'sweep：扫到第几秒（默认 fromSec + seconds）' },

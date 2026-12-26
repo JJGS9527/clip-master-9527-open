@@ -55,106 +55,106 @@ export function paintSurface(c: C, w: number, h: number, surface: string, th: { 
     }
     return
   }
-const wt = th.white
-c.fillStyle = wt.paper
-c.fillRect(0, 0, w, h)
-const kind = wt.surface
-const gap = (kind === 'ruled' ? 56 : kind === 'dot' ? 40 : 44) * s
-const x0 = (((ox % gap) + gap) % gap) - gap,
-  y0 = (((oy % gap) + gap) % gap) - gap
-c.save()
-if (kind === 'grid' || kind === 'ruled') {
-  // 格线 / 横线跟配色的蓝色走；横线本的页边线在右边
-  c.strokeStyle = rgba(wt.blue, 0.14)
-  c.lineWidth = Math.max(0.6, 1.4 * s)
-  c.beginPath()
-  if (kind === 'grid')
-    for (let x = x0; x < w + gap; x += gap) {
-      c.moveTo(x, 0)
-      c.lineTo(x, h)
-    }
-  for (let y = y0; y < h + gap; y += gap) {
-    c.moveTo(0, y)
-    c.lineTo(w, y)
-  }
-  c.stroke()
-  if (frame && kind === 'ruled') {
-    c.strokeStyle = rgba(wt.blue, 0.42)
-    c.lineWidth = Math.max(1, 2.5 * s)
+  const wt = th.white
+  c.fillStyle = wt.paper
+  c.fillRect(0, 0, w, h)
+  const kind = wt.surface
+  const gap = (kind === 'ruled' ? 56 : kind === 'dot' ? 40 : 44) * s
+  const x0 = (((ox % gap) + gap) % gap) - gap,
+    y0 = (((oy % gap) + gap) % gap) - gap
+  c.save()
+  if (kind === 'grid' || kind === 'ruled') {
+    // 格线 / 横线跟配色的蓝色走；横线本的页边线在右边
+    c.strokeStyle = rgba(wt.blue, 0.14)
+    c.lineWidth = Math.max(0.6, 1.4 * s)
     c.beginPath()
-    c.moveTo(w - 78 * s + ox, 0)
-    c.lineTo(w - 78 * s + ox, h)
-    c.moveTo(w - 86 * s + ox, 0)
-    c.lineTo(w - 86 * s + ox, h)
+    if (kind === 'grid')
+      for (let x = x0; x < w + gap; x += gap) {
+        c.moveTo(x, 0)
+        c.lineTo(x, h)
+      }
+    for (let y = y0; y < h + gap; y += gap) {
+      c.moveTo(0, y)
+      c.lineTo(w, y)
+    }
     c.stroke()
-  }
-} else if (kind === 'dot') {
-  c.fillStyle = rgba(wt.blue, 0.3)
-  for (let x = x0; x < w + gap; x += gap) for (let y = y0; y < h + gap; y += gap) c.fillRect(x - 1.6 * s, y - 1.6 * s, 3.2 * s, 3.2 * s)
-} else if (kind === 'kraft' || kind === 'cork') {
-  // 固定种子的纹理：导出、拖动预览都一样
-  const tile = 300 * s
-  const n = kind === 'kraft' ? 46 : 260
-  const tx0 = (((ox % tile) + tile) % tile) - tile,
-    ty0 = (((oy % tile) + tile) % tile) - tile
-  for (let tx = tx0; tx < w; tx += tile)
-    for (let ty = ty0; ty < h; ty += tile)
-      for (let i = 0; i < n; i++) {
-        const x = tx + rnd(kind + 'x' + i) * tile,
-          y = ty + rnd(kind + 'y' + i) * tile
-        if (kind === 'kraft') {
-          // 横向细长纤维 + 稀疏的深色颗粒
-          const dark = rnd(kind + 'd' + i) < 0.5
-          c.fillStyle = dark ? 'rgba(110,70,30,0.15)' : 'rgba(255,240,215,0.2)'
-          c.save()
-          c.translate(x, y)
-          c.rotate((rnd(kind + 'r' + i) - 0.5) * 0.12)
-          c.fillRect(0, 0, (40 + rnd(kind + 'l' + i) * 90) * s, 1.1 * s)
-          c.restore()
-          if (i % 4 === 0) {
-            c.fillStyle = 'rgba(70,42,15,0.32)'
+    if (frame && kind === 'ruled') {
+      c.strokeStyle = rgba(wt.blue, 0.42)
+      c.lineWidth = Math.max(1, 2.5 * s)
+      c.beginPath()
+      c.moveTo(w - 78 * s + ox, 0)
+      c.lineTo(w - 78 * s + ox, h)
+      c.moveTo(w - 86 * s + ox, 0)
+      c.lineTo(w - 86 * s + ox, h)
+      c.stroke()
+    }
+  } else if (kind === 'dot') {
+    c.fillStyle = rgba(wt.blue, 0.3)
+    for (let x = x0; x < w + gap; x += gap) for (let y = y0; y < h + gap; y += gap) c.fillRect(x - 1.6 * s, y - 1.6 * s, 3.2 * s, 3.2 * s)
+  } else if (kind === 'kraft' || kind === 'cork') {
+    // 固定种子的纹理：导出、拖动预览都一样
+    const tile = 300 * s
+    const n = kind === 'kraft' ? 46 : 260
+    const tx0 = (((ox % tile) + tile) % tile) - tile,
+      ty0 = (((oy % tile) + tile) % tile) - tile
+    for (let tx = tx0; tx < w; tx += tile)
+      for (let ty = ty0; ty < h; ty += tile)
+        for (let i = 0; i < n; i++) {
+          const x = tx + rnd(kind + 'x' + i) * tile,
+            y = ty + rnd(kind + 'y' + i) * tile
+          if (kind === 'kraft') {
+            // 横向细长纤维 + 稀疏的深色颗粒
+            const dark = rnd(kind + 'd' + i) < 0.5
+            c.fillStyle = dark ? 'rgba(110,70,30,0.15)' : 'rgba(255,240,215,0.2)'
+            c.save()
+            c.translate(x, y)
+            c.rotate((rnd(kind + 'r' + i) - 0.5) * 0.12)
+            c.fillRect(0, 0, (40 + rnd(kind + 'l' + i) * 90) * s, 1.1 * s)
+            c.restore()
+            if (i % 4 === 0) {
+              c.fillStyle = 'rgba(70,42,15,0.32)'
+              c.beginPath()
+              c.arc(x + 17 * s, y + 9 * s, (0.8 + rnd(kind + 'g' + i) * 1.4) * s, 0, Math.PI * 2)
+              c.fill()
+            }
+          } else {
+            const dark = rnd(kind + 'd' + i) < 0.55
+            c.fillStyle = dark ? 'rgba(90,55,20,0.28)' : 'rgba(255,236,205,0.22)'
+            const r = (1 + rnd(kind + 'l' + i) * 2.6) * s
             c.beginPath()
-            c.arc(x + 17 * s, y + 9 * s, (0.8 + rnd(kind + 'g' + i) * 1.4) * s, 0, Math.PI * 2)
+            c.arc(x, y, r, 0, Math.PI * 2)
             c.fill()
           }
-        } else {
-          const dark = rnd(kind + 'd' + i) < 0.55
-          c.fillStyle = dark ? 'rgba(90,55,20,0.28)' : 'rgba(255,236,205,0.22)'
-          const r = (1 + rnd(kind + 'l' + i) * 2.6) * s
-          c.beginPath()
-          c.arc(x, y, r, 0, Math.PI * 2)
-          c.fill()
         }
+    if (kind === 'cork' && frame) {
+      // 14px 深灰铝边 + 四角黑色塑料护角
+      const b = 14 * s
+      c.fillStyle = '#585D64'
+      c.fillRect(0, 0, w, b)
+      c.fillRect(0, h - b, w, b)
+      c.fillRect(0, 0, b, h)
+      c.fillRect(w - b, 0, b, h)
+      c.fillStyle = 'rgba(255,255,255,0.22)'
+      c.fillRect(b, b - 1.5 * s, w - b * 2, 1.5 * s)
+      const k = 46 * s
+      c.fillStyle = '#16181B'
+      for (const [cx, cy, sx, sy] of [[0, 0, 1, 1], [w, 0, -1, 1], [0, h, 1, -1], [w, h, -1, -1]] as const) {
+        c.beginPath()
+        c.moveTo(cx, cy)
+        c.lineTo(cx + sx * k, cy)
+        c.quadraticCurveTo(cx + sx * k * 0.5, cy + sy * k * 0.5, cx, cy + sy * k)
+        c.closePath()
+        c.fill()
       }
-  if (kind === 'cork' && frame) {
-    // 14px 深灰铝边 + 四角黑色塑料护角
-    const b = 14 * s
-    c.fillStyle = '#585D64'
-    c.fillRect(0, 0, w, b)
-    c.fillRect(0, h - b, w, b)
-    c.fillRect(0, 0, b, h)
-    c.fillRect(w - b, 0, b, h)
-    c.fillStyle = 'rgba(255,255,255,0.22)'
-    c.fillRect(b, b - 1.5 * s, w - b * 2, 1.5 * s)
-    const k = 46 * s
-    c.fillStyle = '#16181B'
-    for (const [cx, cy, sx, sy] of [[0, 0, 1, 1], [w, 0, -1, 1], [0, h, 1, -1], [w, h, -1, -1]] as const) {
-      c.beginPath()
-      c.moveTo(cx, cy)
-      c.lineTo(cx + sx * k, cy)
-      c.quadraticCurveTo(cx + sx * k * 0.5, cy + sy * k * 0.5, cx, cy + sy * k)
-      c.closePath()
-      c.fill()
     }
+  } else {
+    const g = c.createRadialGradient(w / 2, h * 0.4, 0, w / 2, h * 0.4, Math.max(w, h) * 0.75)
+    g.addColorStop(0, 'rgba(0,0,0,0)')
+    g.addColorStop(1, 'rgba(0,0,0,0.06)')
+    c.fillStyle = g
+    c.fillRect(0, 0, w, h)
   }
-} else {
-  const g = c.createRadialGradient(w / 2, h * 0.4, 0, w / 2, h * 0.4, Math.max(w, h) * 0.75)
-  g.addColorStop(0, 'rgba(0,0,0,0)')
-  g.addColorStop(1, 'rgba(0,0,0,0.06)')
-  c.fillStyle = g
-  c.fillRect(0, 0, w, h)
-}
-c.restore()
+  c.restore()
 }
 
 export function boardMark(
@@ -222,15 +222,27 @@ export function boardMark(
       1.5
     )
   } else if (id === 'pin') {
+    // 图钉：顶盖 + 收腰 + 底座 + 细针，斜着扎下去
     c.translate(0, -18 * (1 - p))
+    c.rotate(0.55)
     line(
       [
-        [-7, 10],
-        [-18, 28]
+        [0, 12],
+        [0, 34]
       ],
-      3
+      2.4
     )
-    boardDot(c, 0, 0, 13, color)
+    fillRR(c, { x: -16, y: 5, w: 32, h: 8 }, 4, color)
+    c.beginPath()
+    c.moveTo(-8, 6)
+    c.lineTo(-10, -14)
+    c.lineTo(10, -14)
+    c.lineTo(8, 6)
+    c.closePath()
+    c.fillStyle = color
+    c.fill()
+    fillRR(c, { x: -14, y: -24, w: 28, h: 11 }, 5, color)
+    boardLine(c, [[-9, -20], [3, -20]], 'rgba(255,255,255,0.6)', 2)
   } else if (id === 'clip') {
     inkPath([
       [-17, 21],
@@ -250,14 +262,14 @@ export function boardMark(
       id === 'wave'
         ? Array.from({ length: 33 }, (_, i) => [i * 3 - 48, Math.sin(i * 0.63) * 7])
         : [
-            [-50, 4],
-            [-22, 4],
-            [-13, -7],
-            [-4, 24],
-            [7, -24],
-            [18, 4],
-            [50, 4]
-          ]
+          [-50, 4],
+          [-22, 4],
+          [-13, -7],
+          [-4, 24],
+          [7, -24],
+          [18, 4],
+          [50, 4]
+        ]
     )
   } else if (id === 'arrow') {
     inkPath([

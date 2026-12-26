@@ -427,7 +427,12 @@ function paintKeyTrack(info: SubtitleSceneInfo): void {
   const ef = applyEase('easeInOutQuad', f)
   const tx = slot.x + slot.w / 2
   const x = lerp(src.x, tx, ef)
-  const y = lerp(src.y, railY, ef) - Math.sin(f * Math.PI) * fontSize * 0.9
+  // On phones, the enlarged pill used to be fully visible while it was still
+  // over the spoken word. Keep its horizontal take-off and the landing bounce,
+  // but reserve the whole text block, including its first line, for the caption.
+  const portrait = info.height > info.width
+  const startY = portrait ? Math.min(src.y, top - h - fontSize * 0.04) : src.y
+  const y = lerp(startY, railY, ef) - Math.sin(f * Math.PI) * fontSize * (portrait ? 0.23 : 0.9)
   const land = clamp01((localSec - fly0 - flyDur) / 0.3)
   const s = f < 1 ? lerp(fontSize / size, 1, ef) : 1 + Math.sin(land * Math.PI) * 0.18
   drawPill(info, { text: cur, x: x - slot.w / 2, w: slot.w }, y, h, size, info.alpha * clamp01(f * 4), f >= 0.6, s)

@@ -156,18 +156,21 @@ export async function ensureHostFaceSpans(timelineId: string, F0: number, F1: nu
   // 同一段案情内换背景、文书或演算，不改变主讲窗的取景。只有同轨相接且同版式才合并。
   const caseStart=new Set<number>()
   const caseEnd=new Set<number>()
-  const lens=windows.filter(e=>e.effect?.id?.startsWith('fx-e17-lens-')).sort((a,b)=>a.startFrame-b.startFrame)
+  const caseWindow=(id:string|undefined)=>id?.match(/^fx-e17-(lens|journal-(?:ink|optic|press))-/)?.[1]
+  const lens=windows.filter(e=>caseWindow(e.effect?.id)).sort((a,b)=>a.startFrame-b.startFrame)
   const joined=new Set<string>()
   for(let i=1;i<lens.length;i++){
     const a=lens[i-1]!, b=lens[i]!
     if(a.trackId!==b.trackId || clipEndFrame(a)!==b.startFrame)continue
     if ((a.effect?.id.endsWith('-talk')) !== (b.effect?.id.endsWith('-talk')))continue
     if(a.effect?.params?.hostSide!==b.effect?.params?.hostSide)continue
+    if(caseWindow(a.effect?.id)!==caseWindow(b.effect?.id)) continue
+    if (a.effect?.id.startsWith('fx-e17-journal-') && ['zoom','windowSize'].some(k=>a.effect?.params?.[k]!==b.effect?.params?.[k])) continue
     joined.add(a.id+'-out')
     joined.add(b.id+'-in')
   }
   const cuts = windows.flatMap(e => {
-    if(e.effect?.id?.startsWith('fx-e17-lens-')){
+    if(caseWindow(e.effect?.id)){
       if(!joined.has(e.id+'-in'))caseStart.add(e.startFrame)
       if(!joined.has(e.id+'-out'))caseEnd.add(clipEndFrame(e))
       return []

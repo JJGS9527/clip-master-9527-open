@@ -104,6 +104,8 @@ type Spec = {
   layers: L[]
   /** 贴纸面板的额外搜索词 */
   keywords?: string
+  /** 贴纸缩略图取景（见 StickerAssetDef.thumbFrame）：内容小或偏在一角的贴纸放大居中，只影响缩略图 */
+  thumbFrame?: { zoom: number; cx: number; cy: number }
   /** 版式区域（见 motionDocSchema.layout）：竖屏排好的卡片在横屏 / 方屏里不被横向拉长 */
   layout?: { maxAspect: number; anchor?: number | string }
   /**
@@ -243,6 +245,7 @@ add({
   frames: 75,
   category: 'mark',
   keywords: '盖章 回购 踩雷 推荐 空瓶 结论 stamp',
+  thumbFrame: { zoom: 3.1, cx: 0.74, cy: 0.32 },
   note: '测评结论印章：从大砸下来轻抖一下，歪着停住。回购 / 踩雷 / 推荐 / 空瓶 / 已验证',
   params: [...pos(0.74, 0.32), txt('text', '章字', '回购'), txt('text2', '小字', '真实测评'), accent('#E5383B')],
   layers: [
@@ -334,7 +337,8 @@ export function installBuiltinDocs(): void {
         ...motionDocToSticker(doc),
         category: spec.category as StickerCategory,
         colors: ['#FFFFFF', main, '#111111'],
-        keywords: spec.keywords
+        keywords: spec.keywords,
+        ...(spec.thumbFrame ? { thumbFrame: spec.thumbFrame } : {})
       })
     } else {
       MOTION_ASSETS.push({ ...motionDocToAsset(doc), category: spec.category as MotionCategory, ownsText: true })
@@ -760,6 +764,7 @@ add({
   frames: 75,
   category: 'social',
   keywords: '关注 订阅 加关注 follow subscribe',
+  thumbFrame: { zoom: 3.4, cx: 0.5, cy: 0.6 },
   note: '「+ 关注」红色胶囊弹出，轻轻脉冲，1.1 秒时被「点」一下（放射点缀）。口播里说「关注我」时放',
   params: [...pos(0.5, 0.6), txt('text', '按钮字', '+ 关注'), num('width', '宽度', 0.3, 0.15, 0.6, 0.01), accent('#FF2C55')],
   layers: [
@@ -843,6 +848,7 @@ add({
   frames: 90,
   category: 'hot',
   keywords: '价格 标价 多少钱 优惠 原价 划线价 price',
+  thumbFrame: { zoom: 6, cx: 0.76, cy: 0.437 },
   note: '吊牌式价格签：弹入后轻轻摆动，下面划掉原价。好物、美食、数码、房产报价都用；价格要写日期时写进原价那行',
   params: [...pos(0.76, 0.42), txt('text', '现价', '¥99'), txt('text2', '原价', '原价 ¥299'), num('width', '宽度', 0.26, 0.14, 0.5, 0.01), accent('#FFD23A'), INK],
   layers: [
@@ -869,6 +875,7 @@ add({
   frames: 90,
   category: 'mark',
   keywords: '评分 打分 星级 推荐指数 几颗星 rating',
+  thumbFrame: { zoom: 5.25, cx: 0.5, cy: 0.567 },
   note: '五颗星逐颗点亮，分数可以是半颗（4.5）。测评结论、推荐指数用',
   params: [...pos(0.5, 0.58), num('score', '分数', 4.5, 0, 5, 0.5, 'text'), txt('text', '标签', '推荐指数'), accent('#FFC53D')],
   layers: [
@@ -900,6 +907,7 @@ add({
   frames: 90,
   category: 'text',
   keywords: '标签 胶囊 肤质 月龄 难度 场景 品种 tag',
+  thumbFrame: { zoom: 6, cx: 0.3, cy: 0.46 },
   note: '一个词的标签：强调色胶囊缩放淡入。肤质、月龄、难度、适用场景、品种都用；字多就调宽度',
   params: [...pos(0.3, 0.46), txt('text', '标签字', '干皮友好'), num('width', '宽度', 0.24, 0.12, 0.6, 0.01), accent('#FFD23A'), INK],
   layers: [
@@ -924,6 +932,7 @@ add({
   frames: 300,
   category: 'guide',
   keywords: '合规 广告 合作 AI生成 未修图 数据来源 角标',
+  thumbFrame: { zoom: 5.9, cx: 0.22, cy: 0.134 },
   note:
     '半透明胶囊角标（不透明度 ≥80%）：广告 / 合作 / 内容由 AI 生成 / 未修图 / 数据来源。默认左上角顶部遮挡线下。' +
     '「不构成投资建议」「仅为普法」这类免责声明不要挂在正片上 —— 放片尾资料来源卡（add_source_credits 会按题材带上）；旁白自己念到那一句时才可以跟着那句挂',
@@ -962,6 +971,7 @@ add({
   frames: 150,
   category: 'guide',
   keywords: '来源 出处 资料 画面来源 图源 视频来源 署名 版权 credit source 角标',
+  thumbFrame: { zoom: 6, cx: 0.922, cy: 0.119 },
   note: '纪录片式的资料来源小字：固定在右上角（顶部遮挡线下）、右对齐的一行细字 + 轻阴影，不抢画面。整片所有来源都用它，位置字号统一；字多先缩字号再截「…」，不会换行溢出。联网素材落轨时自动加',
   params: [...pos(0.735, 0.118), txt('text', '来源字', '来源：British Pathé'), num('width', '宽度', 0.44, 0.2, 0.8, 0.01)],
   layers: [
@@ -999,13 +1009,14 @@ add({
   frames: 75,
   category: 'guide',
   keywords: '圈 画圈 红圈 圈出 重点 标注 circle',
+  thumbFrame: { zoom: 1.95, cx: 0.5, cy: 0.4 },
   note: '马克笔一笔圈出画面里的东西（0.5 秒画完）。位置 / 宽高对准要圈的区域；划重点、错题、合同条款、录屏按钮都用',
   params: [...pos(0.5, 0.4), num('w', '圈宽', 0.34, 0.05, 1, 0.01, 'transform'), num('h', '圈高', 0.08, 0.02, 0.6, 0.005, 'transform'), accent('#E60012')],
   layers: [
     {
       type: 'annotation',
       kind: 'circle',
-      props: { x: P('x'), y: P('y'), w: P('w'), h: P('h'), color: P('accent'), strokeWidth: 0.007, start: 0.1, dur: 0.5 },
+      props: { x: P('x'), y: P('y'), w: P('w'), h: P('h'), color: P('accent'), strokeWidth: 0.007, roughness: 3.5, start: 0.1, dur: 0.5 },
       exit: OUT('fade', 0.25)
     }
   ]
@@ -1018,6 +1029,7 @@ add({
   frames: 75,
   category: 'guide',
   keywords: '箭头 指向 看这里 标注 arrow',
+  thumbFrame: { zoom: 3.29, cx: 0.624, cy: 0.454 },
   note: '一笔画出的弧形箭头（先画弧线再画箭尖），默认从右下指向左上；用旋转换方向、位置挪到要指的东西旁边。「看这里 / 就是这个」时用',
   params: [...pos(0.62, 0.46), num('rotate', '旋转', 0, -180, 180, 1, 'transform'), num('size', '大小', 1, 0.5, 2, 0.05, 'transform'), accent('#FFD23A')],
   layers: [
@@ -1050,6 +1062,7 @@ add({
   frames: 90,
   category: 'emotion',
   keywords: '内心 OS 心里话 想法 气泡 吐槽 宠物 thought',
+  thumbFrame: { zoom: 4.1, cx: 0.72, cy: 0.224 },
   note: '云朵形想法气泡 + 两个小圆点尾巴，弹出后轻轻漂浮。宠物配音、情景剧、心里话、吐槽用',
   params: [...pos(0.72, 0.2), txt('text', '内心话', '本喵不想上班'), num('width', '宽度', 0.46, 0.2, 0.9, 0.01), accent('#FFFFFF'), INK],
   layers: [

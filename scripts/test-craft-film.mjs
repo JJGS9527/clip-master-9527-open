@@ -37,11 +37,26 @@ const bundle = buildSync({
     "export {BUILTIN_SKILLS, loadSkillPayload} from './agentSkills'",
     "export {AGENT_TOOLS} from '../../../shared/agentChat'",
     "export {ProjectSchema, getTimeline, createTrack} from '@kb/project-schema'",
+    "export {assignMaterialSlots} from '@kb/composition-graph'",
     "export {motionAssetById,effectAssetById,stickerAssetById} from '@kb/preview-engine'"
   ].join('\n') }
 })
 new Function('module','exports','require', bundle.outputFiles[0].text)(mod,mod.exports,createRequire(import.meta.url))
 const m = mod.exports
+
+// 空位不能截断后面的绑定。打乱候选素材顺序，确认每个键读到指定片段。
+{
+  const keys = ['left', 'right', 'plate']
+  const pick = id => ({clip:{id}})
+  for (let mask = 0; mask < (1 << keys.length); mask++) {
+    const selected = keys.filter((_, i) => mask & (1 << i))
+    const stored = Object.fromEntries(selected.map(id => [id, 'kb-material:' + id]))
+    const slots = m.assignMaterialSlots(keys, stored, [...selected].reverse().map(pick))
+    assert.deepEqual([...slots].map(([k, p]) => [k, p.clip.id]), selected.map(k => [k, k]))
+  }
+  const mixed = m.assignMaterialSlots(keys, {plate:'kb-material:bg'}, [pick('bg'), pick('free')])
+  assert.deepEqual([...mixed].map(([k, p]) => [k, p.clip.id]), [['left','free'], ['plate','bg']])
+}
 const defs = new Map(m.AGENT_TOOLS.map(t => [t.name,t]))
 const skills = new Map(m.BUILTIN_SKILLS.map(t => [t.slug,t]))
 assert.equal(skills.size, m.BUILTIN_SKILLS.length)
@@ -615,7 +630,8 @@ for(const [W,H] of [[1280,720],[720,1280],[600,600],[540,1140],[375,664],[1920,8
   }
  }
 }
-assert.equal(full,638+hosted.length)
+assert.deepEqual(m.optionsOf('koubo-gsmotion').map(option => option.id), ['bluepaper', 'lightlab', 'press', 'future'])
+assert.equal(full,639+hosted.length)
 assert.equal(local,full)
 assert.equal(utilities,78)
 assert.ok(focuses>0)

@@ -889,7 +889,8 @@ export function assignMaterialSlots(
     }
     if (typeof raw === 'string' && raw.trim()) continue
     const pick = available[next]
-    if (!pick) break
+    // 自动填充的素材用完了，后面的素材位仍可能已经手动绑定。
+    if (!pick) continue
     out.set(key, pick)
     next += 1
   }

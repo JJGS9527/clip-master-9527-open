@@ -6,6 +6,7 @@ import type { MotionParamDef, MotionValues } from './motionParams'
 import { C, I, R, Sel, T, easeOutCubic as ease, faceRect, pictOf, timeOf, type Ctx, type Pict } from './fxWgKit'
 import { drawHostFramed } from './hostFraming'
 import { LENS_ASSETS, LENS_PAINT, lensThumb } from './caseLens'
+import { JOURNAL_ASSETS, JOURNAL_PAINT, journalThumb } from './caseJournal'
 import { drawCaseSheet, impression, lineText as text, noteMark, paperGrain, rule, torn } from './casePaper'
 
 const samples = {
@@ -86,7 +87,7 @@ const legacyAssets: EffectAssetDef[] = Object.entries(samples).map(([k, row]) =>
   durationFrames: 150,
   params: params(k as Kind)
 }))
-export const CASE_ASSETS:EffectAssetDef[]=[...LENS_ASSETS,...legacyAssets]
+export const CASE_ASSETS:EffectAssetDef[]=[...LENS_ASSETS,...legacyAssets,...JOURNAL_ASSETS]
 export const CASE_IDS = new Set(CASE_ASSETS.map((a) => a.id))
 
 function draw(c: Ctx, k: Kind, v: MotionValues, w: number, h: number, t: number, D: number, img: Pict | null) {
@@ -345,9 +346,9 @@ const legacyPaint: Record<string, Eb3Painter> = Object.fromEntries(
     }) satisfies Eb3Painter
   ])
 )
-export const CASE_PAINT:Record<string,Eb3Painter>={...legacyPaint,...LENS_PAINT}
+export const CASE_PAINT:Record<string,Eb3Painter>={...legacyPaint,...LENS_PAINT,...JOURNAL_PAINT}
 export function caseThumb(c: Ctx, id: string, w: number, h: number) {
-  if(lensThumb(c,id,w,h))return true
+  if(lensThumb(c,id,w,h) || journalThumb(c,id,w,h))return true
   const a = CASE_ASSETS.find((f) => f.id === id),
     k = id.slice(7)
   if (!a || !isKind(k)) return false

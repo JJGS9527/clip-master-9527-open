@@ -38,7 +38,7 @@ const previews = json(join(source, 'scripts/skill-previews.json'))
 assert.equal(skillsById.size, skills.length, '技能 ID 重复')
 assert.equal(toolsById.size, tools.length, '工具 ID 重复')
 assert.deepEqual([...skillsById.keys()].sort(), Object.keys(previews).sort(), '技能与预览表不一致')
-assert(skills.length >= 53 && tools.length >= 255, '内置能力缺失，请核对变更')
+assert(skills.length >= 53 && tools.length >= 256, '内置能力缺失，请核对变更')
 const stale = /(?:editor-(?:style|remake)|blogger-style)-\d|koubo-(?:mv-90s|highlight)\b|make_(?:editor\d+|mv90s|compare_promo|promo\b|showreel\b|frenzy_beats|filter_(?:frame|beats)|beat_style)|剪辑师\s*(?:系列|技能|\d)|\bKB_LICENSE\w*|license:(?:status|verify|activate|unbind)|\b(?:[Vv]erifyLicense|[Ll]icenseGate|[Aa]ctivationDialog|[Ll]icenseService)\b/
 function rejectObsolete(data, where) {
   const hit = stale.exec(data)
@@ -53,6 +53,26 @@ rejectObsolete(JSON.stringify(previews), '预览目录')
 for (const key of ['load_skill','read_timeline','import_media','place_asset','add_subtitle','add_effect','capture_preview','export_video','record_timeline']) {
   assert(toolsById.has(key), '缺少工具 ' + key)
 }
+// 新增工具时，核对应用源码、工作台与 MCP 的入口，避免只在界面上隐藏。
+for (const sub of ['main','preload','renderer/src','shared']) {
+  const base = join(desktop, 'src', sub)
+  for (const part of readdirSync(base, {recursive:true})) {
+    if (!/\.(?:[cm]?ts|tsx|[cm]?js|jsx|css)$/i.test(part)) continue
+    const file = join(base, part)
+    rejectObsolete(read(file), relative(source,file))
+  }
+}
+assert(!existsSync(join(desktop,'src/main/license')), '开源版不包含授权模块')
+const { buildMcpToolList, isMcpForwardable } = registry('shared/mcp.ts')
+for (const tool of buildMcpToolList('all',false)) {
+  assert(!tool.name.startsWith('account_'), '账号管理关闭时不应列出账号工具')
+  rejectObsolete(JSON.stringify(tool),tool.name)
+}
+for (const name of ['account_list','account_request_review','account_publish']) {
+  assert(!isMcpForwardable(name,false), name + ' 关闭后不应转发')
+  assert(buildMcpToolList('all',true).some(t => t.name === name), name + ' 缺少独立实验开关')
+}
+assert(previews['koubo-gsmotion'].styles.some(item=>item.id==='bluepaper'))
 const names = new Set(), styles = {}
 const safe = /^[a-z0-9][a-z0-9-]{0,60}$/
 for (const [slug, row] of Object.entries(previews)) {

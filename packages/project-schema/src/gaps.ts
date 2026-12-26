@@ -215,6 +215,11 @@ export function findSlivers(
     const frames = clipDurationFrames(clip)
     if (frames > 0 && frames < minFrames) {
       const track = timeline.tracks.find((item) => item.id === clip.trackId)
+      // A whole short sound on a designated SFX track is intentional. Still warn on
+      // cuts from longer sounds, voice, music, and clips carrying any picture.
+      const sound = byId.get(clip.assetId)
+      if (track?.role === 'sfx' && clip.hasAudio && !clip.hasVideo && sound?.kind === 'audio'
+        && clip.inFrame === 0 && clip.outFrame === sound.durationFrames && frames === sound.durationFrames) continue
       out.push({
         clipId: clip.id,
         trackId: clip.trackId,

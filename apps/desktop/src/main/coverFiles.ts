@@ -13,6 +13,8 @@ import {
   type CoverWriteResult
 } from '../shared/coverFile'
 import { runFfmpeg } from './ffmpeg'
+import { timeKey } from './exportCopyFile'
+import type { UploadCover } from '../shared/manualUpload'
 import { mainCount, mainError, mainLog } from './fileLog'
 import { registerMediaFiles, tempWorkDir } from './paths'
 
@@ -36,13 +38,19 @@ function keyOf(path: string): string {
 
 /** 用户刚在保存对话框里选定、还没写入的封面路径 → 选定时间。写完即删 */
 const pickedPaths = new Map<string, number>()
-/** 本次运行里导出过的视频（同名封面只能写在它们旁边）。键 → 原始路径 */
-const exportOutputs = new Map<string, string>()
+/** 导出完成后重新登记，不能把上一次的同名封面误送给新视频。 */
+type FinishedExport = { path: string; stamp: string; covers: Map<string, UploadCover> }
+const exportOutputs = new Map<string, FinishedExport>()
 
-/** 视频导出通道在确定输出路径时登记一下（快速导出、合成导出都要调） */
+export function finishedExport(path: string): FinishedExport | undefined {
+  const file = exportOutputs.get(keyOf(path))
+  return file?.stamp && timeKey(file.path) === file.stamp ? file : undefined
+}
+
 export function rememberExportOutput(path: string): void {
   if (!path) return
-  exportOutputs.set(keyOf(path), path)
+  exportOutputs.delete(keyOf(path))
+  exportOutputs.set(keyOf(path), { path, stamp: timeKey(path), covers: new Map() })
   // 只留最近的一批：一次会话导出几百条已经很夸张了
   while (exportOutputs.size > 200) {
     const oldest = exportOutputs.keys().next().value
@@ -150,14 +158,14 @@ export async function writeCoverOutput(request: CoverWriteRequest): Promise<Cove
     target = request.target.path
     if (formatOf(target) !== format) return fail('封面格式和保存的扩展名对不上', { path: target, format })
   } else if (request.target?.kind === 'sidecar') {
-    const video = exportOutputs.get(keyOf(request.target.videoPath || '.'))
+    const video = finishedExport(request.target.videoPath || '.')
     if (!video) {
       mainCount('cover.write.rejected')
       return fail('同名封面只能写在刚导出的视频旁边', { videoPath: request.target.videoPath })
     }
     const ratio = request.target.ratio
     if (ratio !== undefined && !COVER_SIDECAR_RATIOS.includes(ratio)) return fail('不认识的封面比例', { ratio })
-    target = sidecarTarget(video, format, ratio)
+    target = sidecarTarget(video.path, format, ratio)
   } else {
     return fail('没有给定封面的保存位置')
   }
@@ -173,7 +181,11 @@ export async function writeCoverOutput(request: CoverWriteRequest): Promise<Cove
       if (!buffer.length) return fail('封面数据是空的', { target })
       await writeFile(target, buffer)
     }
-    if (request.target.kind === 'sidecar') writtenSidecars.add(keyOf(target))
+    if (request.target.kind === 'sidecar') {
+      writtenSidecars.add(keyOf(target))
+      const { videoPath, ratio } = request.target
+      finishedExport(videoPath)?.covers.set(ratio ?? '', { path: target, ratio })
+    }
     // 写好的封面之后可能被拖进素材库、在预览里看：放行给 kb-media
     registerMediaFiles([target])
     mainCount(`cover.write.${format}`)

@@ -622,7 +622,7 @@ add({
   box: [190, 180],
   at: [0.78, 0.26],
   kw: '下载 箭头 文件 完成 保存',
-  note: '下载箭头向下落入托盘，命中时托盘发光并出现完成勾',
+  note: '下载箭头向下落入托盘，命中后箭头收进托盘，换成圆形完成勾弹出',
   params: [K.pText('text', '标签', '下载完成'), K.pColor('accent', '颜色', MINT)],
   draw: (s) => {
     const c = s.c
@@ -632,27 +632,39 @@ add({
     c.save()
     c.globalAlpha *= e
     glassPanel(s, 0, 8, 132, 126, 20, '#1D2431')
-    const y = K.lerp(-52, 8, u)
-    c.save()
-    K.glow(s, K.rgba(col, 0.8), 10)
-    c.beginPath()
-    c.moveTo(0, y - 42)
-    c.lineTo(0, y + 6)
-    K.stroke(c, col, 9)
-    K.poly(c, [-24, y - 4, 0, y + 24, 24, y - 4])
-    K.fill(c, col)
-    c.restore()
+    const done = s.still ? 1 : K.seg(s.t, 0.98, 1.3)
+    if (done < 1) {
+      const y = K.lerp(-52, 8, u) + done * 20
+      c.save()
+      c.globalAlpha *= 1 - K.seg(done, 0, 0.6)
+      K.glow(s, K.rgba(col, 0.8), 10)
+      c.beginPath()
+      c.moveTo(0, y - 42)
+      c.lineTo(0, y + 6)
+      K.stroke(c, col, 9)
+      K.poly(c, [-24, y - 4, 0, y + 24, 24, y - 4])
+      K.fill(c, col)
+      c.restore()
+    }
     K.rr(c, -48, 44, 96, 14, 7)
     K.fill(c, K.lg(c, 0, 44, 0, 58, '#D7E0EC', '#7E8898'))
     if (!s.still) K.ring(s, 0, 44, 0.9, 18, 56, K.rgba(col, 0.75), 3, 0.5)
-    const done = s.still || s.t > 1.05
-    if (done) {
-      const ck = K.checkPts(0, -18, 30)
+    if (done > 0.2) {
+      const k = K.ease.back(K.seg(done, 0.2, 1), 2.2)
+      c.save()
+      K.scaleAt(c, 0, 0, Math.max(0.001, k))
+      c.save()
+      K.glow(s, K.rgba(col, 0.75), 12)
+      K.circ(c, 0, 0, 32)
+      K.fill(c, K.lg(c, 0, -32, 0, 32, K.shade(col, 0.2), K.shade(col, -0.2)))
+      c.restore()
+      const ck = K.checkPts(0, 0, 34)
       c.beginPath()
       c.moveTo(...ck[0])
       c.lineTo(...ck[1])
       c.lineTo(...ck[2])
-      K.stroke(c, WHITE, 7)
+      K.stroke(c, WHITE, 7.5)
+      c.restore()
     }
     c.restore()
     labelPill(s, s.str('text', '下载完成'), 0, 82, 130, col, 14)
@@ -754,7 +766,7 @@ add({
 add({
   id: 'pk-tech-cpu-thermo',
   name: 'CPU 温度',
-  box: [230, 160],
+  box: [240, 160],
   at: [0.5, 0.24],
   kw: 'CPU 温度 温控 散热 性能 测评',
   note: '芯片旁温度计液柱升高，温度数字滚动到目标值，过热时有热浪线',
@@ -767,20 +779,20 @@ add({
     const u = s.still ? 1 : K.ease.out3(K.seg(s.t, 0.35, 1.2))
     c.save()
     K.scaleAt(c, 0, 0, Math.max(0.001, e))
-    chip(s, -42, 0, 72, CYAN, s.osc(3) * 0.05)
+    chip(s, -46, 0, 72, CYAN, s.osc(3) * 0.05)
     const top = -54
     const bot = 44
-    K.rrc(c, 46, -4, 22, 112, 11)
+    K.rrc(c, 36, -4, 22, 112, 11)
     K.fill(c, 'rgba(230,240,255,0.3)')
     const ly = K.lerp(bot, top, K.clamp((target / 100) * u, 0.05, 0.96))
-    K.rr(c, 40, ly, 12, bot - ly + 10, 6)
-    K.fill(c, K.lg(c, 40, 0, 52, 0, K.shade(col, 0.25), col))
-    K.circ(c, 46, 54, 18)
-    K.fill(c, K.rg(c, 41, 49, 2, 18, K.shade(col, 0.35), col, K.shade(col, -0.35)))
-    K.text(s, `${Math.round(target * u)}°C`, 80, -8, { size: 24, font: K.F.cond, weight: 700, fill: WHITE, st: [[NAVY, 5]], sh: [K.rgba(col, 0.8), 8], maxW: 82 })
+    K.rr(c, 30, ly, 12, bot - ly + 10, 6)
+    K.fill(c, K.lg(c, 30, 0, 42, 0, K.shade(col, 0.25), col))
+    K.circ(c, 36, 54, 18)
+    K.fill(c, K.rg(c, 31, 49, 2, 18, K.shade(col, 0.35), col, K.shade(col, -0.35)))
+    K.text(s, `${Math.round(target * u)}°C`, 88, -8, { size: 26, font: K.F.cond, weight: 700, fill: WHITE, st: [[NAVY, 5]], sh: [K.rgba(col, 0.8), 8], maxW: 66 })
     for (let i = 0; i < 3; i += 1) {
       c.beginPath()
-      const x = -90 + i * 14
+      const x = -94 + i * 14
       c.moveTo(x, -44)
       c.bezierCurveTo(x + 10, -34, x - 8, -22, x + 4, -12)
       K.stroke(c, K.rgba(col, 0.35 + 0.2 * Math.sin(s.t * 3 + i)), 2)
@@ -1059,21 +1071,24 @@ add({
     if (!down) K.gloss(s, btn, -53, -30, 0.35)
     K.text(s, s.str('text', '立即体验'), -20, -29, { size: 19, font: K.F.hei, weight: 900, fill: '#FFFFFF', sp: 2, maxW: 120 })
     c.restore()
+    // 点在按钮右下角，光标不压按钮字
+    const px = 36
+    const py = -13
     // 波纹
     for (const k of clicks) {
-      K.ring(s, 10, -26, k, 4, 60, '#FFFFFF', 4, 0.55)
-      K.ring(s, 10, -26, k + 0.08, 4, 40, K.rgba(CYAN, 0.9), 3, 0.5)
+      K.ring(s, px, py, k, 4, 60, '#FFFFFF', 4, 0.55)
+      K.ring(s, px, py, k + 0.08, 4, 40, K.rgba(CYAN, 0.9), 3, 0.5)
     }
     if (s.still) {
       for (const r of [20, 34]) {
-        K.circ(c, 10, -26, r)
+        K.circ(c, px, py, r)
         K.stroke(c, K.rgba('#FFFFFF', r > 30 ? 0.35 : 0.7), 2.6)
       }
     }
     // 光标
     const mu = s.still ? 1 : K.ease.io3(K.seg(t, 0.2, 0.85))
-    const cx = K.lerp(-110, 10, mu)
-    const cy = K.lerp(60, -26, mu)
+    const cx = K.lerp(-110, px, mu)
+    const cy = K.lerp(60, py, mu)
     c.save()
     c.translate(cx, cy)
     if (mu >= 1) {
@@ -1089,7 +1104,7 @@ add({
     c.restore()
     // 鼠标
     c.save()
-    c.translate(70, 60)
+    c.translate(82, 62)
     c.rotate(0.18)
     const mouse = (): void => K.rrc(c, 0, 0, 52, 78, 26)
     K.cut(s, mouse, { w: 3.5 })
@@ -1341,14 +1356,14 @@ add({
   draw: (s) => {
     const c = s.c
     const col = s.col('accent', PURPLE)
-    const p = (): void => K.burst(c, 0, -8, 72, 58, 14, 0.1, 0.08, 5)
+    const p = (): void => K.burst(c, 0, -8, 72, 60, 14, 0.1, 0.08, 5)
     K.cut(s, p, { w: 5 })
     p()
     K.fill(c, K.rg(c, -18, -28, 4, 86, K.shade(col, 0.25), col, BLUE))
-    bolt(c, 0, -24, 0.9)
+    bolt(c, 0, -33, 0.72)
     K.fill(c, AMBER)
-    K.text(s, s.str('text2', '120W'), 0, 18, { size: 24, font: K.F.cond, weight: 700, fill: WHITE, st: [[INK, 5]], maxW: 80 })
-    K.text(s, s.str('text', '闪电快充'), 0, 48, { size: 15, weight: 900, fill: WHITE, maxW: 110 })
+    K.text(s, s.str('text2', '120W'), 0, 6, { size: 24, font: K.F.cond, weight: 700, fill: WHITE, st: [[INK, 5]], maxW: 80 })
+    K.text(s, s.str('text', '闪电快充'), 0, 31, { size: 15, weight: 900, fill: WHITE, st: [[INK, 4]], maxW: 84 })
   }
 })
 

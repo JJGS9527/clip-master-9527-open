@@ -11,7 +11,7 @@ export function deskEpisode(file: string): string | undefined {
     ?? /^(\d{1,3})[ .、_－-]+/.exec(name)?.[1]
   return n ? String(Number(n)) : undefined
 }
-export type ExportCopy = { title: string; description: string }
+export type { ExportCopy } from './manualUpload'
 export type SessionAction = 'check' | 'login' | 'switch' | 'logout'
 export type DeskAccount = { id: string; name: string; platform: string; note: string; channel: DeskChannel }
 export function channelOf(platform: string, value?: unknown): DeskChannel {
@@ -64,7 +64,7 @@ export type DeskNotice = { focus?: string; prompt?: boolean }
 export type DeskApi = {
   enable: (on: boolean) => Promise<void>
   open: () => Promise<void>
-  exports: (paths: string[], copy?: ExportCopy) => Promise<unknown>
+  exports: (paths: string[]) => Promise<unknown>
   agent: (args: DeskAgent) => Promise<unknown>
   run: (command: DeskCommand) => Promise<DeskView>
   pick: (kind: 'folder' | 'cover') => Promise<string>

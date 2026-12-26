@@ -69,6 +69,7 @@ import {
   revealCoverTab,
   saveModel,
   scheduleSaveModel,
+  selectPanelTab,
   splitPreviewMonitors,
   syncTimelineTabNames,
   tabTimelineId,
@@ -77,6 +78,7 @@ import {
   type PluginPanelTabConfig
 } from './layout/flexLayout'
 import { fitPreviewDock } from './layout/fitPreviewDock'
+import { isCodexSurface, installSurfaceInput } from './lib/codexSurface'
 import { watchAsrProgress } from './lib/asrQueue'
 import { installStorageSync } from './lib/storageSync'
 import { installProxySettingsWatch } from './lib/proxyQueue'
@@ -95,10 +97,10 @@ import { useAnimStudio } from './store/animStudioStore'
 import { useMusic } from './store/musicStore'
 import { isUserInputNow, useHistory } from './lib/history'
 import { isPreEditSwapping } from './lib/preEdit/preEditFlag'
-import { runCompositeExport } from './lib/exportRender'
+import { runCompositeExport, useExportRender } from './lib/exportRender'
 import { exportCoverSidecars } from './lib/coverExport'
 import type { CoverFormat } from '../../shared/coverFile'
-import { installProjectFileWatch, relinkMissingAssets, useProjectFile } from './lib/projectFile'
+import { installProjectFileWatch, relinkMissingAssets, syncDirtyToMain, useProjectFile } from './lib/projectFile'
 import { installMcpBridge } from './lib/mcpBridge'
 import { installPreEditBridge } from './lib/preEdit/preEditBridge'
 import { installQuickFlowBridge, openQuickFlowWindow } from './lib/quickFlow/bridge'
@@ -342,6 +344,7 @@ export function App() {
   const accountDeskOn = useExperimental('accountDesk')
   useEffect(() => { void window.desktop.accountDesk.enable(accountDeskOn) }, [accountDeskOn])
   const autoPublishOn = useExperimental('autoPublish')
+  useEffect(() => { void window.desktop.autoPublishEnable(autoPublishOn) }, [autoPublishOn])
   const fruitBuddyOn = useExperimental('fruitBuddy')
   const quickFlowOn = useExperimental('quickFlow')
   const douyinAssistantOn = useExperimental('douyinAssistant')
@@ -710,6 +713,15 @@ export function App() {
    * 不会被挡在软件外面。
    */
   useEffect(() => {
+    if (isCodexSurface) {
+      selectPanelTab(PANELS.preview)
+      return installSurfaceInput(async () => {
+        if (useExportRender.getState().running) return '正在导出，请等待导出完成或先取消导出。'
+        if (useProjectFile.getState().saving) return '正在保存工程，请稍后再退出。'
+        if (!(await syncDirtyToMain())) return '无法确认工程的保存状态，请先保存再退出。'
+        return ''
+      })
+    }
     if (!useSettings.getState().project.showStartupDialog) return
     useEditor.getState().setStartupOpen(true)
   }, [])
@@ -924,11 +936,19 @@ export function App() {
    * 目录里有同名文件时那边会问一次覆盖还是自动改名，批量也只问一次。
    */
   const sendExports = async (paths: string[], copy?: ExportCopy): Promise<string> => {
-    if (!paths.length || (!copy && !accountDeskOn)) return ''
-    try {
-      await window.desktop.accountDesk.exports(paths, copy)
-      return copy ? ' · 已保存发布资料' : ''
-    } catch (e) { return ' · 视频已导出，请检查发布资料与账号收录 ' + String(e) }
+    if (!paths.length) return ''
+    let note = ''
+    if (copy && paths.length === 1) {
+      try {
+        const local = await window.desktop.prepareManualUpload({ ...copy, videoPath: paths[0], cover: 'existing' })
+        note = local.warning ? ' · ' + local.warning : ' · 已保存发布资料'
+      } catch (e) { note = ' · 视频已导出，发布文案保存失败 ' + String(e) }
+    }
+    if (isExperimentalOn('accountDesk')) {
+      try { await window.desktop.accountDesk.exports(paths) }
+      catch (e) { note += ' · 账号管理未收录 ' + String(e) }
+    }
+    return note
   }
   const exportComposite = async (
     timelineIds: string[],

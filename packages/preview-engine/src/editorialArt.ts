@@ -42,6 +42,12 @@ export function editorialChapter(
   let px = Math.min(H * size, h * 0.31)
   setFont(c, px, weight, font)
   const shortTitle = design !== 'varietyBeat' && Array.from(chapter.text).length <= 8
+  // An eight-character chapter is still a single line. Measure it before
+  // the generic text fitter sets its minimum size relative to the display size.
+  if (design === 'countdown' && shortTitle && width > 0) {
+    const measured = c.measureText(chapter.text).width
+    if (measured > width) px = Math.max(1, Math.floor(px * (width - 1) / measured))
+  }
   let lines = shortTitle ? [chapter.text] : wrap(c, chapter.text, width)
   while (lines.length > 2 && px > 10) {
     px *= 0.9

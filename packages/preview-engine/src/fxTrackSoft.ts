@@ -12,6 +12,12 @@ import { contentRect, drawHostCrop, solveHostCrop } from './hostFraming'
 import { B, C, I, R, Sel, T, faceRect, frameOf, isMatted, pictOf, sec, timeOf } from './fxWgKit'
 import { MEDIA_MODES, type E19Visual } from './editor19Media'
 import { filmEffects19, filmPaint19, overlayThumb19 } from './editor19Film/effects'
+import { E19_RING_EFFECT, E19_RING_ID, E19_RING_PAINTER, paintRingThumb } from './editor19Ring'
+import { E19_CIRCLE_EFFECT, E19_CIRCLE_FX, E19_CIRCLE_FX_PAINTER, E19_CIRCLE_PAINTER, paintCircleThumb } from './editor19Circle'
+import { E19_SLOT_EFFECT, E19_SLOT_PAINTER, paintSlotThumb } from './editor19Slot'
+import { E19_LOCK_EFFECT, E19_LOCK_ID, E19_LOCK_PAINTER, paintLockThumb } from './editor19Lock'
+import { E19_SAND_EFFECT, E19_SAND_ID, E19_SAND_PAINTER, paintSandThumb } from './editor19Sandwich'
+import { E19_DEEP_EFFECT, E19_DEEP_ID, E19_DEEP_PAINTER, paintDeepThumb } from './editor19Deep'
 import { STORY_STYLES, ACTS } from './editor19Styles'
 import { PREMIUM_STYLES } from './premiumStyles'
 import { FULL_BG_NAME, TRACK_STYLES, tuneTrackStyle, type FullBg, type MgPlace, type TrackStyle } from './trackStyles'
@@ -31,14 +37,14 @@ const FAMS: Fam[] = [
 ]
 const ALL: Array<{ id: string; st: TrackStyle; fam: Fam }> = FAMS.flatMap((fam) => fam.styles.map((st) => ({ id: fam.prefix + st.number, st, fam })))
 // 场景单独上轨时复用同一取景、人物分层和动作。不会接管原字幕。
-const SCENES = STORY_STYLES.flatMap(st=>[1,2,3].map(shot=>({
-  id:'fx-e19-act-'+st.number+'-'+shot,st,shot,name:ACTS[st.number-1]![shot+1]!
+const SCENES = STORY_STYLES.flatMap(st => [1, 2, 3].map(shot => ({
+  id: 'fx-e19-act-' + st.number + '-' + shot, st, shot, name: ACTS[st.number - 1]![shot + 1]!
 })))
-const ACTIONS = new Map(SCENES.map(s=>[s.id,s]))
+const ACTIONS = new Map(SCENES.map(s => [s.id, s]))
 const BY_ID = new Map(ALL.map((x) => [x.id, x]))
 /** 这一种风格有没有全屏段（叙事排版 风格2 没有） */
 const hasFull = (st: TrackStyle): boolean => st.mgs.some((m) => m.place === 'full')
-export const TRACK_SOFT_IDS: ReadonlySet<string> = new Set([...ALL,...SCENES,...filmEffects19].map((x) => x.id))
+export const TRACK_SOFT_IDS: ReadonlySet<string> = new Set([...ALL, ...SCENES, ...filmEffects19, E19_RING_EFFECT, E19_CIRCLE_EFFECT, E19_CIRCLE_FX, E19_SLOT_EFFECT, E19_LOCK_EFFECT, E19_SAND_EFFECT, E19_DEEP_EFFECT].map((x) => x.id))
 const opts = (rows: ReadonlyArray<{ id: string; name: string }>, none?: string): Array<[string, string]> => [...(none ? [['', none] as [string, string]] : []), ...rows.map((r) => [r.id, `${r.id.toUpperCase()} ${r.name}`] as [string, string])]
 const BG_OPTS = (Object.keys(FULL_BG_NAME) as FullBg[]).map((k) => [k, FULL_BG_NAME[k]] as [string, string])
 const mgOn = [{ key: 'mg', not: [''] }]
@@ -58,9 +64,9 @@ function paramsOf(st: TrackStyle): MotionParamDef[] {
     { ...R('trackBase', '头位置的时间偏移（这条效果从整段第几秒开始）', 'anim', 0, 36000, 0.01, 0, '秒'), hidden: true },
     { ...T('subKeys', '字幕里要强调的词（/ 分隔；编排工具按关键词写）', ''), hidden: true },
     ...(st.story ? [
-      Sel('shot','场景动作（未编排时）','look','1',[['0','只用口播'], ...[1,2,3].map(k=>[String(k),ACTS[st.number-1]![1+k]!] as [string,string])]),
-      R('strength','场景动作强度','look',0,1,0.01,1),
-      ...(st.number===5?[{...T('headline','画中标题',''),when:[{key:'shot',not:['0']}]}]:[])
+      Sel('shot', '场景动作（未编排时）', 'look', '1', [['0', '只用口播'], ...[1, 2, 3].map(k => [String(k), ACTS[st.number - 1]![1 + k]!] as [string, string])]),
+      R('strength', '场景动作强度', 'look', 0, 1, 0.01, 1),
+      ...(st.number === 5 ? [{ ...T('headline', '画中标题', ''), when: [{ key: 'shot', not: ['0'] }] }] : [])
     ] : []),
     // 外观
     C('ink', '文字颜色（白色或偏淡的颜色）', st.cfg.text),
@@ -72,10 +78,14 @@ function paramsOf(st: TrackStyle): MotionParamDef[] {
     B('subs', '效果自己画字幕（胸前；收字幕轨的字）', 'text', true),
     { ...Sel('subLook', '字幕排法（一条片子用一种）', 'text', st.subDefault, opts(st.subs)), when: subOn },
     { ...R('subSize', '字幕字号（倍数）', 'text', 0.6, 1.6, 0.01, 1), when: subOn },
+    ...(!st.story && [29,30,32,33].includes(st.number) ? [
+      { ...R('subStartOpacity', '字幕入场起始不透明度', 'text', 0, 1, .01, 0), when: subOn },
+      { ...R('subSmallScale', '字幕副行和小字倍率', 'text', 1, 1.28, .01, 1), when: subOn }
+    ] : []),
     ...(st.story ? [{ ...R('subShiftY', '字幕上下微调（画面高度比例，正值下移）', 'text', -0.26, 0.15, 0.002, 0), when: subOn }] : []),
     // 动作
-    sec(R('enterSec', st.story?'场景和文字入场用时':'文字 / MG 入场用时', 'anim', 0.15, 1.5, 0.01, 0.55)),
-    sec(R('leaveSec', st.story?'场景和文字出场用时':'文字 / MG 出场用时', 'anim', 0.1, 1, 0.01, 0.3)),
+    sec(R('enterSec', st.story ? '场景和文字入场用时' : '文字 / MG 入场用时', 'anim', 0.15, 1.5, 0.01, 0.55)),
+    sec(R('leaveSec', st.story ? '场景和文字出场用时' : '文字 / MG 出场用时', 'anim', 0.1, 1, 0.01, 0.3)),
     Sel('zoom', '关键词入场时主画面缩放（编排没写时）', 'anim', st.zooms[0]!.id, opts(st.zooms)),
     R('zoomAmt', '主画面缩放幅度（倍数，0 = 不缩放）', 'anim', 0, 2, 0.01, 1),
     ...(st.lock ? [
@@ -112,13 +122,15 @@ export const TRACK_SOFT_EFFECTS: Eb3EffectDef[] = ALL.map(({ id, st, fam }) => (
   params: paramsOf(st)
 }))
 
-for(const {id,st,name} of SCENES) {
-  TRACK_SOFT_EFFECTS.push({id, name:'高级口播2 · '+st.name+' · '+name,category:'eb3',durationFrames:90,
-    params:[R('strength','场景动作强度','look',0,1,0.01,1),
-      ...(([3,4,6].includes(st.number)||(st.number===9&&!id.endsWith('-1')))?[C('accent','强调颜色',st.cfg.accent)]:[]),
-      ...(st.number===5?[T('headline','画中标题','')]:[])]})
+for (const { id, st, name } of SCENES) {
+  TRACK_SOFT_EFFECTS.push({
+    id, name: '高级口播2 · ' + st.name + ' · ' + name, category: 'eb3', durationFrames: 90,
+    params: [R('strength', '场景动作强度', 'look', 0, 1, 0.01, 1),
+    ...(([3, 4, 6].includes(st.number) || (st.number === 9 && !id.endsWith('-1'))) ? [C('accent', '强调颜色', st.cfg.accent)] : []),
+    ...(st.number === 5 ? [T('headline', '画中标题', '')] : [])]
+  })
 }
-TRACK_SOFT_EFFECTS.push(...filmEffects19)
+TRACK_SOFT_EFFECTS.push(...filmEffects19, E19_RING_EFFECT, E19_CIRCLE_EFFECT, E19_CIRCLE_FX, E19_SLOT_EFFECT, E19_LOCK_EFFECT, E19_SAND_EFFECT, E19_DEEP_EFFECT)
 // ── 编排时间串 ───────────────────────────────────────────────────────
 const list = (x: unknown): string[] => (Array.isArray(x) ? x.map(String) : typeof x === 'string' ? x.split(/[|；;]/) : []).map((s) => s.trim()).filter(Boolean)
 const dataOf = (o: Record<string, unknown>, itemsKey = 'items'): DemoData => {
@@ -146,16 +158,16 @@ export function parseSoftBeats(raw: string): TScene[] {
       const items = list(o.listItems)
       out.push({
         t: Number(m[1]),
-        ...(o.revision===2&&Number.isInteger(o.film)&&Number(o.film)>0&&Number(o.film)<=9?{film:Number(o.film)}:{}),
-        ...(o.revision===2?{revision:2,role:typeof o.role==='string'?o.role:undefined}:{}),
-        ...([1,2,3].includes(Number(o.shot)) ? {shot:Number(o.shot),headline:String(o.headline ?? '')} : {}),
+        ...(o.revision === 2 && Number.isInteger(o.film) && Number(o.film) > 0 && Number(o.film) <= 9 ? { film: Number(o.film) } : {}),
+        ...(o.revision === 2 ? { revision: 2, role: typeof o.role === 'string' ? o.role : undefined } : {}),
+        ...([1, 2, 3].includes(Number(o.shot)) ? { shot: Number(o.shot), headline: String(o.headline ?? '') } : {}),
         ...(typeof o.kw === 'string' && words.length ? { kw: o.kw, words } : {}),
         ...(typeof o.list === 'string' && items.length >= 2 ? { list: o.list, items } : {}),
         ...(typeof o.mg === 'string' ? { mg: o.mg, data: dataOf(o) } : {}),
         ...(typeof o.place === 'string' && PLACES.has(o.place) ? { place: o.place as MgPlace } : {}),
         ...(typeof o.bg === 'string' && BGS.has(o.bg) ? { bg: o.bg as FullBg } : {}),
         ...(o.mat ? { broll: -1 } : {}),
-        ...(o.visual && typeof o.visual==='object' && Object.hasOwn(MEDIA_MODES, String((o.visual as E19Visual).mode)) ? {visual:o.visual as E19Visual}:{}),
+        ...(o.visual && typeof o.visual === 'object' && Object.hasOwn(MEDIA_MODES, String((o.visual as E19Visual).mode)) ? { visual: o.visual as E19Visual } : {}),
         ...(typeof o.zoom === 'string' ? { zoom: o.zoom } : {}),
         ...(typeof o.trans === 'string' ? { trans: o.trans } : {}),
         ...(typeof o.win === 'string' ? { win: o.win } : {})
@@ -172,21 +184,21 @@ export function parseSoftBeats(raw: string): TScene[] {
 /** B-roll 段（broll = -1）按 __materialAt 找最近的素材位，找不到就按顺序 */
 function assignPics(scenes: TScene[], v: MotionValues, n: number): TScene[] {
   const at = strParam(v, '__materialAt', '').split(',').map((x) => (x.trim() ? Number(x) : NaN))
-  const ids:string[]=strParam(v,'__storyIds','').split(',')
+  const ids: string[] = strParam(v, '__storyIds', '').split(',')
   let ord = 0
   return scenes.map((s) => {
     if (s.visual) {
       // 同一步同时上轨，按轨道次序取多机位。只认这个切点，不能借用下一个镜头。
-      const candidates=at.flatMap((a,i)=>Number.isFinite(a)&&(Math.abs(a-s.t)<.055||(s.t===0&&a<0))?[i]:[])
-      const available=new Set(candidates)
+      const candidates = at.flatMap((a, i) => Number.isFinite(a) && (Math.abs(a - s.t) < .055 || (s.t === 0 && a < 0)) ? [i] : [])
+      const available = new Set(candidates)
       // 分镜同时打开的几个机位以脚本顺序为准。用户后来替换素材时，仍允许原切点的新素材接替。
-      const slots=(s.visual.inputs??[]).map(id=>{
-        const index=candidates.find(j=>available.has(j)&&ids[j]===id)
-        if(index!==undefined)available.delete(index)
+      const slots = (s.visual.inputs ?? []).map(id => {
+        const index = candidates.find(j => available.has(j) && ids[j] === id)
+        if (index !== undefined) available.delete(index)
         return index
       })
-      const rest=[...available]
-      return {...s,slots:(slots.length?slots.map(i=>i??rest.shift()):rest).filter((k):k is number=>k!==undefined).slice(0,s.visual.count??1)}
+      const rest = [...available]
+      return { ...s, slots: (slots.length ? slots.map(i => i ?? rest.shift()) : rest).filter((k): k is number => k !== undefined).slice(0, s.visual.count ?? 1) }
     }
     if (s.broll !== -1) return s
     let i = at.findIndex((a) => Number.isFinite(a) && a >= s.t - 0.6 && a < s.t + 4)
@@ -219,11 +231,11 @@ function outerScene(v: MotionValues): TScene {
 }
 const picsOf = (v: MotionValues, tools: Parameters<Eb3Painter>[5]): Array<Pict | null> => {
   const out: Array<Pict | null> = []
-  const timelineSlots = strParam(v,'__materialAt','').split(',').length
-  const count = Math.max(24,timelineSlots)
+  const timelineSlots = strParam(v, '__materialAt', '').split(',').length
+  const count = Math.max(24, timelineSlots)
   for (let i = 1; i <= count; i += 1) {
     const p = strParam(v, i === 1 ? 'img' : 'img' + i, '')
-    if (!p && i > 4 && i>timelineSlots) break
+    if (!p && i > 4 && i > timelineSlots) break
     const pic = p ? pictOf(tools.image(p) ?? null) : null
     out.push(pic ? { img: pic.img, iw: pic.iw, ih: pic.ih } : null)
   }
@@ -304,9 +316,10 @@ function headTrackOf(ss: Sample[], base: number, dur: number, box: Box, crop: Cr
   return out
 }
 /** 字幕标重点：字幕本来没有 **…** 时，按 subKeys 标第一个出现的词 */
-function markSub(raw: string, keys: string[]): string {
+function markSub(raw: string, keys: string[], noEcho=false): string {
   if (!raw || raw.includes('**')) return raw
   const k = keys.find((w) => w && raw.includes(w))
+  if (noEcho && k && raw.trim()===k) return raw
   return k ? raw.replace(k, `**${k}**`) : raw
 }
 const tunedOf = (st: TrackStyle, v: MotionValues): TrackStyle => tuneTrackStyle(st, {
@@ -352,9 +365,9 @@ const paint: Eb3Painter = (work, c, box, item, v, tools) => {
   const person = matted ? null : personFrame(tools, strParam(v, '__person', ''), box, W, H)
   const pics = picsOf(v, tools)
   let scenes = parseSoftBeats(strParam(v, 'beats', ''))
-  if (act) scenes = [{t:0,shot:act.shot,headline:strParam(v,'headline','')}]
-  if (!scenes.length) scenes = [{...outerScene(v), ...(st.story ? {shot:Number(strParam(v,'shot','1')),headline:strParam(v,'headline','')} : {})}]
-  if(st.story) scenes=scenes.map(s=>({...s,strength:numParam(v,'strength',1)}))
+  if (act) scenes = [{ t: 0, shot: act.shot, headline: strParam(v, 'headline', '') }]
+  if (!scenes.length) scenes = [{ ...outerScene(v), ...(st.story ? { shot: Number(strParam(v, 'shot', '1')), headline: strParam(v, 'headline', '') } : {}) }]
+  if (st.story) scenes = scenes.map(s => ({ ...s, strength: numParam(v, 'strength', 1) }))
   scenes = assignPics(scenes, v, pics.filter(Boolean).length)
   if (!hasFull(st0)) scenes = noFull(scenes.map((s) => (s.broll !== undefined ? { ...s, broll: undefined } : s)), st)
   else if (strParam(v, 'fullMg', 'on') === 'off') scenes = noFull(scenes, st)
@@ -366,21 +379,22 @@ const paint: Eb3Painter = (work, c, box, item, v, tools) => {
   const base = numParam(v, 'trackBase', 0)
   const track = headTrackOf(parseTrack(trackRaw), base, dur, box, crop, W, H, face0, [trackRaw.length, trackRaw.slice(0, 40), base, dur.toFixed(2), box.x, box.y, box.w, box.h, W, H, crop ? 1 : 0, Math.round(face0.x), Math.round(face0.y)].join('|'))
   const base0 = orig ?? snap
-  const host: TrackHost | null = base0 ? { img: base0, cut: matted ? snap : person, iw: W, ih: H, track, tt: t, ...(crop ? { crop } : {}),
-    sourceHead:face0,
-    fixedHead:crop?{x:(face0.x-crop.sx)*W/crop.sw,y:(face0.y-crop.sy)*H/crop.sh,w:face0.w*W/crop.sw,h:face0.h*H/crop.sh}:face0,
-    fixedTile(ctx,win,room,circle=false,progress=1) {
-      const source=contentRect(box,W,H)
-      const area=solveHostCrop(source,win,face0,{headroom:room,headFrac:.53,circle})
+  const host: TrackHost | null = base0 ? {
+    img: base0, cut: matted ? snap : person, iw: W, ih: H, track, tt: t, ...(crop ? { crop } : {}),
+    sourceHead: face0,
+    fixedHead: crop ? { x: (face0.x - crop.sx) * W / crop.sw, y: (face0.y - crop.sy) * H / crop.sh, w: face0.w * W / crop.sw, h: face0.h * H / crop.sh } : face0,
+    fixedTile(ctx, win, room, circle = false, progress = 1) {
+      const source = contentRect(box, W, H)
+      const area = solveHostCrop(source, win, face0, { headroom: room, headFrac: .53, circle })
       // 仅在从全屏缩入或离开时插值，窗口停留期间始终原样使用平均框。
-      if (progress<1) {
-        const mix=(a:number,b:number)=>a+(b-a)*progress
-        area.x=mix(crop?.sx ?? 0,area.x)
-        area.y=mix(crop?.sy ?? 0,area.y)
-        area.w=mix(crop?.sw ?? W,area.w)
-        area.h=mix(crop?.sh ?? H,area.h)
+      if (progress < 1) {
+        const mix = (a: number, b: number) => a + (b - a) * progress
+        area.x = mix(crop?.sx ?? 0, area.x)
+        area.y = mix(crop?.sy ?? 0, area.y)
+        area.w = mix(crop?.sw ?? W, area.w)
+        area.h = mix(crop?.sh ?? H, area.h)
       }
-      drawHostCrop(ctx,base0,source,area,win)
+      drawHostCrop(ctx, base0, source, area, win)
     }
   } : null
   c.save()
@@ -393,18 +407,20 @@ const paint: Eb3Painter = (work, c, box, item, v, tools) => {
   const subOn2 = !act && boolParam(v, 'subs', true)
   paintTrackFrame(c, {
     W, H, t, style: st, scenes, host, pics,
-    sub: subOn2 ? markSub(strParam(v, '__sub', ''), keys) : '',
+    sub: subOn2 ? markSub(strParam(v, '__sub', ''), keys, numParam(v,'subStartOpacity',0)>0 && [29,30,32,33].includes(st.number)) : '',
     subT: numParam(v, '__subT', 1),
     subKind: strParam(v, 'subLook', st.subDefault),
     subScale: numParam(v, 'subSize', 1),
+    subStartOpacity: numParam(v,'subStartOpacity',0),
+    subSmallScale: numParam(v,'subSmallScale',1),
     ...(st0.story ? {
-      subShiftY:numParam(v,'subShiftY',0),
+      subShiftY: numParam(v, 'subShiftY', 0),
       // 整片字幕有自己的亮底和暗底配色。只有显式改动才覆盖，恢复默认后继续自动适应纸面和现场。
-      filmText:{
-        ink:st.cfg.text!==st0.cfg.text?st.cfg.text:undefined,
-        accent:st.cfg.accent!==st0.cfg.accent?st.cfg.accent:undefined,
-        family:strParam(v,'font','')?effectFontDef(strParam(v,'font','')).family:undefined,
-        glow:st.cfg.glowK!==st0.cfg.glowK?st.cfg.glowK:undefined
+      filmText: {
+        ink: st.cfg.text !== st0.cfg.text ? st.cfg.text : undefined,
+        accent: st.cfg.accent !== st0.cfg.accent ? st.cfg.accent : undefined,
+        family: strParam(v, 'font', '') ? effectFontDef(strParam(v, 'font', '')).family : undefined,
+        glow: st.cfg.glowK !== st0.cfg.glowK ? st.cfg.glowK : undefined
       }
     } : {}),
     dur,
@@ -413,11 +429,17 @@ const paint: Eb3Painter = (work, c, box, item, v, tools) => {
   })
   c.restore()
 }
-export const TRACK_SOFT_PAINTERS: Record<string, Eb3Painter> = {...Object.fromEntries([...ALL,...SCENES].map((x) => [x.id, paint])),...filmPaint19}
+export const TRACK_SOFT_PAINTERS: Record<string, Eb3Painter> = { ...Object.fromEntries([...ALL, ...SCENES].map((x) => [x.id, paint])), ...filmPaint19, [E19_RING_ID]: E19_RING_PAINTER, [E19_CIRCLE_EFFECT.id]: E19_CIRCLE_PAINTER, [E19_CIRCLE_FX.id]: E19_CIRCLE_FX_PAINTER, [E19_SLOT_EFFECT.id]: E19_SLOT_PAINTER, [E19_LOCK_ID]: E19_LOCK_PAINTER, [E19_SAND_ID]: E19_SAND_PAINTER, [E19_DEEP_ID]: E19_DEEP_PAINTER }
 
 /** 效果窗口缩略图：灰色人像剪影当主画面 + 这一种风格的人后大字 */
 export function paintTrackSoftThumb(c: CanvasRenderingContext2D, id: string, w: number, h: number): boolean {
-  if (id.startsWith('fx-e19-film-')) return overlayThumb19(c,id,w,h)
+  if (id.startsWith('fx-e19-film-')) return overlayThumb19(c, id, w, h)
+  if (id === E19_RING_ID) return paintRingThumb(c, id, w, h)
+  if (id === E19_CIRCLE_EFFECT.id || id === E19_CIRCLE_FX.id) return paintCircleThumb(c, id, w, h)
+  if (id === E19_SLOT_EFFECT.id) return paintSlotThumb(c, id, w, h)
+  if (id === E19_LOCK_ID) return paintLockThumb(c, id, w, h)
+  if (id === E19_SAND_ID) return paintSandThumb(c, id, w, h)
+  if (id === E19_DEEP_ID) return paintDeepThumb(c, id, w, h)
   const act = ACTIONS.get(id)
   const st = act?.st ?? BY_ID.get(id)?.st
   if (!st || typeof document === 'undefined') return false
@@ -439,7 +461,7 @@ export function paintTrackSoftThumb(c: CanvasRenderingContext2D, id: string, w: 
   const face = { x: w / 2 - S * 0.1, y: h * 0.42 - S * 0.13, w: S * 0.2, h: S * 0.26, roll: 0 }
   const behind = st.kws.find((k) => k.at === 'behind') ?? st.kws[0]!
   c.save()
-  paintTrackFrame(c, { W: w, H: h, t: 1.6, style: st, scenes: st.story ? [{t:0,shot:act?.shot ?? 1,headline:st.name}] : [{ t: 0, kw: behind.id, words: ['开场'] }], host: { img: fake, cut: null, iw: w, ih: h, track: { fps: 10, frames: [face] }, tt: 0 }, pics: [], sub: st.story ? '' : '开场的第一句话，就要给出**承诺**', subT: 1, dur: 6 })
+  paintTrackFrame(c, { W: w, H: h, t: 1.6, style: st, scenes: st.story ? [{ t: 0, shot: act?.shot ?? 1, headline: st.name }] : [{ t: 0, kw: behind.id, words: ['开场'] }], host: { img: fake, cut: null, iw: w, ih: h, track: { fps: 10, frames: [face] }, tt: 0 }, pics: [], sub: st.story ? '' : '开场的第一句话，就要给出**承诺**', subT: 1, dur: 6 })
   c.restore()
   return true
 }
@@ -469,18 +491,21 @@ export function softLayoutFacts(o: { style: number; W: number; H: number; srcW: 
   const st = (o.family === 'e19' ? STORY_STYLES : o.family === 'e15' ? PREMIUM_STYLES : TRACK_STYLES).find((s) => s.number === o.style)
   const { W, H } = o
   if (!st || !o.faces.length || W <= 0 || H <= 0) return null
+  const compact = !o.family || o.family === 'e2s'
+  const samples = compact ? dropTrackOutliers(o.faces) : o.faces
+  if (!samples.length) return null
   const look = st.subs.find((x) => x.id === o.subLook) ? o.subLook! : st.subDefault
   const kind = (st.subs.find((x) => x.id === look) ?? st.subs[0]!).kind
   const sc = o.srcW > 0 && o.srcH > 0 ? Math.min(W / o.srcW, H / o.srcH) : 0
   const box: Box = sc ? { x: (W - o.srcW * sc) / 2, y: (H - o.srcH * sc) / 2, w: o.srcW * sc, h: o.srcH * sc } : { x: 0, y: 0, w: W, h: H }
   const px = (b: Box): Box => ({ x: box.x + b.x * box.w, y: box.y + b.y * box.h, w: b.w * box.w, h: b.h * box.h })
-  const mid0 = { x: median(o.faces.map((f) => f.x)), y: median(o.faces.map((f) => f.y)), w: median(o.faces.map((f) => f.w)), h: median(o.faces.map((f) => f.h)) }
+  const mid0 = { x: median(samples.map((f) => f.x)), y: median(samples.map((f) => f.y)), w: median(samples.map((f) => f.w)), h: median(samples.map((f) => f.h)) }
   const crop = cropOf(box, W, H, px(mid0))
   const S = Math.min(W, H)
   const size = S * (H > W ? 0.058 : 0.05) * (o.subSize ?? 1)
   const ext = chestSubExtent(kind)
   const tops: number[] = [], mids: number[] = [], bots: number[] = [], fTop: number[] = [], chins: number[] = [], gaps: number[] = []
-  for (const f of o.faces) {
+  for (const f of samples) {
     const p = px(f)
     const k = crop ? W / crop.sw : 1
     const kh = crop ? H / crop.sh : 1
@@ -488,7 +513,7 @@ export function softLayoutFacts(o: { style: number; W: number; H: number; srcW: 
     // 跟头运镜的固定放大（以画面中心放大 1 + 2 × 能挪的范围，见 trackKit headCamera）：脸跟着放大、离中心远一点
     const z = 1 + 2 * st.shake.amp
     const hb = headBoxOf({ x: W / 2 + (p1.x - W / 2) * z, y: H / 2 + (p1.y - H / 2) * z, w: p1.w * z, h: p1.h * z })
-    const y = chestPos(W, H, hb).y
+    const y = chestPos(W, H, hb, compact).y
     const top = y - ext.up * size
     tops.push(top / H); mids.push(y / H); bots.push((y + ext.down * size) / H)
     fTop.push(hb.y / H); chins.push((hb.y + hb.h) / H); gaps.push((top - (hb.y + hb.h)) / H)
@@ -499,7 +524,7 @@ export function softLayoutFacts(o: { style: number; W: number; H: number; srcW: 
     sub: { top: r3(median(tops)), mid: r3(median(mids)), bottom: r3(median(bots)) },
     face: { top: r3(median(fTop)), chin: r3(median(chins)), chinMax: r3(Math.max(...chins)) },
     minGap: r3(Math.min(...gaps)),
-    samples: o.faces.length,
+    samples: samples.length,
     overlap: gaps.filter((g) => g < 0).length,
     roomBelow: r3(1 - median(bots))
   }

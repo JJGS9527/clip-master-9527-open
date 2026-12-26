@@ -1051,7 +1051,7 @@ export const EB2_MOTIONS: MotionAssetDef[] = [
         const brush = m.s('look', 'brush') === 'brush'
         const x = m.n('px', 0.78) * m.w
         const cy = m.n('py', 0.3) * m.h
-        const size = Math.min(sz(m, 10), (m.h * 0.42) / Math.max(1, title.length))
+        const size = Math.min(sz(m, 10), (m.h * (m.h>m.w && cy>=m.h*.29 ? .47 : .42)) / Math.max(1, title.length))
         const step = size * 1.05
         const top = cy - ((title.length - 1) * step) / 2
         title.forEach((ch, i) => {

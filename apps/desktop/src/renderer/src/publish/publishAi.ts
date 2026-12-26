@@ -3,6 +3,7 @@
  * 用 API 配置里的默认对话厂商（和编辑器里工具自己发请求的挑法一样，见 lib/modelPick.ts）。
  */
 import { publishPlatform, type PublishCopy, type PublishPlatformId } from '../../../shared/autoPublish'
+import { cleanPublishText, PUBLISH_TEXT_RULE } from '../../../shared/publishText'
 import { pickModel } from '../lib/modelPick'
 
 const PLATFORM_STYLE: Record<PublishPlatformId, string> = {
@@ -30,6 +31,7 @@ export async function writePublishCopy(input: {
   const system =
     '你是短视频运营。按用户给的视频内容，给每个平台各写一套发布文案。只输出一个 JSON 对象，不要解释、不要代码块围栏。' +
     '格式：{"common":{"title":"","description":"","tags":["话题"]},"platforms":{"douyin":{"title":"","description":"","tags":[]},…}}。' +
+    PUBLISH_TEXT_RULE +
     'tags 里不要带 #。不编造视频里没有的事实、数字和承诺；不用「震惊」「必看」这类夸张词；不蹭和内容无关的热点话题。'
   const user = [
     `视频文件名：${input.videoName}`,
@@ -55,9 +57,9 @@ export async function writePublishCopy(input: {
       platforms?: Record<string, Partial<PublishCopy>>
     }
     const norm = (c: Partial<PublishCopy> | undefined): PublishCopy => ({
-      title: String(c?.title ?? '').trim(),
-      description: String(c?.description ?? '').trim(),
-      tags: Array.isArray(c?.tags) ? c.tags.map((tag) => String(tag).replace(/^#+/, '').trim()).filter(Boolean) : []
+      title: cleanPublishText(String(c?.title ?? '')),
+      description: cleanPublishText(String(c?.description ?? '')),
+      tags: Array.isArray(c?.tags) ? c.tags.map((tag) => cleanPublishText(String(tag).replace(/^#+/, ''))).filter(Boolean) : []
     })
     const perPlatform: Partial<Record<PublishPlatformId, PublishCopy>> = {}
     for (const id of input.platforms) if (raw.platforms?.[id]) perPlatform[id] = norm(raw.platforms[id])

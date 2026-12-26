@@ -333,6 +333,7 @@ export const TEMP_WORK_DIRS = [
   { name: 'kb-enc-probe', 用途: '编码器实测探测产物', prefix: false },
   { name: 'kb-vision-video', 用途: '发给视觉模型的压缩视频（读成 base64 后即删）', prefix: false },
   { name: 'kb-cover-anim', 用途: '封面 GIF 动图的逐帧中间件（编完即删）', prefix: false },
+  { name: 'kb-upload-cover', 用途: '手动上传封面的临时截帧（写完即删）', prefix: false },
   { name: 'kb-mg-worker', 用途: 'MG 场景渲染进程的浏览器配置目录（GPU 缓存等，随时可删）', prefix: false },
   { name: 'kb-export', 用途: '分段导出中间件', prefix: true },
   { name: 'kb-composite', 用途: '复合导出中间件', prefix: true },

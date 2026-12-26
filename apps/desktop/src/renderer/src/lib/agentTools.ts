@@ -42,7 +42,7 @@ import {
   type TrackRole
 } from '@kb/project-schema'
 import { describeLayering, isOverlayAsset, planPicturePlacement, type PlacementPlan } from './picturePlacement'
-import { defaultExportSettings, reconcileSettings, VIDEO_CODECS } from '@kb/export-ffmpeg'
+import { AUDIO_BITRATES, defaultExportSettings, reconcileSettings, VIDEO_CODECS } from '@kb/export-ffmpeg'
 import { runCompositeExport } from './exportRender'
 import { planTailTrim } from './audioTail'
 import { fitMusicClip, musicClipsOf, restoreMusicFit, type FitMode } from './musicFit'
@@ -172,6 +172,7 @@ import { useSfx } from '../store/sfxStore'
 import { useSfxPresets } from '../store/sfxPresetStore'
 import { formatTimecode } from './time'
 import { playheadOf, useEditor } from '../store'
+import { seekActiveTimeline } from './shortcuts/editorCommands'
 import {
   collectSilenceRanges,
   findRoomTone,
@@ -243,7 +244,8 @@ import { captureCompositeFrames } from './compositeFrame'
 import { avoidPerson, checkOffscreen, describeDefaultPlacement, describeOffscreenFix, isOffscreen } from './faceAvoid'
 import { REVIEW_RUBRIC, reviewContexts, reviewTimes, reviewUserMessage, scanCopyRisk, scriptSignals } from './agentReviewTools'
 import { COVER_TOOL_NAMES, runCoverTool } from './coverTools'
-import { AUTO_COVER_TOOL_NAMES, autoCoverExportBlock, exportAutoCoverSidecars, runAutoCoverTool } from './coverAuto'
+import { AUTO_COVER_TOOL_NAMES, autoCoverExportBlock, runAutoCoverTool } from './coverAuto'
+import { prepareHandoff, readPublishCopies } from './manualUpload'
 import { MG_TOOL_NAMES, runMgSceneTool } from './mgSceneTools'
 import { WEB_MEDIA_TOOL_NAMES, runWebMediaTool } from './webMediaTools'
 import { VISUAL_EDIT_TOOL_NAMES, libraryMaterials, runVisualEditTool } from './visualEditTools'
@@ -4925,12 +4927,6 @@ async function runAgentToolInner(name: string, rawArgs: string): Promise<AgentTo
   return result
 }
 
-async function deskExports(outputs?: string[], copy?: { title: string; description: string }): Promise<unknown> {
-  if (!outputs?.length || (!copy && !isExperimentalOn('accountDesk'))) return undefined
-  try { return await window.desktop.accountDesk.exports(outputs, copy) }
-  catch (e) { return { message: '成片已导出，请检查文案文件和账号收录结果。' + String(e) } }
-}
-
 async function runAgentToolInnerRaw(name: string, rawArgs: string): Promise<AgentToolResult> {
   /**
    * 解析 + 有把握的小修补 + 按 schema 纠正类型（见 shared/toolArgs.ts）。
@@ -5906,7 +5902,9 @@ async function runAgentToolInnerRaw(name: string, rawArgs: string): Promise<Agen
     const withParams = args.withParams !== false
     // 多个词分开算分（以前整句当一个子串，「Blender 三维渲染 角色」是 0 条），见 toolSearch.ts
     const desktopOff = !isExperimentalOn('desktopControl')
-    const ranked = rankTools(AGENT_TOOLS.filter((tool) => !HIDDEN_AGENT_TOOLS.has(tool.name) && !(desktopOff && DESKTOP_GATED_TOOLS.has(tool.name))), query, 16).map((tool) => ({ tool }))
+    const deskOff = !isExperimentalOn('accountDesk')
+    const ranked = rankTools(AGENT_TOOLS.filter(tool => !HIDDEN_AGENT_TOOLS.has(tool.name) &&
+      !(desktopOff && DESKTOP_GATED_TOOLS.has(tool.name)) && !(deskOff && tool.name.startsWith('account_'))), query, 16).map(tool => ({ tool }))
     // 第三方插件的工具单独列：描述由宿主按模板生成（带「第三方插件、未经验证」），调用走 call_plugin_tool
     const plugins = pluginToolBackend?.search(query, withParams) ?? []
     return text(
@@ -6043,8 +6041,12 @@ async function runAgentToolInnerRaw(name: string, rawArgs: string): Promise<Agen
   if (name === 'set_playhead') {
     const frame = framesOf(fps, args.frame, args.seconds)
     if (frame == null) return text(JSON.stringify({ ok: false, message: '请提供 frame 或 seconds' }))
-    editor.setPlayhead(frame)
-    return text(JSON.stringify({ ok: true, message: `播放头已到 ${formatTimecode(frame, fps)}`, frame }))
+    // 播放中只写 store 会被引擎下一次时钟同步覆盖，和节目预览的跳转按钮同步停播再定位。
+    // 停止时保留原有的空轨定位，方便先定落点再插入素材。
+    if (editor.playing) seekActiveTimeline(frame)
+    else editor.setPlayhead(frame)
+    const actual = playheadOf(useEditor.getState())
+    return text(JSON.stringify({ ok: true, message: `播放头已到 ${formatTimecode(actual, fps)}`, frame: actual }))
   }
 
   if (name === 'split_clip') {
@@ -9516,12 +9518,9 @@ async function runAgentToolInnerRaw(name: string, rawArgs: string): Promise<Agen
   }
 
   if (name === 'export_video') {
-    const publishTitle = String(args.publishTitle ?? '').trim()
-    const publishDescription = String(args.publishDescription ?? '').trim()
-    const copy = publishTitle || publishDescription ? { title: publishTitle, description: publishDescription } : undefined
-    if (copy && (!publishTitle || [...publishTitle].length > 30 || publishDescription.length > 1000 ||
-        (Array.isArray(args.timelineIds) && args.timelineIds.length > 1))) {
-      return text(JSON.stringify({ ok:false, message:'配套文案请逐条导出，填写 1 至 30 字发布标题、最多 1000 字文案。' }))
+    const soundRate = args.audioBitrate
+    if (soundRate !== undefined && (args.mode === 'fast' || typeof soundRate !== 'string' || !AUDIO_BITRATES.includes(soundRate))) {
+      return text(JSON.stringify({ ok: false, message: 'audioBitrate 仅用于完整合成，请选 ' + AUDIO_BITRATES.join(' / ') }))
     }
     /**
      * 导出文件名 = 时间线名，所以先把名字定下来，再读要导的那份工程。
@@ -9534,6 +9533,9 @@ async function runAgentToolInnerRaw(name: string, rawArgs: string): Promise<Agen
       ? args.timelineIds.map((item) => String(item)).filter(Boolean)
       : []
     const namingIds = requestedIds.length ? requestedIds : [useEditor.getState().project.activeTimelineId]
+    let copies: ReturnType<typeof readPublishCopies>
+    try { copies = readPublishCopies(args, namingIds) }
+    catch (e) { return text(JSON.stringify({ ok: false, message: e instanceof Error ? e.message : String(e) })) }
     let renamedNote = ''
     if (typeof args.name === 'string' && args.name.trim()) {
       if (namingIds.length > 1) {
@@ -9638,6 +9640,7 @@ async function runAgentToolInnerRaw(name: string, rawArgs: string): Promise<Agen
       if (unverified.length) resetVisualVerification()
       const codecs = await window.desktop.listExportCodecs().catch(() => [] as string[])
       const settings = defaultExportSettings()
+      if (typeof soundRate === 'string') settings.audioBitrate = soundRate
       // 没有 N 卡（或明确要软编）就换成本机 ffmpeg 真有的软件编码器，和导出弹窗的收敛规则一样
       if (encoder === 'software' || state.gpu?.hasNvenc !== true) {
         const soft = VIDEO_CODECS.find((item) => !item.hardware && item.containers.includes(settings.container) && (codecs.length === 0 || codecs.includes(item.id)))
@@ -9669,12 +9672,11 @@ async function runAgentToolInnerRaw(name: string, rawArgs: string): Promise<Agen
       })
       if (targets.canceled) return text(JSON.stringify({ ok: false, canceled: true, message: `${targets.message}（用户在同名文件提示里点了取消）` }))
       const result = await runCompositeExport({ project: state.project, settings: finalSettings, timelineIds: ids, outputPaths: targets.paths, trimAudioTail })
-      // 自动封面的比例版本写到视频旁边（视频名-4x3.png…）；只给真正写完的那几条配
-      const coverNote = result.outputs.length && args.skipCover !== true ? await exportAutoCoverSidecars(result.outputs) : ''
+      const completedIds = result.outputs.map(path => ids[targets.paths.indexOf(path)])
       return text(
         JSON.stringify({
           ok: !result.canceled && result.outputs.length > 0,
-          accountDesk: await deskExports(result.outputs, copy),
+          ...await prepareHandoff(state.project, completedIds, result.outputs, copies, args.skipCover === true),
           canceled: result.canceled || undefined,
           outputs: result.outputs,
           count: result.outputs.length,
@@ -9686,8 +9688,7 @@ async function runAgentToolInnerRaw(name: string, rawArgs: string): Promise<Agen
             ? result.outputs.length
               ? `导出中途取消，已完成 ${result.outputs.length} 条`
               : '导出被用户停止了'
-            : `${renamedNote}${result.message}（导出目录：${targets.dir}${targets.renamed ? `；${targets.renamed} 条同名，已自动加序号` : ''}${targets.note ? `；${targets.note}` : ''}）`,
-          ...(coverNote ? { 封面: coverNote } : {})
+            : `${renamedNote}${result.message}（导出目录：${targets.dir}${targets.renamed ? `；${targets.renamed} 条同名，已自动加序号` : ''}${targets.note ? `；${targets.note}` : ''}）`
         })
       )
     }
@@ -9699,13 +9700,14 @@ async function runAgentToolInnerRaw(name: string, rawArgs: string): Promise<Agen
       outputDir: args.outputDir as string | undefined,
       ...(exportAutoRename() ? { onClash: 'rename' as const } : {})
     })
+    const outputs = result.outputs ?? (result.outputPath && !result.canceled && (result.count ?? 1) === 1 ? [result.outputPath] : [])
     return text(
       JSON.stringify({
         ok: !result.canceled,
         canceled: result.canceled,
         outputPath: result.outputPath,
-        outputs: result.outputs,
-        accountDesk: await deskExports(result.outputs ?? (result.outputPath && !result.canceled && (result.count ?? 1) === 1 ? [result.outputPath] : []), copy),
+        outputs,
+        ...await prepareHandoff(state.project, namingIds, outputs, copies, args.skipCover === true),
         count: result.count,
         message: result.canceled
           ? '导出被取消（导出目录里有同名文件，用户在提示里点了取消）'
