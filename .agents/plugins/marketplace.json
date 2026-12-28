@@ -1,0 +1,20 @@
+{
+  "name": "jjgs9527",
+  "interface": {
+    "displayName": "剪辑高手9527 · ClipMaster"
+  },
+  "plugins": [
+    {
+      "name": "clip-master",
+      "source": {
+        "source": "local",
+        "path": "./codex-plugins/clip-master"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    }
+  ]
+}

@@ -17,7 +17,7 @@
 </p>
 
 <p align="center">
-  <a href="https://jjgs9527.github.io/clip-master-9527-open/">中文主页</a> · <a href="https://github.com/JJGS9527/clip-master-9527-open/releases/tag/v0.1.5">v0.1.5</a> · <a href="LICENSE"><code>GPL-3.0-only</code></a>
+  <a href="https://jjgs9527.github.io/clip-master-9527-open/">中文主页</a> · <a href="docs/codex-plugin.md"><b>安装 Codex 插件</b></a> · <a href="https://github.com/JJGS9527/clip-master-9527-open/releases/tag/v0.1.5">v0.1.5</a> · <a href="LICENSE"><code>GPL-3.0-only</code></a>
 </p>
 
 **剪辑高手9527 开源版**（ClipMaster9527 Open）是免费的 Windows x64 多轨视频编辑器。你可以手动剪片、配音、做动画，也能通过 [`原生 MCP`](#agent) 让 Codex 等 AI 助手调整镜头和字幕，再回到时间线上精修。
@@ -88,7 +88,9 @@ AI 导出后，内置对话和 MCP 会按成片给出标题、简介、封面和
 
 在这段实录里，Codex 按脚本导入滑板素材、截帧、加字幕，再把字幕从第 **416** 帧移到第 **410** 帧。30 fps 下正好提前 **0.2 秒**，字幕仍长 37 帧。想再晚一点出现，直接拖动字幕就行。
 
-打开 `设置 → MCP 接口（外部 Agent）`，开启本机服务，生成对应客户端的配置。首次连接，建议先让助手读取时间线、核对帧率，再尝试修改。
+**[通过 GitHub 插件市场安装剪辑高手9527](docs/codex-plugin.md)**，同一个 Codex 插件支持开源版和专业版。开启编辑器的本机 MCP 接口后，在 Windows 本地会话中试试“用剪辑高手检查当前时间线，先不要改动”。
+
+手动接入其他客户端时，打开 `设置 → MCP 接口（外部 Agent）`，开启本机服务，生成对应客户端的配置。首次连接，建议先让助手读取时间线、核对帧率，再尝试修改。
 
 [Codex](docs/mcp.md#codex)　·　[豆包电脑版](docs/mcp.md#doubao)　·　[WorkBuddy](docs/mcp.md#workbuddy)　·　[Claude Code](docs/mcp.md#claude)
 

@@ -1,0 +1,1450 @@
+[
+  {
+    "name": "app_status",
+    "description": "读取已连接版本的当前工程、活动时间线、帧率和未保存状态。编辑前先核对目标。多版本同时运行时请用 connect_editor 选定版本。",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "read_timeline",
+    "description": "读取当前时间线：轨道、片段、播放头、选中项。改时间线前先调用。",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "list_assets",
+    "description": "读取素材库中的素材 ID、名称、类型、时长和转写状态，可按文件夹、类型和名称过滤。",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "folderName": {
+          "type": "string",
+          "description": "只看某个素材文件夹（名字或「上级/子文件夹」路径，含子文件夹里的）"
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "all",
+            "video",
+            "audio",
+            "image",
+            "motion",
+            "effect",
+            "sticker",
+            "transition",
+            "compound"
+          ],
+          "description": "只看某一类素材"
+        },
+        "query": {
+          "type": "string",
+          "description": "按文件名模糊搜索"
+        },
+        "offset": {
+          "type": "number",
+          "description": "翻页用，返回里的 nextOffset 就是下一页的值"
+        }
+      },
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "get_transcript",
+    "description": "读取素材的词级转写和时间戳。先核对内容和语种，再判断重说与停顿。",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "assetId": {
+          "type": "string"
+        },
+        "clipId": {
+          "type": "string"
+        },
+        "sentencesOnly": {
+          "type": "boolean",
+          "description": "true = 只列分句，不列逐词时间戳和间隙"
+        }
+      },
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "find_retakes",
+    "description": "只检测重说和口误，报告候选项及风险，不会执行剪切。核对转写和上下文后再使用 apply_cut_ranges。",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "clipId": {
+          "type": "string",
+          "description": "可选：只查这个片段；不传查整条时间线的口播"
+        },
+        "fillers": {
+          "type": "boolean",
+          "description": "查不查语气词（默认查：连着 ≥2 个的一组删，单个只删呃 / 额 / um / uh）"
+        },
+        "limit": {
+          "type": "number",
+          "description": "最多列几处，默认 60"
+        }
+      },
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "check_timeline_health",
+    "description": "时间线结构体检：一次查完空隙、同轨重叠、过短碎片、引用不到素材的孤儿片段、起点为负/时长为 0 的异常片段。",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "timelineName": {
+          "type": "string",
+          "description": "不传查当前时间线"
+        },
+        "minClipFrames": {
+          "type": "number",
+          "description": "短于多少帧算碎片，默认 5"
+        }
+      },
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "capture_preview",
+    "description": "抓取**合成后**的画面（字幕、包装、分屏、调色都算进去）发给模型，用来核对效果：位置是否挡脸、字幕是否被遮、分屏/卡片是否摆对。会临时移动播放头再还原。**同一个时间点重复抓会额外返回「与上次变化 X%」** —— 改完参数后在同一时间点再抓一次，变化接近 0% 就说明那步改动根本没生效（参数写进去了但画面没动），这比看图可靠。",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "timesSec": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "description": "要抓的时间点（秒，最多 6 个），例如 [1.2, 4.5, 9.0]。想量变化量就用和上次**完全相同**的秒数"
+        }
+      },
+      "required": [
+        "timesSec"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "list_packaging",
+    "description": "列出可用来包装口播的 ID 表。不传 kind 返回口播最常用的精选子集（起点）；kind=motion/sticker/effect/transition 返回该类**全量**资产（条目多时务必带 category 或 query 缩小，用 offset 翻页；返回里的「库状态」说明内置库是否为空，为空时只有用户自制的）；kind=color 返回调色/滤镜。带 withParams=true 时附上参数表（key/类型/min/max/默认值/单位/可选值），效果还会附时间语义（入场/展示/出场参数名、逐段时长参数、是否支持音频卡点、需要几层素材、能否关键帧）。查到的参数可以直接传给 add_* 的 params。",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "motion",
+            "effect",
+            "sticker",
+            "transition",
+            "color"
+          ]
+        },
+        "category": {
+          "type": "string",
+          "description": "分类 id，例如转场 wipe/slide/zoom，效果 color/filter/list（并列句排版 fx-list-*），动效 chart/title/lower"
+        },
+        "query": {
+          "type": "string",
+          "description": "按中文名或 id 模糊搜索"
+        },
+        "withParams": {
+          "type": "boolean",
+          "description": "kind=effect/motion/sticker 时附带参数表（key/类型/范围/默认值/单位/可选值），默认 false"
+        },
+        "offset": {
+          "type": "number",
+          "description": "kind=motion/sticker 翻页用；返回里的 nextOffset 就是下一页的值"
+        }
+      },
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "describe_effect",
+    "description": "读取单个视频效果的完整 API：每个参数的 key/名称/类型/范围/步长/默认值/单位/可选项/时间角色，以及时间语义 timing（mode=static/phases/segments、entry/hold/exit 参数名、perSegment 逐段时长参数、beatSync 卡点用的参数名、layers 需要几层重叠素材与主画面参数、keyframable 能否关键帧）。加效果前先用它确认参数名和时机参数。",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "effectId": {
+          "type": "string",
+          "description": "效果 id（例如 fx-split-pull-cards），或者动效 / 贴纸 / 转场的 id"
+        }
+      },
+      "required": [
+        "effectId"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "get_cover",
+    "description": "读取封面尺寸、图层、文字、预设和图像占位信息，修改前先核对目标图层的 key。",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "presets": {
+          "type": "string",
+          "description": "列内置封面预设：all = 全部（一百多款）；或一个标签只列那一类：vlog（Vlog 拼贴）/ travel（旅行出游）/ daily（上班、通勤、宠物、做饭这类日常）/ dark / warm / fire / lux / know / vs / story / zen / note（照 3:4 排的图文笔记封面）/ wide（照横版 16:9 排的）。每款都能出 9:16 / 3:4 / 4:3 / 16:9，清单里的「原稿比例」下最好看。不给就不列"
+        }
+      },
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "render_cover",
+    "description": "把当前封面渲染成一张图发给你看（和导出同一套画法，不带选中框）。设计 / 修改封面后用它自检：标题读不读得清、有没有挡脸、对比和留白。",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "wait_job",
+    "description": "等待已启动的长任务并读取结果。返回 running 和 jobId 时继续等待，不要重发编辑或导出。",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "jobId": {
+          "type": "string",
+          "description": "工具返回的 jobId"
+        },
+        "waitSec": {
+          "type": "number",
+          "description": "这次最多等几秒（默认比「长任务转后台」少 5 秒，约 40 秒），别超过你这边工具调用的超时"
+        }
+      },
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "import_media",
+    "description": "将用户指定的本机视频、音频或图片导入素材库，返回 assetId。不会直接添加到时间线。",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "paths": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "文件完整路径，最多 200 个。每 20 个自动分批，按返回的失败项重试，勿重复导入成功的文件"
+        },
+        "folderName": {
+          "type": "string",
+          "description": "导入后放进哪个素材文件夹（可选；名字或「上级/子文件夹」路径，不存在会建）"
+        }
+      },
+      "required": [
+        "paths"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "add_subtitle",
+    "description": "在字幕轨添加一条字幕，预览底部会显示文案。不传开始时间则用播放头。默认时长 3 秒。文案超过 11 字会自动按词断成多条（每条 5–11 字），时长按字数分配。有转写/配音时优先用 add_subtitles_from_transcript（时间点按真实语音对齐）。",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string",
+          "description": "字幕文案"
+        },
+        "startFrame": {
+          "type": "number"
+        },
+        "startSeconds": {
+          "type": "number"
+        },
+        "durationFrames": {
+          "type": "number"
+        },
+        "durationSeconds": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "add_effect",
+    "description": "给片段添加视频效果。先用 list_packaging 查找 ID，用 describe_effect 核对参数。",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "effectId": {
+          "type": "string"
+        },
+        "clipId": {
+          "type": "string"
+        },
+        "startOffsetSeconds": {
+          "type": "number"
+        },
+        "durationSeconds": {
+          "type": "number"
+        },
+        "params": {
+          "type": "object",
+          "description": "参数键值对，例如 {\"inSec\":0.3,\"holdSec\":1.2,\"zoom\":1.18}。超范围会裁剪，写错的 key 会被拒并回报可用 key。",
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "effectId"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "add_motion",
+    "description": "在片段上叠加动效。startOffsetSeconds 相对片段起点，不传则铺满该片段。params 可一次设好文案/位置/配色等参数（参数表用 list_packaging kind=motion withParams=true 查）。",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "motionId": {
+          "type": "string"
+        },
+        "clipId": {
+          "type": "string"
+        },
+        "startOffsetSeconds": {
+          "type": "number"
+        },
+        "durationSeconds": {
+          "type": "number"
+        },
+        "embeddedSound": {
+          "type": "boolean",
+          "description": "默认保留组件自带声音。另有动作音轨或仅需画面时传 false，本次片段保持静音，可在属性面板重新打开。"
+        },
+        "params": {
+          "type": "object",
+          "description": "参数键值对，例如 {\"title\":\"三个要点\",\"x\":0.72,\"accent\":\"#ff5a3c\"}。超范围的数值会被裁到合法区间并在返回里说明；写错的 key 会被拒并回报可用 key。",
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "motionId"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "add_transition",
+    "description": "在两段画面的交接点上加转场。转场不是片段，它挂在剪切点上、不占轨道空间。默认挂到指定片段（不传 clipId 用选中片段）的出点，也就是它和下一段的交接处；用 startSeconds 可以指向别的交接点，落点会吸附到最近的那个。",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "transitionId": {
+          "type": "string",
+          "description": "转场 id，先 list_packaging kind=transition"
+        },
+        "clipId": {
+          "type": "string"
+        },
+        "startSeconds": {
+          "type": "number",
+          "description": "想挂在哪个交接点附近（绝对秒），会吸附到最近的交接点；不传则用片段出点"
+        },
+        "startFrame": {
+          "type": "number"
+        },
+        "params": {
+          "type": "object",
+          "description": "转场参数，目前所有转场共用一个 amount（强度 0.3–1.6，默认 1）。超范围会裁剪。",
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "transitionId"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "new_project",
+    "description": "新建一个空工程（替换当前工程）。当前工程有未保存修改时软件会弹窗让用户确认。不传尺寸 / 帧率就用「设置 → 时间线」里的默认值；之后可用 set_project_format 改画幅。",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "工程名"
+        },
+        "width": {
+          "type": "number",
+          "description": "画面宽（像素），和 height 一起给"
+        },
+        "height": {
+          "type": "number",
+          "description": "画面高（像素）"
+        },
+        "fps": {
+          "type": "number",
+          "description": "帧率，例如 30"
+        }
+      },
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "open_project",
+    "description": "按原路径打开剪辑高手9527 工程（.jjgs9527），也兼容旧版 .kbproj.json 和 .json 工程。打开后替换当前工程。当前工程有未保存修改时，软件会弹窗让用户选「保存后继续 / 不保存 / 取消」，要用户在软件里点完才返回；想避免弹窗就先 save_project。",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "工程文件的完整路径"
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "save_project",
+    "description": "保存当前工程。不传 path 时写回当前存档。旧工程会在原目录另存 .jjgs9527，保留原文件。首次保存可传完整 path，或设置 projectDir 让软件按工程名建目录，同名加序号。指定 path 时自动建目录、统一后缀并返回实际存档路径。若换后缀后与已有文件同名，须另取名称或显式传入要替换的 .jjgs9527 路径。保存时软件会把它生成 / 下载的素材收进工程文件夹。",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "可选的完整工程另存路径，扩展名 .jjgs9527。"
+        }
+      },
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "undo",
+    "description": "撤销。每次工具调用在软件里算一步，撤销会把那一步整个退回。返回撤掉了哪几步。",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "steps": {
+          "type": "number",
+          "description": "撤销几步，默认 1，最多 20"
+        }
+      },
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "redo",
+    "description": "重做（撤销之后又想要回来）。",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "steps": {
+          "type": "number",
+          "description": "重做几步，默认 1，最多 20"
+        }
+      },
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "set_project_format",
+    "description": "改工程的画幅（竖屏 / 横屏 / 方形 / 自定义宽高）和帧率。用户说「改成竖屏」「做成 16:9」「换成 1080p」时用它，不要让用户自己去设置面板。",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "preset": {
+          "type": "string",
+          "enum": [
+            "portrait",
+            "landscape",
+            "square",
+            "portrait-4-5",
+            "landscape-4-3"
+          ],
+          "description": "画幅预设：portrait=9:16 竖屏（抖音/视频号），landscape=16:9 横屏（B站/横屏），square=1:1 方形，portrait-4-5=4:5 竖版（小红书），landscape-4-3=4:3。和 width/height 二选一"
+        },
+        "height": {
+          "type": "number",
+          "description": "配合 preset 用的清晰度：短边像素，常用 1080（默认）或 720、1440、2160。单独给 width/height 时这里就是高"
+        },
+        "width": {
+          "type": "number",
+          "description": "自定义宽（像素）。会被收敛成偶数——导出用 yuv420p，奇数尺寸 ffmpeg 直接拒绝"
+        },
+        "fps": {
+          "type": "number",
+          "description": "时间线帧率。**改这个要先问用户**，它会重算全工程帧号"
+        }
+      },
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "place_asset",
+    "description": "将素材库中的素材放上时间线，先核对目标轨道、起点、时长与覆盖方式。",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "assetId": {
+          "type": "string",
+          "description": "素材 id，用 list_assets 查"
+        },
+        "timelineName": {
+          "type": "string",
+          "description": "放到哪条时间线，不传用当前激活的那条；时间线不存在会报错（先 ensure_timeline）"
+        },
+        "trackId": {
+          "type": "string",
+          "description": "目标轨道 id；传 \"new\" 新建一条合适种类的轨道。音频素材指定的轨不合用途/被占时会自动改放并说明"
+        },
+        "trackIndex": {
+          "type": "number",
+          "description": "按序号指定轨道（从 0 开始，顺序见 read_timeline）；与 trackId 二选一"
+        },
+        "audioRole": {
+          "type": "string",
+          "enum": [
+            "voice",
+            "sfx",
+            "music",
+            "ambience"
+          ],
+          "description": "音频素材的用途（配音/音效/配乐/底噪），决定落到哪条音频轨。不传按素材来源推断。给的是**带声音的视频**（比如用户准备的配乐是一条 .mp4 音乐视频）并传了 audioRole：会先把音轨分离成音频素材再按用途落轨，不要因此改用 add_music_bed 现编"
+        },
+        "volume": {
+          "type": "number",
+          "description": "音频或有声视频片段的音量（0–2），设为 0 可静音补充画面的同期声。BGM 一般 0.15–0.3"
+        },
+        "fit": {
+          "type": "boolean",
+          "description": "配乐默认 true：落轨后按小节适配到画面长度、结尾落在画面最后一帧（同 fit_music）。false = 整首原样"
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "append",
+            "playhead",
+            "at"
+          ],
+          "description": "append=接在该轨末尾（默认）；playhead=放在播放头；at=放在 startSec/startFrame 指定的位置"
+        },
+        "startSec": {
+          "type": "number",
+          "description": "mode=at 时的落点（时间线绝对秒）"
+        },
+        "startFrame": {
+          "type": "number",
+          "description": "mode=at 时的落点（时间线绝对帧）"
+        },
+        "durationSec": {
+          "type": "number",
+          "description": "放多长（秒）。按这个长度找空位、按这个长度落轨；不传 = 素材默认长度（视频整段、图片 5 秒）"
+        },
+        "endSec": {
+          "type": "number",
+          "description": "mode=at 时也可以给终点（时间线绝对秒），和 durationSec 二选一"
+        },
+        "autoFill": {
+          "type": "boolean",
+          "description": "默认 true：落轨后自动消掉「比例接近但不相等」造成的细黑边（判据很保守，裁掉超过 12% 的会留着黑边并在返回里说明，不会偷偷裁掉你的构图）。刻意要留黑边（画中画、拼贴）时传 false。"
+        }
+      },
+      "required": [
+        "assetId"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "transcribe_media",
+    "description": "对素材音频做后台词级转写（本地 Whisper GPU）。不传 id 则转写时间线上已有音频的素材。未标语种时自动检测，已知语种可显式指定。口播粗剪前必须先有转写。",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "assetId": {
+          "type": "string"
+        },
+        "clipId": {
+          "type": "string"
+        },
+        "language": {
+          "type": "string",
+          "description": "可选 auto 或 en / zh / yue 等语种代码"
+        },
+        "force": {
+          "type": "boolean",
+          "description": "已有转写时是否重做"
+        }
+      },
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "apply_cut_ranges",
+    "description": "按素材时间（毫秒）剪掉若干段，并自动靠拢后面的片段。只剪口误、重复、语气词和明显拖长的停顿，故意停顿和正常换气不要列入。工具会把关：中间没有字的范围（纯停顿）如果停顿本身在正常换气范围内（句中 ≤0.35 秒、逗号 ≤0.45 秒、句间 ≤0.7 秒）或一刀不到 0.2 秒，就跳过不剪；范围切进一个词的中间、或整词包进去但 reason 不是 mistake / repeat 的（嗯、呃、um 这类语气词除外）也跳过。跳过的都在「跳过」里写原因；全部跳过时返回 fluent:true —— 那就是已经流畅，别再拆小范围重试。",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "clipId": {
+          "type": "string"
+        },
+        "ranges": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "startMs": {
+                "type": "number"
+              },
+              "endMs": {
+                "type": "number"
+              },
+              "reason": {
+                "type": "string",
+                "description": "breath / mistake / repeat"
+              }
+            },
+            "required": [
+              "startMs",
+              "endMs"
+            ]
+          }
+        }
+      },
+      "required": [
+        "ranges"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "auto_rough_cut",
+    "description": "按口播转写和参数粗剪时间线，会改变片段边界和排列。先保留工程副本。",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "clipId": {
+          "type": "string",
+          "description": "不传用当前选中片段"
+        },
+        "gapSec": {
+          "type": "number",
+          "description": "多长的静默才算气口（秒），默认取设置里的静默阈值。低于它的是字间停顿，不剪"
+        },
+        "residualFrames": {
+          "type": "number",
+          "description": "拖长的句末停顿剪完后留几帧（默认 10，约 0.33 秒，一口自然的气）。逗号级约七成、段落级约一倍半、句中卡顿约四成。不要为了「怕切到字」而调大它 —— 防切字由内缩取整负责"
+        },
+        "pace": {
+          "type": "string",
+          "enum": [
+            "tight",
+            "natural",
+            "relaxed"
+          ],
+          "description": "多长的停顿才算拖长：natural 自然（默认，句间 0.7 秒）/ tight 紧凑（句间 0.45 秒，网感快节奏，用户明确要求才用）/ relaxed 舒缓（句间 0.9 秒，访谈、故事）"
+        },
+        "minCutFrames": {
+          "type": "number",
+          "description": "一刀至少要剪掉几帧才值得下刀（默认 6，0.2 秒）。调大 = 少添接缝、少剪一点"
+        },
+        "minClipFrames": {
+          "type": "number",
+          "description": "保留段至少几帧（默认 5）。短于它的段不会单独成段，避免产生咔嗒声的碎片"
+        },
+        "keepSec": {
+          "type": "number",
+          "description": "【已废弃】老的「两边各留多少秒」。仍能用（按双边之和换算成留白帧数），但请改用 residualFrames"
+        },
+        "dryRun": {
+          "type": "boolean",
+          "description": "true=只返回会剪掉的范围"
+        }
+      },
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "split_clip",
+    "description": "在指定位置切开片段。不传 clipId 则用当前选中片段；不传 frame/seconds 则用播放头。",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "clipId": {
+          "type": "string"
+        },
+        "frame": {
+          "type": "number"
+        },
+        "seconds": {
+          "type": "number"
+        }
+      },
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "trim_clip",
+    "description": "修剪片段入点或出点到指定时间线位置。出点拉不过同轨后一段的开头、视频拉不过素材长度，入点退不过前一段的结尾 / 素材开头；返回里的 startSec / endSec 是修完的实际位置，没修到你要的位置时「没修到位」写着原因（一帧都没动就是 ok:false）。ripple=true 是涟漪修剪：同轨后面的片段跟着前后移动（时间线总长跟着变，不留空也不撞车）。滚动剪辑 / 滑移 / 滑动 / 把切开的两段连回去用 edit_cut。",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "clipId": {
+          "type": "string"
+        },
+        "edge": {
+          "type": "string",
+          "enum": [
+            "in",
+            "out"
+          ]
+        },
+        "frame": {
+          "type": "number"
+        },
+        "seconds": {
+          "type": "number"
+        },
+        "ripple": {
+          "type": "boolean",
+          "description": "true = 涟漪修剪（同轨后面的片段跟着移动）"
+        }
+      },
+      "required": [
+        "clipId",
+        "edge"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "move_clip",
+    "description": "将片段移动到指定时间线位置，可换轨。目标被占用时不会移动，请先回读轨道。",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "clipId": {
+          "type": "string"
+        },
+        "startSec": {
+          "type": "number",
+          "description": "新起点（时间线绝对秒）"
+        },
+        "startSeconds": {
+          "type": "number",
+          "description": "同 startSec（旧写法）"
+        },
+        "startFrame": {
+          "type": "number",
+          "description": "新起点（时间线绝对帧）"
+        },
+        "trackId": {
+          "type": "string",
+          "description": "换到哪条轨；\"new\" = 在它现在这条轨的上方新建一条再放过去。不传 = 留在原轨"
+        }
+      },
+      "required": [
+        "clipId"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "delete_clip",
+    "description": "删除片段。不传 clipId 则删除当前选中片段。画面上挂着的变换 / 缓推 / 角标一起删。ripple 不传 = 只删，原位置留空；ripple=track = 删掉后同轨后面的片段往前合拢（涟漪删除）；ripple=timeline = 所有轨道一起合拢（压在这段时间上的字幕 / B-roll / 配乐跟着前移或收短，锁定轨不动）。",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "clipId": {
+          "type": "string"
+        },
+        "ripple": {
+          "type": "string",
+          "enum": [
+            "track",
+            "timeline"
+          ],
+          "description": "删完要不要把空出来的时间合拢；不传 = 不合拢"
+        }
+      },
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "set_clip_props",
+    "description": "改片段属性：音量（0–2）、不透明度（0–1）、隐藏 / 显示，以及音频属性：音速 speed（0.25–4）、音调 pitch（半音，-12–12）、音像 pan（-1 左 ~ 1 右）、淡入/淡出（秒）；还有人声处理（和属性面板「音频」页同一套）：降噪 denoise、噪声门 gateDb、低切 highpassHz、高切 lowpassHz、三段 EQ、去齿音 deEss、压缩 compress、混响 reverb、响度标准化 loudnessLufs。只改传了的项，没传的保持原样。不传 clipId 用选中片段。音量要随时间变化用 set_volume_keyframes。",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "clipId": {
+          "type": "string"
+        },
+        "volume": {
+          "type": "number"
+        },
+        "opacity": {
+          "type": "number"
+        },
+        "hidden": {
+          "type": "boolean",
+          "description": "true = 隐藏片段（留在时间线上，但不出画也不出声）；false = 恢复显示"
+        },
+        "speed": {
+          "type": "number"
+        },
+        "pitch": {
+          "type": "number"
+        },
+        "pan": {
+          "type": "number"
+        },
+        "fadeInSeconds": {
+          "type": "number"
+        },
+        "fadeOutSeconds": {
+          "type": "number"
+        },
+        "denoise": {
+          "type": "number",
+          "description": "降噪强度 0–1（0 关，口播 0.3–0.5）。只在导出时生效"
+        },
+        "gateDb": {
+          "type": "number",
+          "description": "噪声门阈值 dB（-100 关，口播常用 -45 ~ -35），压掉句间底噪。只在导出时生效"
+        },
+        "highpassHz": {
+          "type": "number",
+          "description": "低切截止 Hz（0 关，人声 80–120），去空调 / 桌面隆隆声"
+        },
+        "lowpassHz": {
+          "type": "number",
+          "description": "高切截止 Hz（0 关），压嘶嘶声"
+        },
+        "eqLowDb": {
+          "type": "number",
+          "description": "低频（180Hz 低架）增益 dB，-18–18"
+        },
+        "eqMidDb": {
+          "type": "number",
+          "description": "中频（1.2kHz）增益 dB，-18–18"
+        },
+        "eqHighDb": {
+          "type": "number",
+          "description": "高频（5kHz 高架）增益 dB，-18–18；声音发闷 +2 ~ +4"
+        },
+        "deEss": {
+          "type": "number",
+          "description": "去齿音 0–1（0 关）"
+        },
+        "compress": {
+          "type": "number",
+          "description": "压缩 0–1（0 关，口播 0.3–0.6，拉齐大小声）"
+        },
+        "reverb": {
+          "type": "number",
+          "description": "混响 0–1（0 关）"
+        },
+        "loudnessLufs": {
+          "type": "number",
+          "description": "响度标准化目标 LUFS（0 关，短视频 -16 ~ -14）。只在导出时生效"
+        }
+      },
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "rename_timeline",
+    "description": "给时间线改名。**导出文件名 = 时间线名**：新工程默认叫「时间线 1」，不改名导出来就是「时间线 1.mp4」。剪完、导出前按视频的标题 / 主题起一个简短的名字（用户给过标题就用用户的）。不传 timelineId = 当前时间线；read_timeline 返回当前时间线的 timelineId 和全部时间线列表。",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "新名字，会直接当导出文件名：不带扩展名，别用 \\ / : * ? \" < > |，30 字以内"
+        },
+        "timelineId": {
+          "type": "string",
+          "description": "可选，要改哪条时间线；不传 = 当前时间线"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "edit_subtitle_text",
+    "description": "改已有字幕的文字（错别字、同音字、术语写错、用户要改措辞）。样式、动画、关键词强调都保留，不要为改字删了重加。一条用 clipId + text；多条用 items。每条最好不超过 11 字，超了会折成两行。",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "clipId": {
+          "type": "string",
+          "description": "字幕片段 id"
+        },
+        "text": {
+          "type": "string",
+          "description": "新的文字"
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "clipId": {
+                "type": "string"
+              },
+              "text": {
+                "type": "string"
+              }
+            }
+          },
+          "description": "批量：[{clipId, text}, …]（最多 200 条）"
+        }
+      },
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "add_subtitles_from_transcript",
+    "description": "把该片段（原声视频片段或配音音频片段都行）的转写落成字幕。气口粗剪之后调用。程序自动断句：按标点和停顿分句、在词边界断行，每条 5–11 字，不会把词和名词切开，也不会出现一两个字的碎字幕。气口剪过之后传其中任一段的 clipId 就行：同一轨、同一素材的所有段都会落字幕，每段按自己的位置换算到时间线（剪掉的词不出字幕）。**不要自己用 add_subtitle 一条条手写字幕**——又慢又断不准。",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "clipId": {
+          "type": "string",
+          "description": "要落字幕的片段 id（有转写的视频或配音片段；剪过气口的传任一段）"
+        },
+        "maxChars": {
+          "type": "number",
+          "description": "每条字幕最多字数，默认 11（上限 11、下限 5）"
+        },
+        "minChars": {
+          "type": "number",
+          "description": "每条尽量不少于几个字，默认 5（2–maxChars）。快节奏短字幕（maxChars 8）给 3：三个字的短句单独成条，不硬拼到邻句"
+        },
+        "onlyClip": {
+          "type": "boolean",
+          "description": "true = 只落 clipId 这一段（默认 false：整条口播的所有段）"
+        }
+      },
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "style_subtitles",
+    "description": "批量改字幕样式（一次提交、可撤销）。genre 传题材 id 就先套题材预设（style、anim、强调方式、配色、字体），params 里的再覆盖；已经用 emphasize_keywords 设过的关键词强调方式 / 颜色不会被题材预设换掉（真要换就在 params 里写 accentMode / accentColor）。只想挪位置、改字号就别传 genre，只给 params。默认改当前时间线全部字幕，clipIds / trackId 可以限定范围。关键词请用 emphasize_keywords。",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "genre": {
+          "type": "string",
+          "description": "题材 id（beauty / finance / …），套它的字幕预设"
+        },
+        "params": {
+          "type": "object",
+          "description": "style（default/outline/bar/block/pop/shadow/gradient/neon/card/underline/minimal/vhs/pill/glass）、anim（none/fade/up/down/left/right/pop/zoom/blur/rotate/shake/type/karaoke/wordLight 逐词高亮/jump/wave/roll/wipe/flip/stamp/glitch/flicker/flipBig；逐字入场 charRise 上浮 / charDrop 弹落 / charFocus 聚焦 / charSmash 砸入 / whirl 旋风 / scatter 碎片聚合 / flyIn 飞入 / jelly 果冻 / scramble 乱码解码 / randomPop 随机闪现 / burst 中心展开 / gather 字距收拢 / riseMask 升起露出 / domino 多米诺 / neonOn 灯管点亮；整体 ghost 残影滑入 / spring 弹性拉伸 / marker 荧光笔底条；口播 altSides 逐字左右交替（双数字强调色）/ squeezeIn 向内收缩 / softReveal 柔光渐显 / tremble 放大颤抖 / popTilt 歪头弹出 / inkBlot 墨迹晕开 / bounceLine 整行弹落 / doodleUnder 手绘下划线；排版感（接上一句、做关键词）splitDim 上一句上下分割变暗 / pushDim 上一句被顶上去变暗 / rollStack 句子滚动 / keyTrack 关键词轨道 / accentPop 重点词放大改色 / bigUnder 关键词巨字垫底 / selectHi 鼠标选中 / slotRoll 数字滚码 / streakIn 拉丝冲入；头两侧（一句分成左右两半，中间空出人头，y 放到头的高度）sidesSlide 从外滑入 / sidesPop 逐字弹出 / sidesType 从中间往外打字（接上一句的四种由程序自动读同轨上一句，不用传上一句；关键词类要先有 keyword）；循环 pendulum 摇摆 / breathe 呼吸 / heartbeat 心跳 / float 漂动 / pulse 逐字脉冲 / rainbow 彩虹 / shine 流光 / jitter 手绘抖动）、color、accentColor、blockTextColor（底色块内的字色）、strokeColor、strokeWidth(0–0.6)、font（sans 黑体 / serif 宋体 / round 圆体 / kai 楷体 / mono 等宽；随程序自带的 douyin 抖音美好体 / kuaile 站酷快乐体 / marker 霞鹜漫黑 / longcang 龙藏体 / pixel 像素 12px；要在「设置 → 字体」下载的 xiaowei 站酷小薇 / mashan 马善政楷书 / xingshu 智漫行书 / maocao 刘建毛草 / lubri 滑油字 / pixel10 / pixel8 / pixelSans / silkscreen 像素西文，没下载时画出来是黑体）、weight(100–900)、y(字幕中心高度 0.05–0.95)、scale、accentMode（color/scale/block/underline）、accentScale、bgColor、bgOpacity、bgRadius、glow、glowColor、shadowY、lineHeight、letterSpacing、maxWidth、animSec、outSec、italic、selectColor（selectHi 选中框颜色）"
+        },
+        "clipIds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "trackId": {
+          "type": "string"
+        },
+        "dryRun": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "emphasize_keywords",
+    "description": "批量给字幕设关键词强调（字幕里这个词变色 / 放大 / 加底色块 / 下划线）。每条字幕最多 1 个；全片强调的条数默认 ≤40%，不然等于没强调。keywords 传你按语义挑好的词（数字、结果、反转、专有名词）；auto:true 时没命中的字幕按规则补（金额 / 百分比 / 数字+单位 / 引号词 / 强调词）。先 dryRun:true 看命中清单再落地。可撤销。",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "keywords": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "候选强调词（按长度优先匹配）"
+        },
+        "auto": {
+          "type": "boolean",
+          "description": "用规则补强调词。不传 keywords 时默认 true"
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "color",
+            "scale",
+            "block",
+            "underline"
+          ],
+          "description": "强调方式；不传就用题材预设或保持原样"
+        },
+        "color": {
+          "type": "string",
+          "description": "强调色，例如 #FFD400"
+        },
+        "scale": {
+          "type": "number",
+          "description": "mode=scale 时的放大倍数 1.1–1.4"
+        },
+        "genre": {
+          "type": "string",
+          "description": "可选：题材 id，用它的强调方式和颜色"
+        },
+        "maxRatio": {
+          "type": "number",
+          "description": "最多强调多少比例的字幕，0.1–0.6，默认 0.4"
+        },
+        "replace": {
+          "type": "boolean",
+          "description": "已经有关键词的字幕也重新设（默认跳过）"
+        },
+        "clipIds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "可选：只处理这些字幕片段"
+        },
+        "trackId": {
+          "type": "string",
+          "description": "可选：只处理这条字幕轨"
+        },
+        "dryRun": {
+          "type": "boolean",
+          "description": "true = 只返回命中清单，不改"
+        }
+      },
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "auto_cover",
+    "description": "在当前工程中规划、应用、修改或保存封面。保存会写入本机文件。",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "type": "string",
+          "enum": [
+            "plan",
+            "apply",
+            "save",
+            "list",
+            "open",
+            "remove"
+          ],
+          "description": "默认 plan"
+        },
+        "ratio": {
+          "type": "string",
+          "enum": [
+            "9:16",
+            "3:4",
+            "4:3",
+            "16:9"
+          ],
+          "description": "apply / save / open / remove 用"
+        },
+        "template": {
+          "type": "string",
+          "description": "apply 用：plan 返回里的 template（preset:<预设id> / tpl:<模板id>），或内置预设 id"
+        },
+        "keepPlaceholders": {
+          "type": "boolean",
+          "description": "save 用：还有人像 / 底图 / 照片 / 产品格是示意图时 save 会被拦下；用户明确说这几格保留示意图才写 true"
+        }
+      },
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "edit_cover",
+    "description": "只更新现有封面图层。传 ops 数组，每项用 op=update、key 和 patch。可改文字 text，或用当前工程的 clip、composite、asset 替换图片。会打开封面编辑器。",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "ops": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 40,
+          "items": {
+            "type": "object",
+            "required": [
+              "op",
+              "key",
+              "patch"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "op": {
+                "type": "string",
+                "enum": [
+                  "update"
+                ]
+              },
+              "key": {
+                "type": "string"
+              },
+              "patch": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "text": {
+                    "type": "string"
+                  },
+                  "source": {
+                    "type": "string",
+                    "enum": [
+                      "clip",
+                      "composite",
+                      "asset"
+                    ]
+                  },
+                  "timeSec": {
+                    "type": "number"
+                  },
+                  "clipId": {
+                    "type": "string"
+                  },
+                  "assetId": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "required": [
+        "ops"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "export_video",
+    "description": "渲染并写入本机视频文件。先核对工程、封面、输出目录与同名文件。按要求填写纯文字发布文案。长任务使用 wait_job，不触发上传。",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "outputDir": {
+          "type": "string",
+          "description": "仅本次导出的绝对目录，自动创建，不改变默认值。写不进去则失败，不换到其他盘。"
+        },
+        "publishTitle": {
+          "type": "string",
+          "maxLength": 30,
+          "description": "平台发布标题，1 至 30 字。批量用 publishCopies"
+        },
+        "publishDescription": {
+          "type": "string",
+          "maxLength": 1000,
+          "description": "纯文字发布文案和最多 5 个 #话题，与标题配套，禁止虚构，不附素材地址或网址"
+        },
+        "publishCopies": {
+          "type": "array",
+          "description": "批量导出时每条时间线各自的纯文字标题与简介，不附素材地址或网址，不与单条文案参数混用",
+          "items": {
+            "type": "object",
+            "properties": {
+              "timelineId": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string",
+                "maxLength": 30
+              },
+              "description": {
+                "type": "string",
+                "maxLength": 1000
+              }
+            },
+            "required": [
+              "timelineId",
+              "title",
+              "description"
+            ]
+          }
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "composite",
+            "fast"
+          ],
+          "description": "默认 composite（完整合成）；fast = 只拼主视频轨"
+        },
+        "loudness": {
+          "type": "number",
+          "description": "成品响度目标（LUFS），默认 -14（YouTube / B站 / 抖音）。播客 -16、电视 -23；传 0 = 不做标准化（保持混音原样）"
+        },
+        "trimAudioTail": {
+          "type": "boolean",
+          "description": "默认 true：画面结束后只剩声音的那段裁掉。传 false 保留（成品末尾会是黑屏配声音）"
+        },
+        "encoder": {
+          "type": "string",
+          "enum": [
+            "nvenc",
+            "software"
+          ],
+          "description": "默认 nvenc（没有 N 卡时自动换软件编码），失败可换 software"
+        },
+        "timelineIds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "要导的时间线 id，不传=当前时间线；多条会先让用户选一个文件夹"
+        },
+        "name": {
+          "type": "string",
+          "description": "成片文件名（不带扩展名）：先把要导的那条时间线改成这个名字再导出（同 rename_timeline）。只导一条时可用；按视频标题 / 主题起，用户给过名字就用用户的"
+        },
+        "audioBitrate": {
+          "type": "string",
+          "enum": [
+            "96k",
+            "128k",
+            "192k",
+            "256k",
+            "320k"
+          ],
+          "description": "完整合成的音频码率，与导出面板一致。默认 192k，细碎机械拟音可用 320k。"
+        },
+        "videoBitrate": {
+          "type": "string",
+          "description": "码率，如 \"12M\"；不传用质量档（CQ 23）"
+        }
+      },
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    }
+  }
+]

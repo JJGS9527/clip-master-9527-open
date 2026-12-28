@@ -1,0 +1,46 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "clip-master",
+  "version": "1.0.0",
+  "description": "用剪辑高手9527编辑 Windows 本机视频，支持开源版和专业版。Edit a local ClipMaster9527 timeline in Codex.",
+  "author": {
+    "name": "JJGS9527",
+    "url": "https://github.com/JJGS9527"
+  },
+  "homepage": "https://github.com/JJGS9527/clip-master-9527-open/blob/main/docs/codex-plugin.md",
+  "repository": "https://github.com/JJGS9527/clip-master-9527-open",
+  "license": "GPL-3.0-only",
+  "keywords": [
+    "剪辑高手9527",
+    "video",
+    "captions",
+    "timeline",
+    "ClipMaster9527"
+  ],
+  "extensions": {
+    "com.openai": {
+      "requires_local_executor": true,
+      "interface": {
+        "displayName": "剪辑高手9527",
+        "shortDescription": "在本机剪视频、做字幕、预览和导出",
+        "longDescription": "连接正在运行的剪辑高手9527 开源版或专业版，直接编辑 Windows 本机的多轨时间线。支持导入、剪切、字幕、动效、预览和导出。需要 Node.js 22 或更新版本，先在编辑器设置中开启 MCP 接口。",
+        "developerName": "JJGS9527",
+        "category": "Productivity",
+        "capabilities": [
+          "Read",
+          "Write"
+        ],
+        "websiteURL": "https://github.com/JJGS9527/clip-master-9527-open/blob/main/docs/codex-plugin.md",
+        "supportURL": "https://github.com/JJGS9527/clip-master-9527-open/issues",
+        "defaultPrompt": [
+          "检查剪辑高手当前工程的帧率、时长和轨道，先不要修改。",
+          "把选中的字幕提前 6 帧，保持时长，再给我看预览。",
+          "找出口播中的重复句和长停顿，先列出粗剪建议。"
+        ],
+        "brandColor": "#E4540C",
+        "composerIcon": "./assets/icon.svg",
+        "logo": "./assets/icon.svg"
+      }
+    }
+  }
+}

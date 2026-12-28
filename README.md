@@ -17,7 +17,7 @@
 </p>
 
 <p align="center">
-  <a href="https://jjgs9527.github.io/clip-master-9527-open/">Homepage (Chinese)</a> · <a href="https://github.com/JJGS9527/clip-master-9527-open/releases/tag/v0.1.5">v0.1.5</a> · <a href="LICENSE"><code>GPL-3.0-only</code></a>
+  <a href="https://jjgs9527.github.io/clip-master-9527-open/">Homepage (Chinese)</a> · <a href="docs/codex-plugin.md#english"><b>Install the Codex plugin</b></a> · <a href="https://github.com/JJGS9527/clip-master-9527-open/releases/tag/v0.1.5">v0.1.5</a> · <a href="LICENSE"><code>GPL-3.0-only</code></a>
 </p>
 
 **ClipMaster9527 Open** (剪辑高手9527 开源版) is a free multitrack video editor for Windows x64. You can cut, voice and animate by hand, or let AI assistants such as Codex adjust shots and captions through the [built-in MCP server](#agent), then fine-tune the result on the timeline.
@@ -90,7 +90,9 @@ Some transition and beat-sync examples contain fast cuts and flashes. Click a ti
 
 In this recording, Codex follows a script: it imports the skateboard clip, grabs a frame, adds a caption, then moves the caption from frame **416** to frame **410**. At 30 fps that is exactly **0.2 seconds** earlier, and the caption is still 37 frames long. If you want it a little later, drag the caption yourself.
 
-Open `设置 → MCP 接口（外部 Agent）` (Settings → MCP interface (external agent)), turn on the local server and generate the config for your client. On the first connection, ask the assistant to read the timeline and check the frame rate before it changes anything.
+**[Install ClipMaster9527 from the GitHub marketplace](docs/codex-plugin.md#english)** to use the same Codex plugin with Open or Pro. Enable the editor's local MCP server, then try “Use ClipMaster to check the current timeline without changing it” in a local Windows session.
+
+For manual setup, open `设置 → MCP 接口（外部 Agent）` (Settings → MCP interface (external agent)), turn on the local server and generate the config for your client. On the first connection, ask the assistant to read the timeline and check the frame rate before it changes anything.
 
 [Codex](docs/mcp.md#codex)　·　[Doubao desktop](docs/mcp.md#doubao)　·　[WorkBuddy](docs/mcp.md#workbuddy)　·　[Claude Code](docs/mcp.md#claude)
 
