@@ -15,8 +15,11 @@ const repo = json('package.json')
 const blob = repo.repository.url.replace(/\.git$/, '') + '/blob/main/'
 const pages = repo.homepage
 const raw = blob.replace('github.com/', 'raw.githubusercontent.com/').replace('/blob/main/', '/main/')
+const guides = ['README.md', 'README.en.md']
+assert.ok(read('README.md').startsWith('<div lang="zh-CN"') && read('README.md').includes('href="README.en.md"'))
+assert.ok(read('README.en.md').startsWith('<div lang="en"') && read('README.en.md').includes('href="README.md"'))
 const sources = [
-  'README.md', 'README.zh-CN.md', 'NOTICE.md', 'CONTRIBUTING.md', 'examples/README.md',
+  ...guides, 'README.zh-CN.md', 'NOTICE.md', 'CONTRIBUTING.md', 'examples/README.md',
   ...readdirSync(file('docs'), {recursive:true}).filter(p => /\.(md|html)$/.test(p)).map(p => 'docs/' + p)
 ]
 const local = new Set()
@@ -60,6 +63,12 @@ for (const from of sources) {
   for (const [,url] of body.matchAll(/\b(?:href|src|poster)="([^"]+)"/g)) check(from, url)
 }
 const main = read('docs/index.html')
+const download = main.match(/href="([^"]+\/releases\/download\/v([\d.]+)\/ClipMaster9527Open-([\d.]+)-Windows-x64\.zip)"/)
+assert.ok(download && download[2] === download[3], '主页下载地址与版本不一致')
+for (const f of guides) {
+  const links = read(f).match(/https:\/\/github\.com\/[^\s")]+\/ClipMaster9527Open-[\d.]+-Windows-x64\.zip/g)
+  assert.deepEqual(links, [download[1], download[1]], f + ' 的按钮和正文应与主页下载相同的程序')
+}
 for (const [,name] of main.matchAll(/data-shot="([a-z]+)"/g)) check('docs/index.html','media/' + name + '.webp')
 for (let i=0; i<6; i++) check('docs/index.html','media/face-' + i + '.jpg')
 const intro = 'docs/media/tour.mp4'
@@ -70,7 +79,7 @@ const chapters = [...main.matchAll(/data-t="([\d.]+)"/g)].map(m => +m[1])
 assert.equal(chapters.length, 15)
 assert.equal(chapters[0], 0)
 for (const t of chapters) {
-  assert.ok(t < 626.875 && ['README.md', 'README.zh-CN.md'].every(f => read(f).includes('?t=' + t + ')')), '章节链接不同步 ' + t)
+  assert.ok(t < 626.875 && guides.every(f => read(f).includes('?t=' + t + ')')), '章节链接不同步 ' + t)
 }
 const cutList = read('docs/media/tour-shots.csv').trim().split(/\r?\n/).slice(1)
 assert.equal(cutList.length, 97)
@@ -136,7 +145,7 @@ assert.equal(face.length, 29)
 for (const rec of face) assert.ok(faceGuide.includes(rec[3]) && faceGuide.includes(rec[4]), rec[3])
 assert.equal(counts['窗口'], Object.keys(json('docs/reference/panels.json')).length)
 assert.equal(counts.MCP, json('docs/reference/mcp-index.json').length)
-for (const f of ['README.md', 'README.zh-CN.md']) assert.ok(read(f).includes(catalog.rows.length.toLocaleString('zh-CN')), f)
+for (const f of guides) assert.ok(read(f).includes(catalog.rows.length.toLocaleString('zh-CN')), f)
 assert.ok(main.includes(catalog.rows.length.toLocaleString('zh-CN')))
 console.log('文档通过', sources.length, '页', links, '条本地引用', local.size, '个目标')
 console.log('媒体通过', chapters.length, '章', srt.length, '条字幕', '3 个工程模板')

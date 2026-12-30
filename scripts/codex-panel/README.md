@@ -13,7 +13,7 @@
 
 ## 本地入口
 
-在仓库根目录执行。请先按[源码指南](../../README.zh-CN.md)安装依赖，运行 npm run setup:ffmpeg 备好媒体工具。
+在仓库根目录执行。请先按[源码指南](../../README.md)安装依赖，运行 npm run setup:ffmpeg 备好媒体工具。
 
 ```powershell
 node scripts/codex-panel/panel.cjs start

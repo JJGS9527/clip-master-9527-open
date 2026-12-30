@@ -10,7 +10,7 @@ const read = p => readFileSync(resolve(repo,p), 'utf8').replace(/\r\n/g, '\n')
 const {version} = JSON.parse(read('package.json'))
 // The local working tree may be newer than the release behind the download link.
 const release = read('README.md').match(/releases\/download\/v([0-9]+\.[0-9]+\.[0-9]+)\/ClipMaster9527Open-/)?.[1]
-assert.ok(release && read('README.zh-CN.md').includes('/releases/download/v' + release + '/ClipMaster9527Open-'))
+assert.ok(release && read('README.en.md').includes('/releases/download/v' + release + '/ClipMaster9527Open-'))
 const data = JSON.parse(read('docs/reference/edition-counts.json'))
 assert.equal(data.version, version)
 const raw = read('docs/showcase-data.js')

@@ -1,305 +1,303 @@
-<div lang="en">
+<div lang="zh-CN" translate="no">
 
-<p align="center"><b>English</b> · <a href="README.zh-CN.md">简体中文</a></p>
+<p align="center"><b>简体中文</b> · <a href="README.en.md">English</a></p>
 
 <p align="center">
-  <a href="https://jjgs9527.github.io/clip-master-9527-open/#windows"><picture><source media="(max-width: 640px)" srcset="docs/media/readme/cover-small.webp"><img src="docs/media/readme/cover.webp" width="100%" alt="ClipMaster9527 Open: edit video with AI on the same timeline. Click to see the editor workspace."></picture></a>
+  <a href="https://jjgs9527.github.io/clip-master-9527-open/#windows"><picture><source media="(max-width: 640px)" srcset="docs/media/readme/cover-small.webp"><img src="docs/media/readme/cover.webp" width="100%" alt="剪辑高手9527 开源版 · 和 AI 在同一条时间线上剪视频。点开查看实机工作区。"></picture></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/JJGS9527/clip-master-9527-open/releases/download/v0.1.6/ClipMaster9527Open-0.1.6-Windows-x64.zip"><img src="docs/media/readme/download-en.svg" width="32%" alt="Download the Windows x64 portable build, about 1 GiB"></a>
-  <a href="https://jjgs9527.github.io/clip-master-9527-open/film/"><img src="docs/media/readme/film-en.svg" width="32%" alt="Play the open-source film The Next Frame Is Yours, 2 min 20 s, 1080p"></a>
-  <a href="https://jjgs9527.github.io/clip-master-9527-open/showcase.html"><img src="docs/media/readme/clips-en.svg" width="32%" alt="Browse 659 sample clips from 38 editing skills"></a>
+  <a href="https://github.com/JJGS9527/clip-master-9527-open/releases/download/v0.1.6/ClipMaster9527Open-0.1.6-Windows-x64.zip"><img src="docs/media/readme/download-zh.svg" width="32%" alt="下载 Windows x64 便携版，约 1 GiB"></a>
+  <a href="https://jjgs9527.github.io/clip-master-9527-open/film/"><img src="docs/media/readme/film-zh.svg" width="32%" alt="播放开源宣传片《下一帧交给你》，2 分 20 秒，1080p"></a>
+  <a href="https://jjgs9527.github.io/clip-master-9527-open/showcase.html"><img src="docs/media/readme/clips-zh.svg" width="32%" alt="浏览 38 个剪辑技能的 659 条样片"></a>
 </p>
 
 <p align="center">
-  <a href="https://jjgs9527.github.io/clip-master-9527-open/film/"><b>The Next Frame Is Yours · 02:20</b></a> · <a href="https://jjgs9527.github.io/clip-master-9527-open/film/#trailer">Trailer 00:30</a> · <a href="https://jjgs9527.github.io/clip-master-9527-open/#tour">Walkthrough 10:27</a>
+  <a href="https://jjgs9527.github.io/clip-master-9527-open/film/"><b>《下一帧交给你》正片 02:20</b></a> · <a href="https://jjgs9527.github.io/clip-master-9527-open/film/#trailer">预告 00:30</a> · <a href="https://jjgs9527.github.io/clip-master-9527-open/#tour">操作演示 10:27</a>
 </p>
 
 <p align="center">
-  <a href="https://jjgs9527.github.io/clip-master-9527-open/">Homepage (Chinese)</a> · <a href="docs/codex-plugin.md#english"><b>Install the Codex plugin</b></a> · <a href="https://github.com/JJGS9527/clip-master-9527-open/releases/tag/v0.1.6">v0.1.6</a> · <a href="LICENSE"><code>GPL-3.0-only</code></a>
+  <a href="https://jjgs9527.github.io/clip-master-9527-open/">中文主页</a> · <a href="docs/codex-plugin.md"><b>安装 Codex 插件</b></a> · <a href="https://github.com/JJGS9527/clip-master-9527-open/releases/tag/v0.1.6">v0.1.6</a> · <a href="LICENSE"><code>GPL-3.0-only</code></a>
 </p>
 
-**ClipMaster9527 Open** (剪辑高手9527 开源版) is a free multitrack video editor for Windows x64. You can cut, voice and animate by hand, or let AI assistants such as Codex adjust shots and captions through the [built-in MCP server](#agent), then fine-tune the result on the timeline.
+**剪辑高手9527 开源版**（ClipMaster9527 Open）是免费的 Windows x64 多轨视频编辑器。你可以手动剪片、配音、做动画，也能通过 [`原生 MCP`](#agent) 让 Codex 等 AI 助手调整镜头和字幕，再回到时间线上精修。
 
-[**Download the portable build**](https://github.com/JJGS9527/clip-master-9527-open/releases/download/v0.1.6/ClipMaster9527Open-0.1.6-Windows-x64.zip), [extract the whole ZIP](docs/portable.md) and double-click `ClipMaster9527Open.exe`. `No sign-up, no license key.` The package includes FFmpeg and [659 sample clips](#samples). Large models and external software are [set up separately when you need them](docs/setup.md). Paid cloud services are billed by their providers.
+[**下载便携版**](https://github.com/JJGS9527/clip-master-9527-open/releases/download/v0.1.6/ClipMaster9527Open-0.1.6-Windows-x64.zip) 后[完整解压](docs/portable.md)，双击 `ClipMaster9527Open.exe`，`无需注册，无需卡密`。包内含 FFmpeg 和 [659 条剪辑样片](#samples)。大型模型和外部软件[按需配置](docs/setup.md)。付费云服务由服务商单独收费。
 
-**v0.1.6 · Editable layers and multiple timelines** · [Layer editing and timelines](docs/editing-layers.md) · [Changes](docs/updates.md) · [Bundled Codex plugin 1.1.0](docs/codex-plugin.md)
+**v0.1.6 · 逐层编辑与多时间线**　[分层剪辑和多时间线](docs/editing-layers.md) · [更新说明](docs/updates.md) · [本地 Codex 插件 1.1.0](docs/codex-plugin.md)
 
-Edit text, graphics and 3D models on separate tracks, split covers into layers, and run a workflow for each video. This release also adds model-free matting and queues local AI tasks according to available RAM and GPU memory.
+可以在时间线上分别调整文字、图形和三维模型，拆开封面图层，或让多个工作流分别处理不同视频。新增纯算法抠像，本地模型会根据可用内存和显存排队。
 
-**v0.1.5 · Export and upload by hand**
-After an AI edit, the built-in chat and MCP return a title, caption and full paths to each cover and video. Paste a path into your file picker. Account management and automatic publishing are off by default.
+**v0.1.5 · 剪完，直接拿到上传资料**
+AI 导出后，内置对话和 MCP 会按成片给出标题、简介、封面和视频的完整路径。把路径粘进文件选择框就能手动上传。账号管理和自动发布默认关闭。
 
-Try word highlighting, head-locked framing and the Bluepaper illustrated tutorial style. Drag the file from the portable build’s “风格包” folder into the media library. The source build also includes a [Codex workspace](scripts/codex-panel/README.md).
+这版还加入了逐词高亮、头部锁定运镜和「蓝纸片场」。打开便携包的「风格包」目录，拖入素材库即可试用。用源码开发时，可以在 [Codex 工作台](scripts/codex-panel/README.md) 里边聊边剪。
 
-[What's new](docs/updates.md) · [Watch Bluepaper](https://jjgs9527.github.io/clip-master-9527-open/showcase.html#gsmotion/bluepaper) · [Download the style](https://github.com/JJGS9527/clip-master-9527-open/releases/download/v0.1.6/Bluepaper-1.0.2.GSmotion)
-
-> The app interface, the documents under `docs/` and the demo videos are in Simplified Chinese. Menu paths below give the Chinese label first, followed by an English translation.
+[查看版本更新](docs/updates.md)　·　[看蓝纸片场样片](https://jjgs9527.github.io/clip-master-9527-open/showcase.html#gsmotion/bluepaper)　·　[单独下载风格包](https://github.com/JJGS9527/clip-master-9527-open/releases/download/v0.1.6/Bluepaper-1.0.2.GSmotion)
 
 <p align="center">
-  <a href="#workbench">Feature tour</a>　<a href="#editions">Editions</a>　<a href="#support">Support</a>　<a href="#start">Build from source</a>
+  <a href="#workbench">功能手册</a>　<a href="#editions">版本对比</a>　<a href="#support">支持与关注</a>　<a href="#start">源码</a>
 </p>
 
 <a id="film"></a>
 
-## The Next Frame Is Yours
+## 下一帧 交给你
 
-[![Watch the open-source film The Next Frame Is Yours, 2 min 20 s, with Chinese voice-over and subtitles](docs/film/cover.webp)](https://jjgs9527.github.io/clip-master-9527-open/film/)
+[![观看开源宣传片《下一帧交给你》，2 分 20 秒，含中文配音和字幕](docs/film/cover.webp)](https://jjgs9527.github.io/clip-master-9527-open/film/)
 
-A skateboard has just left the ground. When should the caption 「起飞」 ("takeoff") appear? Watch Codex move the caption six frames earlier through the built-in MCP server while the picture stays untouched. Then compare eight edits of the same color-test clip, and hear the editor's built-in "Clear Female" voice (清亮女声) narrate the film.
+滑板刚刚离地，「起飞」两个字应该什么时候出现？看 Codex 通过原生 MCP 把字幕提前六帧，画面保持原样。再用同一段试色对比八种剪法，听听剪辑高手的「清亮女声」如何给这支片子配音。
 
-[**Watch the film**](https://jjgs9527.github.io/clip-master-9527-open/film/)　·　[30-second trailer](https://jjgs9527.github.io/clip-master-9527-open/film/#trailer)　·　[Download MP4](https://jjgs9527.github.io/clip-master-9527-open/film/full.mp4)　·　[Chinese subtitles](docs/film/full.srt)　·　[Media and voice credits](docs/film/credits.md)
+[**观看正片**](https://jjgs9527.github.io/clip-master-9527-open/film/)　·　[30 秒预告](https://jjgs9527.github.io/clip-master-9527-open/film/#trailer)　·　[MP4 下载](https://jjgs9527.github.io/clip-master-9527-open/film/full.mp4)　·　[中文字幕](docs/film/full.srt)　·　[素材与配音来源](docs/film/credits.md)
 
 <details>
-<summary><b>Walkthrough "From First Cut to Final Film" · 10 min 27 s · expand for the 15 chapters and a 16-second GIF</b></summary>
+<summary><b>操作演示《从第一剪到成片》 · 10 分 27 秒 · 展开查看 15 章目录和 16 秒动图</b></summary>
 
-[![Silent preview of From First Cut to Final Film, showing split screen, skateboard beat sync, portrait effects and 3D animation. Click to play the version with sound.](docs/media/preview.gif)](https://jjgs9527.github.io/clip-master-9527-open/#tour)
+[![《从第一剪到成片》无声预览，含分屏、滑板卡点、人像和三维动画。点击播放有声版。](docs/media/preview.gif)](https://jjgs9527.github.io/clip-master-9527-open/#tour)
 
-[**From First Cut to Final Film**](https://jjgs9527.github.io/clip-master-9527-open/#tour)　·　10 min 27 s　·　narrated by the built-in Clear Female voice　·　Chinese subtitles
+[**从第一剪到成片**](https://jjgs9527.github.io/clip-master-9527-open/#tour)　·　10 分 27 秒　·　软件内「清亮女声」解说　·　中文字幕
 
-Some transition and beat-sync examples contain fast cuts and flashes. Click a timestamp to jump to that chapter.
+部分转场和卡点示例含快切与闪光。点击时间可直接跳到对应章节。
 
-| Time | What happens on screen |
+| 时间 | 画面与操作 |
 |:---|:---|
-| [00:00](https://jjgs9527.github.io/clip-master-9527-open/?t=0) | One color test: when should you cut to the close-up? |
-| [00:20](https://jjgs9527.github.io/clip-master-9527-open/?t=20.5) | Codex imports a skateboard clip and moves 「起飞」 ("takeoff") six frames earlier |
-| [01:08](https://jjgs9527.github.io/clip-master-9527-open/?t=68.7083) | Build a multitrack edit from an empty project and add a push-in curve to the surf shot |
-| [01:56](https://jjgs9527.github.io/clip-master-9527-open/?t=116.1667) | Find captions word by word, preview the Clear Female voice, move notes in the piano roll |
-| [02:45](https://jjgs9527.github.io/clip-master-9527-open/?t=165.5417) | Compare the eight layouts of skill 1 |
-| [03:35](https://jjgs9527.github.io/clip-master-9527-open/?t=215.7083) | Skateboard beat sync, infographics and kinetic type |
-| [04:26](https://jjgs9527.github.io/clip-master-9527-open/?t=266.625) | Tell stories with characters, maps and data |
-| [05:04](https://jjgs9527.github.io/clip-master-9527-open/?t=304.875) | Intros, transitions and chat conversations |
-| [05:56](https://jjgs9527.github.io/clip-master-9527-open/?t=356.875) | Make masks, picture-in-picture and product close-ups follow the beat |
-| [06:45](https://jjgs9527.github.io/clip-master-9527-open/?t=405.375) | Vlogs, before and after removing a bystander's interruption, an interior walkthrough |
-| [07:43](https://jjgs9527.github.io/clip-master-9527-open/?t=463.1667) | Compare beauty, makeup and fun face warps on the same face |
-| [08:12](https://jjgs9527.github.io/clip-master-9527-open/?t=492.625) | 3D cameras, frame-by-frame drawing and motion design |
-| [08:39](https://jjgs9527.github.io/clip-master-9527-open/?t=519.4167) | Set up experimental features, inspect the picture and export |
-| [09:19](https://jjgs9527.github.io/clip-master-9527-open/?t=559.0417) | Compare the skills and code size of the two editions |
-| [09:46](https://jjgs9527.github.io/clip-master-9527-open/?t=586.375) | Support development, follow the tutorials, media credits |
+| [00:00](https://jjgs9527.github.io/clip-master-9527-open/?t=0) | 同一段试色，什么时候该切到特写？ |
+| [00:20](https://jjgs9527.github.io/clip-master-9527-open/?t=20.5) | Codex 导入滑板视频，把「起飞」提前六帧 |
+| [01:08](https://jjgs9527.github.io/clip-master-9527-open/?t=68.7083) | 从空白工程铺出多轨，给冲浪镜头加推近曲线 |
+| [01:56](https://jjgs9527.github.io/clip-master-9527-open/?t=116.1667) | 逐词找字幕，试听清亮女声，移动钢琴卷帘里的音符 |
+| [02:45](https://jjgs9527.github.io/clip-master-9527-open/?t=165.5417) | 对照技能 1 的八种构图 |
+| [03:35](https://jjgs9527.github.io/clip-master-9527-open/?t=215.7083) | 滑板卡点、信息图解和动态文字 |
+| [04:26](https://jjgs9527.github.io/clip-master-9527-open/?t=266.625) | 用角色、地图和数据讲故事 |
+| [05:04](https://jjgs9527.github.io/clip-master-9527-open/?t=304.875) | 片头、转场和聊天对话 |
+| [05:56](https://jjgs9527.github.io/clip-master-9527-open/?t=356.875) | 让遮罩、小窗和商品特写跟着节拍走 |
+| [06:45](https://jjgs9527.github.io/clip-master-9527-open/?t=405.375) | Vlog、旁人插话的剪前剪后、室内漫游 |
+| [07:43](https://jjgs9527.github.io/clip-master-9527-open/?t=463.1667) | 用同一张脸比较美颜、彩妆和趣味变脸 |
+| [08:12](https://jjgs9527.github.io/clip-master-9527-open/?t=492.625) | 3D 摄像机、逐帧手绘与动效设计 |
+| [08:39](https://jjgs9527.github.io/clip-master-9527-open/?t=519.4167) | 配置实验功能，检查画面并导出 |
+| [09:19](https://jjgs9527.github.io/clip-master-9527-open/?t=559.0417) | 对比两版技能和代码规模 |
+| [09:46](https://jjgs9527.github.io/clip-master-9527-open/?t=586.375) | 支持开发、关注教程与素材署名 |
 
-[Download 1080p (340 MiB)](https://github.com/JJGS9527/clip-master-9527-open/releases/download/v0.1.3/ClipMaster9527Open-0.1.3-Tour-1080p.mp4)　·　[Save 720p (82 MiB)](https://jjgs9527.github.io/clip-master-9527-open/media/tour.mp4)　·　[SRT](docs/media/tour.zh-CN.srt)　·　[WebVTT](docs/media/tour.zh-CN.vtt)　·　[Shot list](docs/media/tour-shots.csv)　·　[Media sources](docs/media/SOURCES.md)
+[下载 1080p（340 MiB）](https://github.com/JJGS9527/clip-master-9527-open/releases/download/v0.1.3/ClipMaster9527Open-0.1.3-Tour-1080p.mp4)　·　[保存 720p（82 MiB）](https://jjgs9527.github.io/clip-master-9527-open/media/tour.mp4)　·　[SRT](docs/media/tour.zh-CN.srt)　·　[WebVTT](docs/media/tour.zh-CN.vtt)　·　[逐镜清单](docs/media/tour-shots.csv)　·　[素材来源](docs/media/SOURCES.md)
 
 </details>
 
 <a id="agent"></a>
 
-## Connect AI assistants through the built-in MCP server
+## 用 `原生 MCP` 连接 AI 助手
 
-> Move the 「起飞」 caption 6 frames earlier and keep its length. Don't touch the video track. Show me a preview frame when you're done.
+> 把「起飞」这条字幕提前 6 帧，时长不变。别动视频轨，改完给我看一帧预览。
 
-<a href="https://jjgs9527.github.io/clip-master-9527-open/#mcp"><picture><source media="(max-width: 640px)" srcset="docs/media/readme/mcp-small.webp"><img src="docs/media/readme/mcp.webp" width="100%" alt="Screen recording of Codex. In a 30 fps project the caption moves from frame 416 to frame 410 and stays 37 frames long."></picture></a>
+<a href="https://jjgs9527.github.io/clip-master-9527-open/#mcp"><picture><source media="(max-width: 640px)" srcset="docs/media/readme/mcp-small.webp"><img src="docs/media/readme/mcp.webp" width="100%" alt="看 Codex 实机录屏。30 fps 工程里，字幕从第 416 帧移到第 410 帧，长度仍为 37 帧。"></picture></a>
 
-[**Play the 20.5-second recording**](https://jjgs9527.github.io/clip-master-9527-open/#mcp)　·　[Tool calls](docs/mcp.md#trial)　·　[Full-size screenshot](docs/media/mcp/final.webp)
+[**播放 20.5 秒实录**](https://jjgs9527.github.io/clip-master-9527-open/#mcp)　·　[工具调用](docs/mcp.md#trial)　·　[实机原图](docs/media/mcp/final.webp)
 
-In this recording, Codex follows a script: it imports the skateboard clip, grabs a frame, adds a caption, then moves the caption from frame **416** to frame **410**. At 30 fps that is exactly **0.2 seconds** earlier, and the caption is still 37 frames long. If you want it a little later, drag the caption yourself.
+在这段实录里，Codex 按脚本导入滑板素材、截帧、加字幕，再把字幕从第 **416** 帧移到第 **410** 帧。30 fps 下正好提前 **0.2 秒**，字幕仍长 37 帧。想再晚一点出现，直接拖动字幕就行。
 
-**[Install ClipMaster9527 from the GitHub marketplace](docs/codex-plugin.md#english)** to use the same Codex plugin with Open or Pro. Enable the editor's local MCP server, then try “Use ClipMaster to check the current timeline without changing it” in a local Windows session.
+**[通过 GitHub 插件市场安装剪辑高手9527](docs/codex-plugin.md)**，同一个 Codex 插件支持开源版和专业版。开启编辑器的本机 MCP 接口后，在 Windows 本地会话中试试“用剪辑高手检查当前时间线，先不要改动”。
 
-For manual setup, open `设置 → MCP 接口（外部 Agent）` (Settings → MCP interface (external agent)), turn on the local server and generate the config for your client. On the first connection, ask the assistant to read the timeline and check the frame rate before it changes anything.
+手动接入其他客户端时，打开 `设置 → MCP 接口（外部 Agent）`，开启本机服务，生成对应客户端的配置。首次连接，建议先让助手读取时间线、核对帧率，再尝试修改。
 
-[Codex](docs/mcp.md#codex)　·　[Doubao desktop](docs/mcp.md#doubao)　·　[WorkBuddy](docs/mcp.md#workbuddy)　·　[Claude Code](docs/mcp.md#claude)
+[Codex](docs/mcp.md#codex)　·　[豆包电脑版](docs/mcp.md#doubao)　·　[WorkBuddy](docs/mcp.md#workbuddy)　·　[Claude Code](docs/mcp.md#claude)
 
 <details>
-<summary>Tested clients and tool list</summary>
+<summary>客户端实测范围与工具清单</summary>
 
-Codex was tested over both HTTP and STDIO; the skateboard example uses HTTP. For Doubao desktop, WorkBuddy and Claude Code the config templates were checked, but the clients have not each been tested live yet. The demo script set the call order and the cut points.
+Codex 的 HTTP 和 STDIO 连接均已实测，滑板示例走 HTTP。豆包电脑版、WorkBuddy 和 Claude Code 已核对配置模板，尚未逐一联机测试。演示脚本指定了调用顺序和切点。
 
-With the bundled plugins loaded, full mode listed [283 tools](docs/reference/mcp.md). Three additional tools appear only when you enable account management. Start with `read_timeline` to read the edit, then use `capture_preview` to look at a composited frame.
+本版随附插件加载后，全量模式实测列出 [283 项工具](docs/reference/mcp.md)。另有 3 项账号工具，单独打开账号管理才会出现。可先用 `read_timeline` 读取编排，再用 `capture_preview` 查看合成帧。
 
-The server is off by default. The connection token only authenticates local clients, so keep it on this machine. [Connection and permissions](docs/mcp.md)　·　[Tool parameters (JSON)](docs/reference/mcp-index.json)
+服务默认关闭。连接令牌仅用于本机鉴权，请保存在本机。[连接与权限](docs/mcp.md)　·　[工具参数 JSON](docs/reference/mcp-index.json)
 
 </details>
 
 <a id="samples"></a>
 
-## One color test, eight edits
+## 同一段试色，八种剪法
 
-For color, cut to a close-up of the lips. To show the technique and the presenter's reaction, split the screen top and bottom, or keep the presenter in a round picture-in-picture. **Click any cover** to play the source and the edit side by side, and pause both on the same frame.
-
-<p align="center">
-  <a href="https://jjgs9527.github.io/clip-master-9527-open/showcase.html#visual-edit/broll"><picture><source media="(max-width: 700px)" srcset="docs/media/readme/sample-broll-small.webp"><img src="docs/media/readme/sample-broll.webp" width="23.8%" alt="Play: cut to B-roll"></picture></a>
-  <a href="https://jjgs9527.github.io/clip-master-9527-open/showcase.html#visual-edit/split"><picture><source media="(max-width: 700px)" srcset="docs/media/readme/sample-split-small.webp"><img src="docs/media/readme/sample-split.webp" width="23.8%" alt="Play: top and bottom split"></picture></a>
-  <a href="https://jjgs9527.github.io/clip-master-9527-open/showcase.html#visual-edit/pip"><picture><source media="(max-width: 700px)" srcset="docs/media/readme/sample-pip-small.webp"><img src="docs/media/readme/sample-pip.webp" width="23.8%" alt="Play: round avatar"></picture></a>
-  <a href="https://jjgs9527.github.io/clip-master-9527-open/showcase.html#visual-edit/behind"><picture><source media="(max-width: 700px)" srcset="docs/media/readme/sample-behind-small.webp"><img src="docs/media/readme/sample-behind.webp" width="23.8%" alt="Play: text behind the subject"></picture></a><br>
-  <a href="https://jjgs9527.github.io/clip-master-9527-open/showcase.html#visual-edit/backdrop"><picture><source media="(max-width: 700px)" srcset="docs/media/readme/sample-backdrop-small.webp"><img src="docs/media/readme/sample-backdrop.webp" width="23.8%" alt="Play: background swap"></picture></a>
-  <a href="https://jjgs9527.github.io/clip-master-9527-open/showcase.html#visual-edit/spotlight"><picture><source media="(max-width: 700px)" srcset="docs/media/readme/sample-spotlight-small.webp"><img src="docs/media/readme/sample-spotlight.webp" width="23.8%" alt="Play: dim and outline"></picture></a>
-  <a href="https://jjgs9527.github.io/clip-master-9527-open/showcase.html#visual-edit/punch"><picture><source media="(max-width: 700px)" srcset="docs/media/readme/sample-punch-small.webp"><img src="docs/media/readme/sample-punch.webp" width="23.8%" alt="Play: push in"></picture></a>
-  <a href="https://jjgs9527.github.io/clip-master-9527-open/showcase.html#visual-edit/card"><picture><source media="(max-width: 700px)" srcset="docs/media/readme/sample-card-small.webp"><img src="docs/media/readme/sample-card.webp" width="23.8%" alt="Play: packaging card"></picture></a>
-</p>
-
-These are the eight styles of skill 1, Visual Design (画面设计). For other subjects, listen for whether the skateboard landing hits the drum beat, watch a small island turn into an animated infographic, or follow the camera into a living room.
+看颜色时，切到唇部特写。想看清手法和讲解者的反应，可以上下分屏，也可以让讲解者留在圆形小窗里。**点击任一封面**，可同步播放原片与成片，也能暂停在同一帧上比较。
 
 <p align="center">
-  <a href="https://jjgs9527.github.io/clip-master-9527-open/showcase.html#beatsync/cut"><picture><source media="(max-width: 700px)" srcset="docs/media/readme/sample-beat-small.webp"><img src="docs/media/readme/sample-beat.webp" width="32%" alt="Play: skateboard beat sync"></picture></a>
-  <a href="https://jjgs9527.github.io/clip-master-9527-open/showcase.html#mg-video/isometric"><picture><source media="(max-width: 700px)" srcset="docs/media/readme/sample-mg-small.webp"><img src="docs/media/readme/sample-mg.webp" width="32%" alt="Play: animated infographic"></picture></a>
-  <a href="https://jjgs9527.github.io/clip-master-9527-open/showcase.html#interior-design/style1"><picture><source media="(max-width: 700px)" srcset="docs/media/readme/sample-room-small.webp"><img src="docs/media/readme/sample-room.webp" width="32%" alt="Play: interior walkthrough"></picture></a>
+  <a href="https://jjgs9527.github.io/clip-master-9527-open/showcase.html#visual-edit/broll"><picture><source media="(max-width: 700px)" srcset="docs/media/readme/sample-broll-small.webp"><img src="docs/media/readme/sample-broll.webp" width="23.8%" alt="播放切素材"></picture></a>
+  <a href="https://jjgs9527.github.io/clip-master-9527-open/showcase.html#visual-edit/split"><picture><source media="(max-width: 700px)" srcset="docs/media/readme/sample-split-small.webp"><img src="docs/media/readme/sample-split.webp" width="23.8%" alt="播放上下分屏"></picture></a>
+  <a href="https://jjgs9527.github.io/clip-master-9527-open/showcase.html#visual-edit/pip"><picture><source media="(max-width: 700px)" srcset="docs/media/readme/sample-pip-small.webp"><img src="docs/media/readme/sample-pip.webp" width="23.8%" alt="播放圆头像"></picture></a>
+  <a href="https://jjgs9527.github.io/clip-master-9527-open/showcase.html#visual-edit/behind"><picture><source media="(max-width: 700px)" srcset="docs/media/readme/sample-behind-small.webp"><img src="docs/media/readme/sample-behind.webp" width="23.8%" alt="播放字在人后"></picture></a><br>
+  <a href="https://jjgs9527.github.io/clip-master-9527-open/showcase.html#visual-edit/backdrop"><picture><source media="(max-width: 700px)" srcset="docs/media/readme/sample-backdrop-small.webp"><img src="docs/media/readme/sample-backdrop.webp" width="23.8%" alt="播放换背景"></picture></a>
+  <a href="https://jjgs9527.github.io/clip-master-9527-open/showcase.html#visual-edit/spotlight"><picture><source media="(max-width: 700px)" srcset="docs/media/readme/sample-spotlight-small.webp"><img src="docs/media/readme/sample-spotlight.webp" width="23.8%" alt="播放压暗描边"></picture></a>
+  <a href="https://jjgs9527.github.io/clip-master-9527-open/showcase.html#visual-edit/punch"><picture><source media="(max-width: 700px)" srcset="docs/media/readme/sample-punch-small.webp"><img src="docs/media/readme/sample-punch.webp" width="23.8%" alt="播放推近"></picture></a>
+  <a href="https://jjgs9527.github.io/clip-master-9527-open/showcase.html#visual-edit/card"><picture><source media="(max-width: 700px)" srcset="docs/media/readme/sample-card-small.webp"><img src="docs/media/readme/sample-card.webp" width="23.8%" alt="播放包装卡片"></picture></a>
 </p>
 
-[**Listen to the 19 2D presenters**](https://jjgs9527.github.io/clip-master-9527-open/showcase.html#character-host/avatar-cartoon-boy)　·　[Turn one effect into a whole video](docs/skill-film.md)
+上面是技能 1「画面设计」的八个样式。再换个题材，听滑板落地有没有踩中鼓点，看一座小岛怎样变成动态图解，或跟着镜头走进客厅。
 
-In Character Host (角色主播) you can pick each character on its own, such as the cartoon boy, the fox, the headphone dog or the orange cat. Listen to a sample first, then try it with your own voice-over. To carry one effect through a whole video, choose 「成片编排」 (arrange full video). To work on a single shot, choose 「单独使用」 (use on its own).
+<p align="center">
+  <a href="https://jjgs9527.github.io/clip-master-9527-open/showcase.html#beatsync/cut"><picture><source media="(max-width: 700px)" srcset="docs/media/readme/sample-beat-small.webp"><img src="docs/media/readme/sample-beat.webp" width="32%" alt="播放滑板卡点"></picture></a>
+  <a href="https://jjgs9527.github.io/clip-master-9527-open/showcase.html#mg-video/isometric"><picture><source media="(max-width: 700px)" srcset="docs/media/readme/sample-mg-small.webp"><img src="docs/media/readme/sample-mg.webp" width="32%" alt="播放动态图解"></picture></a>
+  <a href="https://jjgs9527.github.io/clip-master-9527-open/showcase.html#interior-design/style1"><picture><source media="(max-width: 700px)" srcset="docs/media/readme/sample-room-small.webp"><img src="docs/media/readme/sample-room.webp" width="32%" alt="播放室内漫游"></picture></a>
+</p>
 
-[**Browse 659 samples from 38 editing skills**](https://jjgs9527.github.io/clip-master-9527-open/showcase.html)　·　[Skill index](docs/editing-skills.md)　·　[Media sources and credits](docs/media/SHOWCASE-SOURCES.md)
+[**试听 19 位二维主播**](https://jjgs9527.github.io/clip-master-9527-open/showcase.html#character-host/avatar-cartoon-boy)　·　[从一个效果剪成一段视频](docs/skill-film.md)
 
-In the app, open `对话 → 技能与任务` (Chat → Skills and tasks). All 37 editing styles and the 1 industry editing skill have samples. Another 15 utility skills handle transcription, cleanup and delivery. Some samples contain fast cuts and flashes.
+角色主播里可以分别选择卡通男孩、狐狸、耳机狗、橘猫等角色。先听一段，再用自己的配音试剪。需要把一个效果延伸到整段视频时，选择「成片编排」。只想处理某个镜头时，选择「单独使用」。
+
+[**浏览 38 个剪辑技能的 659 条样片**](https://jjgs9527.github.io/clip-master-9527-open/showcase.html)　·　[技能索引](docs/editing-skills.md)　·　[素材来源与署名](docs/media/SHOWCASE-SOURCES.md)
+
+在软件里打开 `对话 → 技能与任务`。37 组剪辑风格和 1 组行业剪辑技能都有样片，另有 15 项工具技能负责转写、整理和交付等任务。部分样片含快切与闪光。
 
 <a id="workbench"></a>
 
-## Try editing "Tides and Stars"
+## 试剪《潮汐与星河》
 
-[**Editor screenshots**](https://jjgs9527.github.io/clip-master-9527-open/#windows)　·　[133 how-to entries](https://jjgs9527.github.io/clip-master-9527-open/windows.html)　·　[Example projects](examples/README.md)
+[**实机界面**](https://jjgs9527.github.io/clip-master-9527-open/#windows)　·　[133 条操作说明](https://jjgs9527.github.io/clip-master-9527-open/windows.html)　·　[示例工程](examples/README.md)
 
-1. **Pick the shots**　Drag the coast, dusk and night-sky clips into the [Project panel](docs/guide.md#assets). In the [Source monitor](docs/guide.md#source), find the frame where the wave breaks white and mark the in and out points.
-2. **Build the tracks**　Lay out the shots on the [Timeline](docs/guide.md#timeline), put the title above them, and keep narration and music on separate tracks. Give the title a [keyframe curve](docs/guide.md#keyframecurve) so it slows down before it settles.
-3. **Check the result**　Step through the cuts frame by frame in the [Program monitor](docs/guide.md#preview) and open the [Scopes](docs/guide.md#scope) to check the highlights on the waves. Press `Ctrl+E` and choose [full composite](docs/guide.md#export) to export captions, animation and the mix together.
+1. **选镜头**　把海岸、暮色和夜空拖进[项目面板](docs/guide.md#assets)。在[源预览](docs/guide.md#source)里找到浪花翻白的一帧，标好入点和出点。
+2. **铺多轨**　在[时间轴](docs/guide.md#timeline)上拼好画面，把片名放在上方，旁白和配乐分轨。给片名加[关键帧曲线](docs/guide.md#keyframecurve)，让它在落稳前慢下来。
+3. **检查成片**　在[节目预览](docs/guide.md#preview)里逐帧看切点，打开[示波器](docs/guide.md#scope)检查浪花的高光。按 `Ctrl+E` 选择[完整合成](docs/guide.md#export)，把字幕、动画和混音一起导出。
 
 <details>
-<summary>Editor screenshot and 21 panels</summary>
+<summary>实机截图与 21 个面板入口</summary>
 
-[![The editor workspace: project media on the left, program monitor in the middle, scopes on the right and the multitrack timeline at the bottom.](docs/media/editor.webp)](https://jjgs9527.github.io/clip-master-9527-open/#windows)
+[![实机工作区，左侧项目素材，中间节目预览，右侧示波器，下方是多轨时间轴。](docs/media/editor.webp)](https://jjgs9527.github.io/clip-master-9527-open/#windows)
 
-Restore or rearrange panels from the `视图` (View) menu. Each name below links to the matching section of the guide.
+在「视图」里恢复或重排面板。下面每个名称都链接到相应步骤。
 
-| Task | Panels to open |
+| 任务 | 打开哪些面板 |
 |---|---|
-| Import and pick ranges | [Project](docs/guide.md#assets) · [External assets](docs/guide.md#externalassets) · [Source monitor](docs/guide.md#source) |
-| Layer shots, adjust sound | [Timeline](docs/guide.md#timeline) · [Program monitor](docs/guide.md#preview) · [Inspector](docs/guide.md#inspector) |
-| Camera moves and color | [Keyframes](docs/guide.md#keyframes) · [Keyframe curves](docs/guide.md#keyframecurve) · [Scopes](docs/guide.md#scope) |
-| Portraits, packaging and transitions | [Motion graphics](docs/guide.md#motion) · [Video effects](docs/guide.md#effects) · [Animated stickers](docs/guide.md#stickers) |
-| Your own animation | [Motion design](docs/guide.md#motiondesign) · [Hand-drawn animation](docs/guide.md#handanim) |
-| Voice-over and captions | [Sound effects](docs/guide.md#sfx) · [Subtitles](docs/guide.md#subtitles) · [TTS](docs/guide.md#tts) · [AI music](docs/guide.md#music) |
-| AI help and covers | [Chat](docs/guide.md#chat) · [AI canvas](docs/guide.md#canvas) · [Cover](docs/guide.md#cover) |
+| 导入与选段 | [项目](docs/guide.md#assets) · [外部资产](docs/guide.md#externalassets) · [源预览](docs/guide.md#source) |
+| 叠画面、调声音 | [时间轴](docs/guide.md#timeline) · [节目预览](docs/guide.md#preview) · [属性](docs/guide.md#inspector) |
+| 镜头运动与调色 | [关键帧](docs/guide.md#keyframes) · [关键帧曲线](docs/guide.md#keyframecurve) · [示波器](docs/guide.md#scope) |
+| 人像、包装与转场 | [动效](docs/guide.md#motion) · [视频效果](docs/guide.md#effects) · [贴纸动画](docs/guide.md#stickers) |
+| 自制动画 | [动效设计](docs/guide.md#motiondesign) · [手绘动画](docs/guide.md#handanim) |
+| 配音与字幕 | [音效](docs/guide.md#sfx) · [字幕](docs/guide.md#subtitles) · [TTS](docs/guide.md#tts) · [AI 音乐](docs/guide.md#music) |
+| AI 辅助与封面 | [对话](docs/guide.md#chat) · [AI 画布](docs/guide.md#canvas) · [封面](docs/guide.md#cover) |
 
-[Start page](docs/guide.md#start)　·　[Recording, settings and separate windows](docs/guide.md#settings)　·　[Export](docs/guide.md#export)　·　[All operations](docs/windows.md)
+[开始页](docs/guide.md#start)　·　[录音、设置与独立窗口](docs/guide.md#settings)　·　[导出](docs/guide.md#export)　·　[操作全表](docs/windows.md)
 
 </details>
 
-### Voice-over, transcription and captions
+### 配音、转写与字幕
 
-<a href="https://raw.githubusercontent.com/JJGS9527/clip-master-9527-open/main/examples/line.wav"><picture><source media="(max-width: 640px)" srcset="docs/media/readme/voice-small.webp"><img src="docs/media/readme/voice.webp" width="100%" alt="Waveform of a Kokoro sample line with Whisper word timings. 「落下」 ends at 2.23 s and 「星星」 starts at 2.62 s. Click to open the audio shown in the image."></picture></a>
+<a href="https://raw.githubusercontent.com/JJGS9527/clip-master-9527-open/main/examples/line.wav"><picture><source media="(max-width: 640px)" srcset="docs/media/readme/voice-small.webp"><img src="docs/media/readme/voice.webp" width="100%" alt="同一句旁白的 Kokoro 样例波形与 Whisper 字词时间。落下在 2.23 秒结束，星星从 2.62 秒开始。点击打开图中音频。"></picture></a>
 
-[Listen to the Clear Female voice](https://jjgs9527.github.io/clip-master-9527-open/media/clear-female.wav)　·　[Kokoro narration](https://raw.githubusercontent.com/JJGS9527/clip-master-9527-open/main/examples/line.wav)　·　[Word timings](docs/media/words.json)　·　[Companion sound effects and music](#audio-resources)
+[试听清亮女声](https://jjgs9527.github.io/clip-master-9527-open/media/clear-female.wav)　·　[Kokoro 旁白](https://raw.githubusercontent.com/JJGS9527/clip-master-9527-open/main/examples/line.wav)　·　[字词时间](docs/media/words.json)　·　[配套音效与音乐](#audio-resources)
 
-Try cutting to the night sky when the narrator first says 「星」 ("star"). The line in the image was synthesized with Kokoro and transcribed with Whisper: 「落下」 ("falls") ends at **2.23 s** and 「星星」 ("stars") starts at **2.62 s**. You can leave the **0.39 s** in between to the sound of the waves. The female voice in the intro film was synthesized with VoxCPM2 inside the editor.
+试着在旁白说到第一个「星」字时切到夜空。图中这句旁白由 Kokoro 合成，用 Whisper 转写后，「落下」在 **2.23 秒**结束，「星星」在 **2.62 秒**开始。中间的 **0.39 秒** 可以留给浪声。介绍片的女声由剪辑台里的 VoxCPM2 合成。
 
 <details>
-<summary>TTS voices, timed voice-over and lip sync</summary>
+<summary>TTS 音色、按时间配音与对口型</summary>
 
-[![TTS workspace, voice library and the timeline of the finished video](docs/media/tts.webp)](docs/reference/voice.md)
+[![TTS 工作台、音色库和成片时间线](docs/media/tts.webp)](docs/reference/voice.md)
 
-- **Text to narration**　In `TTS → 文本` (TTS → Text), pick an engine, model and voice. Try a line with ambiguous characters or numbers first, then adjust speed, emotion or the voice description, depending on the model. Use only your own voice, or a voice you have permission to use, as a reference recording.
-- **Narration to captions**　In [Transcription and subtitles](docs/guide.md#subtitles), replay word by word to fix pauses, retakes, line breaks and keywords. Voice-over clips can be aligned to shots, and music volume and rhythm can be adjusted separately.
-- **Voice-driven expressions**　Add real-time lip sync above a person, choose the voice track, check how the mouth opens and closes, then adjust the jaw and the blend area. The [seven modes](docs/reference/face.md) need different models and hosts.
+- **文字变旁白**　在「TTS → 文本」里选引擎、模型和音色。先试一句带多音字或数字的文案，再按模型调语速、情绪或描述。参考录音请使用本人或已获授权的声音。
+- **旁白变字幕**　从[转写与字幕](docs/guide.md#subtitles)按词回听，处理停顿、重说、断句和关键词。配音片段可对齐镜头，配乐可以单独调音量和节奏。
+- **声音驱动表情**　在人物上方添加实时口型，选人声轨，检查嘴部开合再调下颌和融合区域。[七种模式](docs/reference/face.md)对模型与宿主的要求不同。
 
-The local audio.cpp setup registers 33 model configurations, and six kinds of cloud services are also supported. Zhipu GLM and Hunyuan cloud TTS are placeholders for now. Previewing a voice and synthesizing new text need different resources, and transcription and lip sync are set up separately.
+本地 audio.cpp 登记了 33 个模型配置，另接入六类云端服务。智谱 GLM 和混元云端 TTS 目前为预留入口。试听音色和合成新文案需要的资源不同，转写与口型也需分别配置。
 
-[Voice workspace](docs/reference/voice.md)　·　[Timed voice-over](https://jjgs9527.github.io/clip-master-9527-open/windows.html?q=按时间配音)　·　[Piano roll and MIDI](https://jjgs9527.github.io/clip-master-9527-open/windows.html?q=MIDI)　·　[TTS catalog](https://jjgs9527.github.io/clip-master-9527-open/catalog.html?kind=TTS)
+[声音工作台](docs/reference/voice.md)　·　[按时间配音](https://jjgs9527.github.io/clip-master-9527-open/windows.html?q=按时间配音)　·　[钢琴卷帘与 MIDI](https://jjgs9527.github.io/clip-master-9527-open/windows.html?q=MIDI)　·　[TTS 目录](https://jjgs9527.github.io/clip-master-9527-open/catalog.html?kind=TTS)
 
 </details>
 
-### Beauty, makeup and fun face warps
+### 美颜、彩妆与趣味变脸
 
-<a href="https://jjgs9527.github.io/clip-master-9527-open/#face"><picture><source media="(max-width: 640px)" srcset="docs/media/readme/face-small.webp"><img src="docs/media/readme/face.webp" width="100%" alt="Editor output on the same fictional digital-human portrait: original, beauty, everyday makeup, and big eyes with a big mouth. Click to drag and compare."></picture></a>
+<a href="https://jjgs9527.github.io/clip-master-9527-open/#face"><picture><source media="(max-width: 640px)" srcset="docs/media/readme/face-small.webp"><img src="docs/media/readme/face.webp" width="100%" alt="同一张虚构数字人肖像的实机结果，依次为原图、美颜、日常妆和大眼大嘴。点击拖动对比。"></picture></a>
 
-[**Drag to compare**](https://jjgs9527.github.io/clip-master-9527-open/#face)　·　[Six comparison images](docs/media/portrait.webp)　·　[29 parameters](docs/reference/face.md)
+[**滑动对比**](https://jjgs9527.github.io/clip-master-9527-open/#face)　·　[六张对照图](docs/media/portrait.webp)　·　[29 项参数](docs/reference/face.md)
 
-On the same fictional digital-human portrait you can smooth skin with two beauty levels, change lip color and eye makeup with seven makeup controls, or reshape the features with 19 fun face warps. The "big eyes, big mouth" result in the image only changes the shape of the face and keeps the person recognizable. A real-time lip sync driven by the voice is also available.
+同一张虚构数字人肖像，可以用两档美颜调肤质，用七项彩妆改唇色和眼妆，或用 19 种趣味变脸改变五官比例。图里的「大眼大嘴」只调整脸部形状，保留人物身份。另有一项实时口型，可随人声驱动。
 
-### Hand drawing, motion graphics and 3D compositing
+### 手绘、动效与三维合成
 
 <p align="center">
-  <a href="docs/guide.md#handanim"><img src="docs/media/hand.webp" width="48.5%" alt="A sailboat drawn frame by frame"></a>
-  <a href="docs/experiments.md"><img src="docs/media/depth.webp" width="48.5%" alt="Coast cards placed in 3D space with a moving camera"></a>
+  <a href="docs/guide.md#handanim"><img src="docs/media/hand.webp" width="48.5%" alt="逐帧手绘帆船"></a>
+  <a href="docs/experiments.md"><img src="docs/media/depth.webp" width="48.5%" alt="在三维空间摆放海岸卡片并移动摄像机"></a>
 </p>
 
-In [Hand-drawn animation](docs/guide.md#handanim), draw a small boat frame by frame and put the waves on their own layer. Or place two coast shots in [3D compositing](docs/experiments.md) and move the camera so the foreground and background slide past at different speeds. The first time you use the portable build, turn on hand drawing or 3D compositing under `设置 → 实验功能` (Settings → Experimental features).
+在[手绘动画](docs/guide.md#handanim)里逐帧画一艘小船，给海浪单独分层。也可以把两张海岸画面摆进 [3D 合成](docs/experiments.md)，移动摄像机，让前景和远景以不同速度滑过画面。初次使用便携版时，在 `设置 → 实验功能` 里打开手绘或 3D 合成。
 
 <details>
-<summary>Motion design, AI canvas and 17 experimental features</summary>
+<summary>动效设计、AI 画布与 17 项实验功能</summary>
 
 <p align="center">
-  <a href="docs/guide.md#keyframecurve"><img src="docs/media/curve.webp" width="48.5%" alt="A keyframe curve controlling a push-in and its slowdown"></a>
-  <a href="docs/guide.md#canvas"><img src="docs/media/canvas.webp" width="48.5%" alt="Reference images and generation nodes in the AI canvas"></a>
+  <a href="docs/guide.md#keyframecurve"><img src="docs/media/curve.webp" width="48.5%" alt="关键帧曲线控制推镜和减速"></a>
+  <a href="docs/guide.md#canvas"><img src="docs/media/canvas.webp" width="48.5%" alt="AI 画布的参考图和生成节点"></a>
 </p>
 
-[Motion design](docs/guide.md#motiondesign) makes reusable titles, charts and animations. The [AI canvas](docs/guide.md#canvas) connects reference images, prompts and generation jobs as nodes. The image shows how the nodes are organized; actual generation needs a configured service.
+[动效设计](docs/guide.md#motiondesign)可以制作可复用的标题、图表和动画。[AI 画布](docs/guide.md#canvas)用节点连接参考图、提示词和生成任务。图中演示节点组织，实际生成需要配置服务。
 
-v0.1.6 defines 17 experimental features, and 16 of them appear in Settings. With a fresh config, the portable build keeps them all off. Plugins, models, external hosts, character projects and platform authorization are prepared per feature.
+v0.1.6 中有 17 项实验功能定义，设置里可见 16 项。便携版使用全新配置时默认关闭。插件、模型、外部宿主、角色工程和平台授权按功能准备。
 
-- **Creation and assistance**　3D compositing, hand-drawn animation, tutorial screen recording, mouse-swarm intro, fruit assistant, quick workflows.
-- **Character animation**　Blender block-figure presenter, MetaHuman digital-human host, Blender podcast expression balls, Blender singing character. The AIR SUIT motion-capture dance MV is hidden for now.
-- **Live streaming and platforms**　AI live editing, account management, auto publishing, Douyin reference video download, Douyin assistant, mouse and keyboard control. Before you connect a real account or let it operate the desktop, check the target window and the permissions.
+- **创作与辅助**　3D 合成、手绘动画、教程录屏、鼠标集群片头、水果助手、快捷工作流。
+- **角色动画**　Blender 方块人口播、MetaHuman 数字人主播、Blender 播客表情球、Blender 角色唱歌。AIR SUIT 动捕歌舞 MV 目前隐藏。
+- **直播与平台**　AI 剪辑直播、账号管理、自动发布、抖音参考视频下载、抖音助手、鼠标键盘操控。连接真实账号或允许操作桌面前，请核对目标窗口和权限。
 
-[Each experimental feature explained](docs/experiments.md)　·　[Settings screenshot](docs/media/labs.webp)　·　[Tutorial recording](https://jjgs9527.github.io/clip-master-9527-open/windows.html?q=录屏)　·　[Camera](https://jjgs9527.github.io/clip-master-9527-open/windows.html?q=摄像机)
+[实验功能逐项说明](docs/experiments.md)　·　[设置截图](docs/media/labs.webp)　·　[教程录屏](https://jjgs9527.github.io/clip-master-9527-open/windows.html?q=录屏)　·　[摄像机](https://jjgs9527.github.io/clip-master-9527-open/windows.html?q=摄像机)
 
 </details>
 
 <details>
-<summary>Motion graphics, transitions and parameters · 8,595 entries</summary>
+<summary>动效、转场和参数 · 8,595 条记录</summary>
 
-The [online catalog](https://jjgs9527.github.io/clip-master-9527-open/catalog.html) filters by name, description and parameter. Try looking up [chroma key](https://jjgs9527.github.io/clip-master-9527-open/catalog.html?q=fx-chroma), or compare [the face-slimming parameter of the two beauty levels](https://jjgs9527.github.io/clip-master-9527-open/catalog.html?q=美颜%20瘦脸). Expand an entry to see its default value, range, options and display conditions.
+[本地目录](docs/catalog.html)能按名称、说明和参数筛选。试试查[色度抠像](https://jjgs9527.github.io/clip-master-9527-open/catalog.html?q=fx-chroma)，或比较[两档美颜的瘦脸参数](https://jjgs9527.github.io/clip-master-9527-open/catalog.html?q=美颜%20瘦脸)。展开条目可看默认值、范围、选项和显示条件。
 
-| Picture and text | Entries | Workspace and tools | Entries |
+| 画面与文字 | 登记数 | 工作区与工具 | 登记数 |
 |---|---:|---|---:|
-| [Motion graphics](https://jjgs9527.github.io/clip-master-9527-open/catalog.html?kind=动效) | 3,338 | [Dockable panels](docs/guide.md) | 21 |
-| [Video effects](https://jjgs9527.github.io/clip-master-9527-open/catalog.html?kind=视频效果) | 3,275 | [Shortcut commands](docs/reference/shortcuts.md) | 63 |
-| [Stickers](https://jjgs9527.github.io/clip-master-9527-open/catalog.html?kind=贴纸) | 1,054 | [General skills](docs/skills.md) | 53 |
-| [Transitions](https://jjgs9527.github.io/clip-master-9527-open/catalog.html?kind=转场) | 357 | [MCP tools incl. 3 optional](docs/reference/mcp.md) | 286 |
-| [Caption animations](https://jjgs9527.github.io/clip-master-9527-open/catalog.html?kind=字幕动画) | 69 | [TTS engines and models](docs/reference/voice.md) | 62 |
-| [Experimental features](docs/experiments.md) | 17 | **Total** | **8,595** |
+| [动效](https://jjgs9527.github.io/clip-master-9527-open/catalog.html?kind=动效) | 3,338 | [可停靠面板](docs/guide.md) | 21 |
+| [视频效果](https://jjgs9527.github.io/clip-master-9527-open/catalog.html?kind=视频效果) | 3,275 | [快捷键命令](docs/reference/shortcuts.md) | 63 |
+| [贴纸](https://jjgs9527.github.io/clip-master-9527-open/catalog.html?kind=贴纸) | 1,054 | [通用技能](docs/skills.md) | 53 |
+| [转场](https://jjgs9527.github.io/clip-master-9527-open/catalog.html?kind=转场) | 357 | [MCP 工具，含 3 项可选](docs/reference/mcp.md) | 286 |
+| [字幕动画](https://jjgs9527.github.io/clip-master-9527-open/catalog.html?kind=字幕动画) | 69 | [TTS 引擎和模型](docs/reference/voice.md) | 62 |
+| [实验功能](docs/experiments.md) | 17 | **共计** | **8,595** |
 
-Counted from the v0.1.6 registry, including presets, no-animation options, hidden items and placeholder entries. Several presets may share one implementation. [See what was tested](docs/validation.md)
+按 v0.1.6 的注册记录统计，包含预设、无动画选项、隐藏项与预留入口。多个预设可能共用同一个实现。[查看实测范围](docs/validation.md)
 
 </details>
 
 <a id="editions"></a>
 
-## Open source or Pro?
+## 开源版和专业版怎么选
 
-<a href="docs/editions.md"><picture><source media="(max-width: 640px)" srcset="docs/media/readme/edition-en-small.svg"><img src="docs/media/readme/edition-en.svg" width="100%" alt="Open source: free, 53 skills, 1,126,979 lines of desktop code. Pro: CNY 198, 75 skills, 1,256,670 lines. Click for the detailed comparison."></picture></a>
+<a href="docs/editions.md"><picture><source media="(max-width: 640px)" srcset="docs/media/readme/edition-zh-small.svg"><img src="docs/media/readme/edition-zh.svg" width="100%" alt="开源版免费，53 项技能，桌面程序 1,126,979 行。专业版 198 元，75 项技能，1,256,670 行。点击查看分项对比。"></picture></a>
 
-Both editions support multitrack editing, captions and voice-over, portrait effects, animation, 3D compositing and the built-in MCP server.
+两个版本都支持多轨剪辑、字幕与配音、人像处理、动画、三维合成和 `原生 MCP`。
 
-- **Open source**　`Free, no license key`. Includes 38 editing skills and 15 utility skills.
-- **Pro**　`CNY 198, activated with a license key`. Adds 22 skills in the Editor series (剪辑师) on top of these 53. They plan clip selection, shots and caption pacing for each kind of content.
+- **开源版**　`免费，无需卡密`。包含 38 个剪辑技能和 15 个工具技能。
+- **专业版**　`198 元，卡密激活`。在这 53 项技能的基础上，增加 22 项「剪辑师」系列技能，能按题材安排选段、镜头和字幕节奏。
 
-The desktop source code differs by **103,784 lines**. Both editions are counted the same way, code lines only. Comments, blank lines, dependencies, models and licensing services are not counted.
+桌面程序的源码相差 **103,784 行**。开源版和专业版采用相同的统计范围，只计算代码行。注释、空行、依赖、模型和授权服务不计入总数。
 
-[Editions and code size](docs/editions.md#size) · [General skills](docs/skills.md) · [Open-source verification record](docs/validation.md#activation-check)
+[版本与代码统计](docs/editions.md#size) · [通用技能](docs/skills.md) · [开源版验证记录](docs/validation.md#activation-check)
 
 <a id="support"></a>
 
-## Support and follow
+## 支持与关注
 
 <a id="audio-resources"></a>
 
-> **Companion media for the Douyin fan group**　[Royalty-free sound effects and music (Feishu sheet)](https://my.feishu.cn/sheets/K5zrsnqLLhrR3NtBpKtcCL0zn9f?from=from_copylink&sheet=0NARaZ)
+> **抖音粉丝群配套素材**　[无版权音效与音乐（飞书表格）](https://my.feishu.cn/sheets/K5zrsnqLLhrR3NtBpKtcCL0zn9f?from=from_copylink&sheet=0NARaZ)
 >
-> Check the license and attribution terms of each item before you use it.
+> 使用前请核对所选素材的授权范围和署名要求。
 
-**Videos and tutorials** are on Bilibili and Douyin. Click a card to open the full-size image, then scan it with the matching app.
+在哔哩哔哩和抖音看**视频与教程**。点击卡片可放大原图，用对应应用扫码。
 
 <p align="center">
-  <a href="https://jjgs9527.github.io/clip-master-9527-open/media/community/bilibili.png"><picture><source media="(max-width: 700px)" srcset="docs/media/readme/follow-bilibili-small.webp"><img src="docs/media/readme/follow-bilibili.webp" width="48.5%" alt="Bilibili · videos and tutorials. Click to view the full-size image."></picture></a>
-  <a href="https://jjgs9527.github.io/clip-master-9527-open/media/community/douyin.png"><picture><source media="(max-width: 700px)" srcset="docs/media/readme/follow-douyin-small.webp"><img src="docs/media/readme/follow-douyin.webp" width="48.5%" alt="Douyin · videos and tutorials. Click to view the full-size image."></picture></a><br>
-  <a href="https://jjgs9527.github.io/clip-master-9527-open/media/community/wechat.jpg"><picture><source media="(max-width: 700px)" srcset="docs/media/readme/follow-wechat-small.webp"><img src="docs/media/readme/follow-wechat.webp" width="48.5%" alt="WeChat official account · updates and edition questions. Click to view the full-size image."></picture></a>
-  <a href="https://jjgs9527.github.io/clip-master-9527-open/media/community/support.png"><picture><source media="(max-width: 700px)" srcset="docs/media/readme/follow-support-small.webp"><img src="docs/media/readme/follow-support.webp" width="48.5%" alt="WeChat tip · optional support for development. Click to view the full-size image."></picture></a>
+  <a href="https://jjgs9527.github.io/clip-master-9527-open/media/community/bilibili.png"><picture><source media="(max-width: 700px)" srcset="docs/media/readme/follow-bilibili-small.webp"><img src="docs/media/readme/follow-bilibili.webp" width="48.5%" alt="哔哩哔哩 · 视频与教程，点击查看原图"></picture></a>
+  <a href="https://jjgs9527.github.io/clip-master-9527-open/media/community/douyin.png"><picture><source media="(max-width: 700px)" srcset="docs/media/readme/follow-douyin-small.webp"><img src="docs/media/readme/follow-douyin.webp" width="48.5%" alt="抖音 · 视频与教程，点击查看原图"></picture></a><br>
+  <a href="https://jjgs9527.github.io/clip-master-9527-open/media/community/wechat.jpg"><picture><source media="(max-width: 700px)" srcset="docs/media/readme/follow-wechat-small.webp"><img src="docs/media/readme/follow-wechat.webp" width="48.5%" alt="微信公众号 · 更新与版本咨询，点击查看原图"></picture></a>
+  <a href="https://jjgs9527.github.io/clip-master-9527-open/media/community/support.png"><picture><source media="(max-width: 700px)" srcset="docs/media/readme/follow-support-small.webp"><img src="docs/media/readme/follow-support.webp" width="48.5%" alt="微信赞赏 · 自愿支持开发，点击查看原图"></picture></a>
 </p>
 
-[Bilibili](https://space.bilibili.com/508715752) · [YouTube](https://youtube.com/@daiyude3d?si=EH11Kf9OsTDPoGa3) · [Instagram](https://www.instagram.com/jianjigaoshou9527) · [X](https://x.com/3DDaiyu)
+[哔哩哔哩](https://space.bilibili.com/508715752) · [YouTube](https://youtube.com/@daiyude3d?si=EH11Kf9OsTDPoGa3) · [Instagram](https://www.instagram.com/jianjigaoshou9527) · [X](https://x.com/3DDaiyu)
 
-If you like ClipMaster9527, give the project a star or [suggest an improvement](https://github.com/JJGS9527/clip-master-9527-open/issues).
+喜欢剪辑高手，欢迎给项目点个 Star，或[提出改进建议](https://github.com/JJGS9527/clip-master-9527-open/issues)。
 
-You can also buy the **Pro edition (CNY 198)** to support development.
+也可以选购 **专业版（198 元）** 支持开发。
 
-[`Ask about purchases through the WeChat official account`](https://jjgs9527.github.io/clip-master-9527-open/media/community/wechat.jpg)　·　[`WeChat tips are voluntary support only`](https://jjgs9527.github.io/clip-master-9527-open/media/community/support.png)
+[`购买请咨询微信公众号`](https://jjgs9527.github.io/clip-master-9527-open/media/community/wechat.jpg)　·　[`微信赞赏仅用于自愿支持`](https://jjgs9527.github.io/clip-master-9527-open/media/community/support.png)
 
 <a id="start"></a>
 
-## Build from source
+## 从源码运行
 
-If you only want to edit videos, use the [Windows portable build](docs/portable.md). To change the code or rebuild the examples, you need Windows x64, Git, Node.js 24 and the C# compiler that ships with .NET Framework. Open PowerShell in a writable folder and run these commands in order.
+只想剪视频可以直接用 [Windows 便携版](docs/portable.md)。要修改代码或重建示例，请准备 Windows x64、Git、Node.js 24 和 .NET Framework 的 C# 编译器。在可写目录打开 PowerShell，依次执行以下命令。
 
 ```powershell
 git clone https://github.com/JJGS9527/clip-master-9527-open.git ClipMasterOpen/source
@@ -311,20 +309,20 @@ npm run demo
 npm start
 ```
 
-`setup:ffmpeg` downloads and verifies FFmpeg and FFprobe. Press `Ctrl+O` and open `人像实验室.jjgs9527` (Portrait Lab) at the path the terminal printed. At **3.5 s**, lower the skin-smoothing strength. At **8.5 s**, compare the eye and mouth proportions, then save the project under a new name. Projects reference external media, so keep the original footage together with the project when you move to another computer.
+`setup:ffmpeg` 会下载并校验 FFmpeg 和 FFprobe。按 `Ctrl+O` 打开终端打印的 `人像实验室.jjgs9527`。在 **3.5 秒**降低磨皮强度，在 **8.5 秒**比较眼睛和嘴部比例，再另存工程。工程引用外部媒体，换电脑时请一起保留原片。
 
-[Setup and troubleshooting](docs/setup.md)　·　[Architecture](docs/technical.md)　·　[Plugin SDK](packages/plugin-sdk/README.md)　·　[Three example projects](examples/README.md)　·　[Contributing](CONTRIBUTING.md)　·　[Verification record](docs/validation.md)
+[安装与排错](docs/setup.md)　·　[技术架构](docs/technical.md)　·　[插件 SDK](packages/plugin-sdk/README.md)　·　[三个示例工程](examples/README.md)　·　[贡献指南](CONTRIBUTING.md)　·　[验证记录](docs/validation.md)
 
-### License and media sources
+### 许可与素材来源
 
-The project's own source code is licensed under [`GPL-3.0-only`](LICENSE). Terms for logos, media, fonts, models, third-party libraries and services are listed in [NOTICE](NOTICE.md) and the [third-party license list](THIRD-PARTY-LICENSES.txt).
+项目自有源码采用 [`GPL-3.0-only`](LICENSE)。标识、媒体、字体、模型、第三方库和服务的适用条款见 [NOTICE](NOTICE.md) 与 [第三方许可清单](THIRD-PARTY-LICENSES.txt)。
 
 > ‘Horizons’ by [Scott Buckley](https://www.scottbuckley.com.au/library/horizons/) - released under [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/). www.scottbuckley.com.au
 
-The intro music was trimmed, level-adjusted, mixed and faded in and out. The coast, dusk and night-sky footage comes from Polina, Postcard Pictures, Dom Le Roy and Video Fullness on Pexels. Before reusing anything, check the [sources for the intro film and this page](docs/media/SOURCES.md) and the [sample authors and licenses](docs/media/SHOWCASE-SOURCES.md).
+介绍片配乐经过截取、电平调整、混音和淡入淡出。海岸、暮色和夜空等影像来自 Pexels 的 Polina、Postcard Pictures、Dom Le Roy 和 Video Fullness。复用前请查阅[介绍片与本页素材来源](docs/media/SOURCES.md)和[样片作者与许可](docs/media/SHOWCASE-SOURCES.md)。
 
 <p align="center">
-  <a href="https://jjgs9527.github.io/clip-master-9527-open/">Homepage</a>　·　<a href="https://jjgs9527.github.io/clip-master-9527-open/windows.html">User guide</a>　·　<a href="https://jjgs9527.github.io/clip-master-9527-open/catalog.html">Feature catalog</a>　·　<a href="https://github.com/JJGS9527/clip-master-9527-open/issues">Report an issue</a>
+  <a href="https://jjgs9527.github.io/clip-master-9527-open/">项目主页</a>　·　<a href="https://jjgs9527.github.io/clip-master-9527-open/windows.html">操作手册</a>　·　<a href="https://jjgs9527.github.io/clip-master-9527-open/catalog.html">功能目录</a>　·　<a href="https://github.com/JJGS9527/clip-master-9527-open/issues">反馈问题</a>
 </p>
 
 </div>
