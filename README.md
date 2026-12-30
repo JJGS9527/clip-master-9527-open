@@ -7,7 +7,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/JJGS9527/clip-master-9527-open/releases/download/v0.1.5/ClipMaster9527Open-0.1.5-Windows-x64.zip"><img src="docs/media/readme/download-en.svg" width="32%" alt="Download the Windows x64 portable build, about 1 GiB"></a>
+  <a href="https://github.com/JJGS9527/clip-master-9527-open/releases/download/v0.1.6/ClipMaster9527Open-0.1.6-Windows-x64.zip"><img src="docs/media/readme/download-en.svg" width="32%" alt="Download the Windows x64 portable build, about 1 GiB"></a>
   <a href="https://jjgs9527.github.io/clip-master-9527-open/film/"><img src="docs/media/readme/film-en.svg" width="32%" alt="Play the open-source film The Next Frame Is Yours, 2 min 20 s, 1080p"></a>
   <a href="https://jjgs9527.github.io/clip-master-9527-open/showcase.html"><img src="docs/media/readme/clips-en.svg" width="32%" alt="Browse 659 sample clips from 38 editing skills"></a>
 </p>
@@ -17,23 +17,23 @@
 </p>
 
 <p align="center">
-  <a href="https://jjgs9527.github.io/clip-master-9527-open/">Homepage (Chinese)</a> · <a href="docs/codex-plugin.md#english"><b>Install the Codex plugin</b></a> · <a href="https://github.com/JJGS9527/clip-master-9527-open/releases/tag/v0.1.5">v0.1.5</a> · <a href="LICENSE"><code>GPL-3.0-only</code></a>
+  <a href="https://jjgs9527.github.io/clip-master-9527-open/">Homepage (Chinese)</a> · <a href="docs/codex-plugin.md#english"><b>Install the Codex plugin</b></a> · <a href="https://github.com/JJGS9527/clip-master-9527-open/releases/tag/v0.1.6">v0.1.6</a> · <a href="LICENSE"><code>GPL-3.0-only</code></a>
 </p>
 
 **ClipMaster9527 Open** (剪辑高手9527 开源版) is a free multitrack video editor for Windows x64. You can cut, voice and animate by hand, or let AI assistants such as Codex adjust shots and captions through the [built-in MCP server](#agent), then fine-tune the result on the timeline.
 
-[**Download the portable build**](https://github.com/JJGS9527/clip-master-9527-open/releases/download/v0.1.5/ClipMaster9527Open-0.1.5-Windows-x64.zip), [extract the whole ZIP](docs/portable.md) and double-click `ClipMaster9527Open.exe`. `No sign-up, no license key.` The package includes FFmpeg and [659 sample clips](#samples). Large models and external software are [set up separately when you need them](docs/setup.md). Paid cloud services are billed by their providers.
+[**Download the portable build**](https://github.com/JJGS9527/clip-master-9527-open/releases/download/v0.1.6/ClipMaster9527Open-0.1.6-Windows-x64.zip), [extract the whole ZIP](docs/portable.md) and double-click `ClipMaster9527Open.exe`. `No sign-up, no license key.` The package includes FFmpeg and [659 sample clips](#samples). Large models and external software are [set up separately when you need them](docs/setup.md). Paid cloud services are billed by their providers.
 
-**Local build 0.1.6** · [Layer editing and timelines](docs/editing-layers.md) · [Changes](docs/updates.md) · [Bundled Codex plugin 1.1.0](docs/codex-plugin.md)
+**v0.1.6 · Editable layers and multiple timelines** · [Layer editing and timelines](docs/editing-layers.md) · [Changes](docs/updates.md) · [Bundled Codex plugin 1.1.0](docs/codex-plugin.md)
 
-This build adds editable graphics and cover layers, independent workflow rows, model-free matting and local inference scheduling. The download links above still point to the published 0.1.5 ZIP.
+Edit text, graphics and 3D models on separate tracks, split covers into layers, and run a workflow for each video. This release also adds model-free matting and queues local AI tasks according to available RAM and GPU memory.
 
 **v0.1.5 · Export and upload by hand**
 After an AI edit, the built-in chat and MCP return a title, caption and full paths to each cover and video. Paste a path into your file picker. Account management and automatic publishing are off by default.
 
 Try word highlighting, head-locked framing and the Bluepaper illustrated tutorial style. Drag the file from the portable build’s “风格包” folder into the media library. The source build also includes a [Codex workspace](scripts/codex-panel/README.md).
 
-[What's new](docs/updates.md) · [Watch Bluepaper](https://jjgs9527.github.io/clip-master-9527-open/showcase.html#gsmotion/bluepaper) · [Download the style](https://github.com/JJGS9527/clip-master-9527-open/releases/download/v0.1.5/Bluepaper-1.0.2.GSmotion)
+[What's new](docs/updates.md) · [Watch Bluepaper](https://jjgs9527.github.io/clip-master-9527-open/showcase.html#gsmotion/bluepaper) · [Download the style](https://github.com/JJGS9527/clip-master-9527-open/releases/download/v0.1.6/Bluepaper-1.0.2.GSmotion)
 
 > The app interface, the documents under `docs/` and the demo videos are in Simplified Chinese. Menu paths below give the Chinese label first, followed by an English translation.
 

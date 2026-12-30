@@ -7,7 +7,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/JJGS9527/clip-master-9527-open/releases/download/v0.1.5/ClipMaster9527Open-0.1.5-Windows-x64.zip"><img src="docs/media/readme/download-zh.svg" width="32%" alt="下载 Windows x64 便携版，约 1 GiB"></a>
+  <a href="https://github.com/JJGS9527/clip-master-9527-open/releases/download/v0.1.6/ClipMaster9527Open-0.1.6-Windows-x64.zip"><img src="docs/media/readme/download-zh.svg" width="32%" alt="下载 Windows x64 便携版，约 1 GiB"></a>
   <a href="https://jjgs9527.github.io/clip-master-9527-open/film/"><img src="docs/media/readme/film-zh.svg" width="32%" alt="播放开源宣传片《下一帧交给你》，2 分 20 秒，1080p"></a>
   <a href="https://jjgs9527.github.io/clip-master-9527-open/showcase.html"><img src="docs/media/readme/clips-zh.svg" width="32%" alt="浏览 38 个剪辑技能的 659 条样片"></a>
 </p>
@@ -17,23 +17,23 @@
 </p>
 
 <p align="center">
-  <a href="https://jjgs9527.github.io/clip-master-9527-open/">中文主页</a> · <a href="docs/codex-plugin.md"><b>安装 Codex 插件</b></a> · <a href="https://github.com/JJGS9527/clip-master-9527-open/releases/tag/v0.1.5">v0.1.5</a> · <a href="LICENSE"><code>GPL-3.0-only</code></a>
+  <a href="https://jjgs9527.github.io/clip-master-9527-open/">中文主页</a> · <a href="docs/codex-plugin.md"><b>安装 Codex 插件</b></a> · <a href="https://github.com/JJGS9527/clip-master-9527-open/releases/tag/v0.1.6">v0.1.6</a> · <a href="LICENSE"><code>GPL-3.0-only</code></a>
 </p>
 
 **剪辑高手9527 开源版**（ClipMaster9527 Open）是免费的 Windows x64 多轨视频编辑器。你可以手动剪片、配音、做动画，也能通过 [`原生 MCP`](#agent) 让 Codex 等 AI 助手调整镜头和字幕，再回到时间线上精修。
 
-[**下载便携版**](https://github.com/JJGS9527/clip-master-9527-open/releases/download/v0.1.5/ClipMaster9527Open-0.1.5-Windows-x64.zip) 后[完整解压](docs/portable.md)，双击 `ClipMaster9527Open.exe`，`无需注册，无需卡密`。包内含 FFmpeg 和 [659 条剪辑样片](#samples)。大型模型和外部软件[按需配置](docs/setup.md)。付费云服务由服务商单独收费。
+[**下载便携版**](https://github.com/JJGS9527/clip-master-9527-open/releases/download/v0.1.6/ClipMaster9527Open-0.1.6-Windows-x64.zip) 后[完整解压](docs/portable.md)，双击 `ClipMaster9527Open.exe`，`无需注册，无需卡密`。包内含 FFmpeg 和 [659 条剪辑样片](#samples)。大型模型和外部软件[按需配置](docs/setup.md)。付费云服务由服务商单独收费。
 
-**0.1.6 本地构建**　[分层剪辑和多时间线](docs/editing-layers.md) · [更新说明](docs/updates.md) · [本地 Codex 插件 1.1.0](docs/codex-plugin.md)
+**v0.1.6 · 逐层编辑与多时间线**　[分层剪辑和多时间线](docs/editing-layers.md) · [更新说明](docs/updates.md) · [本地 Codex 插件 1.1.0](docs/codex-plugin.md)
 
-本地包增加了可编辑图形、封面拆层、逐行工作流、纯算法抠像和模型排队。上面的下载按钮仍指向已公开的 0.1.5。
+可以在时间线上分别调整文字、图形和三维模型，拆开封面图层，或让多个工作流分别处理不同视频。新增纯算法抠像，本地模型会根据可用内存和显存排队。
 
 **v0.1.5 · 剪完，直接拿到上传资料**
 AI 导出后，内置对话和 MCP 会按成片给出标题、简介、封面和视频的完整路径。把路径粘进文件选择框就能手动上传。账号管理和自动发布默认关闭。
 
 这版还加入了逐词高亮、头部锁定运镜和「蓝纸片场」。打开便携包的「风格包」目录，拖入素材库即可试用。用源码开发时，可以在 [Codex 工作台](scripts/codex-panel/README.md) 里边聊边剪。
 
-[查看版本更新](docs/updates.md)　·　[看蓝纸片场样片](https://jjgs9527.github.io/clip-master-9527-open/showcase.html#gsmotion/bluepaper)　·　[单独下载风格包](https://github.com/JJGS9527/clip-master-9527-open/releases/download/v0.1.5/Bluepaper-1.0.2.GSmotion)
+[查看版本更新](docs/updates.md)　·　[看蓝纸片场样片](https://jjgs9527.github.io/clip-master-9527-open/showcase.html#gsmotion/bluepaper)　·　[单独下载风格包](https://github.com/JJGS9527/clip-master-9527-open/releases/download/v0.1.6/Bluepaper-1.0.2.GSmotion)
 
 <p align="center">
   <a href="#workbench">功能手册</a>　<a href="#editions">版本对比</a>　<a href="#support">支持与关注</a>　<a href="#start">源码</a>

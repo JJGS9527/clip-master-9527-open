@@ -2,7 +2,7 @@
 
 **下载后请先把整个 ZIP 解压到有写入权限的本地目录，再运行 `ClipMaster9527Open.exe`。** 不能只取出一个 EXE。无需安装 Node.js 或另装 FFmpeg，启动后可以直接剪辑。
 
-本地构建附带 [分层剪辑入门](editing-layers.md)、[本版更新](updates.md) 和 [Codex 插件说明](codex-plugin.md)。GitHub 当前提供的是已发布版本，可能与手里的文件不同。
+便携版附带 [分层剪辑入门](editing-layers.md)、[本版更新](updates.md) 和 [Codex 插件说明](codex-plugin.md)。[前往 v0.1.6 发布页](https://github.com/JJGS9527/clip-master-9527-open/releases/tag/v0.1.6) 下载程序、源码和校验清单。
 
 ## 第一次使用
 
@@ -32,6 +32,6 @@
 
 ## 源码与许可
 
-主程序采用 GPL-3.0-only。随本地交付的源码 ZIP 与本版对应。「说明」目录收录许可、素材来源和构建信息。FFmpeg 版本、构建脚本和源代码地址见「源码与更新.txt」。
+主程序采用 GPL-3.0-only。同版源码为发布页中的 ClipMaster9527Open-0.1.6-src.zip。「说明」目录收录许可、素材来源和构建信息。FFmpeg 版本、构建脚本和源代码地址见「源码与更新.txt」。
 
 从源码重建此便携版可按顺序运行 `npm ci`、`npm run setup:ffmpeg`、`npm run dist:open`。这条打包命令只使用公开仓库的程序与资源、锁文件依赖和固定版本的 FFmpeg。结果在 `apps/desktop/release/open-*/` 下。

@@ -2,7 +2,7 @@
 
 [逐元素编辑入门](editing-layers.md) · [插件接入](codex-plugin.md) · [Windows 便携版](portable.md)
 
-本地构建使用独立的程序目录。更新源码或运行便携版都不会自动安装 Codex 插件，也不会更改上游仓库。
+[下载 Windows x64 便携版](https://github.com/JJGS9527/clip-master-9527-open/releases/download/v0.1.6/ClipMaster9527Open-0.1.6-Windows-x64.zip)，完整解压到新目录。运行便携版不会自动安装 Codex 插件。
 
 ## 画面可以逐层改
 
@@ -43,7 +43,7 @@ AI 剪辑的抠像设置默认使用自定义抠像。无需外部模型时可�
 
 「蓝纸片场」把讲解变成蓝底大字、分层纸景和操作示意。样片讲视差时，树比远山移动得快。讲剪辑点时，小摄影师把时间线放大。
 
-1. 在解压目录打开「风格包」，把 `蓝纸片场.GSmotion` 拖进素材库。也可[单独下载](https://github.com/JJGS9527/clip-master-9527-open/releases/download/v0.1.5/Bluepaper-1.0.2.GSmotion)。
+1. 在解压目录打开「风格包」，把 `蓝纸片场.GSmotion` 拖进素材库。也可[单独下载](https://github.com/JJGS9527/clip-master-9527-open/releases/download/v0.1.6/Bluepaper-1.0.2.GSmotion)。
 2. 在时间线上准备带转录的原片或不重叠的字幕。打开「AI 剪辑风格」，选择「蓝纸片场」和编排依据。
 3. 选择保留真人镜头或「全演示动画」，点「预演编排」。核对台词和画面，另存工程后再应用到时间线。
 

@@ -29,7 +29,7 @@
 
 ## Windows x64 便携版
 
-[便携版](docs/portable.md)附原版 [FFmpeg](https://ffmpeg.org/) 8.1 LGPL 共享库构建和 FFprobe，以独立进程调用。二进制未经修改，许可见对应目录的 LICENSE.txt。[采用同一 FFmpeg 版本的历史发布页](https://github.com/JJGS9527/clip-master-9527-open/releases/tag/v0.1.5)另列 FFmpeg 源码、上游构建脚本和校验清单。Electron 的许可证和 Chromium 第三方声明保留在程序目录。
+[便携版](docs/portable.md)附原版 [FFmpeg](https://ffmpeg.org/) 8.1 LGPL 共享库构建和 FFprobe，以独立进程调用。二进制未经修改，许可见对应目录的 LICENSE.txt。[本版发布页](https://github.com/JJGS9527/clip-master-9527-open/releases/tag/v0.1.6)另列 FFmpeg 源码、上游构建脚本和校验清单。Electron 的许可证和 Chromium 第三方声明保留在程序目录。
 
 ## 单独取得的内容
 

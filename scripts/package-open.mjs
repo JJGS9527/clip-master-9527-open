@@ -2,7 +2,7 @@
 // 独立的公开版打包入口。资源的起点是公开仓库、锁文件和已核对的 FFmpeg 下载。
 import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
-import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -79,6 +79,12 @@ const buildFile = join(folder, 'open-builder.json')
 writeFileSync(buildFile,JSON.stringify(config,null,2))
 await build({projectDir:desktop, targets:Platform.WINDOWS.createTarget('dir', Arch.x64), config:buildFile, publish:'never'})
 renameSync(join(folder, 'build/win-unpacked'), pkg)
+// Electron 的本机运行日志有时会被一同复制。只清理本次生成的便携目录。
+const debugLog = join(pkg, 'debug.log')
+if (existsSync(debugLog)) {
+  assert(lstatSync(debugLog).isFile())
+  unlinkSync(debugLog)
+}
 for (const name of ['ClipMaster9527Open.exe','resources/app.asar','resources/mg/worker.cjs','resources/mg/sceneObjects.js','resources/ball-visuals/index.json','resources/ball-visuals/render.py','resources/素材/技能预览/styles.json','kb-agent.cmd','AGENTS.md','resources/LICENSE-GPL-3.0.txt','resources/licenses/THIRD-PARTY-LICENSES.txt']) {
   assert(lstatSync(join(pkg,name)).size > 0, name)
 }
@@ -139,13 +145,15 @@ for (const file of bundledDocs) {
   })
   writeFileSync(dst, body)
 }
-const first = read(join(docs, 'portable.md')).replace(/\r?\n/g,'\r\n')
+const first = read(join(docs, 'portable.md'))
+  .replace(/\]\(([^:/()\s#]+\.md)(#[^()\s]+)?\)/g, '](说明/$1$2)')
+  .replace(/\r?\n/g,'\r\n')
 writeFileSync(join(pkg,'先读我.txt'),'\uFEFF'+first)
 writeFileSync(join(docs,'源码与更新.txt'), [
   'ClipMaster9527 Open ' + version + ' · Windows x64',
-  '同版本地代码见随包提供的源码归档。下列仓库地址指向上游，在线版本可能不同。',
+  '对应源码与校验清单请见同版本发布页。自行构建的程序以本地源码为准。',
   'https://github.com/JJGS9527/clip-master-9527-open',
-  'https://github.com/JJGS9527/clip-master-9527-open/releases',
+  'https://github.com/JJGS9527/clip-master-9527-open/releases/tag/v' + version,
   'FFmpeg ' + ff + ' · https://ffmpeg.org/',
   '下方是 FFmpeg 和构建脚本对应的上游版本。程序不修改独立的可执行文件及共享库。',
   'https://github.com/FFmpeg/FFmpeg/tree/945159fc5ba05803b630b64bfe62ace6d50b85ad',
@@ -158,7 +166,7 @@ assert.equal(Object.keys(previewIndex).length, 38)
 assert(sampleCount >= 659 && previewIndex['koubo-gsmotion'].some(row => row.id === 'bluepaper'))
 assert.equal(all.filter(n => n.startsWith(['resources','素材','技能预览',''].join(sep)) && n.endsWith('.mp4')).length,sampleCount)
 for (const f of all) {
-  assert(!/(?:^|[\\/])(?:用户数据|\.env(?:\..*)?|\.git|\.npmrc|\.kb-resource-secret)(?:$|[\\/])|\.(p12|pfx|key|pem)$/i.test(f),f)
+  assert(!/(?:^|[\\/])(?:用户数据|\.env(?:\..*)?|\.git|\.npmrc|\.kb-resource-secret)(?:$|[\\/])|\.(p12|pfx|key|pem|log)$/i.test(f),f)
   assert(!lstatSync(join(pkg,f)).isSymbolicLink(),f)
 }
 if (!process.argv.includes('--dir')) {
