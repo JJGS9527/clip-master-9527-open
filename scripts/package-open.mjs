@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // 独立的公开版打包入口。资源的起点是公开仓库、锁文件和已核对的 FFmpeg 下载。
+import { setTimeout as delay } from 'node:timers/promises'
 import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
@@ -78,7 +79,18 @@ process.chdir(desktop)
 const buildFile = join(folder, 'open-builder.json')
 writeFileSync(buildFile,JSON.stringify(config,null,2))
 await build({projectDir:desktop, targets:Platform.WINDOWS.createTarget('dir', Arch.x64), config:buildFile, publish:'never'})
-renameSync(join(folder, 'build/win-unpacked'), pkg)
+// Windows 在写完可执行文件后可能短暂占用输出目录。只重试源目录仍在且目标尚未创建的情况。
+const unpacked = join(folder, 'build/win-unpacked')
+for (let attempt = 0; ; attempt++) {
+  try {
+    renameSync(unpacked, pkg)
+    break
+  } catch (err) {
+    if (attempt >= 12 || !['EPERM', 'EBUSY', 'EACCES'].includes(err.code) ||
+        !existsSync(unpacked) || existsSync(pkg)) throw err
+    await delay(Math.min(150 * (attempt + 1), 1000))
+  }
+}
 // Electron 的本机运行日志有时会被一同复制。只清理本次生成的便携目录。
 const debugLog = join(pkg, 'debug.log')
 if (existsSync(debugLog)) {
