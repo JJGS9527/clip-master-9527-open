@@ -1,3 +1,4 @@
+import { aiMattingPreferences, matteSignature } from '../../../shared/matting'
 /**
  * 3D合成里「AI 抠像」「自定义抠像」「平面跟踪」三个节点在界面这一侧的活：
  * 找它对着的那段素材（往上穿过调色 / 抠像找到素材输入，那一层上的视频片段）、算出要处理的素材时间范围，
@@ -31,7 +32,7 @@ import { clipEndFrame, type Asset, type Clip, type Project, type Scene3d, type S
 import { useEffect } from 'react'
 import { create } from 'zustand'
 import type { SamPrompt } from '../../../shared/samModel'
-import { useEditor } from '../store'
+import { toolEditor as useEditor } from '../store'
 import { projectDirFromFile } from './aiMatting'
 import { CvCancelled, cvTrack } from './cv/cvClient'
 import type { CvTrackModel } from './cv/cvProtocol'
@@ -197,7 +198,7 @@ export function rotoCoverageProblem(roto: RotoRef, target: FootageClip): string 
 
 // ---------------------------------------------------------------- AI 抠像
 
-/** AI 抠像：整段素材逐帧推理（主进程 MODNet / BiRefNet），逐帧遮罩写进工程缓存，参数 roto 记引用 */
+/** AI 抠像：使用底层统一入口，默认自定义抠像，逐帧遮罩写进工程缓存，参数 roto 记引用 */
 export async function startAiMatte(timelineId: string, nodeId: string, frame: number): Promise<void> {
   const key = footageJobKey(timelineId, nodeId)
   if (footageJobOf(key).busy) return
@@ -209,10 +210,12 @@ export async function startAiMatte(timelineId: string, nodeId: string, frame: nu
   }
   const node = nodeOf(timelineId, nodeId)
   if (!node) return
-  const model = strOf(node, 'model', 'modnet') === 'birefnet' ? 'birefnet' : 'modnet'
+  const choice = strOf(node, 'model', 'auto')
+  const prefs = aiMattingPreferences()
+  const model = choice === 'modnet' || choice === 'birefnet' || choice === 'custom' || choice === 'algorithm' ? choice : prefs.aiMethod
   const image = target.asset.kind === 'image'
   const jobId = `aimatte-${nodeId}-${Date.now().toString(36)}`
-  const signature = `ai:${model}`
+  const signature = matteSignature(model, prefs.customQuality, prefs.algorithm)
   patch(key, { busy: 'matte', progress: 0, message: '正在准备抠像…', error: false })
   const stop = window.desktop.onMattingProgress((progress) => {
     if (progress.jobId !== jobId) return
@@ -224,11 +227,15 @@ export async function startAiMatte(timelineId: string, nodeId: string, frame: nu
   uiAction('scene3d', 'AI 抠像开始', { 节点: nodeId, 模型: model, 素材: target.asset.name, 范围: [target.lo, target.hi] })
   try {
     const res = await window.desktop.applyMatting({
-      effectId: model === 'birefnet' ? 'fx-birefnet' : 'fx-modnet',
+      explicitModel: choice === 'modnet' || choice === 'birefnet' || choice === 'custom' || choice === 'algorithm',
+      aiMethod: model,
+      customQuality: prefs.customQuality,
+      algorithm: prefs.algorithm,
+      effectId: model === 'algorithm' ? 'fx-algorithm-matte' : model === 'custom' ? 'fx-auto-matte' : model === 'birefnet' ? 'fx-birefnet' : 'fx-modnet',
       sourcePath: target.asset.path,
       startSec: image ? 0 : Math.max(0, target.lo),
       // 含两端：最后一帧也要抠到
-      durationSec: image ? 0.05 : Math.max(0.04, target.hi - target.lo + 1 / nativeFpsOf(target.asset)),
+      durationSec: image ? 1 / project.fps : Math.max(1 / nativeFpsOf(target.asset), target.hi - target.lo + 1 / nativeFpsOf(target.asset)),
       // 按素材自己的帧率取：每一帧素材抠一次（按工程帧率取，24 帧的素材会多抠两成重复的帧）
       fps: image ? project.fps : nativeFpsOf(target.asset),
       projectDir: projectDirFromFile(useEditor.getState().projectFilePath),
@@ -252,7 +259,7 @@ export async function startAiMatte(timelineId: string, nodeId: string, frame: nu
       busy: null,
       progress: 1,
       error: false,
-      message: `抠好了：${roto.count} 帧${roto.lost ? `，其中 ${roto.lost} 帧没认出主体（这几帧整帧透明）` : ''}`
+      message: `${res.fallback ? res.fallback + '，已使用可用模型。' : ''}抠好了：${roto.count} 帧${roto.lost ? `，其中 ${roto.lost} 帧没认出主体（这几帧整帧透明）` : ''}`
     })
   } catch (error) {
     patch(key, { busy: null, progress: 0, error: true, message: `抠像失败：${error instanceof Error ? error.message : String(error)}` })

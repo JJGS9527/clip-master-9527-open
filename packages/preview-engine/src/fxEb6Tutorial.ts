@@ -6,6 +6,7 @@
  * 几何和时间都在 fxEb6TutorialKit.ts（tutLayout）：录屏层和叠层用同一套，所以光标、高亮框和界面严丝合缝。
  */
 import type { MotionAssetDef, MotionCategory } from './motion'
+import type { ObjectDescriptor } from './objectLayers'
 import type { MotionParamDef, MotionValues } from './motionParams'
 import type { Eb3EffectDef } from './fxEb3'
 import { FRUIT_POP } from './eb6FruitPop'
@@ -65,7 +66,26 @@ export const EB6TUT_IDS: ReadonlySet<string> = new Set([TUTCAM_ID])
 type CamItem = { id: string; time?: number; frameSec?: number }
 type CamFrame = { box: { x: number; y: number; w: number; h: number }; width: number; height: number }
 
-/** effects.ts 的 foldTransform 调：这一帧录屏层要挪多少、放多大（不是这个效果 / 没有版面时 null） */
+/** Each camera ramp owns the following hold, up to the next authored move.
+ * The home view is kept alive so hiding a move restores the wide composition. */
+export function tutorialCameraElements(v:MotionValues,total:number,fps:number):ObjectDescriptor[] {
+  const track=parseTutTrack(String(v.track ?? ''))
+  if (!track.cam.length) return []
+  const at=Number(v.at ?? 0)
+  const out:ObjectDescriptor[]=[{key:'tc-home',kind:'camera',name:'录屏基础取景',children:[]}]
+  const start=(t:number)=>Math.max(0,Math.min(total,Math.ceil((t-at)*fps-.00001)))
+  track.cam.forEach((k,i)=>{
+    const startFrame=start(k.t0)
+    const endFrame=track.cam[i+1]?start(track.cam[i+1].t0):total
+    if(startFrame>=endFrame)return
+    const last=i?track.cam[i-1].z:1
+    const action=k.z>last?'推近':k.z<last?'拉回':'平移'
+    out.push({key:'tc-move/'+i,kind:'camera',name:action+' · '+k.z.toFixed(2)+' 倍',children:[],startFrame,endFrame})
+  })
+  return out
+}
+
+/** 供录屏层的 foldTransform 计算该帧的位移和缩放，无匹配版面时返回 null。 */
 export function tutCamTransform(item: CamItem, values: MotionValues, frame: CamFrame | undefined): { x: number; y: number; scale: number } | null {
   if (item.id !== TUTCAM_ID || !frame || frame.width <= 0 || frame.height <= 0 || frame.box.w <= 0) return null
   const track = parseTutTrack(values.track)
@@ -73,7 +93,7 @@ export function tutCamTransform(item: CamItem, values: MotionValues, frame: CamF
   // 和画框 / 光标那一层（eb6t-frame，按帧起点 localFrame / fps 取时间）同一个时刻：
   // 原来多加了半帧，推近 / 平移时录屏比画框、光标、高亮框超前半帧，快的时候差出几十像素，光标看着在按钮上来回晃
   const t = at + Math.max(0, item.time ?? 0)
-  return tutLayerTransform(track, frame.width, frame.height, frame.box, t)
+  return tutLayerTransform(track, frame.width, frame.height, frame.box, t, String(values.__objectState ?? ''),at)
 }
 
 // ── 叠层 eb6t-frame ────────────────────────────────────────────────
@@ -171,6 +191,38 @@ function paintDragCard(c: CanvasRenderingContext2D, H: number, x: number, y: num
   c.restore()
 }
 
+/** Emit independent editable tracks in the same order as drawFrame and drawCard. */
+export function tutorialParts(id:string, v:Record<string,unknown>, duration:number) {
+  const out: { part:string; label:string; start:number; end:number; lane:string; row?:number }[]=[]
+  const add=(part:string,label:string,start=0,end=duration,lane=part,row?:number)=>out.push({part,label,start,end,lane,row})
+  if(id==='eb6t-frame') {
+    const track=parseTutTrack(String(v.track ?? ''))
+    const at=Number(v.at ?? 0)
+    add('wall','画框与投影')
+    track.hl?.forEach((h,i)=>add('hl'+i,h.label || '高亮框',h.t0-at,h.t1-at,'hl',i))
+    track.pick?.forEach((p,i)=>add('pick'+i,'选择文件',p.t0-at,p.t1-at,'pick',i))
+    if(v.ripple!==false)track.clk?.forEach(([t],i)=>add('clk'+i,'点击波纹',t-at,t-at+.5,'clk',i))
+    track.drag?.forEach((d,i)=>add('drag'+i,d.label || '拖动素材',d.t0-at,d.t1-at,'drag',i))
+    if(track.cur?.length) {
+      const segments=track.cur
+      const first=segments[0].t0-at
+      if(first>0)add('cursor','光标 · 起点',0,first,'cursor')
+      segments.forEach((c,i)=>add('cursor','光标移动 '+(i+1),c.t0-at,segments[i+1]?segments[i+1].t0-at:duration,'cursor',i))
+    } else if(v.halo!==false && track.pts?.length)add('cursor','光圈')
+    if(v.keys!==false)track.keys?.forEach(([t,label],i)=>add('key'+i,label,t-at,t-at+1.5,'key',i))
+    if(v.badge!==false)track.steps?.forEach((step,i)=>add('badge'+i,step.title || '课时标签',step.t0-at,step.t1-at,'badge',i))
+  } else if(id==='eb6t-card') {
+    const items=listOf(String(v.items ?? ''))
+    add('paper','壁纸')
+    add('heading',String(v.kind==='series'?v.kicker:v.head)||'课时标签')
+    if(v.title)add('title',String(v.title))
+    if(v.sub)add('sub',String(v.sub))
+    if(v.kind!=='series' && items.length)add('panel','清单底板')
+    items.forEach((item,i)=>add('row'+i,item,0,duration,'row',i))
+  }
+  return out
+}
+
 function drawFrame(m: M): void {
   const c = m.c
   const W = m.w
@@ -179,36 +231,40 @@ function drawFrame(m: M): void {
   const t = m.n('at', 0) + m.t
   const wall = m.s('wallpaper', 'aurora')
   const accent = m.s('accent', '#3b82f6')
-  const lay = tutLayout(track, W, H, t)
-  paintFrameSurround(c, W, H, lay, wall, t, m.b('shadow', true))
+  const lay = tutLayout(track, W, H, t,m.s('__cameraState',''),m.n('at',0))
+  const part=m.s('__elementPart','')
+  const show=(key:string)=>!part || key===part
+  if (show('wall')) paintFrameSurround(c, W, H, lay, wall, t, m.b('shadow', true))
   // 画框里面的东西裁在画框里（推近后伸出画框的高亮框、示意窗不盖到壁纸上）
   c.save()
   rrect(c, lay.frame.x, lay.frame.y, lay.frame.w, lay.frame.h, lay.radius)
   c.clip()
-  for (const h of track.hl ?? []) {
+  for (const [index,h] of (track.hl ?? []).entries()) {
+    if(!show('hl'+index))continue
     if (t < h.t0 - 0.05 || t > h.t1 + 0.05) continue
     const p0 = lay.map(h.x, h.y)
     const p1 = lay.map(h.x + h.w, h.y + h.h)
     paintHighlight(c, W, H, { x: p0.x, y: p0.y, w: p1.x - p0.x, h: p1.y - p0.y }, t - h.t0, h.t1 - h.t0, accent, h.label ?? '', t)
   }
-  for (const p of track.pick ?? []) paintPicker(c, W, H, lay, p, t, accent)
+  for (const [i,p] of (track.pick ?? []).entries()) if(show('pick'+i)) paintPicker(c, W, H, lay, p, t, accent)
   c.restore()
   const cur = cursorAt(track, t)
   const size = H * 0.03 * clamp(Math.sqrt(lay.z), 1, 1.5) * m.n('cursorSize', 1)
   if (cur.visible) {
     const p = lay.map(cur.x, cur.y)
     if (m.b('ripple', true))
-      for (const k of track.clk ?? []) {
+      for (const [index,k] of (track.clk ?? []).entries()) {
+        if(!show('clk'+index))continue
         if (t < k[0] || t > k[0] + 0.5) continue
         const q = lay.map(k[1], k[2])
         paintRipple(c, q.x, q.y, size, t - k[0], accent, k[3])
       }
-    for (const d of track.drag ?? []) paintDragCard(c, H, p.x, p.y, d.label, d.kind ?? 'video', t - d.t0, d.t1 - d.t0)
-    if (track.cur?.length) paintCursor(c, p.x, p.y, size, cur.press)
-    else if (m.b('halo', true)) paintHalo(c, p.x, p.y, size)
+    for (const [i,d] of (track.drag ?? []).entries()) if(show('drag'+i)) paintDragCard(c, H, p.x, p.y, d.label, d.kind ?? 'video', t - d.t0, d.t1 - d.t0)
+    if (show('cursor') && track.cur?.length) paintCursor(c, p.x, p.y, size, cur.press)
+    else if (show('cursor') && m.b('halo', true)) paintHalo(c, p.x, p.y, size)
   }
-  if (m.b('keys', true)) for (const [kt, label] of track.keys ?? []) paintKeycaps(c, label, W / 2, H * 0.83, H, t - kt, 1.5)
-  if (m.b('badge', true)) paintBadge(c, W, H, track, lay, t, wall, accent)
+  if (m.b('keys', true)) for (const [i,[kt, label]] of (track.keys ?? []).entries()) if(show('key'+i)) paintKeycaps(c, label, W / 2, H * 0.83, H, t - kt, 1.5)
+  if (m.b('badge', true) && (!part || (part.startsWith('badge') && track.steps?.findIndex(s=>t>=s.t0 && t<s.t1)===Number(part.slice(5))))) paintBadge(c, W, H, track, lay, t, wall, accent)
 }
 
 /** 光标 / 点击波纹 / 按键 / 课时标签 / 高亮色都画在录屏轨迹上：工具还没写轨迹时这些拖了没反应（2026-11-28 参数体检） */
@@ -252,7 +308,9 @@ function drawCard(m: M): void {
   // 盖满整个画面（下面是录屏，卡片期间录屏在等）
   c.save()
   c.globalAlpha *= c01(m.t / 0.2) * (1 - m.X)
-  paintWallpaper(c, W, H, wall, m.t)
+  const part=m.s('__elementPart','')
+  const show=(key:string)=>!part || key===part
+  if(show('paper')) paintWallpaper(c, W, H, wall, m.t)
   const kin = easeOut(T / 0.55)
   c.translate(0, (1 - kin) * H * 0.04)
   c.globalAlpha *= c01(T / 0.3)
@@ -277,11 +335,11 @@ function drawCard(m: M): void {
     const first = Math.max(1, Math.round(m.n('first', 1)))
     c.fillStyle = accent
     c.font = uiFont(S * 0.03, 700)
-    c.fillText(m.s('kicker', '软件教程'), cx, top)
+    if(show('heading')) c.fillText(m.s('kicker', '软件教程'), cx, top)
     c.fillStyle = tone.ink
     c.font = uiFont(S * 0.085, 800)
-    c.fillText(fitText(c, title, W * 0.88), cx, top + S * 0.11)
-    if (sub) {
+    if(show('title')) c.fillText(fitText(c, title, W * 0.88), cx, top + S * 0.11)
+    if (sub && show('sub')) {
       c.fillStyle = tone.sub
       c.font = uiFont(S * 0.032, 500)
       c.fillText(fitText(c, sub, W * 0.86), cx, top + S * 0.2)
@@ -296,6 +354,7 @@ function drawCard(m: M): void {
       const x0 = cx - (cols * gw + (cols - 1) * gap) / 2
       const y0 = top + S * 0.3
       items.forEach((it, i) => {
+        if(!show('row'+i))return
         const k = easeOut((T - 0.35 - i * 0.12) / 0.4)
         if (k <= 0) return
         const col = i % cols
@@ -326,13 +385,13 @@ function drawCard(m: M): void {
     const bh = S * 0.055
     rrect(c, cx - tw / 2, top - bh / 2, tw, bh, bh * 0.3)
     c.fillStyle = accent
-    c.fill()
+    if(show('heading')) c.fill()
     c.fillStyle = '#fff'
-    c.fillText(head, cx, top + S * 0.002)
+    if(show('heading')) c.fillText(head, cx, top + S * 0.002)
     c.fillStyle = tone.ink
     c.font = uiFont(S * 0.074, 800)
-    c.fillText(fitText(c, title, W * 0.88), cx, top + S * 0.1)
-    if (sub) {
+    if(show('title')) c.fillText(fitText(c, title, W * 0.88), cx, top + S * 0.1)
+    if (sub && show('sub')) {
       c.fillStyle = tone.sub
       c.font = uiFont(S * 0.03, 500)
       c.fillText(fitText(c, sub, W * 0.86), cx, top + S * 0.175)
@@ -344,14 +403,15 @@ function drawCard(m: M): void {
       const x0 = cx - cardW / 2
       rrect(c, x0, y0, cardW, boxH, S * 0.018)
       c.fillStyle = tone.dark ? 'rgba(255,255,255,0.07)' : 'rgba(255,255,255,0.72)'
-      c.fill()
-      if (kind === 'lesson') {
+      if(show('panel')) c.fill()
+      if (show('panel') && kind === 'lesson') {
         c.fillStyle = tone.sub
         c.font = uiFont(S * 0.022, 600)
         c.textAlign = 'left'
         c.fillText('这一课你会学到', x0 + S * 0.03, y0 - S * 0.025)
       }
       items.forEach((it, i) => {
+        if(!show('row'+i))return
         const k = easeOut((T - 0.4 - i * 0.16) / 0.4)
         if (k <= 0) return
         const [text, key] = splitKey(it)
@@ -409,10 +469,10 @@ const CARD_PARAMS: MotionParamDef[] = [
     ['lesson', '课时开场（第 N 课 + 这一课学什么）'],
     ['summary', '本课小结（要点 + 快捷键）']
   ]),
-  T('n', '第几课', '1'),
-  R('first', '系列片头：目录从第几课编号', 'text', 1, 99, 1, 1),
-  T('head', '顶上小标签（空 = 第 N 课 / 本课小结）', ''),
-  T('kicker', '片头小字', '软件教程'),
+  { ...T('n', '第几课', '1'), when:[{key:'kind',is:['lesson']},{key:'head',is:['']}] },
+  { ...R('first', '系列片头：目录从第几课编号', 'text', 1, 99, 1, 1), when:[{key:'kind',is:['series']},{key:'items',not:['']}] },
+  { ...T('head', '顶上小标签（空 = 第 N 课 / 本课小结）', ''), when:[{key:'kind',not:['series']}] },
+  { ...T('kicker', '片头小字', '软件教程'), when:[{key:'kind',is:['series']}] },
   T('title', '标题', '导入素材'),
   T('sub', '副标题（空 = 不要）', ''),
   T('items', '条目（| 分开；小结里「文字：快捷键」）', '把视频导进素材库|拖到时间线上|看一眼预览'),

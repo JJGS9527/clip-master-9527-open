@@ -5,7 +5,10 @@ const root = path.dirname(repo)
 const desktop = path.join(repo, 'apps', 'desktop')
 // 引擎与面板共用的交互版本。旧会话继续读取原目录里的延迟加载模块。
 const protocol = 3
-const out = path.join(repo, '临时文件', 'Codex工作台', 'out-v'+protocol)
+// Updating the app can change the renderer without changing the relay protocol.
+// Keep each release in its own folder so a running older editor can lazy-load safely.
+const version = require(path.join(desktop, 'package.json')).version
+const out = path.join(repo, '临时文件', 'Codex工作台', 'out-v'+protocol+'-'+version)
 const test = process.argv.includes('--check')
 const testFolder = test && process.env.KB_PANEL_TEST_FOLDER
 const temp = path.join(root, '临时文件', testFolder && /^[\p{L}\p{N}_-]+$/u.test(testFolder) ? testFolder : '剪辑高手9527开源版-Codex工作台')
@@ -26,4 +29,4 @@ function prepare() {
     fs.writeFileSync(settings, JSON.stringify(config, null, 2), {flag:'wx'})
   }
 }
-module.exports = {repo, root, desktop, out, protocol, temp, test, home, profile, connection, link, regularLink, log, prepare}
+module.exports = {repo, root, desktop, out, protocol, version, temp, test, home, profile, connection, link, regularLink, log, prepare}

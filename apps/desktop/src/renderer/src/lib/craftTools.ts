@@ -10,12 +10,13 @@
  * 为什么要程序做：能力弱一些的模型读长转写时很容易漏掉「同一句起了三次头」，也分不清哪一遍该留；
  * 专名错字则是每条片子都会重复犯的错。判断规则写死在这里，模型只需要复核高风险那几条。
  */
-import { clipEndFrame, getTimeline, type Asset, type Project } from '@kb/project-schema'
+import { toolSession } from './toolSession'
+import { clipEndFrame, createId, getTimeline, mapTimeline, type Asset, type Project } from '@kb/project-schema'
 import type { AgentToolResult } from './agentTools'
 import { historyGroup } from './history'
 import { detectRetakes, type RetakeCandidate, type RetakeToken } from './retakeDetect'
 import { formatTimecode } from './time'
-import { useEditor } from '../store'
+import { toolEditor as useEditor } from '../store'
 
 export const CRAFT_TOOL_NAMES = new Set(['find_retakes', 'term_dictionary'])
 
@@ -251,6 +252,12 @@ function patchWords(asset: Asset, rules: ReturnType<typeof compile>): { words: T
   const times: Array<{ startMs: number; endMs: number }> = []
   const wordStart: number[] = []
   words.forEach((w, i) => {
+    // Whisper 的英文词通常没有前导空格，正则需要词边界。虚拟空格不落入转写或时间戳。
+    if (/[A-Za-z0-9]$/.test(joined) && /^[A-Za-z0-9]/.test(w.word)) {
+      joined += ' '
+      owner.push(-1)
+      times.push({ startMs: w.startMs, endMs: w.startMs })
+    }
     wordStart.push(joined.length)
     const n = w.word.length
     const step = n ? Math.max(0, w.endMs - w.startMs) / n : 0
@@ -282,6 +289,7 @@ function patchWords(asset: Asset, rules: ReturnType<typeof compile>): { words: T
     let k = from
     while (k < to) {
       const w = owner[k] as number
+      if (w < 0) { k += 1; continue }
       let e = k
       while (e < to && owner[e] === w) e += 1
       const original = words[w] as TranscriptWords[number]
@@ -300,10 +308,10 @@ function patchWords(asset: Asset, rules: ReturnType<typeof compile>): { words: T
   let cursor = 0
   for (const m of matches.sort((a, b) => a.s - b.s)) {
     keep(cursor, m.s)
-    const source = times.slice(m.s, m.e)
+    const source = times.slice(m.s, m.e).filter((_, i) => owner[m.s + i] !== -1)
     const spanStart = (source[0] as { startMs: number }).startMs
     const spanEnd = (source[source.length - 1] as { endMs: number }).endMs
-    const chars = [...m.to]
+    const chars = m.to.match(/[A-Za-z0-9]+(?:['’-][A-Za-z0-9]+)*|[^A-Za-z0-9]/gu) ?? []
     const spoken = chars.filter((ch) => !SILENT_CHAR.test(ch)).length
     const step = spoken ? Math.max(0, spanEnd - spanStart) / spoken : 0
     let index = 0
@@ -424,11 +432,12 @@ function termDictionary(args: Raw): AgentToolResult {
     return json({ ok: true, message: `删掉了「${key}」相关的 ${entries.length - left.length} 条` })
   }
   const scope = str(args.scope) || 'all'
+  const assetId = str(args.assetId)
   if (action === 'fix') {
     const fixes = parseEntries(args)
     if (!fixes.length) return fail('没有有效改动：每条要有 from（转写里的错写，可多个）和 to（视频里真说的话）')
     // 一次性的改动：直接落地（可撤销），要先看清单传 dryRun:true
-    return applyRules(compile(fixes), { scope, dryRun: args.dryRun === true, label: '改正听错（只改这个工程）', emptyHint: '转写和字幕里都没找到这些错写（可能已经改过了）' })
+    return applyRules(compile(fixes), { assetId, scope, dryRun: args.dryRun === true, label: '改正听错（只改这个工程）', emptyHint: '转写和字幕里都没找到这些错写（可能已经改过了）' })
   }
   if (action !== 'apply') return fail('action 只能是 list / add / remove / apply / fix')
   if (!entries.length) return fail('词典是空的：先 term_dictionary({ action: "add", entries: [{ from: ["Gokul"], to: "Grok" }] })')
@@ -442,19 +451,24 @@ function termDictionary(args: Raw): AgentToolResult {
     }
     : {}
   if (!usable.length) return json({ ok: true, message: '词典里没有能套用的专名词条', ...skippedInfo })
-  return applyRules(compile(usable), { scope, dryRun: args.dryRun !== false, label: '套用专名词典', extra: skippedInfo, emptyHint: '没有要改的：转写和字幕里都没出现词典里的错写' })
+  return applyRules(compile(usable), { assetId, scope, dryRun: args.dryRun !== false, label: '套用专名词典', extra: skippedInfo, emptyHint: '没有要改的：转写和字幕里都没出现词典里的错写' })
 }
 
 /** 把一组替换规则套到当前工程的转写和字幕上（apply 和 fix 共用） */
 function applyRules(
   rules: ReturnType<typeof compile>,
-  options: { scope: string; dryRun: boolean; label: string; emptyHint: string; extra?: Record<string, unknown> }
+  options: { assetId?: string; scope: string; dryRun: boolean; label: string; emptyHint: string; extra?: Record<string, unknown> }
 ): AgentToolResult {
   const { scope, dryRun, label } = options
   const extra = options.extra ?? {}
   const { project } = useEditor.getState()
   const fps = project.fps
   const timeline = getTimeline(project)
+  const session = toolSession()
+  const bound = !!session?.timelineId
+  const active = new Set(timeline.clips.map(c => c.assetId))
+  if (options.assetId && bound && !active.has(options.assetId)) return fail('要纠错的素材不在当前时间线上')
+  const replacements: Record<string, string> = Object.create(null)
   const changes: Change[] = []
   const subtitlePatches: Array<{ clipId: string; text: string }> = []
   const transcriptPatches = new Map<string, NonNullable<Asset['transcript']>>()
@@ -463,7 +477,9 @@ function applyRules(
       const asset = project.assets.find((a) => a.id === clip.assetId)
       if (asset?.kind !== 'subtitle') continue
       // 字幕不上屏标点（断句器去掉的逗号处是一个空格）：改正时带进来的标点照这个规矩换掉
-      const after = replaceText(asset.name, rules).replace(/[，。！？；：、]/g, ' ').replace(/\s+/g, ' ').trim()
+      const corrected = replaceText(asset.name, rules)
+      if (corrected === asset.name) continue
+      const after = corrected.replace(/[，。！？；：、]/g, ' ').replace(/\s+/g, ' ').trim()
       if (after === asset.name) continue
       subtitlePatches.push({ clipId: clip.id, text: after })
       changes.push({ where: '字幕', time: formatTimecode(clip.startFrame, fps), before: asset.name, after })
@@ -471,6 +487,8 @@ function applyRules(
   }
   if (scope === 'all' || scope === 'transcripts') {
     for (const asset of project.assets) {
+      if (bound && !active.has(asset.id)) continue
+      if (options.assetId && asset.id !== options.assetId) continue
       if (!asset.transcript?.words.length) continue
       const patched = patchWords(asset, rules)
       if (!patched) continue
@@ -504,15 +522,32 @@ function applyRules(
   }
   historyGroup(label, () => {
     if (transcriptPatches.size) {
-      useEditor.setState((state) => ({
-        project: {
-          ...state.project,
-          assets: state.project.assets.map((a) => {
-            const t = transcriptPatches.get(a.id)
-            return t ? { ...a, transcript: t } : a
-          })
-        }
-      }))
+      useEditor.setState((state) => {
+        // 同一文件可以在几条时间线里使用。只复制转写和素材元数据，复用源文件。
+        const localAssets: Asset[] = []
+        const assets = state.project.assets.map((a) => {
+          const transcript = transcriptPatches.get(a.id)
+          if (!transcript) return a
+          const shared = bound && (session?.workflowId || state.project.timelines.some(t =>
+            t.id !== timeline.id && t.clips.some(c => c.assetId === a.id)))
+          if (!shared) return { ...a, transcript }
+          const id = createId('asset')
+          replacements[a.id] = id
+          localAssets.push({ ...a, id, name: a.name + ' · ' + timeline.name, transcript })
+          return a
+        })
+        const next = { ...state.project, assets: assets.concat(localAssets) }
+        if (!localAssets.length) return { project: next }
+        return { project: mapTimeline(next, timeline.id, t => ({
+          ...t,
+          clips: t.clips.map(c => replacements[c.assetId] ? { ...c, assetId: replacements[c.assetId]! } : c),
+          filmEdits: t.filmEdits?.map(edit => ({
+            ...edit,
+            assets: edit.assets.map(id => replacements[id] ?? id),
+            items: edit.items.map(item => replacements[item.assetId] ? { ...item, assetId: replacements[item.assetId]! } : item)
+          }))
+        })) }
+      })
     }
     for (const p of subtitlePatches) useEditor.getState().setSubtitleText(p.clipId, p.text)
   })
@@ -520,6 +555,7 @@ function applyRules(
     ok: true,
     message: `已${label}：改了 ${changes.length} 处（字幕 ${subtitlePatches.length} 条、转写 ${transcriptPatches.size} 份），可撤销`,
     改动: changes.slice(0, 30),
+    replacements,
     下一步: subtitlePatches.length ? undefined : '字幕还没生成的话，现在 add_subtitles_from_transcript 出来的就是改好的字',
     ...extra
   })

@@ -1669,6 +1669,12 @@
    * - gradeBg / gradeSticker：真实照片底 / 贴纸默认怎么统一调色（见 TREATS）；纪录黑白整套去色；
    * - marker / strike：行内 ==荧光笔== / ~~删除线~~ 的颜色；stamp：印章色；duoDark / duoLight：双色调的暗部 / 亮部。
    */
+  // The style catalog uses "ink-doc" and "orange-chat". The scene API
+  // also accepts camel case. Resolve once for both timing and painting.
+  function canonicalLook(value) {
+    const key = String(value || '').replace(/[\s_-]+/g, '').toLowerCase()
+    return Object.keys(LOOKS).find(k => k.toLowerCase() === key) || 'scrapbook'
+  }
   const LOOKS = {
     scrapbook: {
       name: '复古拼贴',
@@ -7253,7 +7259,7 @@
    */
   function plan(spec) {
     const S = spec || {}
-    const look = LOOKS[S.look] ? S.look : 'scrapbook'
+    const look = canonicalLook(S.look)
     const lookKey = look
     /**
      * 统一调色（见 TREATS）：grade:false / 'none' 全关；grade:'halftone' 这类字符串 = 底和贴纸都用它；
@@ -8567,9 +8573,10 @@
 
   // ── 挂载 ────────────────────────────────────────────────────────
 
-  function mount(params) {
+  function mount(params, embedded) {
+    const pending = []
     const P = params || {}
-    const cfg = (window.MG && MG.config) || { width: 1080, height: 1920, fps: 30, duration: 5 }
+    const cfg = embedded || (window.MG && MG.config) || { width: 1080, height: 1920, fps: 30, duration: 5 }
     const W = Math.max(2, Math.round(cfg.width))
     const H = Math.max(2, Math.round(cfg.height))
     const fps = Number(cfg.fps) > 0 ? Number(cfg.fps) : 30
@@ -8577,7 +8584,7 @@
      * 一拍几：动画按 1/koma 秒取整（参考片是 15fps 放在 30 的容器里）。0 = 每帧都动。
      * 不写按配色档：动态排版那一路是 60fps 平滑的（koma 0），其余默认一拍二（15）。
      */
-    const lookDef = LOOKS[P.look] || LOOKS.scrapbook
+    const lookDef = LOOKS[canonicalLook(P.look)]
     const koma = P.koma === 0 ? 0 : Number(P.koma) > 0 ? Math.round(Number(P.koma)) : lookDef.koma === 0 ? 0 : 15
     const animFps = koma > 0 ? koma : fps
     // 量字用的画布要在排镜头之前就位：取景外框按真宽算（字体都是系统字体，不用等加载）
@@ -8718,7 +8725,8 @@
         v.src = url
         document.body.appendChild(v)
         slots.push(slot)
-        if (window.MG && typeof MG.delay === 'function') MG.delay(done)
+        if(embedded)pending.push(done)
+      else if (window.MG && typeof MG.delay === 'function') MG.delay(done)
       }
     }
     /**
@@ -8816,6 +8824,13 @@
       }
     }
     for (const key of wanted) {
+      if(embedded){
+        const image=embedded.images.get(String(key))
+        if(!image)throw Error('图文片缺少素材 '+key)
+        images[key]=image
+        for(const treat of treatsOf.get(key)||[])buildVariant(key,image,treat)
+        continue
+      }
       const url = window.MG && typeof MG.asset === 'function' ? MG.asset(key) : ''
       if (!url) {
         warn(`图文片场景：素材「${key}」没声明（make_reel_scene 的 assets 里加上），这一处会用程序生成的兜底`)
@@ -8840,7 +8855,8 @@
         images[key] = im
         for (const treat of treatsOf.get(key) || []) buildVariant(key, im, treat)
       })()
-      if (window.MG && typeof MG.delay === 'function') MG.delay(done)
+      if(embedded)pending.push(done)
+      else if (window.MG && typeof MG.delay === 'function') MG.delay(done)
     }
     const img = (key) => (key && images[String(key)]) || null
 
@@ -8869,7 +8885,8 @@
         }
         im.src = `${TEXTURE_BASE}${TEXTURES[key].file}`
       })
-      if (window.MG && typeof MG.delay === 'function') MG.delay(done)
+      if(embedded)pending.push(done)
+      else if (window.MG && typeof MG.delay === 'function') MG.delay(done)
     }
     const texOf = (key) => (key && texImgs[key]) || null
     // 照片 / 天空「填满」的范围：整镜镜头走过的那一片底（挂载时算一次，画的时候不跳）
@@ -8986,7 +9003,8 @@
         if (im) iconImgs[name] = im
         else warn(`图文片场景：没有图标「${name}」（mg_reference topic=icons 查名字），画了一个小人`)
       })()
-      if (window.MG && typeof MG.delay === 'function') MG.delay(done)
+      if(embedded)pending.push(done)
+      else if (window.MG && typeof MG.delay === 'function') MG.delay(done)
     }
     const iconCache = new Map()
     function iconOf(name, color, px) {
@@ -9345,7 +9363,7 @@
     cv.width = W
     cv.height = H
     cv.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%;display:block'
-    document.body.appendChild(cv)
+    if(!embedded)document.body.appendChild(cv)
     /** 画在哪：平时是画面本身；撕纸过渡要先把上一镜的最后一张画进缓冲，那时临时换成缓冲的 ctx（见 tearOver） */
     let ctx = cv.getContext('2d')
 
@@ -12333,7 +12351,7 @@
     }
     // 每镜 3 张（进场 / 运动中 / 停稳）：抽帧带 autoTimes 时渲染进程按 sampleTimes 截，工具层按 sampleSets 拼成每镜一条
     const sets = sampleSetsOf(sheet, 8)
-    window.__mgExtra = Object.assign({}, window.__mgExtra, {
+    if(!embedded)window.__mgExtra = Object.assign({}, window.__mgExtra, {
       sampleTimes: sets.flatMap((s) => s.times).slice(0, 24),
       sampleSets: sets,
       reel: {
@@ -12375,6 +12393,19 @@
       }
     })
 
+    if(embedded) return {
+      canvas:cv,
+      ready:Promise.all(pending),
+      paint(t,run) {
+        const base=ctx
+        try{run(base,(surface,at)=>{ctx=surface;draw(at??t)})}
+        finally{ctx=base}
+      },
+      dispose(){
+
+        cv.width=cv.height=1
+      }
+    }
     if (window.MG && typeof MG.onRender === 'function') MG.onRender((t) => draw(t))
     else draw(0)
     return { plan: sheet, draw }

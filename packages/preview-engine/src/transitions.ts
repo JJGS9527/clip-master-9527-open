@@ -727,10 +727,23 @@ export function listTransitionJunctions(
   assets: Asset[],
   trackId?: string
 ): TransitionJunction[] {
-  const trackIds = trackId
-    ? [trackId]
-    : [...new Set(clips.filter((clip) => clip.hasVideo).map((clip) => clip.trackId))]
-  return trackIds.flatMap((id) => junctionsOfTrack(trackPictures(clips, assets, id), id))
+  if (trackId) return junctionsOfTrack(trackPictures(clips, assets, trackId), trackId)
+  const byId = new Map(assets.map(asset => [asset.id, asset]))
+  const tracks = new Map<string, Array<{ clip: Clip; asset: Asset }>>()
+  for (const clip of clips) {
+    if (!clip.hasVideo) continue
+    let pictures = tracks.get(clip.trackId)
+    if (!pictures) tracks.set(clip.trackId, pictures = [])
+    const asset = byId.get(clip.assetId)
+    if (asset && isPicture(asset)) pictures.push({ clip, asset })
+  }
+  const result: TransitionJunction[] = []
+  for (const [id, pictures] of tracks) {
+    if (!pictures.length) continue
+    pictures.sort((a,b) => a.clip.startFrame - b.clip.startFrame || a.clip.id.localeCompare(b.clip.id))
+    for (const junction of junctionsOfTrack(pictures, id)) result.push(junction)
+  }
+  return result
 }
 
 /** 按「载体片段 + 哪一端」找回交接点（片段被挪走 / 删掉后返回 null）。 */
@@ -931,10 +944,51 @@ export function transitionProgressAt(
 
 /** 时间线上所有已挂好的交接点转场（含求解结果）。 */
 export type AttachedTransition = {
+  strip?: Clip
   junction: TransitionJunction
   slot: TransitionSlot
   transition: ClipTransitionEdge
   plan: TransitionPlan | null
+}
+
+/**
+ * Detached transitions keep the editor's normal clip clock and track. A move
+ * across another cut on the same picture track binds to that cut. Trimming
+ * either end only changes the blend window, never the source edits.
+ */
+function transitionFromStrip(clip:Clip,junctions:TransitionJunction[],fps:number):AttachedTransition|undefined{
+  const strip=clip.transitionStrip
+  if(!strip||clip.hidden||!clip.hasVideo)return
+  const start=clip.startFrame,end=clipEndFrame(clip)
+  if(end<=start)return
+  const aim=start+strip.offset-clip.inFrame
+  const match=junctions.filter(j=>j.trackId===strip.targetTrackId&&
+    (strip.paired?!!j.out&&!!j.inn:(!j.out||!j.inn)&&j.edge===strip.edge))
+  // Restrict to the original picture track. No junction must ever steal
+  // frames outside its two source clips, even when the strip is dragged.
+  const candidates=match.filter(j=>j.cutFrame>=start&&j.cutFrame<=end)
+  const score=(j:TransitionJunction)=>Math.abs(aim-j.cutFrame)+(j.clipId===strip.anchorId?0:.1)
+  const junction=candidates.sort((a,b)=>score(a)-score(b))[0]??match.find(j=>j.clipId===strip.anchorId)
+  if(!junction)return
+  const {out,inn,cutFrame}=junction
+  if(out?.clip.hidden||inn?.clip.hidden)return
+  const window={
+    startFrame:Math.max(start,out?out.clip.startFrame+junction.outHeadClaim:cutFrame),
+    endFrame:Math.min(end,inn?clipEndFrame(inn.clip)-junction.innTailClaim:cutFrame)
+  }
+  if(window.endFrame<=window.startFrame)return
+  const stalled=Boolean((out&&sideSource(out.clip,out.asset,window.endFrame-1,fps).stalled)||
+    (inn&&sideSource(inn.clip,inn.asset,window.startFrame,fps).stalled))
+  return {junction,slot:{clipId:clip.id,edge:strip.edge},strip:clip,
+    transition:{id:strip.id,paired:strip.paired,durationFrames:end-start,params:clip.effect?.params},
+    plan:{out,inn,window,stalled,wanted:end-start,cutFrame,shift:0}}
+}
+
+export function stripControls(clip:Clip):MotionParamDef[] {
+  if(!clip.transitionStrip)return []
+  const def=transitionAssetById(clip.transitionStrip.id)
+  return [{key:'blendBias',label:'过渡快慢',type:'range',group:'mods',default:0,min:-1,max:1,step:.01},
+    ...(def?transitionControls(def):[])]
 }
 
 /**
@@ -964,7 +1018,13 @@ export function listAttachedTransitions(
   const cached = byKey.get(key)
   if (cached) return cached
   const out: AttachedTransition[] = []
-  for (const junction of listTransitionJunctions(clips, assets, trackId)) {
+  const junctions=listTransitionJunctions(clips, assets, trackId)
+  for(const clip of clips){
+    if(!clip.transitionStrip)continue
+    const item=transitionFromStrip(clip,junctions,fps)
+    if(item)out.push(item)
+  }
+  for (const junction of junctions) {
     const carrier = junction.edge === 'out' ? junction.out?.clip : junction.inn?.clip
     if (!carrier) continue
     const transition = attachedTransition(carrier, junction.edge)

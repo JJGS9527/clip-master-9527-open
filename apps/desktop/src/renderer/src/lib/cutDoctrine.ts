@@ -450,7 +450,7 @@ export function hasAudibleContent(
 export type TimedWord = { startMs: number; endMs: number; text?: string }
 
 /** 句末标点：中英文都收 */
-const SENTENCE_MARKS = /[。！？!?…]+["'”’)）】》]*\s*$/
+const SENTENCE_MARKS = /[。！？!?….]+["'”’)）】》]*\s*$/
 /** 句内标点 */
 const CLAUSE_MARKS = /[，、；：,;:]+["'”’)）】》]*\s*$/
 /** 换行 = 段落边界。转写里出现换行通常意味着说话人真的停下来换了话题 */
@@ -466,7 +466,7 @@ const PARAGRAPH_MARKS = /\n\s*$/
 export function breathKindFromPunctuation(prevText: string | undefined): BreathKind | undefined {
   if (!prevText) return undefined
   if (PARAGRAPH_MARKS.test(prevText)) return 'paragraph'
-  if (SENTENCE_MARKS.test(prevText)) return 'sentence'
+  if (SENTENCE_MARKS.test(prevText) && !/\b(?:Mr|Mrs|Ms|Dr|Prof|e\.g|i\.e)\.$/i.test(prevText.trim())) return 'sentence'
   if (CLAUSE_MARKS.test(prevText)) return 'comma'
   return undefined
 }

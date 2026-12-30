@@ -8,40 +8,46 @@ import { QF_STYLE_SKILLS, parseStyleRef, styleCap, styleFits } from '../../../sh
 import type { SkillPreviewItem } from '../../../shared/skillPreview'
 
 let previewCache: SkillPreviewItem[] | null = null
+let loading: Promise<SkillPreviewItem[]> | null = null
+export function flowPreviews(): Promise<SkillPreviewItem[]> {
+  return loading ??= window.desktop.skillPreviewList().then(list => {
+    previewCache = list.items ?? []
+    return previewCache
+  }).catch(() => { loading = null; return [] })
+}
 
 function StylePicker({ flow, value, onPick }: { flow: QfFlow; value: string; onPick: (v: string) => void }): ReactElement {
   const [items, setItems] = useState<SkillPreviewItem[]>(previewCache ?? [])
   const [hover, setHover] = useState('')
+  const [filter,setFilter] = useState('')
+  const query=filter.trim().toLowerCase()
   useEffect(() => {
     if (previewCache) return
-    void window.desktop
-      .skillPreviewList()
-      .then((list) => {
-        previewCache = list.items ?? []
-        setItems(previewCache)
-      })
-      .catch(() => undefined)
+    void flowPreviews().then(setItems)
   }, [])
   const main = flowMainKind(flow)
   const picked = parseStyleRef(value)
   return (
     <div className="qf-styles">
+      <input type="search" placeholder="搜索剪辑师、风格名或编号" aria-label="搜索剪辑风格" value={filter} onChange={e=>setFilter(e.target.value)} />
       <button type="button" className={`qf-style${!picked ? ' picked' : ''}`} style={{ width: '100%', marginBottom: 4 }} onClick={() => onPick('')}>
         通用：画面设计 + 包装（不选风格）
       </button>
       {QF_STYLE_SKILLS.map((skill) => {
         const item = items.find((i) => i.slug === skill.slug)
         const styles = (item?.styles ?? []).filter((st) => (!skill.groups || skill.groups.includes(st.group ?? '')) && (!skill.only || skill.only.includes(st.id)))
-        const list = styles.length ? styles : [{ id: '', name: '默认', video: item?.video, poster: item?.poster }]
+        const list = (styles.length ? styles : [{ id: '', name: '默认', video: item?.video, poster: item?.poster }])
+          .filter(st => !query || [skill.label,skill.slug,st.id,st.name].join(' ').toLowerCase().includes(query))
+        if (!list.length) return null
         const fits = list.map((st) => styleFits(styleCap(skill.slug, st.id), main))
         const anyOk = fits.some((f) => f.ok)
         return (
-          <details key={skill.slug} className={`qf-skill${anyOk ? '' : ' off'}`} open={picked?.slug === skill.slug}>
+          <details key={skill.slug} className={`qf-skill${anyOk ? '' : ' off'}`} open={Boolean(query)||picked?.slug === skill.slug}>
             <summary>
               {skill.label}
               {anyOk ? '' : '（这条工作流用不了）'}
             </summary>
-            <div className="qf-style-grid">
+            <div className="qf-style-grid" role="group">
               {list.map((st, i) => {
                 const fit = fits[i]
                 const ref = `${skill.slug}::${st.id}`

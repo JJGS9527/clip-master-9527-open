@@ -1,3 +1,4 @@
+import { withPaintObjects } from './paintObjects'
 import { scoreIndex, scoreAssets, paintScore } from './mv18Tracked'
 import { EDITOR8_MV, editor8MvEffectId } from '@kb/project-schema'
 import { mv18Assets, mv18Index, paintMv18 } from './fxMv18'
@@ -316,6 +317,10 @@ export function paintEb8MvThumb(ctx: Ctx, id: string, width: number, height: num
 }
 
 export function paintEditor8Mv(ctx: Ctx, id: string, width: number, height: number, values: MotionValues, time: number, duration: number, image: CanvasImageSource | null): void {
+  if(scoreIndex.has(id)||mv18Index.has(id))return paintMvLayer(ctx,id,width,height,values,time,duration,image)
+  withPaintObjects(ctx,values,(surface,at)=>paintMvLayer(surface,id,width,height,values,at??time,duration,image),time)
+}
+function paintMvLayer(ctx:Ctx,id:string,width:number,height:number,values:MotionValues,time:number,duration:number,image:CanvasImageSource|null){
   const tracked = scoreIndex.get(id)
   if (tracked) return paintScore(ctx, tracked, width, height, values, time, duration, pictOf(image))
   const style = byId.get(id)

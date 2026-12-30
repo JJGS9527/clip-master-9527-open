@@ -33,7 +33,7 @@ import {
   type Track
 } from '@kb/project-schema'
 import { ROTO_MASK_ID, compactEffectParams, effectAssetById, previewLog, rotoFrameAt, warmRoto } from '@kb/preview-engine'
-import { useEditor } from '../store'
+import { toolEditor as useEditor } from '../store'
 import type { AgentToolResult } from './agentTools'
 import { projectDirFromFile } from './aiMatting'
 import { ensureEffectAsset } from './colorSplitTools'
@@ -45,7 +45,7 @@ export const PERSON_VANISH_TOOL_NAMES: ReadonlySet<string> = new Set(['make_pers
 
 export type PersonVanishDeps = {
   /** 本机能用的人像抠像效果，一个都没装返回 null */
-  mattingEffect: () => Promise<'fx-modnet' | 'fx-birefnet' | null>
+  mattingEffect: () => Promise<import('../../../shared/matting').AiMattingEffectId | null>
 }
 
 type Raw = Record<string, unknown>
@@ -311,7 +311,7 @@ async function trackPeople(asset: Asset, people: Person[], refSec: number, s0: n
   return out
 }
 
-async function mattePeople(effectId: 'fx-modnet' | 'fx-birefnet', asset: Asset, s0: number, s1: number, fps: number): Promise<Rotos | string> {
+async function mattePeople(effectId: import('../../../shared/matting').AiMattingEffectId, asset: Asset, s0: number, s1: number, fps: number): Promise<Rotos | string> {
   const res = await window.desktop.applyMatting({
     effectId,
     sourcePath: asset.path,
@@ -604,7 +604,7 @@ async function vanishTool(args: Raw, deps: PersonVanishDeps): Promise<AgentToolR
     画面: `${r2(F0 / fps)}–${r2(F1 / fps)} 秒「${asset.name}」${isImage ? '（图片）' : ''}`,
     去掉: picked.method === 'matting' ? '画面里所有人（人像抠像）' : picked.people.map((p) => p.label).join('、'),
     ...(picked.faces.length ? { 认出的脸: picked.faces.map((f, i) => ({ 序号: i, 外框: f.box.map(r3), ...(f.role ? { 处理: f.role } : {}) })) } : {}),
-    方式: picked.method === 'matting' ? '人像抠像出逐帧遮罩（MODNet）' : `SAM 2.1 逐个跟踪（${picked.people.length} 人）`,
+    方式: picked.method === 'matting' ? '人像抠像出逐帧遮罩' : `SAM 2.1 逐个跟踪（${picked.people.length} 人）`,
     空景: userPlate ? `用素材「${userPlate.name}」` : isImage ? '这张图去掉人后补洞' : `前后多看 ${r2(search)} 秒，按亮度取中位数 + 补洞（${fill}）`,
     消失程度: opacity >= 0.999 ? '完全消失' : `透出 ${Math.round(opacity * 100)}%（半透明鬼影）`,
     段: segs.map((s) => ({ 时间: `${r2(s.a / fps)}–${r2(s.b / fps)}s`, 人: s.removed ? '消失' : '原样' }))

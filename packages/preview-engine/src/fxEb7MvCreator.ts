@@ -1,3 +1,4 @@
+import { cardImages } from '@kb/project-schema'
 /** 三维动效 风格9「动效卡片」· 创作者类的画法（中文名和参数在 fxEb7MvMeta.ts，注册在 fxEb7Mv.ts） */
 import { E, about, al, backOut, button, c01, check, chip, circ, cursor, cursorPath, enter, glowAt, glyph, lerp, line, markTile, measure, mix, pane, para, rr, screen, screenPic, stage, strokeR, text, wan, type Box, type MvArt, type Mx } from './fxEb7MvKit'
 import { motionPicture, type MotionPicture } from './motionImages'
@@ -57,9 +58,7 @@ const mmss = (sec: number): string => `${Math.floor(sec / 60)}:${String(Math.flo
 const toSec = (s: string): number => (String(s ?? '').match(/\d+(?:\.\d+)?/g) ?? []).reduce((a, v) => a * 60 + Number(v), 0)
 /** 英文逗号分隔的图片路径 → 读得到的图片（读不到的跳过） */
 const picsOf = (raw: string): MotionPicture[] =>
-    String(raw ?? '')
-        .split(/\s*,\s*/)
-        .filter(Boolean)
+    cardImages(raw)
         .map((p) => motionPicture(p))
         .filter((p): p is MotionPicture => !!p)
 const mod = (i: number, n: number): number => ((i % n) + n) % n

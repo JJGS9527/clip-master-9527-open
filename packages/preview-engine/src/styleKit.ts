@@ -18,6 +18,7 @@ import { drawKitCaption, drawKitMat, drawKitMg, drawKitTransition, KIT_CAPTIONS,
 import { drawKitText, fitText, KIT_TEXT_STYLES, type KitTextStyle } from './styleKitText'
 import { kitTheme, KIT_THEMES, type KitTheme } from './styleKitThemes'
 import { drawKitCard } from './styleKitCards'
+import { paintSection } from './paintObjects'
 import { KIT_CARDS, parseSrt, planKitCards, type KitCard } from './styleKitCardPlan'
 export { drawKitCard, KIT_CARDS, parseSrt, planKitCards }
 export type { KitCard }
@@ -77,6 +78,13 @@ export type KitScene = {
 }
 
 /** 画一帧完整画面：底纹 → 各区域 → 字幕 */
+function paintSceneCard(g: Ctx, card: NonNullable<KitScene['card']>, b: Box, th: KitTheme, unit: number, time: number): void {
+  const prev = card.prev
+  if (prev && prev.q < 1) {
+    paintSection(g, {id:'kitprev',name:'上一张卡退场'}, dest=>drawKitCard(dest,prev.card,b,th,1,unit,time,prev.q))
+  }
+  paintSection(g, {id:'kitcard',name:'当前卡片'}, dest=>drawKitCard(dest,card.card,b,th,card.p,unit,time,card.q ?? 0))
+}
 export function paintKitScene(g: Ctx, W: number, H: number, s: KitScene): void {
   const th = s.theme
   const unit = Math.min(W, H)
@@ -140,8 +148,7 @@ export function paintKitScene(g: Ctx, W: number, H: number, s: KitScene): void {
       case 'mg':
         if (s.card) {
           // 换卡：上一张按家族的出场方式走，这一张稍晚一点入场（两张在同一格里交接）
-          if (s.card.prev && s.card.prev.q < 1) drawKitCard(g, s.card.prev.card, b, th, 1, unit, s.t, s.card.prev.q)
-          drawKitCard(g, s.card.card, b, th, s.card.p, unit, s.t, s.card.q ?? 0)
+          paintSceneCard(g, s.card, b, th, unit, s.t)
         }
         else drawKitMg(g, s.mg?.kind ?? 'bars', b, th, s.mg?.p ?? 1, unit, s.mg?.data ?? {})
         break
@@ -163,8 +170,7 @@ export function paintKitScene(g: Ctx, W: number, H: number, s: KitScene): void {
   })
   if (slot && s.card) {
     const b = boxOf(slot.r, W, H)
-    if (s.card.prev && s.card.prev.q < 1) drawKitCard(g, s.card.prev.card, b, th, 1, unit, s.t, s.card.prev.q)
-    drawKitCard(g, s.card.card, b, th, s.card.p, unit, s.t, s.card.q ?? 0)
+    paintSceneCard(g, s.card, b, th, unit, s.t)
   }
   if (s.caption) drawKitCaption(g, s.caption.kind, W, H, s.caption.text, th, { key: s.caption.key, overVideo: fullVideo })
 }
@@ -283,18 +289,26 @@ export function paintStyleKit(work: HTMLCanvasElement, ctx: Ctx, _box: Box, item
   if (cards.length && !str(v, 'kits', '')) {
     const ms = t * 1000
     let ci = 0
-    for (let i = 0; i < cards.length; i += 1) if ((cards[i] as KitCard).startMs <= ms) ci = i
+    for (let i = 0; i < cards.length; i += 1) if ((cards[i] as KitCard).startMs <= ms + 1e-6) ci = i
     const cd = cards[ci] as KitCard
     const age = Math.max(0, ms - cd.startMs) / 1000
     const inSec = Math.max(0.1, num(v, 'inSec', 0.6))
     const sub = typeof v.__sub === 'string' ? v.__sub.replace(/\*\*/g, '') : ''
-    const trans = Math.max(0.1, num(v, 'transSec', 0.5))
+    const trans = Math.max(0, num(v, 'transSec', 0.5))
     const prevCard = ci > 0 ? (cards[ci - 1] as KitCard) : undefined
-    const handoff = prevCard && age < trans ? { card: prevCard, q: age / trans } : undefined
+    // Earlier projects handed off at the start of the next card. Newly split
+    // cards leave on their own span, so editing a title affects its exit too.
+    const leave = prevCard && !prevCard.exitBeforeCut ? trans * 0.45 : 0
+    const next = cards[ci+1]
+    const span = Math.max(.01, ((next?.startMs ?? cd.endMs) - cd.startMs) / 1000)
+    const exit = cd.exitBeforeCut && next ? Math.min(trans * .45, span * .28) : 0
+    const q = exit > 0 ? c01(1 - (span - age) / exit) : 0
+    const enter = cd.exitBeforeCut ? Math.min(inSec * 1.6, span * .62) : inSec * 1.6
+    const handoff = prevCard && age < leave ? { card: prevCard, q: age / leave } : undefined
     ctx.save(); ctx.translate(box.x, box.y)
     paintKitScene(ctx, W, H, {
       theme: th, layout: kitLayout(str(v, 'layout', 'host-center')), t, host: snap, hostFace, mats, ...(hostSrc ? { hostSrc } : {}),
-      card: { card: cd, p: c01((age - (handoff ? trans * 0.35 : 0)) / (inSec * 1.6)), ...(handoff ? { prev: handoff } : {}) },
+      card: { card: cd, p: c01((age - leave) / enter), q, ...(handoff ? { prev: handoff } : {}) },
       ...(cd.side?.[0] ? { keyword: { style: (str(v, 'kwStyle', 'badge')) as KitTextStyle, text: cd.side[0], p: c01(age / inSec) } } : {}),
       ...(cd.side?.[1] ? { point: { style: (str(v, 'emStyle', 'sticky')) as KitTextStyle, text: cd.side[1], p: c01((age - inSec * 0.4) / inSec) } } : {}),
       ...(v.caption === true && sub ? { caption: { kind: str(v, 'captionStyle', 'card') as KitCaption, text: sub } } : {})

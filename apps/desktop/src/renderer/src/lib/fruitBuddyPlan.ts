@@ -8,7 +8,7 @@
  * 屏幕坐标每帧现算（时间线卷动、缩放、窗口拖动都跟得上）。
  */
 import { clipDurationFrames, clipEndFrame, getTimeline, type Asset, type Clip, type Timeline, type Track } from '@kb/project-schema'
-import { playheadOf, useEditor } from '../store'
+import { playheadOf, toolEditor as useEditor } from '../store'
 import { livePlayhead } from './playheadBus'
 import { clipIdsIn, isLookTool, sayFor, type BuddyPose } from './fruitBuddyMap'
 

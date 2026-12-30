@@ -26,14 +26,19 @@ const MAX_SHOTS = 60
 /** 原话最多这么多字 */
 const MAX_QUOTE = 40
 /** 去掉 face（人脸检测回写的缓存）再比：它变了不算这一步改了画面 */
-function clipKey(clip: Clip): string {
+function captions(project: Project): Map<string, string> {
+  return new Map(project.assets.filter(a => a.kind === 'subtitle').map(a => [a.id, a.name]))
+}
+
+function clipKey(clip: Clip, labels: Map<string, string>): string {
   const { face: _face, ...rest } = clip as Clip & { face?: unknown }
-  return JSON.stringify(rest)
+  return JSON.stringify([rest, labels.get(clip.assetId)])
 }
 function clipMap(project: Project): Map<string, string> {
   const map = new Map<string, string>()
+  const labels = captions(project)
   for (const timeline of project.timelines) {
-    for (const clip of timeline.clips) map.set(clip.id, clipKey(clip))
+    for (const clip of timeline.clips) map.set(clip.id, clipKey(clip, labels))
   }
   return map
 }
@@ -41,14 +46,15 @@ function clipMap(project: Project): Map<string, string> {
 export function changedClipIds(before: Project, after: Project): string[] {
   if (before === after) return []
   const old = clipMap(before)
+  const labels = captions(after)
   const ids: string[] = []
   for (const timeline of after.timelines) {
     const prev = before.timelines.find((item) => item.id === timeline.id)
     // 同一个时间线引用没变，里面的片段一定都没变
-    if (prev === timeline) continue
+    if (prev === timeline && before.assets === after.assets) continue
     for (const clip of timeline.clips) {
       const was = old.get(clip.id)
-      if (was === undefined || was !== clipKey(clip)) ids.push(clip.id)
+      if (was === undefined || was !== clipKey(clip, labels)) ids.push(clip.id)
     }
   }
   return ids
@@ -98,15 +104,17 @@ export function buildShots(
   const timeline = getTimeline(staged, staged.activeTimelineId)
   const prev = base.timelines.find((item) => item.id === timeline.id)
   const old = new Map<string, string>()
-  for (const clip of prev?.clips ?? []) old.set(clip.id, clipKey(clip))
+  const beforeText = captions(base)
+  const afterText = captions(staged)
+  for (const clip of prev?.clips ?? []) old.set(clip.id, clipKey(clip, beforeText))
   const fps = Math.max(1, staged.fps)
   const all: Array<{ clip: Clip; frame: number; plain: boolean }> = []
   for (const clip of timeline.clips) {
     const was = old.get(clip.id)
-    if (was !== undefined && was === clipKey(clip)) continue
+    if (was !== undefined && was === clipKey(clip, afterText)) continue
     const kind = assetOf(staged, clip)?.kind
-    if (kind === 'audio' || kind === 'subtitle') continue
-    if (isCaption(staged, clip) || clip.hasVideo === false) continue
+    const caption = kind === 'subtitle' || isCaption(staged, clip)
+    if (kind === 'audio' || (!caption && clip.hasVideo === false)) continue
     const span = Math.max(0, clipEndFrame(clip) - clip.startFrame)
     // 「光秃秃的口播片段」：视频素材本身，没挂动效 / 视频效果 / 贴纸 / 转场（铺主画面、换段、改人脸框这类）
     const plain = kind === 'video' && !clip.motion && !clip.effect && !clip.sticker && !clip.transition && !clip.transitionIn && !clip.transitionOut
@@ -122,14 +130,15 @@ export function buildShots(
   for (const item of candidates) {
     const last = groups[groups.length - 1]
     // 和前一张差不到半秒：合进前一张（取前一个帧号）
-    if (last && item.frame - last.frame < gap) last.clips.push(item.clip)
+    if (last && item.frame - last.frame < gap && covers(item.clip, last.frame)) last.clips.push(item.clip)
     else groups.push({ frame: item.frame, clips: [item.clip] })
   }
   const stepOf = (clipId: string): PreEditStep | undefined => {
     for (let i = steps.length - 1; i >= 0; i -= 1) if (steps[i].clipIds.includes(clipId)) return steps[i]
     return undefined
   }
-  const kept = groups.slice(0, MAX_SHOTS)
+  const kept = groups.length <= MAX_SHOTS ? groups :
+    Array.from({ length: MAX_SHOTS }, (_, i) => groups[Math.round(i * (groups.length - 1) / (MAX_SHOTS - 1))]!)
   const shots: PreEditShot[] = kept.map((group, i) => ({
     id: `shot-${group.frame}-${i + 1}`,
     index: i + 1,

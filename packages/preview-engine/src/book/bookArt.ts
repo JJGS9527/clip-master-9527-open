@@ -4,6 +4,10 @@
  * 字全部画进透明底的贴图，alpha = 墨（或烫金）覆盖率；颜色、光影、凹凸在着色器里按材质算，
  * 所以同一张字图既能当烫金用（金属高光 + 压痕），也能当印刷油墨用。
  */
+import { EffectMembers, rgbOf } from '../effectMembers'
+import { book2dPart, bookTimes, editBookCamera } from './bookParts'
+import { bookMark, bookSurface, BookPrinter } from './bookPrint'
+import type { ObjectDescriptor } from '../objectLayers'
 import { fontString } from '../fontKit'
 import { strParam, type MotionValues } from '../motionParams'
 import { wrapText } from '../fxWgKit'
@@ -149,7 +153,8 @@ function makeCanvas(w: number, h: number): { c: HTMLCanvasElement; g: Ctx } | nu
   const c = document.createElement('canvas')
   c.width = Math.max(2, Math.round(w))
   c.height = Math.max(2, Math.round(h))
-  const g = c.getContext('2d')
+  // The same page must rasterize identically before and after a texture upload.
+  const g = c.getContext('2d', { willReadFrequently: true })
   return g ? { c, g } : null
 }
 
@@ -172,10 +177,19 @@ function block(
   g.fillStyle = o.color
   g.textBaseline = 'middle'
   g.textAlign = o.align === 'left' ? 'left' : 'center'
-  lines.forEach((line, i) => {
-    const y = top + lh * (i + 0.5)
-    if (o.spacing && o.spacing > 0) drawSpaced(g, line, cx, y, s * o.spacing, o.align ?? 'center')
-    else g.fillText(line, cx, y)
+  bookMark(g, 'text', '文字', cx, top + lh * lines.length / 2, text, (c,edit) => {
+    const fitted = edit.text !== undefined && edit.text !== text
+      ? wrapText(c, edit.text, size, maxW, maxLines, size * (o.minRatio ?? 0.55), fo)
+      : { lines, size:s }
+    if (edit.text === '') return
+    const font = fitted.size * (edit.fontSize ?? 1)
+    c.font = fontString({ family: o.family, size: font, weight: o.weight })
+    fitted.lines.forEach((line,i) => {
+      const y = top + fitted.size * (o.lineH ?? 1.45) * (i + .5)
+      const spacing = (o.spacing ?? 0) * font + (edit.spacing ?? 0)
+      if (spacing) drawSpaced(c, line, cx, y, spacing, o.align ?? 'center')
+      else c.fillText(line, cx, y)
+    })
   })
   return top + lh * lines.length
 }
@@ -196,13 +210,15 @@ function drawSpaced(g: Ctx, line: string, x: number, y: number, extra: number, a
 }
 
 function diamond(g: Ctx, x: number, y: number, r: number): void {
-  g.beginPath()
-  g.moveTo(x, y - r)
-  g.lineTo(x + r, y)
-  g.lineTo(x, y + r)
-  g.lineTo(x - r, y)
-  g.closePath()
-  g.fill()
+  bookMark(g,'diamond','菱形',x,y,undefined,c=>{
+    c.beginPath()
+    c.moveTo(x, y - r)
+    c.lineTo(x + r, y)
+    c.lineTo(x, y + r)
+    c.lineTo(x - r, y)
+    c.closePath()
+    c.fill()
+  })
 }
 
 /** 小装饰：横线 + 中间菱形 */
@@ -242,10 +258,11 @@ export type CoverArt = { canvas: HTMLCanvasElement | null; label: [number, numbe
  * 花底材质（大理石纹纸）不直接在纹路上烫字：中间贴一块深色书名签，字和边框都烫在签上。
  * （精装白封那条横色带、书名签本身的皮面在着色器里画，不进字图。）
  */
-export function drawCoverArt(w: number, h: number, text: BookText, mat: BookMaterial): CoverArt {
-  const made = makeCanvas(w, h)
+export function drawCoverArt(w: number, h: number, text: BookText, mat: BookMaterial, printer?: BookPrinter): CoverArt {
+  const made = printer?.inspect ? makeCanvas(2,2) : makeCanvas(w, h)
   if (!made) return { canvas: null, label: null }
-  const { c, g } = made
+  const { c } = made
+  const g = bookSurface(made.g,printer,'cover','封面')
   const white = '#ffffff'
   const fam = text.font
   g.clearRect(0, 0, w, h)
@@ -363,11 +380,14 @@ export function drawPageArt(
   text: BookText,
   L: BookLayout,
   pageNo: number,
-  win?: PageWindow
+  win?: PageWindow,
+  printer?: BookPrinter,
+  surface = kind as string
 ): HTMLCanvasElement | null {
-  const made = makeCanvas(w, h)
+  const made = printer?.inspect ? makeCanvas(2,2) : makeCanvas(w, h)
   if (!made) return null
-  const { c, g } = made
+  const { c } = made
+  const g = bookSurface(made.g,printer,surface,({target:'视频页',left:'导读页',notes:'笔记页',title:'扉页',toc:'目录页'})[kind]+(pageNo?' '+pageNo:''))
   const ink = '#000000'
   const fam = text.font
   g.clearRect(0, 0, w, h)
@@ -491,7 +511,9 @@ export function drawPageArt(
       g.globalAlpha = 0.45
       const x0 = mx + lw + size * 0.5
       const x1 = w - mx - size * 1.6
-      for (let x = x0; x < x1; x += size * 0.42) g.fillRect(x, y + size * 0.28, size * 0.09, size * 0.09)
+      bookMark(g,'dots','目录引线',(x0+x1)/2,y,undefined,c=>{
+        for (let x = x0; x < x1; x += size * 0.42) c.fillRect(x, y + size * 0.28, size * 0.09, size * 0.09)
+      })
       g.globalAlpha = 1
     })
   } else {
@@ -516,7 +538,7 @@ export function bookArtKey(values: MotionValues, L: BookLayout, flips: number, f
   const fonts = typeof document !== 'undefined' && document.fonts ? `${document.fonts.status}:${document.fonts.size}` : ''
   const win = bookPushWindow(L, values, frameAspect)
   const w = [win.u0, win.v0, win.u1, win.v1].map((n) => n.toFixed(3)).join(',')
-  return JSON.stringify([t, strParam(values, 'material', ''), L.aspect.toFixed(3), flips, w, fonts])
+  return JSON.stringify([t, strParam(values, 'material', ''), L.aspect.toFixed(3), flips, w, fonts, new EffectMembers(values).staticKey('bk-art-')])
 }
 
 export type BookArt = {
@@ -531,20 +553,23 @@ export type BookArt = {
 }
 
 /** 整本书的字图。目标页画 2048 宽（推近后整页铺满画面，字要清楚），其余 1024 宽就够 */
-export function buildBookArt(values: MotionValues, L: BookLayout, flips: number, frameAspect: number): BookArt {
+export function buildBookArt(values: MotionValues, L: BookLayout, flips: number, frameAspect: number, inspect?:ObjectDescriptor[]): BookArt {
+  const changes=new EffectMembers(values)
+  const printer=inspect||changes.staticKey('bk-art-')?new BookPrinter(changes,inspect):undefined
   const text = bookTextOf(values)
   const ratio = L.pageH / L.pageW
   const coverW = 1536
-  const coverArt = drawCoverArt(coverW, coverW * (L.boardH / L.boardW), text, bookMaterialOf(values))
+  const coverArt = drawCoverArt(coverW, coverW * (L.boardH / L.boardW), text, bookMaterialOf(values),printer)
   const win = bookPushWindow(L, values, frameAspect)
-  const target = drawPageArt('target', 2048, 2048 * ratio, text, L, flips * 2 + 1, win)
-  const left = flips > 0 ? drawPageArt('left', 1024, 1024 * ratio, text, L, flips * 2) : null
+  const target = drawPageArt('target', 2048, 2048 * ratio, text, L, flips * 2 + 1, win,printer)
+  const left = flips > 0 ? drawPageArt('left', 1024, 1024 * ratio, text, L, flips * 2,undefined,printer) : null
   const front: Array<HTMLCanvasElement | null> = []
   const back: Array<HTMLCanvasElement | null> = []
   for (let k = 0; k < flips; k += 1) {
-    front.push(drawPageArt(k === 0 ? 'title' : 'toc', 1024, 1024 * ratio, text, L, k === 0 ? 0 : k * 2 + 1))
-    back.push(k === flips - 1 ? left : drawPageArt('notes', 1024, 1024 * ratio, text, L, k * 2 + 2))
+    front.push(drawPageArt(k === 0 ? 'title' : 'toc', 1024, 1024 * ratio, text, L, k === 0 ? 0 : k * 2 + 1,undefined,printer,'front'+k))
+    back.push(k === flips - 1 ? left : drawPageArt('notes', 1024, 1024 * ratio, text, L, k * 2 + 2,undefined,printer,'back'+k))
   }
+  printer?.finish()
   return { cover: coverArt.canvas, label: coverArt.label, target, left, front, back }
 }
 
@@ -597,8 +622,14 @@ export function paintBook2d(
   art: BookArt
 ): BookScene {
   const frame: FrameFit = { fw: videoBox.w / W, fh: videoBox.h / H, aspect: W / H }
-  const scene = bookSceneAt(L, values, tl, t, frame)
+  const parts=new EffectMembers(values)
+  const clocks=bookTimes(parts,t,tl)
+  const snapshot=(at:number)=>bookSceneAt(L,values,tl,at,frame)
+  const scene=snapshot(clocks.cameraAt)
+  if(clocks.coverAt!==clocks.cameraAt)scene.cover=snapshot(clocks.coverAt).cover
+  scene.sheets=scene.sheets.map((s,i)=>clocks.leaves[i].time===clocks.cameraAt?s:snapshot(clocks.leaves[i].time).sheets[i])
   const cam = scene.camera
+  editBookCamera(cam,clocks.camera)
   const ppu = H / (2 * cam.dist * Math.tan(BOOK_FOV / 2))
   const sx = (x: number): number => W / 2 + (x - cam.target[0]) * ppu
   const sy = (y: number): number => H / 2 - (y - cam.target[1]) * ppu
@@ -609,47 +640,61 @@ export function paintBook2d(
   const g = ctx
   g.save()
   g.setTransform(1, 0, 0, 1, 0, 0)
+  if(clocks.camera.angle) {
+    g.translate(W/2,H/2)
+    g.rotate(clocks.camera.angle*Math.PI/180)
+    g.translate(-W/2,-H/2)
+  }
+  for(const edit of parts.at('bk-desk',t))book2dPart(g,edit,W/2,H/2,ppu,()=>{
   const bg = g.createRadialGradient(W / 2, H / 2, 0, W / 2, H / 2, Math.hypot(W, H) / 2)
   bg.addColorStop(0, css(desk.a))
   bg.addColorStop(1, css(desk.b))
-  g.fillStyle = bg
+  g.fillStyle = edit.tint??bg
   g.fillRect(0, 0, W, H)
+  })
   const x0 = sx(0)
   const yTop = sy(L.boardH / 2)
   const bw = L.boardW * ppu
   const bh = L.boardH * ppu
-  // 书的投影
+  for(const edit of parts.at('bk-back',t))book2dPart(g,edit,x0,yTop+bh/2,ppu,()=>{
   g.save()
   g.shadowColor = 'rgba(0,0,0,0.45)'
   g.shadowBlur = bh * 0.06
   g.shadowOffsetX = bh * 0.015
   g.shadowOffsetY = bh * 0.025
-  g.fillStyle = css(tint(mat.base, 0.6))
+  g.fillStyle = edit.tint??css(tint(mat.base, 0.6))
   const openW = scene.cover > Math.PI / 2 ? bw * Math.min(1, -Math.cos(scene.cover)) : 0
   g.fillRect(x0 - openW, yTop, bw + openW, bh)
   g.restore()
+  })
   // 右侧书页（目标页 + 视频）
   const px = sx(L.gutter)
   const py = sy(L.pageH / 2)
   const pw = L.pageW * ppu
   const ph = L.pageH * ppu
-  g.fillStyle = css(paper)
+  for(const edit of parts.at('bk-page',t))book2dPart(g,edit,x0,yTop+bh/2,ppu,()=>{
+  g.fillStyle = edit.tint??css(paper)
   g.fillRect(px, py, pw, ph)
-  if (video) {
+  const source=video
+  if (source) for(const media of parts.at('bk-video',t))book2dPart(g,media,px+(L.rect.u0+L.rect.u1)*pw/2,py+(L.rect.v0+L.rect.v1)*ph/2,pw,()=>{
     const r = L.rect
-    g.drawImage(video, videoBox.x, videoBox.y, videoBox.w, videoBox.h, px + r.u0 * pw, py + r.v0 * ph, (r.u1 - r.u0) * pw, (r.v1 - r.v0) * ph)
-  }
+    g.drawImage(source, videoBox.x, videoBox.y, videoBox.w, videoBox.h, px + r.u0 * pw, py + r.v0 * ph, (r.u1 - r.u0) * pw, (r.v1 - r.v0) * ph)
+  })
   const inkTarget = tinted(art.target, css(INK, 0.92), tintCache)
   if (inkTarget) g.drawImage(inkTarget, px, py, pw, ph)
   // 书脊处的阴影
+  })
+  for(const edit of parts.at('bk-edges',t))book2dPart(g,edit,px,py+ph/2,ppu,()=>{
   const gut = g.createLinearGradient(px, 0, px + pw * 0.08, 0)
   gut.addColorStop(0, 'rgba(0,0,0,0.28)')
   gut.addColorStop(1, 'rgba(0,0,0,0)')
-  g.fillStyle = gut
+  g.fillStyle = edit.tint??gut
   g.fillRect(px, py, pw * 0.08, ph)
+  })
   // 左边：翻过去的最后一页（背面）或封面内侧
-  const landed = scene.sheets.filter((s) => s.p >= 1).length
-  if (scene.cover > Math.PI / 2) {
+  let landed=0
+  scene.sheets.forEach((s,i)=>{if(s.p>=1&&clocks.leaves[i]?.alpha!==0)landed=i+1})
+  if (scene.cover > Math.PI / 2) book2dPart(g,landed?clocks.leaves[landed-1]:clocks.cover,x0,yTop+bh/2,ppu,()=>{
     const k = Math.min(1, -Math.cos(scene.cover))
     g.fillStyle = landed > 0 ? css(paper) : css(tint(paper, 0.94))
     g.fillRect(x0 - pw * k - L.gutter * ppu, py, pw * k, ph)
@@ -657,15 +702,16 @@ export function paintBook2d(
       const leftArt = tinted(art.back[landed - 1], css(INK, 0.9), tintCache)
       if (leftArt) g.drawImage(leftArt, x0 - pw * k - L.gutter * ppu, py, pw * k, ph)
     }
-  }
+  })
   // 正在翻的页：横向压扁 + 越立起来越暗
   scene.sheets.forEach((s, k) => {
+    for(const edit of parts.at('bk-leaf-'+k,t))book2dPart(g,edit,x0,yTop+bh/2,ppu,()=>{
     if (s.p <= 0 || s.p >= 1) {
       if (s.p <= 0 && scene.cover > Math.PI * 0.6) {
         // 还没翻的最上面一页盖在目标页上
-        const still = scene.sheets.findIndex((o) => o.p <= 0)
+        const still = scene.sheets.findIndex((o,i) => o.p <= 0&&clocks.leaves[i]?.alpha!==0)
         if (still === k) {
-          g.fillStyle = css(paper)
+          g.fillStyle = edit.tint??css(paper)
           g.fillRect(px, py, pw, ph)
           const art2 = tinted(art.front[k], css(INK, 0.92), tintCache)
           if (art2) g.drawImage(art2, px, py, pw, ph)
@@ -678,16 +724,17 @@ export function paintBook2d(
     const w2 = Math.abs(c) * pw
     const showFront = c > 0
     const xs = showFront ? px : px - w2 - L.gutter * ppu * 2
-    g.fillStyle = css(tint(paper, 0.8 + 0.2 * Math.abs(c)))
+    g.fillStyle = edit.tint??css(tint(paper, 0.8 + 0.2 * Math.abs(c)))
     g.fillRect(xs, py, w2, ph)
     const art2 = tinted(showFront ? art.front[k] : art.back[k], css(INK, 0.9), tintCache)
     if (art2 && w2 > 2) g.drawImage(art2, xs, py, w2, ph)
+    })
   })
   // 封面：没翻过 90° 时压扁盖在右边，带标题
-  if (scene.cover < Math.PI / 2) {
+  if (scene.cover < Math.PI / 2) for(const edit of parts.at('bk-front',t))book2dPart(g,edit,x0,yTop+bh/2,ppu,()=>{
     const c = Math.cos(scene.cover)
     const w2 = bw * c
-    g.fillStyle = css(tint(mat.base, 0.75 + 0.25 * c))
+    g.fillStyle = edit.tint??css(tint(mat.base, 0.75 + 0.25 * c))
     g.fillRect(x0, yTop, w2, bh)
     if (art.label && mat.plate) {
       const [u0, v0, u1, v1] = art.label
@@ -696,12 +743,23 @@ export function paintBook2d(
     }
     const art2 = tinted(art.cover, css(foilColorOf(foil, mat)), tintCache)
     if (art2 && w2 > 2) g.drawImage(art2, x0, yTop, w2, bh)
+  })
+  const light=parts.first('bk-light',t)
+  if(light.tint||light.alpha!=null||light.x||light.y||light.z){
+    const shade=g.createRadialGradient(W*(.5+(light.x??0)),H*(.5+(light.y??0)),0,W/2,H/2,Math.hypot(W,H)*.7)
+    const intensity=(light.alpha??1)*Math.max(.05,1+(light.z??0))
+    const color=rgbOf(light.tint,intensity<1?[0,0,0]:[1,1,1])
+    shade.addColorStop(0,css(color,Math.min(.9,(light.tint?0.3:0.05)+Math.abs(1-intensity)*.5)))
+    shade.addColorStop(1,css(color,0))
+    g.fillStyle=shade
+    g.fillRect(0,0,W,H)
   }
+  const shade=parts.first('bk-vignette',t)
   // 暗角
   if (scene.vignette > 0) {
     const v = g.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.hypot(W, H) * 0.6)
     v.addColorStop(0, 'rgba(0,0,0,0)')
-    v.addColorStop(1, `rgba(0,0,0,${0.35 * scene.vignette})`)
+    v.addColorStop(1,css(rgbOf(shade.tint,[0,0,0]),0.35*scene.vignette*(shade.alpha??1)))
     g.fillStyle = v
     g.fillRect(0, 0, W, H)
   }

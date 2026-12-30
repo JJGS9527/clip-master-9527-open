@@ -145,6 +145,9 @@ function grabPreviewCanvas(
 ): CompositeFrameResult {
   const canvas = document.getElementById('kb-preview-canvas') as HTMLCanvasElement | null
   if (!canvas || canvas.width < 4) return { ok: false, message: `${why}，预览画布也没有内容` }
+  if (!options.project || !PreviewEngine.isCanvasFrame(canvas, options.project, base.timelineId, base.frame)) {
+    return { ok: false, message: `${why}，节目窗口尚未显示所请求的时间线和帧，请稍后再试` }
+  }
   try {
     const encoded = encodeCanvas(canvas, options)
     if (!encoded) return { ok: false, message: '预览画布读不出画面' }
@@ -170,9 +173,7 @@ function grabPreviewCanvas(
  * 都只需要把 message 显示出来。
  */
 export async function captureCompositeFrame(options: CompositeFrameOptions = {}): Promise<CompositeFrameResult> {
-  const results = await enqueue(() =>
-    captureNow({ ...options, frames: options.frame === undefined ? undefined : [options.frame] })
-  )
+  const results = await queuedCapture({ ...options, frames: options.frame === undefined ? undefined : [options.frame] })
   return results[0] ?? { ok: false, message: '没有渲染出画面' }
 }
 
@@ -184,7 +185,24 @@ export async function captureCompositeFrame(options: CompositeFrameOptions = {})
 export function captureCompositeFrames(
   options: Omit<CompositeFrameOptions, 'frame'> & { frames: number[] }
 ): Promise<CompositeFrameResult[]> {
-  return enqueue(() => captureNow(options))
+  return queuedCapture(options)
+}
+
+async function queuedCapture(options: Omit<CompositeFrameOptions, 'frame'> & { frames?: number[] }): Promise<CompositeFrameResult[]> {
+  // A render may wait behind another request. Resolve the project, timeline
+  // and playhead when requested, before the user can switch editor tabs.
+  const state = useEditor.getState()
+  const project = options.project ?? state.project
+  const timelineId = options.timelineId ?? project.activeTimelineId
+  const frames = options.frames?.length ? [...options.frames] : [livePlayhead(timelineId, playheadOf(state, timelineId))]
+  const run = { ...options, project, timelineId, frames }
+  const stale = (): CompositeFrameResult[] => frames.map(() => ({ ok: false, message: '工程已切换，已取消原工程抓帧' }))
+  const current = (): boolean => state.projectEpoch === useEditor.getState().projectEpoch
+  return enqueue(async () => {
+    if (!current()) return stale()
+    const result = await captureNow(run)
+    return current() ? result : stale()
+  })
 }
 
 async function captureNow(

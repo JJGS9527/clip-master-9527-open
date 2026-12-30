@@ -11,8 +11,8 @@ import {
   type RecentProject
 } from '../../../shared/projectFile'
 import { rewriteMediaPaths } from '../../../shared/projectMediaPaths'
-import { useEditor } from '../store'
-import { useCover } from '../store/coverStore'
+import { useEditor, visibleEditorState } from '../store'
+import { savedCoverVariants, useCover } from '../store/coverStore'
 import { AUTO_COVER_RATIOS, useSettings } from '../store/settingsStore'
 import type { CoverSpec } from './coverDraw'
 import { coverIsDesigned } from './coverExport'
@@ -21,7 +21,7 @@ import { consumeSkipNextDirty, skipNextDirty } from './projectDirtyFlag'
 import { isPreEditSwapping } from './preEdit/preEditFlag'
 import { captureSession, restoreSession, sessionRevision, sessionSaved, subscribeSession } from './projectSession'
 import { backfillProxies, resetProxyDispatch } from './proxyQueue'
-import { markSaveTransition } from './storageSync'
+import { markSaveTransition, waitForProjectStorage } from './storageSync'
 import {
   desktopCall,
   registerDiagnosticsSection,
@@ -156,6 +156,7 @@ function isDirtyNow(): boolean {
  */
 function coverWorthSaving(spec: CoverSpec): boolean {
   return (
+    spec.layers.length > 0 || // Keep drafts with hidden layers editable.
     coverIsDesigned(spec) ||
     Boolean(spec.variants && Object.keys(spec.variants).length) ||
     spec.aspect !== 'auto' ||
@@ -170,7 +171,7 @@ function coverWorthSaving(spec: CoverSpec): boolean {
  */
 function withEnvelopes(project: Project): Project {
   // 比例版本挂在封面配方里一起存（spec() 不带它：存模板、套用都只要当前这一张）
-  const variants = useCover.getState().variants
+  const variants = savedCoverVariants(useCover.getState().variants)
   const spec: CoverSpec = { ...useCover.getState().spec(), ...(Object.keys(variants).length ? { variants } : {}) }
   const session = captureSession()
   if (!coverWorthSaving(spec) && !session) return project
@@ -192,8 +193,9 @@ function withEnvelopes(project: Project): Project {
 function adoptMediaPaths(saved: Project, moved: Record<string, string> | undefined): Project {
   if (!moved || !Object.keys(moved).length) return saved
   // 画布节点上的图 / 视频也跟着指过去（画布随工程存，见 projectSessionParts 的 canvas 部分）。动态 import：避免和画布 store 互相引用成环
+  const epoch = visibleEditorState().projectEpoch
   void import('../store/canvasStore')
-    .then(({ useCanvas }) => useCanvas.getState().adoptMovedPaths(moved))
+    .then(({ useCanvas }) => { if (epoch === visibleEditorState().projectEpoch) useCanvas.getState().adoptMovedPaths(moved) })
     .catch((error: unknown) => previewLog.error('project', '画布节点改指新路径失败', error))
   const current = useEditor.getState().project
   const next = rewriteMediaPaths(current, moved)
@@ -211,6 +213,7 @@ function mediaNote(result: ProjectSaveResult): string {
   if (result.mediaCopied) {
     parts.push(`把 ${result.mediaCopied} 个素材（${((result.mediaBytes ?? 0) / 1048576).toFixed(1)} MB）收进了工程文件夹`)
   }
+  if (result.sourceWarnings?.length) parts.push('有 ' + result.sourceWarnings.length + ' 项可编辑源码未带入工程，已保留原画面。' + result.sourceWarnings.slice(0, 3).join('、'))
   if (result.mediaFailed) parts.push(`${result.mediaFailed} 个素材没收进去（仍引用原位置，详见日志）`)
   return parts.length ? `；${parts.join('；')}` : ''
 }
@@ -370,7 +373,16 @@ function markPristine(project: Project): void {
  * 用在「保存请求撞上正在进行的保存」这种情况：不能简单当成失败（会让关窗口
  * 静默取消），也不能重入写盘（两个写盘任务只会互相拖慢）。
  */
+// 已开始的文件写入属于发起它的工程。切换工程后不能用旧回执修改新工程路径、素材或脏标记。
+async function canApplyReceipt(epoch: number): Promise<boolean> {
+  while (isPreEditSwapping() && visibleEditorState().projectEpoch === epoch) {
+    await new Promise(resolve => setTimeout(resolve, 40))
+  }
+  return visibleEditorState().projectEpoch === epoch
+}
+
 async function waitForSaveIdle(timeoutMs = 60_000): Promise<boolean> {
+  const epoch = visibleEditorState().projectEpoch
   const startedAt = Date.now()
   while (useProjectFile.getState().saving && Date.now() - startedAt < timeoutMs) {
     await new Promise((resolve) => setTimeout(resolve, 100))
@@ -381,15 +393,15 @@ async function waitForSaveIdle(timeoutMs = 60_000): Promise<boolean> {
     return false
   }
   // 写盘期间又改过的话这里仍然是脏的，那就再存一次（递归只会发生一次，saving 已经为 false）
+  if (epoch !== visibleEditorState().projectEpoch) return false
   if (state.dirty) return saveProject()
   return true
 }
 
 /** 有路径就静默写回，没路径才弹另存为。这才是「保存」该有的行为。 */
 export async function saveProject(): Promise<boolean> {
-  const state = useEditor.getState()
+  const state = visibleEditorState()
   const path = state.projectFilePath
-  if (!path) return saveProjectAs()
   if (useProjectFile.getState().saving) {
     /**
      * 已经在写盘：等它写完，把那次的结果当成本次的结果。
@@ -401,12 +413,13 @@ export async function saveProject(): Promise<boolean> {
     previewLog.info('project', '保存已在进行中，等它完成', {})
     return waitForSaveIdle()
   }
+  if (!path) return saveProjectAs()
   return writeProjectTo(path, '保存工程')
 }
 
 /** 静默写到给定路径（不弹框）。保存 / 指定路径保存共用这一份，写完 projectFilePath 指向它 */
 async function writeProjectTo(path: string, label: string): Promise<boolean> {
-  const state = useEditor.getState()
+  const state = visibleEditorState()
   uiAction('project', label, { path, 脏: useProjectFile.getState().dirty })
   useProjectFile.setState({ saving: true })
   try {
@@ -414,9 +427,12 @@ async function writeProjectTo(path: string, label: string): Promise<boolean> {
     const cover = coverSnap()
     const sessionRev = sessionRevision()
     const payload = withEnvelopes(project)
+    await waitForProjectStorage()
+    if (state.projectEpoch !== visibleEditorState().projectEpoch) return false
     const result = await desktopCall('project', 'saveProjectTo', () =>
       window.desktop.saveProjectTo(payload, path)
     )
+    if (!await canApplyReceipt(state.projectEpoch)) return false
     if ('reason' in result) {
       useEditor.getState().setStatus(result.message)
       return false
@@ -443,6 +459,7 @@ async function writeProjectTo(path: string, label: string): Promise<boolean> {
  * 那条路在「还是脏的」时会再存一次当前路径，没路径时还会弹另存为。
  */
 export async function saveProjectToPath(path: string): Promise<boolean> {
+  const epoch = visibleEditorState().projectEpoch
   const startedAt = Date.now()
   while (useProjectFile.getState().saving && Date.now() - startedAt < 60_000) {
     await new Promise((resolve) => setTimeout(resolve, 100))
@@ -451,12 +468,16 @@ export async function saveProjectToPath(path: string): Promise<boolean> {
     useEditor.getState().setStatus('上一次保存还没结束（等了 60 秒），这次没有保存')
     return false
   }
+  if (visibleEditorState().projectEpoch !== epoch) return false
   return writeProjectTo(path, '保存工程（指定路径）')
 }
 
 /** 另存为（也用于首次保存）。 */
 export async function saveProjectAs(): Promise<boolean> {
-  const state = useEditor.getState()
+  const epoch = visibleEditorState().projectEpoch
+  if (useProjectFile.getState().saving && !await waitForSaveIdle()) return false
+  const state = visibleEditorState()
+  if (epoch !== state.projectEpoch) return false
   uiAction('project', '另存为工程', { 当前路径: state.projectFilePath ?? '(未保存过)' })
   useProjectFile.setState({ saving: true })
   try {
@@ -464,10 +485,13 @@ export async function saveProjectAs(): Promise<boolean> {
     const cover = coverSnap()
     const sessionRev = sessionRevision()
     const payload = withEnvelopes(project)
+    await waitForProjectStorage()
+    if (state.projectEpoch !== visibleEditorState().projectEpoch) return false
     const suggested = state.projectFilePath || `${project.name}${PROJECT_EXT}`
     const result = await desktopCall('project', 'saveProjectAs', () =>
       window.desktop.saveProjectAs(payload, suggested)
     )
+    if (!await canApplyReceipt(state.projectEpoch)) return false
     if (!result) {
       uiAction('project', '另存为被取消（用户没选路径）')
       return false
@@ -867,6 +891,7 @@ export async function autosaveNow(force = false): Promise<boolean> {
     const entry = await desktopCall('project', 'autosaveProject', () =>
       window.desktop.autosaveProject(withEnvelopes(state.project), state.projectFilePath ?? undefined)
     )
+    if (state.projectEpoch !== visibleEditorState().projectEpoch) return false
     useProjectFile.setState({ autosavedAt: Date.now() })
     previewLog.info('project', '已写入自动保存草稿', {
       path: entry.path,

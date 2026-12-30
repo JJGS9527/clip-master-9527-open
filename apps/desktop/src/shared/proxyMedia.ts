@@ -56,6 +56,8 @@ export type ProxyRequestItem = {
 }
 
 export type ProxyRequest = {
+  /** 由派发窗口提供，标识本次批任务。 */
+  requestId?: string
   items: ProxyRequestItem[]
   height: ProxyHeight
   /**
@@ -95,6 +97,7 @@ export type ProxyResult = {
 }
 
 export type ProxyProgress = {
+  requestId?: string
   assetId: string
   name: string
   /** 队列里的第几个 / 共几个。 */

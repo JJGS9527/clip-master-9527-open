@@ -1,5 +1,5 @@
 import { COMPATIBLE, type VisualInput } from '../../../../shared/visualScene'
-import {useEditor} from '../../store'
+import {toolEditor as useEditor} from '../../store'
 import {type Raw,fail,json,str} from '../windowBeatKit'
 import {parse} from '../editContext'
 import type {AgentToolResult} from '../agentTools'

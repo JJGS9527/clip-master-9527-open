@@ -561,8 +561,7 @@ export function drawKitCard(g: G, c: KitCard, b0: Box, th: KitTheme, p: number, 
         const w = b0.w * (c.kind === 'comment' ? 0.95 : 0.62 - i * 0.06), h = b0.h * (c.kind === 'comment' ? 0.5 : 0.28)
         const x = c.kind === 'comment' ? b0.x : b0.x + (i % 2 ? b0.w - w : 0), y = c.kind === 'comment' ? b0.y + b0.h * 0.2 : b0.y + i * b0.h * 0.34
         g.save(); g.globalAlpha *= a; g.translate(0, (1 - a) * h * 0.4 + settle * Math.sin(t * 1.6 + i * 1.3) * h * 0.06)
-        roundPath(g, { x, y, w, h }, h * 0.45, th.hand, i)
-        g.moveTo(x + w * 0.15, y + h - 1); g.lineTo(x + w * 0.08, y + h + h * 0.3); g.lineTo(x + w * 0.3, y + h - 1)
+        roundPath(g, { x, y, w, h }, h * 0.45, th.hand, i, { base: 0.15, tip: 0.08, drop: h * 0.3 })
         g.fillStyle = i === 0 ? acc : th.card; g.fill(); g.strokeStyle = rgba(th.ink, 0.3); g.lineWidth = 1; g.stroke()
         if (c.kind === 'comment') { g.fillStyle = mixColor(acc2, th.card, 0.2); g.beginPath(); g.arc(x + h * 0.5, y + h / 2, h * 0.28, 0, TAU); g.fill() }
         para(g, th, s, { x: x + (c.kind === 'comment' ? h : h * 0.3), y, w: w - (c.kind === 'comment' ? h * 1.2 : h * 0.6), h }, h * 0.42, i === 0 ? onAcc(th) : ink, 1, 'title')

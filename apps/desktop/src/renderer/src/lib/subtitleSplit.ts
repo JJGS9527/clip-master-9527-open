@@ -142,9 +142,20 @@ function textWidth(text: string): number {
 /** 把每个 ASR 词拆成带时间的单字（词内按字数均分时长） */
 function expandChars(words: SplitWord[]): Char[] {
   const out: Char[] = []
+  let previous = ''
   for (const word of words) {
     const chars = [...(word.word ?? '')]
     if (!chars.length) continue
+    // Some ASR providers return bare words without leading spaces. Preserve
+    // their token boundary before segmenting, but never split character-level
+    // alignment, a number, an apostrophe or a hyphenated identifier.
+    if (/\p{Script=Latin}[.?!,;:]?$/u.test(previous) && /^\p{Script=Latin}/u.test(word.word) &&
+        (/\p{Script=Latin}{2}[.?!,;:]?$/u.test(previous) || /^\p{Script=Latin}{2}/u.test(word.word)) &&
+        !/^n['’]t$/i.test(word.word)) {
+      const at = out[out.length - 1]!.endMs
+      out.push({ ch: ' ', startMs: at, endMs: at })
+    }
+    previous = word.word
     const span = Math.max(0, word.endMs - word.startMs)
     const step = span / chars.length
     chars.forEach((ch, index) => {
@@ -408,14 +419,9 @@ function tokenize(clause: Char[]): Token[] {
     before.endMs = token.endMs
     merged.splice(k, 1)
   }
-  // 行尾的空格去掉宽度（不上屏）
-  for (const token of merged) {
-    if (/\s$/.test(token.text)) {
-      token.text = token.text.trimEnd()
-      token.width = textWidth(token.text)
-    }
-  }
-  return mergeSingleCharRuns(merged.filter((token) => token.text.length > 0))
+  // A space at the end of a token may be in the middle of the final line.
+  // Keep it for mixed-language captions. The finished cue is trimmed below.
+  return mergeSingleCharRuns(merged.filter(token => token.text.length > 0))
 }
 
 const isSingleCjk = (token: Token): boolean => [...token.text].length === 1 && CJK.test(token.text)
@@ -530,7 +536,8 @@ function breakClause(tokens: Token[], minChars: number, maxChars: number): Token
   for (let end = 1; end <= n; end += 1) {
     let width = 0
     for (let start = end - 1; start >= 0; start -= 1) {
-      width += (tokens[start] as Token).width
+      const token = tokens[start] as Token
+      width += start === end - 1 && token.text.endsWith(' ') ? textWidth(token.text.trimEnd()) : token.width
       const single = end - start === 1
       if (width > maxChars + 1e-6 && !single) break
       let cost = (width - ideal) ** 2 * 0.35
@@ -851,8 +858,9 @@ export function splitEnglishTranscriptToCues(words: SplitWord[], maxChars = 32):
   }
 
   const cues: SubtitleCue[] = []
+  const starts:number[] = []
   let current: SubtitleCue | undefined
-  for (const token of tokens) {
+  for (const [index, token] of tokens.entries()) {
     if (current) {
       const nextLength = current.text.length + 1 + token.word.length
       const didPause = token.startMs - current.endMs > 290
@@ -866,9 +874,28 @@ export function splitEnglishTranscriptToCues(words: SplitWord[], maxChars = 32):
     if (current) {
       current.text += ' ' + token.word
       current.endMs = Math.max(current.endMs, token.endMs)
-    } else current = { text: token.word, startMs: token.startMs, endMs: token.endMs }
+    } else {
+      starts.push(index)
+      current = { text: token.word, startMs: token.startMs, endMs: token.endMs }
+    }
   }
   if (current) cues.push(current)
+  // A trimmed source can leave an 80 ms final preposition. Rebalance the
+  // adjoining phrase at real word times, without widening either line.
+  for (let i = cues.length-1; i>0; --i) {
+    const cue = cues[i]!, prev = cues[i-1]!
+    if (cue.endMs-cue.startMs >= 400 || cue.startMs-prev.endMs > 245 || /[.!?;]$/.test(prev.text)) continue
+    while (cue.endMs-cue.startMs < 400 && starts[i]! - starts[i-1]! >= 3) {
+      const from = starts[i]!-1
+      const word = tokens[from]!, before = tokens[from-1]!
+      if (word.word.length+1+cue.text.length > limit || before.endMs-prev.startMs < 380 || /[.!?;]$/.test(before.word)) break
+      cue.text = word.word+' '+cue.text
+      cue.startMs = word.startMs
+      prev.endMs = before.endMs
+      prev.text = tokens.slice(starts[i-1],from).map(w=>w.word).join(' ')
+      starts[i] = from
+    }
+  }
   return cues.map((cue, i) => {
     const next = cues[i + 1]
     const endMs = next && next.startMs - cue.endMs < 245 ? next.startMs : cue.endMs

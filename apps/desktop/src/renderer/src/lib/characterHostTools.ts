@@ -12,7 +12,8 @@
  *    时间线上只留一份「会说话」的素材，风格工具找口播主画面、按原话对时间都认它）；脸的位置写进 clip.face。
  */
 import { getTimeline, type Asset, type AssetTranscript } from '@kb/project-schema'
-import { useEditor, playheadOf } from '../store'
+import { hostLayers } from './hostLayers'
+import { toolEditor as useEditor, playheadOf } from '../store'
 import type { AgentToolResult } from './agentTools'
 import { completeAssets } from './completeAsset'
 import { toolSignal } from './toolSignal'
@@ -493,26 +494,23 @@ async function makeTalk(args: Raw, deps: CharacterHostDeps): Promise<AgentToolRe
   const alphaAsset0 = byPath(alphaPath) ?? (opaquePath ? imported[1] : imported[0])
   const opaqueAsset0 = opaquePath ? (byPath(opaquePath) ?? imported[0]) : undefined
   if (!alphaAsset0 || (opaquePath && !opaqueAsset0)) return fail(`成片出好了但导入失败：${raw.errors[0] ?? alphaPath}`, { 成片: opaquePath || alphaPath })
-  // 时间线上只留一份「会说话」的：原来那条配音片段删掉（成片里带着同一段配音），逐字时间抄到成片上
+  // 保留配音原片和其剪切、音量关键帧。角色放置成功后只关闭角色自己的重复音轨。
   const st = useEditor.getState()
   const tl = getTimeline(st.project)
-  const voiceClip = voiceClipId ? tl.clips.find((c) => c.id === voiceClipId) : tl.clips.find((c) => c.assetId === audio.id)
+  const voiceClip = voiceClipId ? tl.clips.find((c) => c.id === voiceClipId) : tl.clips.find((c) => c.assetId === audio.id && c.hasAudio && !c.hidden)
   const startSec = voiceClip ? voiceClip.startFrame / fps : (num(args.startSec) ?? playheadOf(st) / fps)
-  let voiceRemoved = false
-  if (voiceClip) voiceRemoved = useEditor.getState().deleteClip(voiceClip.id).ok
-  const carriesTranscript = !voiceClip || voiceRemoved
   const alphaAsset: Asset = {
     ...alphaAsset0,
     alpha: true,
     synthesized: 'video',
-    ...(transparent && carriesTranscript && transcript ? { transcript } : {})
+    ...(transcript ? { transcript } : {})
   }
   const hostAsset: Asset = transparent
     ? alphaAsset
-    : { ...(opaqueAsset0 as Asset), synthesized: 'video', matte: { assetId: alphaAsset.id }, ...(carriesTranscript && transcript ? { transcript } : {}) }
+    : { ...(opaqueAsset0 as Asset), synthesized: 'video', matte: { assetId: alphaAsset.id }, ...(transcript ? { transcript } : {}) }
   useEditor.getState().addAssets(transparent ? [alphaAsset] : [alphaAsset, hostAsset])
   const placed = parse(
-    await deps.runTool('place_asset', JSON.stringify({ assetId: hostAsset.id, mode: 'at', startSec, ...(str(args.trackId) ? { trackId: str(args.trackId) } : {}) }))
+    await deps.runTool('place_asset', JSON.stringify({ assetId: alphaAsset.id, mode: 'at', startSec, ...(str(args.trackId) ? { trackId: str(args.trackId) } : {}) }))
   )
   const clipId = str(placed.clipId)
   // 整只的范围取各次量的中位数（挥手、举手只占一小段时间，不算进去）
@@ -534,13 +532,27 @@ async function makeTalk(args: Raw, deps: CharacterHostDeps): Promise<AgentToolRe
   })()
   if (clipId) {
     const patch: Record<string, unknown> = { face: { ...frameBox, ...(body ? { body } : {}) } }
-    if (voiceClip && (voiceClip.inFrame > 0 || voiceClip.outFrame < (hostAsset.durationFrames ?? frames))) {
+    if (voiceClip) patch.hasAudio = false
+    if (voiceClip && voiceClip.inFrame < (alphaAsset.durationFrames ?? frames)) {
       patch.inFrame = voiceClip.inFrame
-      patch.outFrame = Math.min(hostAsset.durationFrames ?? frames, voiceClip.outFrame)
+      patch.outFrame = Math.min(alphaAsset.durationFrames ?? frames, voiceClip.outFrame)
     }
     useEditor.getState().patchClip(clipId, patch)
   }
-  if (voiceClip && !voiceRemoved) useEditor.getState().setClipVolume(voiceClip.id, 0)
+  let layers:string[]=[]
+  if (clipId && placed.ok !== false) {
+    if (!transparent) {
+      const split=hostLayers(useEditor.getState().project,clipId,bgColors,
+        {x:face.x+face.w/2,y:face.y+face.h*.7},actor.feet,bgImage?str(args.bgAssetId):undefined)
+      layers=split.ids
+      useEditor.setState({project:split.project})
+    }
+    if (!voiceClip) {
+      useEditor.getState().selectClips([clipId])
+      useEditor.getState().unlinkSelectedAudio()
+    }
+  }
+  const audioClip=voiceClip??getTimeline(useEditor.getState().project).clips.find(c=>c.detachedFromClipId===clipId)
   useEditor.getState().setStatus(`角色主播出好了：${CHARACTER_HOST_LABELS[character]}，${(frames / fps).toFixed(1)} 秒`)
   const dur = frames / fps
   return json({
@@ -549,8 +561,10 @@ async function makeTalk(args: Raw, deps: CharacterHostDeps): Promise<AgentToolRe
       `${CHARACTER_HOST_LABELS[character]}口播出好了（${dur.toFixed(1)} 秒，渲染 + 编码 ${Math.round(renderMs / 1000)} 秒）` +
       (placed.ok === false ? `，但放上时间线失败：${String(placed.message ?? '')}` : '，已放上时间线'),
     片段: clipId,
-    素材: hostAsset.id,
-    ...(transparent ? {} : { 透明版素材: alphaAsset.id }),
+    素材: alphaAsset.id,
+    背景片段: layers,
+    配音片段: audioClip?.id,
+    ...(transparent ? {} : { 透明版素材: alphaAsset.id, 带背景素材:hostAsset.id }),
     角色: CHARACTER_HOST_LABELS[character],
     画面: `${W}×${H}，${fps} fps，${storybook ? '全身序列帧' : !character.startsWith('block-') ? '全身（水果固定拍全身）' : shot === 'close' ? '特写' : shot === 'full' ? '全身' : '半身'}，${transparent ? '透明背景（VP9 WebM，叠在下面的画面上）' : bgImage ? '背景图' : '影棚渐变背景'}${offsetX ? `，往${offsetX < 0 ? '左' : '右'}挪 ${Math.round(Math.abs(offsetX) * 100)}%` : ''}`,
     人脸框: {
@@ -566,18 +580,14 @@ async function makeTalk(args: Raw, deps: CharacterHostDeps): Promise<AgentToolRe
     配音: {
       素材: audio.id,
       ...(voiceNote ? { 用的模型: voiceNote } : {}),
-      说明: voiceClip
-        ? voiceRemoved
-          ? '原来那条配音片段换成了这条角色视频（视频里带着同一段配音，逐字时间也在它身上），字幕照常对齐'
-          : '原配音那条静音了（删不掉：轨道锁着？），逐字时间留在配音上'
-        : '用的是现成音频（时间线上原来没有它）'
+      说明: voiceClip ? '保留原配音片段，角色画面不重复发声' : audioClip ? '配音已单独放在音频轨' : '配音保存在角色视频中'
     },
     表演: { ...planSummary(plan), ...(storybook ? { 全身动作: bodyActions } : {}) },
     抓帧: { timesSec: [0.6, dur / 2, Math.max(0.6, dur - 0.6)].map((x) => Number((startSec + x).toFixed(2))), 看什么: '角色在画面里、嘴跟着说话一张一合、有表情和手势、声音和口型对得上' },
     下一步: transparent
       ? '透明背景：下面要垫画面（背景图 / 视频 / 风格的底）。要包装就把「片段」当 clipId 传给剪辑风格工具'
-      : '这条片段就是口播主画面（和真人口播素材一样用）：要包装就把「片段」当 clipId 传给剪辑风格工具（例如 make_talk_cards）；它自带逐字时间（不用再 transcribe_media）和现成透明版（抠像直接用，不跑人像模型）。别对它跑 auto_rough_cut（合成配音没有气口可剪）',
-    怎么改: '再调一次 make_character_talk：换 character / shot / mood / gestures / position / offsetX / mouth / bgColor / bgColor2 / bgAssetId / transparent，或用 cues 点名第几秒做什么；同一段配音重出传 audioAssetId（不用再配一遍）'
+      : '角色、影棚背景和投影在独立轨道上：要包装就把「片段」当 clipId 传给剪辑风格工具（例如 make_talk_cards）；它自带逐字时间（不用再 transcribe_media）和现成透明版（抠像直接用，不跑人像模型）。别对它跑 auto_rough_cut（合成配音没有气口可剪）',
+    怎么改: '再调一次 make_character_talk：换 character / shot / mood / gestures / position / offsetX / mouth / transparent。背景和灯光可直接调对应程序图层，或用 cues 点名第几秒做什么；同一段配音重出传 audioAssetId（不用再配一遍）'
   })
 }
 

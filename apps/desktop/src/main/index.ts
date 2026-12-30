@@ -3,6 +3,8 @@ import { firstProjectPath, suggestedProjectPath } from './directoryPaths'
 import { captureEditorFrame, registerEditorSurface } from './captureEditorFrame'
 import { registerDouyinDownload } from './douyinDownloadIpc'
 import { visualBridge } from './visualBridge'
+import { localInference, modelResult, connectInferenceQueue } from './modelResources'
+import { stopSdServer } from './sdServer'
 import { stopLlamaServer } from './llamaServer'
 import { existsSync, statSync } from 'node:fs'
 import { mkdir, writeFile } from 'node:fs/promises'
@@ -19,6 +21,8 @@ import { registerPluginIpc } from './pluginFiles'
 import { PLUGIN_SCHEME_PRIVILEGES, installPluginProtocol, registerPluginHostIpc } from './pluginHost'
 import { getTimeline, type Asset, type Project } from '@kb/project-schema'
 import type { AgentChatRequest } from '../shared/agentChat'
+import { AGENT_SETUP_CHANNEL, type AgentSetup } from '../shared/localAgents'
+import { configureAgents } from './localAgentStore'
 import type { AgentStreamPacket, AgentStreamRequest } from '../shared/agentStream'
 import {
   AGENT_STREAM_ABORT_CHANNEL,
@@ -87,12 +91,13 @@ import {
   mgSceneExamples,
   mgStyleAudio,
   mgSceneFrames,
+  mgSceneObjects,
   readMgScene,
   renderMgScene,
   saveMgScene,
   shutdownMgWorker
 } from './mgScene'
-import type { MgAttachAudioRequest, MgFramesRequest, MgRenderRequest, MgSceneSaveRequest, MgStudioRequest } from '../shared/mgScene'
+import type { MgAttachAudioRequest, MgFramesRequest, MgObjectRequest, MgRenderRequest, MgSceneSaveRequest, MgStudioRequest } from '../shared/mgScene'
 import { mgDataInstall, mgDataList } from './mgData'
 import type { MgDataInstallRequest } from '../shared/mgData'
 import { pickCoverSavePath, rememberExportOutput, writeCoverOutput } from './coverFiles'
@@ -114,9 +119,10 @@ import {
 import type { TemplateExportRequest, TemplateMaterializeRequest, TemplateSaveRequest } from '../shared/templates'
 import { listSkillPreviews } from './skillPreview'
 import type { CoverPickSaveRequest, CoverWriteRequest } from '../shared/coverFile'
+import { disposeAlgorithmMatting } from './algorithmMatting'
 import { applyMattingQueued, cancelMatting } from './mattingService'
 import { disposeSam, samCancel, samDownload, samPropose, samSegment, samStatus, samTrack } from './samService'
-import { disposeLipSync, lipSyncCancel, lipSyncDownload, lipSyncDownloadCancel, lipSyncRun, lipSyncSetup, lipSyncSetupCancel, lipSyncStatus } from './lipSyncService'
+import { releaseLipSyncGpu, disposeLipSync, lipSyncCancel, lipSyncDownload, lipSyncDownloadCancel, lipSyncRun, lipSyncSetup, lipSyncSetupCancel, lipSyncStatus } from './lipSyncService'
 import type { LipSyncRequest, LipSyncSetupTarget } from '../shared/lipSync'
 import type { SamProposeRequest, SamSegmentRequest, SamTrackRequest } from '../shared/samModel'
 import { disposeFaceMesh, faceMeshCancel, faceMeshImage, faceMeshTrack } from './faceMeshService'
@@ -173,6 +179,9 @@ import type { CoverCutoutRequest, CoverMaskApplyRequest, CoverMaskSourceRequest 
 import type { DepthMapRequest } from '../shared/depthMap'
 import type { BeatTrackRequest } from '../shared/beatTrack'
 import { detectFaces, faceModelBytes } from './faceDetect'
+import type { EyeTrackRequest } from '../shared/faceDetect'
+import { trackVideoEyes } from './videoEyes'
+import { pauseSamples, pauseWave } from './pauseAudio'
 import { extractLipBands, extractWaveform, extractWaveformDetail } from './waveform'
 import { lipStudio, cancelLipTraining } from './lipStudio'
 import { disposeLiveLip, liveLipRead } from './liveLipService'
@@ -182,8 +191,7 @@ import { preprocessImage, transformImage, writeMaskPng } from './imageTools'
 import {
   cancelCanvasImage,
   generateCanvasImageQueued,
-  listSdStyleAssets,
-  setCanvasImageProgressSink
+  listSdStyleAssets
 } from './sdGenerate'
 import { generateCloudImage } from './cloudImage'
 import { generateCloudLyrics, generateCloudMusic } from './cloudMusic'
@@ -224,8 +232,8 @@ import { registerDesktopControlIpc } from './aiEval/desktopControl'
 import { agentCliArgs, registerAgentInstallIpc, runAgentCli } from './agentCli'
 import { registerLeaderboardIpc } from './aiEval/leaderboard'
 import { registerModelCardIpc } from './aiEval/modelCard'
-import { registerAudioUnderstandIpc } from './audioUnderstand'
-import { registerAudioCaptionIpc } from './audioCaption'
+import { disposeAudioUnderstand, registerAudioUnderstandIpc } from './audioUnderstand'
+import { releaseAudioCaptionGpu, registerAudioCaptionIpc } from './audioCaption'
 import { audioCppRunQueued } from './audioCpp'
 import type {
   CanvasImageRequest,
@@ -944,6 +952,7 @@ app
     handleLogged('mgScene:read', (_event, id: string) => readMgScene(id))
     handleLogged('mgScene:list', () => listMgScenes())
     handleLogged('mgScene:delete', (_event, id: string) => deleteMgScene(id))
+    handleLogged('mgScene:objects', (_event, request: MgObjectRequest) => mgSceneObjects(request))
     handleLogged('mgScene:frames', (_event, request: MgFramesRequest) => mgSceneFrames(request))
     handleLogged('mgScene:render', (event, request: MgRenderRequest) =>
       renderMgScene(request, (progress) => {
@@ -1097,6 +1106,7 @@ app
     handleLogged('apiSettings:listModels', (_event, id: ApiProviderId, draft?: unknown) =>
       listApiModels(id, draft)
     )
+    handleLogged(AGENT_SETUP_CHANNEL, (_event, setup: AgentSetup) => configureAgents(setup))
     handleLogged('agent:chat', (_event, request: AgentChatRequest) => runAgentChat(request))
     // 流式对话：事件走 agent:streamEvent 单向推，invoke 的返回值只是收尾用的汇总
     handleLogged(AGENT_STREAM_CHANNEL, (event, request: AgentStreamRequest) =>
@@ -1112,9 +1122,23 @@ app
     handleLogged(AGENT_STREAM_ABORT_CHANNEL, (_event, streamId: string) =>
       streamId ? abortAgentStream(streamId) : abortAllAgentStreams() > 0
     )
+    connectInferenceQueue((state) => {
+      for (const win of BrowserWindow.getAllWindows()) {
+        if (!win.isDestroyed() && !win.webContents.isDestroyed()) win.webContents.send('inference:changed', state)
+      }
+    }, () => {
+      const reason = '释放空闲模型占用，等待本地任务'
+      stopSdServer(reason)
+      stopLlamaServer(reason)
+      releaseLipSyncGpu(reason)
+      releaseAudioCaptionGpu(reason)
+      return disposeSam(true)
+    })
+    handleLogged('inference:snapshot', () => localInference.snapshot())
+    handleLogged('inference:cancel', (_event, id: string) => localInference.cancel(id))
     handleLogged('asr:transcribe', (event, request: AsrRequest) =>
       transcribeAssetQueued(request, (progress) => {
-        event.sender.send('asr:progress', progress)
+        if (!event.sender.isDestroyed()) event.sender.send('asr:progress', { ...progress, requestId: request.requestId })
       })
     )
     handleLogged('asr:extractFrames', (_event, request: ExtractFramesRequest) => extractAssetFrames(request))
@@ -1222,6 +1246,8 @@ app
       extractWaveform(filePath, buckets)
     )
     // 带 RMS 的完整波形：时间线上画片段波形用（只有峰值画出来是一块实心矩形）
+    handleLogged('pause:wave', (_event, file: string, from: number, to: number) => pauseWave(file, from, to))
+    handleLogged('pause:samples', (_event, file: string, from: number, to: number) => pauseSamples(file, from, to))
     handleLogged('asset:lipBands', (_event, filePath: string, block: number) => extractLipBands(filePath, block))
     handleLogged('asset:lipStudio', (_event,req:Parameters<typeof lipStudio>[0]) => lipStudio(req))
     handleLogged('asset:liveLip', (_event, req: Parameters<typeof liveLipRead>[0]) => liveLipRead(req))
@@ -1270,10 +1296,9 @@ app
       }
       // 进度推给发起这次请求的那个窗口。sd 出图是串行队列，同一时刻只有一个在跑，
       // 所以这里直接覆盖 sink 是安全的
-      setCanvasImageProgressSink((progress) => {
+      return generateCanvasImageQueued(request, (progress) => {
         if (!event.sender.isDestroyed()) event.sender.send('canvas:generateProgress', progress)
-      })
-      return generateCanvasImageQueued(request).then((result) => adoptResultPaths(result, category))
+      }).then((result) => adoptResultPaths(result, category))
     })
     handleLogged('canvas:generateCancel', (_event, requestId: string) => {
       const cloud = cloudImageJobs.get(String(requestId ?? ''))
@@ -1531,15 +1556,15 @@ app
         if (!event.sender.isDestroyed()) event.sender.send('sam:downloadProgress', progress)
       })
     )
-    handleLogged('sam:segment', (_event, request: SamSegmentRequest) => samSegment(request))
+    handleLogged('sam:segment', (_event, request: SamSegmentRequest) => modelResult('sam', () => samSegment(request)))
     // 色彩分割的候选区域：一张图里一个个完整的物体（一个苹果、一扇窗）
-    handleLogged('sam:propose', (_event, request: SamProposeRequest) => samPropose(request))
+    handleLogged('sam:propose', (_event, request: SamProposeRequest) => modelResult('sam', () => samPropose(request)))
     handleLogged('sam:track', (event, request: SamTrackRequest) =>
-      samTrack(request, (progress) => {
+      modelResult('sam', () => samTrack(request, (progress) => {
         if (!event.sender.isDestroyed()) event.sender.send('sam:trackProgress', progress)
-      })
+      }), request?.jobId, request?.path)
     )
-    handleLogged('sam:cancel', (_event, jobId: string) => samCancel(String(jobId ?? '')))
+    handleLogged('sam:cancel', (_event, jobId: string) => localInference.cancelKey('sam:' + String(jobId ?? '').slice(0, 80)) || samCancel(String(jobId ?? '')))
     /**
      * AI 对口型（见 main/lipSyncService.ts）：MuseTalk 在 worker 线程里（DirectML），LatentSync / TBDub 是外部备用引擎。
      * 成片写进当前工程缓存的「AI 视频」目录，路径由主进程定。
@@ -1583,7 +1608,7 @@ app
     // 直播评论识别：截图交给 Windows 自带的文字识别（见 liveOcr.ts）
     handleLogged('liveOcr:status', (_event, engine: unknown) => liveOcrStatus(engine === 'windows' ? 'windows' : 'paddle'))
     handleLogged('liveOcr:sources', () => liveOcrSources())
-    handleLogged('liveOcr:recognize', (_event, bytes: unknown, engine: unknown) => liveOcrRecognize(bytes instanceof Uint8Array ? bytes : new Uint8Array(0), engine === 'windows' ? 'windows' : 'paddle'))
+    handleLogged('liveOcr:recognize', (_event, bytes: unknown, engine: unknown) => modelResult('ocr', () => liveOcrRecognize(bytes instanceof Uint8Array ? bytes : new Uint8Array(0), engine === 'windows' ? 'windows' : 'paddle')))
     handleLogged('icecube:status', () => iceCubeStatus())
     handleLogged('icecube:install', (_event, force: unknown) => installIceCube(force === true))
     handleLogged('icecube:config', (_event, cfg: IceCubeConfig) => setIceCubeConfig(cfg && typeof cfg === 'object' ? cfg : {}))
@@ -1601,6 +1626,10 @@ app
       })
     )
     handleLogged('interior:cancel', (_event, id: string) => cancelInterior(id))
+    handleLogged('podcastBalls:rig',async (_event, req:import('../shared/ballRig').BallRigInput) =>
+      (await import('./ballRigService')).renderBallRig(req))
+    handleLogged('podcastBalls:visual', async (_event, title:string, part:number, version?:string) =>
+      (await import('./ballVisuals')).readBallVisual(title,part,version))
     handleLogged('podcastBalls:make', (_event, req) => makePodcastBalls(req))
     handleLogged('classAudio:prepare', (_event, lesson) => prepareClassAudio(lesson))
     handleLogged('podcastBalls:open', (_event, action) => openPodcastBalls(action))
@@ -1669,34 +1698,34 @@ app
     handleLogged('camtrack:colmapEngine', () => colmapEngineStatus())
     // 五官识别（478 点，美颜 / 人脸变形用）：逐帧点写进工程缓存（.kbface），见 main/faceMeshService.ts
     handleLogged('facemesh:track', (event, request: FaceMeshTrackRequest) =>
-      faceMeshTrack(request, (progress) => {
+      modelResult('face', () => faceMeshTrack(request, (progress) => {
         if (!event.sender.isDestroyed()) event.sender.send('facemesh:progress', progress)
-      })
+      }), request?.jobId, request?.path)
     )
-    handleLogged('facemesh:cancel', (_event, jobId: string) => faceMeshCancel(String(jobId ?? '')))
+    handleLogged('facemesh:cancel', (_event, jobId: string) => localInference.cancelKey('face:' + String(jobId ?? '').slice(0, 80)) || faceMeshCancel(String(jobId ?? '')))
     // 旁人说话检测（听声音）：sherpa-onnx 说话人分离，只有 find_other_speakers 工具会调，见 main/speakerDiarize.ts
-    handleLogged('speakers:diarize', (_event, request: SpeakerDiarizeRequest) => speakerDiarize(request))
+    handleLogged('speakers:diarize', (_event, request: SpeakerDiarizeRequest) => modelResult('speaker', () => speakerDiarize(request)))
     handleLogged('speakers:status', () => speakerModelsStatus())
     handleLogged('speakers:download', (event) =>
       speakerModelsDownload((p) => {
         if (!event.sender.isDestroyed()) event.sender.send('speakers:downloadProgress', p)
       })
     )
-    handleLogged('facemesh:image', (_event, path: string) => faceMeshImage(String(path ?? '')))
+    handleLogged('facemesh:image', (_event, path: string) => modelResult('face', () => faceMeshImage(String(path ?? ''))))
     // 视频扒谱（钢琴卷帘视频 → MIDI）：标定 + 逐帧识别都在 worker 线程里，进度推到 pianoVideo:progress，见 main/pianoVideoService.ts
     handleLogged('pianoVideo:calibrate', (event, request: PianoVideoCalibrateRequest) =>
-      pianoVideoCalibrate(request, (progress) => {
+      modelResult('piano', () => pianoVideoCalibrate(request, (progress) => {
         if (!event.sender.isDestroyed()) event.sender.send('pianoVideo:progress', progress)
-      })
+      }), request?.jobId, request?.path)
     )
     handleLogged('pianoVideo:transcribe', (event, request: PianoVideoTranscribeRequest) =>
-      pianoVideoTranscribe(request, (progress) => {
+      modelResult('piano', () => pianoVideoTranscribe(request, (progress) => {
         if (!event.sender.isDestroyed()) event.sender.send('pianoVideo:progress', progress)
-      })
+      }), request?.jobId, request?.path)
     )
-    handleLogged('pianoVideo:cancel', (_event, jobId: string) => pianoVideoCancel(String(jobId ?? '')))
+    handleLogged('pianoVideo:cancel', (_event, jobId: string) => localInference.cancelKey('piano:' + String(jobId ?? '').slice(0, 80)) || pianoVideoCancel(String(jobId ?? '')))
     // 贴纸抠图：一张图片 → 去掉纯色 / 棋盘格假透明底、裁掉留白的透明 PNG（make_reel_scene 给 sticker 用，见 main/stickerCutout.ts）
-    handleLogged('media:cutoutSticker', (_event, path: string) => cutoutSticker(path))
+    handleLogged('media:cutoutSticker', (_event, path: string, method?: MattingApplyRequest['aiMethod'], algorithm?: MattingApplyRequest['algorithm']) => cutoutSticker(path, method, algorithm))
     // 封面一键抠图：一张图 → 同样大小的透明 PNG（抠人像 / 抠主体，不裁边），见 main/coverCutout.ts
     handleLogged('cover:cutout', (_event, request: CoverCutoutRequest) => cutoutCoverImage(request))
     // 封面 AI 自定义抠像：窗口用的预览图 / 把窗口里的遮罩合成成同样大小的透明 PNG，见 main/coverMatte.ts
@@ -1710,6 +1739,14 @@ app
     handleLogged('media:detectFaces', (_event, path: string) => detectFaces(path))
     // 人脸模型字节：视频跟踪（渲染进程 OpenCV Worker 逐帧跑 YuNet）用，见 renderer/lib/cv
     handleLogged('media:faceModel', () => faceModelBytes())
+    handleLogged('media:trackEyes', (event, req: EyeTrackRequest) => {
+      const sender = event.sender
+      return trackVideoEyes(req, (p) => {
+        if (!sender.isDestroyed()) sender.send('media:eyeProgress', p)
+      }, () => {
+        if (sender.isDestroyed()) throw new Error('编辑窗口已关闭，停止眼线检测')
+      })
+    })
     // 随包实拍纹理目录（卡片式口播的纹理底）：目录 + 文件名，目录已在启动时进白名单，见 main/bundledTextures.ts
     handleLogged('media:bundledTextures', () => bundledTextures())
     // 代理素材：预览专用低分辨率副本。导出永远读原始文件，与这里无关。
@@ -1932,6 +1969,7 @@ app
         mediaPaths: saved.mediaPaths,
         mediaCopied: saved.mediaCopied,
         mediaBytes: saved.mediaBytes,
+        sourceWarnings: saved.sourceWarnings,
         mediaFailed: saved.mediaFailed
       }
     })
@@ -1954,6 +1992,7 @@ app
         mediaPaths: saved.mediaPaths,
         mediaCopied: saved.mediaCopied,
         mediaBytes: saved.mediaBytes,
+        sourceWarnings: saved.sourceWarnings,
         mediaFailed: saved.mediaFailed
       }
     })
@@ -2287,7 +2326,28 @@ app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit()
 })
 
+// will-quit 在所有窗口确认关闭后触发。取消关窗时仍需保留模型和索引服务。
+let modelShutdown: 'open' | 'draining' | 'done' = 'open'
+app.on('will-quit', event => {
+  if (modelShutdown === 'done') return
+  if (modelShutdown === 'draining') {
+    event.preventDefault()
+    return
+  }
+  const work = [disposeAudioUnderstand(), disposeSam(), disposeAlgorithmMatting()].filter((p): p is Promise<void> => Boolean(p))
+  if (!work.length) return
+  event.preventDefault()
+  modelShutdown = 'draining'
+  void Promise.allSettled(work).then(results => {
+    for (const result of results) {
+      if (result.status === 'rejected') mainError('boot', '退出前释放本地模型失败', result.reason)
+    }
+    modelShutdown = 'done'
+    app.quit()
+  })
+})
 app.on('before-quit', () => {
+  if (modelShutdown !== 'open') return
   // localStorage 写盘（见主窗口 close 里的说明；从托盘 / 菜单退出时不一定先走关窗口）
   try {
     session.defaultSession.flushStorageData()
@@ -2299,7 +2359,6 @@ app.on('before-quit', () => {
   closeAllTutorialFiles()
   disposeCompositeJobs()
   shutdownMgWorker()
-  disposeSam()
   disposeFaceMesh()
   disposeLipSync()
   cancelLipTraining()
@@ -2308,6 +2367,7 @@ app.on('before-quit', () => {
   disposeColmap()
   disposeLiveOcr()
   // 本机对话模型的 llama-server 是独立进程：不关的话软件退了它还占着显存
+  localInference.close()
   stopLlamaServer('退出软件')
 })
 

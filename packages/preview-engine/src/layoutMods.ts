@@ -119,7 +119,7 @@ export function modParamDefs(res: ModProbe): { mods: MotionParamDef[]; look: Mot
  * 一个元件：fn 画这一组，返回值原样带出来（标题框之类后面要用的）。
  * 参数都是默认值时就是直接 fn()，不多花一点工夫。
  */
-export function mod<T>(o: ModHost, key: string, label: string, fn: () => T): T {
+export function mod<T>(o: ModHost, key: string, label: string, fn: () => T, scale = 1): T {
   if (probe) {
     if (depth > 0) return fn()
     let rec = probe.byKey.get(key)
@@ -145,7 +145,7 @@ export function mod<T>(o: ModHost, key: string, label: string, fn: () => T): T {
   if (al <= 0.001) return measure(o.c, fn).value
   const dx = numParam(p, modKey(key, 'x'), 0)
   const dy = numParam(p, modKey(key, 'y'), 0)
-  const s = numParam(p, modKey(key, 's'), 1)
+  const s = numParam(p, modKey(key, 's'), 1) * scale
   const r = numParam(p, modKey(key, 'r'), 0)
   const ca = strParam(p, modKey(key, 'a'), '')
   const cb = strParam(p, modKey(key, 'b'), '')

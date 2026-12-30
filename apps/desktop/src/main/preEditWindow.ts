@@ -18,7 +18,7 @@ let win: BrowserWindow | null = null
 /** 发起试剪的那个主窗口：只收它推的 state，用户的动作也只转给它 */
 let owner: WebContents | null = null
 /** 最新一份 state：窗口刚打开（或重开）时读它 */
-let state: PreEditState | null = null
+const plans = new Map<string, PreEditState>()
 
 function preEditUrl(): string {
   if (!IS_HARDENED_BUILD && process.env.ELECTRON_RENDERER_URL) return `${process.env.ELECTRON_RENDERER_URL.replace(/\/+$/, '')}/preedit.html`
@@ -77,6 +77,7 @@ function isOwner(sender: WebContents): boolean {
 
 export function registerPreEditIpc(): void {
   handleLogged('preEdit:open', (event) => {
+    if (!isOwner(event.sender)) plans.clear()
     owner = event.sender
     openPreEditWindow()
     return true
@@ -84,12 +85,16 @@ export function registerPreEditIpc(): void {
   handleLogged('preEdit:push', (event, next: unknown) => {
     if (!isOwner(event.sender)) return false
     if (!next || typeof next !== 'object') return false
-    state = next as PreEditState
+    const state = next as PreEditState
+    if (!state.sessionId || !state.chatId) return false
+    if (state.status === 'done' || state.status === 'cancelled') plans.delete(state.sessionId)
+    else plans.set(state.sessionId, state)
     const w = liveWindow()
     if (w) w.webContents.send(PRE_EDIT_STATE_CHANNEL, state)
     return true
   })
-  handleLogged('preEdit:state', () => state)
+  handleLogged('preEdit:state', () => Array.from(plans.values()).at(-1) ?? null)
+  handleLogged('preEdit:list', event => event.sender === liveWindow()?.webContents || isOwner(event.sender) ? [...plans.values()] : [])
   handleLogged('preEdit:act', (event, raw: unknown) => {
     // 只认效果预览窗口发来的动作：别的窗口不能冒充用户确认方案
     const w = liveWindow()
@@ -99,11 +104,14 @@ export function registerPreEditIpc(): void {
       mainLog('preEdit', 'warn', '效果预览窗口发来的动作不合法，已丢弃')
       return false
     }
+    const plan = plans.get(action.sessionId)
+    if (!plan || plan.status !== 'ready' || action.round !== plan.round) return false
     if (!owner || owner.isDestroyed()) return false
     owner.send(PRE_EDIT_ACTION_CHANNEL, action)
     return true
   })
-  handleLogged('preEdit:close', () => {
+  handleLogged('preEdit:close', (event) => {
+    if (!isOwner(event.sender) || plans.size) return false
     closePreEditWindow()
     return true
   })
@@ -111,6 +119,7 @@ export function registerPreEditIpc(): void {
 
 /** 主窗口关了：效果预览窗口一起关（不然程序退不掉） */
 export function closePreEditWindow(): void {
+  plans.clear()
   const w = liveWindow()
   if (w) w.close()
   win = null

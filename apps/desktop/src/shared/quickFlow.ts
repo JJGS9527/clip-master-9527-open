@@ -117,6 +117,8 @@ export type QfRoles = {
 
 /** 一条任务（一条成片）：输入拆出来的 */
 export type QfTaskInput = {
+  /** Immutable at execution time. Each row may use a different node sequence and settings. */
+  flow?: QfFlow
   id: string
   name: string
   /** 素材库一级文件夹 */
@@ -146,6 +148,7 @@ export type QfStep = {
 export type QfTaskCtx = {
   timelineId?: string
   mainClipId?: string
+  correctedAssetId?: string
   voiceClipId?: string
   personClipId?: string
   sourceText?: string
@@ -274,7 +277,7 @@ export const NODE_SPECS: Record<QfNodeKind, QfNodeSpec> = {
         default: '',
         multiline: true,
         placeholder: 'go kul,gokul=Grok\n剪映=剪映',
-        hint: '空着就跳过这一步；文件夹里有参考文稿时，剪口误那一步还会让 AI 对照文稿补改'
+        hint: '仅改本行转写，不写全局词典。留空跳过。剪气口选 AI 辅助时可对照参考文稿。'
       }
     ]
   },
@@ -283,7 +286,7 @@ export const NODE_SPECS: Record<QfNodeKind, QfNodeSpec> = {
     label: '剪口误和气口',
     desc: '删口误重说、剪掉没意义的停顿，把话说顺',
     mode: 'ai',
-    uses: '技能 koubo-cleanup（find_retakes、smart_pause_cut）',
+    uses: 'AI 剪气口与逐字时间校对',
     checkpoint: true,
     options: [
       {
@@ -297,6 +300,11 @@ export const NODE_SPECS: Record<QfNodeKind, QfNodeSpec> = {
           ['long', '只剪长停顿']
         ]
       },
+      { key: 'judge', label: '语义判断', type:'select', default:'ai', choices:[['ai','AI 辅助'],['rules','本地规则']] },
+      { key: 'keepMs', label: '统一保留（0 按断句）', type:'number', min:0,max:1500,step:50,default:0,unit:'毫秒' },
+      { key: 'guardMs', label:'每侧音节保护',type:'number',min:20,max:250,step:5,default:65,unit:'毫秒' },
+      { key: 'trimEdges', label:'清理首尾空白',type:'toggle',default:true },
+      { key: 'fillers', label:'去掉迟疑语气词',type:'toggle',default:true },
       { key: 'retakes', label: '删口误和重说', type: 'toggle', default: true },
       extra()
     ]
@@ -838,7 +846,10 @@ export function flowMainKind(flow: QfFlow): 'person' | 'voice' {
 export type QfFolderInfo = { id: string; name: string; videos: number; audios: number; images: number; docs: number; voiced: number }
 export type QfVoiceInfo = { code: string; name: string; engine: string; tags: string[]; ready: boolean }
 
+export type QfMediaInfo = { id: string; name: string; kind: 'video' | 'audio'; durationSec: number; hasAudio: boolean }
 export type QfWindowState = {
+  media?: QfMediaInfo[]
+  projectEpoch?: number
   /** 实验功能开着没有（关了窗口里只显示提示） */
   enabled: boolean
   flows: QfFlow[]
@@ -846,7 +857,7 @@ export type QfWindowState = {
   voices: QfVoiceInfo[]
   defaultVoice?: string
   /** 输入拆出来的任务（等用户确认） */
-  draft?: { flowId: string; tasks: QfTaskInput[]; estimate: string[] }
+  draft?: { flowId: string; tasks: QfTaskInput[]; estimate: string[]; requestId?: string }
   batch?: QfBatch
   /** AI 对话现在用的模型（AI 步骤用它） */
   model: string
@@ -859,7 +870,8 @@ export type QfAction =
   | { kind: 'saveFlow'; flow: QfFlow }
   | { kind: 'deleteFlow'; flowId: string }
   | { kind: 'plan'; flowId: string; source: QfInputSource; folderIds?: string[]; text?: string; links?: string }
-  | { kind: 'start'; flowId: string; tasks: QfTaskInput[] }
+  | { kind: 'start' | 'editRows'; flowId: string; tasks: QfTaskInput[]; projectEpoch?: number }
+  | { kind: 'importVideos'; flowId: string }
   | { kind: 'pause' }
   | { kind: 'resume' }
   | { kind: 'stop' }
@@ -911,7 +923,7 @@ export function sanitizeFlow(raw: unknown): QfFlow | null {
     const cp = n.checkpoint === 'first' || n.checkpoint === 'all' ? n.checkpoint : 'off'
     nodes.push({ id: str(n.id, 80), kind, enabled: spec.required ? true : n.enabled !== false, checkpoint: spec.checkpoint ? cp : 'off', settings })
   }
-  if (!nodes.length) return null
+  if (!nodes.length || new Set(nodes.map(n => n.id)).size !== nodes.length || r.nodes.length > 40) return null
   const sources = Array.isArray(r.sources) ? (r.sources.filter((s) => SOURCES.has(s as QfInputSource)) as QfInputSource[]) : []
   const tail = r.tail === 'character' || r.tail === 'lipsync' || r.tail === 'voiceOnly' ? r.tail : undefined
   return {
@@ -932,12 +944,15 @@ function sanitizeTask(raw: unknown): QfTaskInput | null {
   const r = raw as Record<string, unknown>
   const id = str(r.id, 80)
   if (!ID_RE.test(id)) return null
+  const flow = r.flow === undefined ? undefined : sanitizeFlow(r.flow)
+  if (r.flow !== undefined && !flow) return null
   const roles = r.roles && typeof r.roles === 'object' ? (r.roles as Record<string, unknown>) : {}
   const ids = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x) => typeof x === 'string' && ID_RE.test(x)).slice(0, 100) as string[] : [])
   const one = (v: unknown): string | undefined => (typeof v === 'string' && ID_RE.test(v) ? v : undefined)
   return {
     id,
     name: str(r.name, 60).trim() || '未命名',
+    ...(flow ? { flow } : {}),
     ...(one(r.folderId) ? { folderId: one(r.folderId) } : {}),
     ...(typeof r.text === 'string' ? { text: r.text.slice(0, MAX_TEXT) } : {}),
     ...(typeof r.link === 'string' && /^https?:\/\//i.test(r.link) ? { link: r.link.slice(0, 2000) } : {}),
@@ -971,10 +986,15 @@ export function sanitizeQfAction(raw: unknown): QfAction | null {
       const folderIds = Array.isArray(r.folderIds) ? (r.folderIds.filter((x) => typeof x === 'string' && ID_RE.test(x)).slice(0, MAX_TASKS) as string[]) : undefined
       return { kind: 'plan', flowId: str(r.flowId, 80), source: r.source as QfInputSource, ...(folderIds ? { folderIds } : {}), text: str(r.text, MAX_TEXT * 4), links: str(r.links, 40_000) }
     }
+    case 'importVideos':
+      return ID_RE.test(str(r.flowId, 80)) ? { kind: 'importVideos', flowId: str(r.flowId, 80) } : null
+    case 'editRows':
     case 'start': {
-      if (!ID_RE.test(str(r.flowId, 80)) || !Array.isArray(r.tasks)) return null
-      const tasks = r.tasks.slice(0, MAX_TASKS).map(sanitizeTask).filter((t): t is QfTaskInput => Boolean(t))
-      return tasks.length ? { kind: 'start', flowId: str(r.flowId, 80), tasks } : null
+      if (!ID_RE.test(str(r.flowId, 80)) || !Array.isArray(r.tasks) || r.tasks.length > MAX_TASKS) return null
+      const tasks = r.tasks.map(sanitizeTask).filter((t): t is QfTaskInput => Boolean(t))
+      if (tasks.length !== r.tasks.length || new Set(tasks.map(t => t.id)).size !== tasks.length) return null
+      const projectEpoch = typeof r.projectEpoch === 'number' ? r.projectEpoch : undefined
+      return tasks.length || r.kind === 'editRows' ? { kind: r.kind, flowId: str(r.flowId, 80), tasks, projectEpoch } : null
     }
     case 'confirm': {
       if (!ID_RE.test(str(r.taskId, 80)) || !ID_RE.test(str(r.nodeId, 80))) return null

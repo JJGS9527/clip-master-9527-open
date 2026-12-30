@@ -282,6 +282,7 @@ function fontFaceCss() {
  * 运行时必须是页面里第一个脚本：它要在任何作者代码之前接管时间。
  */
 function composePage(meta, html) {
+  if (meta.designSize) meta = { ...meta, ...meta.designSize }
   // 内联模块脚本末尾各补一句「跑完了」：带顶层 await 的模块（await import / await fetch）在 load 事件之后才跑完，
   // 运行时的 ready() 要等它们都报到，否则第一帧开始时场景还没搭好（实测：前几秒全是空白）
   let modules = 0
@@ -329,10 +330,19 @@ function composePage(meta, html) {
 
 function readSceneMeta(dir) {
   const meta = JSON.parse(readFileSync(join(dir, 'scene.json'), 'utf8'))
+  const width = Math.max(16, Math.round(Number(meta.width) || 1920))
+  const height = Math.max(16, Math.round(Number(meta.height) || 1080))
+  const design = meta.designSize
+  // Treat saved metadata as untrusted. Keep template coordinates only when both
+  // dimensions shrink by the same factor and the viewport is bounded.
+  const designSize = design && Number.isInteger(design.width) && Number.isInteger(design.height) &&
+    design.width > width && design.height > height && design.width <= 4096 && design.height <= 4096 &&
+    design.width * height === design.height * width
+    ? { width: design.width, height: design.height } : undefined
   return {
     id: String(meta.id),
-    width: Math.max(16, Math.round(Number(meta.width) || 1920)),
-    height: Math.max(16, Math.round(Number(meta.height) || 1080)),
+    version: Number(meta.version),
+    width, height, designSize,
     fps: Math.max(1, Math.min(120, Number(meta.fps) || 30)),
     duration: Math.max(0.1, Math.min(600, Number(meta.duration) || 5)),
     seed: Number.isFinite(Number(meta.seed)) ? Number(meta.seed) : 20260927,
@@ -444,10 +454,11 @@ async function openScene(sceneId, opts = {}) {
   const dir = scenes.get(sceneId)
   if (!dir) throw new Error('场景没有登记：' + sceneId)
   const meta = readSceneMeta(dir)
+  const viewport = meta.designSize || meta
   const win = new BrowserWindow({
     show: false,
-    width: meta.width,
-    height: meta.height,
+    width: viewport.width,
+    height: viewport.height,
     useContentSize: true,
     frame: false,
     transparent: meta.transparent,
@@ -492,12 +503,12 @@ async function openScene(sceneId, opts = {}) {
     await wc.loadURL('about:blank')
     dbg.attach('1.3')
     await dbg.sendCommand('Emulation.setDeviceMetricsOverride', {
-      width: meta.width,
-      height: meta.height,
+      width: viewport.width,
+      height: viewport.height,
       deviceScaleFactor: 1,
       mobile: false,
-      screenWidth: meta.width,
-      screenHeight: meta.height
+      screenWidth: viewport.width,
+      screenHeight: viewport.height
     })
     if (meta.transparent) await dbg.sendCommand('Emulation.setDefaultBackgroundColorOverride', { color: { r: 0, g: 0, b: 0, a: 0 } })
     await withTimeout(wc.loadURL(pageUrl), 30000, '加载场景页面')
@@ -516,8 +527,7 @@ async function openScene(sceneId, opts = {}) {
       if (consoleLines.length) detail += `；控制台：${consoleLines.slice(-3).join(' / ')}`
       throw new Error(`${error && error.message ? error.message : String(error)}${detail}`)
     }
-    const viewport = await wc.executeJavaScript('[innerWidth, innerHeight, devicePixelRatio]', false)
-    info.viewport = viewport
+    info.viewport = await wc.executeJavaScript('[innerWidth, innerHeight, devicePixelRatio]', false)
     // 加载完先读一次动画事件：全局时间线上的补间播完会被 GSAP 回收，推进之前不记下来就没了
     await wc.executeJavaScript('window.__mg && typeof window.__mg.events === "function" ? (window.__mg.events(), true) : false', false).catch(() => false)
     return { win, wc, dbg, meta, info, consoleLines, get crashed() { return crashed } }
@@ -546,11 +556,21 @@ async function seekTo(scene, frame) {
 async function capture(scene, options) {
   const params = { format: options.format || 'png', fromSurface: true, optimizeForSpeed: true, captureBeyondViewport: false }
   if (params.format !== 'png') params.quality = options.quality || 88
-  if (options.scale && options.scale < 1) {
-    params.clip = { x: 0, y: 0, width: scene.meta.width, height: scene.meta.height, scale: options.scale }
-  }
-  const shot = await withTimeout(scene.dbg.sendCommand('Page.captureScreenshot', params), 30000, '截图')
-  return Buffer.from(shot.data, 'base64')
+  const viewport = scene.meta.designSize || scene.meta
+  const scale = (options.scale || 1) * scene.meta.width / viewport.width
+  // CDP's fractional clip scale can rasterise text with different subpixel
+  // coverage on a fresh page. Composite at the design size first and perform
+  // one deterministic resample of the complete RGBA frame.
+  const downsample = scale < 1
+  const optionsForCapture = downsample ? { ...params, format: 'png', quality: undefined } : params
+  const shot = await withTimeout(scene.dbg.sendCommand('Page.captureScreenshot', optionsForCapture), 30000, '截图')
+  const bytes = Buffer.from(shot.data, 'base64')
+  if (!downsample) return bytes
+  const resized = nativeImage.createFromBuffer(bytes).resize({
+    width: Math.max(1, Math.round(viewport.width * scale)),
+    height: Math.max(1, Math.round(viewport.height * scale)), quality: 'best'
+  })
+  return params.format === 'jpeg' ? resized.toJPEG(params.quality) : resized.toPNG()
 }
 
 /** 当前帧的 DOM 自检（运行时 __mg.audit()：文字出框 / 太小 / 重叠、SVG NaN / 空白、坏图），读不到返回 null */
@@ -929,6 +949,125 @@ async function renderJob(job, ctl) {
   }
 }
 
+// A live scene belongs to one timeline instance. Inspectors never share their
+// animation clock with edits, static exports, or another copy of the clip.
+const objectPools = new Map()
+function closeObjects(key) {
+  const pool = objectPools.get(key)
+  if (!pool) return
+  objectPools.delete(key)
+  clearTimeout(pool.timer)
+  pool.closed = true
+  for (const page of pool.pages.values()) closeScene(page)
+  pool.pages.clear()
+}
+async function openObjectPage(job, ctl) {
+  const page = await openScene(job.sceneId)
+  ctl.scenes.push(page)
+  if (ctl.cancelled) throw new Cancelled()
+  if (page.meta.version !== job.version) throw Error('MG 场景版本已更改')
+  await withTimeout(page.wc.executeJavaScript(
+    'import("kb-mg://lib/mg/sceneObjects.js").then(m=>m.install())', false
+  ), 15000, '加载场景对象')
+  page.at = -1
+  return page
+}
+async function inspectObjects(job, ctl) {
+  const page = await openObjectPage(job, ctl)
+  const n = Math.max(1, Math.round(page.meta.duration * page.meta.fps))
+  const steps = Math.min(n, 36, Math.max(8, Math.ceil(page.meta.duration * 2)))
+  const frames = new Set([0, n - 1])
+  for (let i = 0; i < steps; i++) frames.add(Math.floor((i + .5) * n / steps))
+  // Keep the map in the page. A WebGL model with many children can have a long list.
+  for (const frame of [...frames].sort((a,b)=>a-b)) {
+    if (ctl.cancelled) throw new Cancelled()
+    await page.wc.executeJavaScript('window.__mgObjects.before(null)', false)
+    await seekTo(page, frame)
+    await page.wc.executeJavaScript('window.__mgObjects.after()', false)
+  }
+  const result = await page.wc.executeJavaScript('window.__mgObjects.list()', false)
+  if (!Array.isArray(result?.nodes) || result.nodes.length > 20000) throw Error('场景对象表不合法')
+  return {ok:true, nodes:result.nodes, truncated:!!result.truncated}
+}
+async function objectFrames(job, ctl) {
+  if (job.action === 'inspect') return inspectObjects(job, ctl)
+  const state = JSON.parse(job.state)
+  if (!state || !Array.isArray(state.keys) || !Array.isArray(state.items) ||
+    state.keys.length > 20000 || state.items.length > 40000) throw Error('场景对象数据不完整')
+  const token = job.sceneId + ':' + job.session
+  let pool = objectPools.get(token)
+  if (pool && pool.version !== job.version) { closeObjects(token); pool = null }
+  if (!pool) {
+    pool = {version:job.version, pages:new Map(), chain:Promise.resolve(), busy:0}
+    objectPools.set(token,pool)
+  }
+  pool.busy++
+  clearTimeout(pool.timer)
+  const task = async () => {
+    if (ctl.cancelled || pool.closed) throw new Cancelled()
+    const meta = readSceneMeta(scenes.get(job.sceneId))
+    if (meta.version !== job.version) throw Error('MG 场景版本已更改')
+    const frameOf = t => Math.max(0, Math.min(Math.round(meta.duration * meta.fps) - 1, Math.round(t * meta.fps)))
+    const frame = frameOf(job.seconds)
+    const clocks = new Map([[frame, []]])
+    for (const entry of state.items) {
+      if (!entry || typeof entry.key !== 'string' || !Number.isFinite(entry.time)) throw Error('对象时钟无效')
+      const at = frameOf(entry.time)
+      if (!clocks.has(at)) clocks.set(at,[])
+      clocks.get(at).push(entry)
+    }
+    const images = []
+    const used = new Set()
+    for (const [at,items] of clocks) {
+      if (ctl.cancelled || pool.closed) throw new Cancelled()
+      const slot = at - frame
+      let page = pool.pages.get(slot)
+      if (page && (page.at >= at || page.win.isDestroyed() || page.crashed)) {
+        closeScene(page)
+        pool.pages.delete(slot)
+        page = null
+      }
+      if (!page) {
+        page = await openObjectPage(job, ctl)
+        if (pool.closed || ctl.cancelled) throw new Cancelled()
+        pool.pages.set(slot,page)
+      } else ctl.scenes.push(page)
+      used.add(slot)
+      const controls = JSON.stringify({keys:state.keys,items,reordered:!!state.reordered,isolated:slot!==0})
+      await withTimeout(page.wc.executeJavaScript('window.__mgObjects.before(' + controls + ')',false),10000,'准备场景对象')
+      await seekTo(page,at)
+      page.at=at
+      await withTimeout(page.wc.executeJavaScript('window.__mgObjects.after()',false),10000,'应用对象属性')
+      if (slot !== 0) {
+        await page.dbg.sendCommand('Emulation.setDefaultBackgroundColorOverride',{color:{r:0,g:0,b:0,a:0}})
+      }
+      const scale=Math.min(1, job.maxSide/Math.max(meta.width,meta.height))
+      const png=await capture(page,{format:'png',scale})
+      images.push(png.toString('base64'))
+      // At most four active clocks cached per project. Additional clocks are
+      // rendered once and released, never discarded from the composition.
+      if (used.size>4) { closeScene(page); pool.pages.delete(slot) }
+      ctl.scenes.splice(ctl.scenes.indexOf(page),1)
+    }
+    for (const [key,page] of pool.pages) if (!used.has(key)) {
+      closeScene(page)
+      pool.pages.delete(key)
+    }
+    return {ok:true,images}
+  }
+  const result=pool.chain.then(task)
+  pool.chain=result.then(()=>{},()=>{})
+  try { return await result }
+  catch (err) { if(objectPools.get(token)===pool) closeObjects(token); throw err }
+  finally {
+    if (--pool.busy===0 && !pool.closed) {
+      pool.timer=setTimeout(()=>closeObjects(token),30000)
+      const idle=[...objectPools].filter(([,p])=>!p.busy)
+      while(idle.length>3)closeObjects(idle.shift()[0])
+    }
+  }
+}
+
 // ── 调度 ────────────────────────────────────────────────────────────
 
 const running = new Map()
@@ -938,7 +1077,7 @@ async function runJob(job) {
   running.set(job.id, ctl)
   try {
     applySetup(job)
-    const result = job.type === 'render' ? await renderJob(job, ctl) : await framesJob(job, ctl)
+    const result = job.type === 'objects' ? await objectFrames(job, ctl) : job.type === 'render' ? await renderJob(job, ctl) : await framesJob(job, ctl)
     send({ type: 'result', id: job.id, ...result })
   } catch (e) {
     send({ type: 'result', id: job.id, ok: false, cancelled: Boolean(e && e.cancelled), message: String((e && e.message) || e).slice(0, 1200) })
@@ -975,7 +1114,11 @@ function onJob(job) {
     cancelJob(job.id)
     return
   }
-  if (job.type === 'frames' || job.type === 'render') void runJob(job)
+  if (job.type === 'releaseObjects') {
+    closeObjects(job.sceneId + ':' + job.session)
+    return
+  }
+  if (job.type === 'frames' || job.type === 'render' || job.type === 'objects') void runJob(job)
 }
 
 app.whenReady().then(() => {

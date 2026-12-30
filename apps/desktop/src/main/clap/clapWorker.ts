@@ -1,10 +1,10 @@
 /**
- * CLAP 推理线程（主进程里的 worker_threads）：Xenova/larger_clap_general 的 audio_model.onnx / text_model.onnx，CPU 跑。
+ * CLAP 独立推理进程：Xenova/larger_clap_general 的 audio_model.onnx / text_model.onnx，CPU 跑。
  *
  * 为什么不在主线程跑：onnxruntime-node 的 session.run 是同步的原生调用，一条音频要零点几秒，几百条就是几分钟主进程卡住。
  * 为什么用 CPU：CLAP 不大（音频 282 MB、文字 502 MB），CPU 一条零点几秒够用，不占显存，不和配音 / 出图 / 对话模型抢。
  *
- * 这里碰不到 Electron：模型路径由主线程传进来，按字节读进来再建会话（路径里有中文时原生库不一定认）。
+ * 模型路径由主进程传进来，按字节读进来再建会话（路径里有中文时原生库不一定认）。
  * 音频和文字会话分别懒建：只搜索时不用加载音频那份，只建索引时不用加载文字那份。
  */
 import { readFileSync } from 'node:fs'
@@ -15,10 +15,13 @@ import { createClapTokenizer, type ClapTokenizer } from './clapTokenizer'
 import type { ClapAudioJob, ClapTextJob, ClapWorkerData, ClapWorkerIn, ClapWorkerOut } from './clapProtocol'
 
 const port = parentPort
-const config = workerData as ClapWorkerData
+// 桌面应用隔离 ONNX 的原生模块。离线 Node 测试仍复用同一入口。
+const ipc = port ? undefined : process.parentPort
+let config = workerData as ClapWorkerData
 
 function send(msg: ClapWorkerOut, transfer?: ArrayBuffer[]): void {
-  port?.postMessage(msg, transfer)
+  if (ipc) ipc.postMessage(msg)
+  else port?.postMessage(msg, transfer)
 }
 
 type Ort = typeof import('onnxruntime-node')
@@ -124,14 +127,43 @@ async function runText(job: ClapTextJob): Promise<void> {
 }
 
 let chain: Promise<void> = Promise.resolve()
-port?.on('message', (msg: ClapWorkerIn) => {
-  if (msg.t === 'dispose') {
-    for (const key of ['audio', 'text'] as const) {
-      void engines[key]?.then((e) => e.session.release()).catch(() => undefined)
-      delete engines[key]
-    }
+let disposing = false
+
+async function dispose(): Promise<void> {
+  // session.run 可能仍在原生代码中执行。必须等运行中的任务返回再释放，排队的任务直接跳过。
+  await chain.catch(() => undefined)
+  tokenizer = null
+  const sessions = await Promise.allSettled(Object.values(engines))
+  const releases = await Promise.allSettled(sessions.flatMap(result =>
+    result.status === 'fulfilled' ? [result.value.session.release()] : []
+  ))
+  const failed = releases.find(result => result.status === 'rejected')
+  if (failed) throw failed.reason
+}
+
+function receive(msg: ClapWorkerIn): void {
+  if (disposing) return
+  if (msg.t === 'init') {
+    config = msg.config
     return
   }
-  if (msg.t === 'audio') chain = chain.then(() => runAudio(msg))
-  else if (msg.t === 'text') chain = chain.then(() => runText(msg))
-})
+  if (msg.t === 'dispose') {
+    disposing = true
+    void dispose().catch(error => {
+      process.exitCode = 1
+      send({ t: 'log', level: 'warn', message: '释放 CLAP 模型失败', data: { detail: String(error) } })
+    }).finally(() => {
+      port?.close()
+      if (ipc) process.exit()
+    })
+    return
+  }
+  chain = chain.then(async () => {
+    if (disposing) return
+    if (msg.t === 'audio') await runAudio(msg)
+    else await runText(msg)
+  })
+}
+
+port?.on('message', receive)
+ipc?.on('message', event => receive(event.data))

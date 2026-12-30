@@ -1,7 +1,8 @@
 import type { MotionParamDef } from '../../motionParams'
 import { E, P, clamp, fam, hash, luma, rgba, rng, type M, type Fam } from '../kit'
 import { flow, fontOf, setLS, textW, toneColor, type C, type Flow } from './layout'
-import { ARTICLE_MIXES, type MatchCutTimeline } from './schedule'
+import { capturingPaint, paintSection } from '../../paintObjects'
+import { ARTICLE_MIXES, hasArticleLayers, type MatchCutTimeline } from './schedule'
 import type { Pool } from './pool'
 import { editArticles } from './articleCopy'
 
@@ -205,14 +206,40 @@ export function drawArticle(m: M, pool: Pool, i: number, tl: MatchCutTimeline, z
     const s = line.runs.map((r) => r.t).join('')
     const x = line.runs[0].x
     if (line.ls) setLS(c, line.ls)
+    const overprint = line.y === b.base && (mark === 'ink' || (mark === 'marker' && (luma(accent) > 0.35) === dark))
+    const hot = mark === 'ink' ? accent : dark ? '#101314' : '#FFFFFF'
     c.fillStyle = tint
+    if (line.y === b.base && capturingPaint(c) && hasArticleLayers(m.v)) {
+      // The printed line and its clipped ink pass represent one keyword.
+      // Expose the keyword once so a replacement never leaves the old ink.
+      for (const run of line.runs) {
+        if (!run.hot) {
+          c.fillText(run.t, run.x, line.y)
+          continue
+        }
+        c.save()
+        if (overprint && reveal === 1) c.fillStyle = hot
+        else if (overprint && reveal > 0) {
+          const mask = c.createLinearGradient(b.x, 0, b.x + b.w, 0)
+          mask.addColorStop(0, hot)
+          mask.addColorStop(reveal, hot)
+          mask.addColorStop(reveal, tint)
+          mask.addColorStop(1, tint)
+          c.fillStyle = mask
+        }
+        paintSection(c, {id:'mcword', name:'关键词'}, dest => dest.fillText(run.t, run.x, line.y))
+        c.restore()
+      }
+      if (line.ls) setLS(c, 0)
+      continue
+    }
     c.fillText(s, x, line.y)
-    if (line.y === b.base && (mark === 'ink' || (mark === 'marker' && (luma(accent) > 0.35) === dark))) {
+    if (overprint) {
       c.save()
       c.beginPath()
       c.rect(b.x, cy - em * 0.62, b.w * reveal, em * 1.24)
       c.clip()
-      c.fillStyle = mark === 'ink' ? accent : dark ? '#101314' : '#FFFFFF'
+      c.fillStyle = hot
       c.fillText(s, x, line.y)
       c.restore()
     }

@@ -51,8 +51,9 @@ import {
   type MotionValues
 } from '@kb/preview-engine'
 import type { MgSoundCue } from '../../../shared/mgScene'
-import { useEditor } from '../store'
+import { toolEditor as useEditor } from '../store'
 import { shiftFilmEdits } from './craft/insert'
+import { introOwner, layIntroSound, prepareMatchEdit, rebuildMatchEdit } from './matchCutEdit'
 import type { AgentToolResult } from './agentTools'
 import { renderSceneSound } from './mgSound'
 import { currentSfxChannel, ensureChannelFiles } from './sfxChannel'
@@ -143,7 +144,7 @@ const labelOf = (options: ReadonlyArray<readonly [string, string]>, id: string):
 
 const assetOf = (project: Project, clip: Clip): Asset | undefined => project.assets.find((a) => a.id === clip.assetId)
 const nameOf = (project: Project, clip: Clip): string => assetOf(project, clip)?.name ?? clip.id
-const isIntro = (clip: Clip): boolean => clip.motion?.id === MATCH_CUT_ID
+const isIntro = (clip: Clip): boolean => clip.motion?.id === MATCH_CUT_ID && (!clip.matchIntro || !!introOwner(clip))
 
 /** 一段画面（视频 / 图片，不是效果、动效、贴纸、字幕、纯音频） */
 function isPicture(project: Project, clip: Clip): boolean {
@@ -187,6 +188,7 @@ function mainVideoTrack(timeline: Timeline): Track | null {
 /** 紧贴在这段画面前面（同一条轨首尾相接）或者盖在它开头的片头 */
 function introBefore(timeline: Timeline, picture: Clip): Clip | null {
   return (
+    timeline.clips.find(c => isIntro(c) && c.matchIntro?.hostId === picture.id) ??
     timeline.clips.find((c) => isIntro(c) && c.trackId === picture.trackId && clipEndFrame(c) === picture.startFrame) ??
     timeline.clips.find((c) => isIntro(c) && c.startFrame === picture.startFrame) ??
     null
@@ -418,7 +420,7 @@ async function renderIntroSound(cues: MgSoundCue[], D: number): Promise<{ sound:
   if (!cues.length) return { sound: null, message: '没有音效点' }
   // 刚启动时文件型音效可能仍在扫描，等所选渠道准备好再逐刀取声。
   await ensureChannelFiles(currentSfxChannel())
-  const durationSec = r2(D)
+  const durationSec = D
   const { wav, report } = await renderSceneSound({ cues, music: null }, durationSec)
   if (!wav) return { sound: null, message: report.问题?.join('；') || '没有能响的音效' }
   // 文件按名字复用：名字里要包含全部输入（音效引擎版本、每个音效点、时长）
@@ -458,12 +460,13 @@ async function makeMatchCutIntro(args: Raw): Promise<AgentToolResult> {
   if ('error' in found) return fail(found.error)
   const state = useEditor.getState()
   const project = state.project
-  const timeline = getTimeline(project, found.timeline.id)
+  const previous = found.intro?.element ? prepareMatchEdit(found.timeline,found.intro) : undefined
+  const timeline = previous?.timeline ?? getTimeline(project, found.timeline.id)
   const fps = Math.max(1, project.fps)
-  const host = timeline.tracks.find((t) => t.id === found.hostTrackId)
+  const host = timeline.tracks.find((t) => t.id === (previous?.base.trackId ?? found.hostTrackId))
   if (!host || host.kind === 'audio' || host.kind === 'subtitle') return fail('片头要放在画面轨上')
   if (host.locked) return fail(`轨道「${host.name}」锁着：先解锁再做片头`)
-  const intro = found.intro
+  const intro = previous?.base ?? found.intro
   const firstRun = !intro
   const dryRun = args.dryRun === true
   const notes: string[] = []
@@ -581,6 +584,12 @@ async function makeMatchCutIntro(args: Raw): Promise<AgentToolResult> {
   }
   const N = Math.max(1, Math.round(D * fps))
   D = N / fps
+  const floorArg = num(args.minPageFrames)
+  const minPageFrames = Math.min(30, Math.max(1, Math.round(floorArg ?? (Number(values.minPageSec) * fps || 2))))
+  values.minPageSec = minPageFrames / fps
+  if (values.ending === 'word' && Number(values.endSec) > 0 && Number(values.endSec) < values.minPageSec) {
+    values.endSec = values.minPageSec
+  }
   const tl = matchCutTimeline(values, D)
   const seq = matchCutSequence(values, tl.starts.length)
   const visible = new Set<number>()
@@ -599,9 +608,9 @@ async function makeMatchCutIntro(args: Raw): Promise<AgentToolResult> {
   const modeArg = str(args.mode)
   if (modeArg && modeArg !== 'insert' && modeArg !== 'overlay') return fail(`mode="${modeArg}" 不认识：insert 插在前面、后面顺延（默认）/ overlay 直接盖在开头几秒上`)
   const nextAfterIntro = intro ? timeline.clips.find((c) => c.id !== intro.id && c.trackId === intro.trackId && c.startFrame === clipEndFrame(intro) && (isPicture(project, c) || c.motion?.id === 'eb6a-story')) : null
-  const mode: 'insert' | 'overlay' = firstRun ? (modeArg === 'overlay' ? 'overlay' : 'insert') : nextAfterIntro ? 'insert' : 'overlay'
+  const mode: 'insert' | 'overlay' = firstRun ? (modeArg === 'overlay' ? 'overlay' : 'insert') : intro?.matchIntro?.mode ?? (nextAfterIntro ? 'insert' : 'overlay')
   if (!firstRun && modeArg && modeArg !== mode) notes.push(`mode 改不了：上次是${mode === 'insert' ? '插在前面' : '盖在开头'}。要换的话先 undo_edit 撤掉上一次 make_match_cut_intro 再重做`)
-  const F = found.F
+  const F = intro?.startFrame ?? found.F
   const abs = (t: number): number => r2(F / fps + t)
   const lineCount = String(values.lines || '')
     .split('|')
@@ -613,7 +622,7 @@ async function makeMatchCutIntro(args: Raw): Promise<AgentToolResult> {
     关键词: `「${word}」`,
     位置: mode === 'insert' ? `插在 ${abs(0)}s（${found.picture ? `「${nameOf(project, found.picture)}」` : '正片'}前面），${shiftText}` : `盖在 ${abs(0)}–${abs(D)}s 上（口播照常走）`,
     时长: `${r2(D)} 秒：${abs(0)}–${abs(tl.cutEnd)}s 快切 ${visible.size} 页，${abs(tl.cutEnd)}–${abs(D)}s ${labelOf(MATCH_CUT_ENDINGS, tl.ending)}`,
-    页面: kindsText,
+    页面: kindsText, minPageFrames,
     ...(article ? { 文章: { 刊头: values.folio, 标题: String(values.headlines||'').split('|').filter(Boolean).length, 正文: String(values.copy||'').split('|').filter(Boolean).length, 内置短文: /^ai\s*剪辑$/i.test(word) && !values.copy ? 24 : 0 } } : {}),
     样子: `${labelOf(MATCH_CUT_MIXES, String(values.mix))}${values.kinds ? `（只用 ${String(values.kinds).split('|').map((k) => labelOf(MATCH_CUT_KINDS, k)).join('、')}）` : ''} · ${labelOf(MATCH_CUT_MARKS, String(values.mark))} · ${labelOf(MATCH_CUT_LOOKS, String(values.look))} · ${labelOf(MATCH_CUT_RHYTHMS, String(values.rhythm))}`,
     字: {
@@ -629,7 +638,7 @@ async function makeMatchCutIntro(args: Raw): Promise<AgentToolResult> {
 
   // ④ 改时间线
   const before = useEditor.getState().project
-  const tlNow = getTimeline(before, timeline.id)
+  const tlNow = timeline
   let clips = tlNow.clips
   let tracks = tlNow.tracks
   let assets = before.assets
@@ -675,7 +684,7 @@ async function makeMatchCutIntro(args: Raw): Promise<AgentToolResult> {
     introId = clip.id
   } else if (intro) {
     clips = clips.map((c) => (c.id === intro.id ? { ...c, outFrame: c.inFrame + N, motion: { id: MATCH_CUT_ID, durationFrames: N, params: { ...params } } } : c))
-    if (mode === 'overlay' && N > oldFrames) {
+    if (N > oldFrames) {
       const busy = clips.some((c) => c.id !== intro.id && c.trackId === intro.trackId && c.startFrame < F + N && F < clipEndFrame(c))
       if (busy) return fail('片头所在的轨道后面紧跟着别的片段，加长会压上去：先挪开它，或者 durationSec 别加这么多')
     }
@@ -684,30 +693,45 @@ async function makeMatchCutIntro(args: Raw): Promise<AgentToolResult> {
     const clash = laneClash(before, clips, ripple.moved)
     if (clash) return fail(`改短片头会让 ${clash} 撞在一起：先挪开，或者 undo_edit 撤掉上一次 make_match_cut_intro 再重做`)
   }
-  useEditor.setState({
-    project: { ...mapTimeline(before, timeline.id, item => syncTimelineTracks({
-      ...item, tracks, clips,
-      filmEdits: ripple ? shiftFilmEdits(item, firstRun ? F : F + oldFrames, firstRun ? N : N - oldFrames, ripple.moved) : item.filmEdits
-    })), assets }
-  })
-
-  // ⑤ 音效（合成一段挂在片头上；关了就摘掉）
+  const membership: NonNullable<Clip['matchIntro']> = {
+    id:introId, role:'picture', memberId:introId, mode,
+    hostId:found.picture?.id ?? intro?.matchIntro?.hostId,
+    trackId:clips.find(c => c.id === introId)!.trackId
+  }
+  clips = clips.map(c => c.id === introId ? {...c, matchIntro:membership, sound:undefined} : c)
+  const anchor = clips.find(c => c.id === introId)!
+  let next = { ...mapTimeline(before, timeline.id, () => syncTimelineTracks({
+    ...tlNow, tracks, clips,
+    filmEdits: ripple ? shiftFilmEdits(tlNow, firstRun ? F : F + oldFrames, firstRun ? N : N - oldFrames, ripple.moved) : tlNow.filmEdits
+  })), assets }
   let soundNote = '关（sfx:false）'
-  if (args.sfx === false) {
-    useEditor.getState().patchClip(introId, { sound: undefined }, timeline.id)
-  } else {
-    // 默认 -4：实测 -6 时片头比后面的口播低 7.6 LU，切换声有点闷；-4 让它比口播低 5–6 LU（片头底下没有人声，不用压太低）
+  let audioClipId: string | undefined
+  if (args.sfx !== false && (firstRun || args.sfx === true || previous?.sound || intro?.sound)) {
     const gain = num(args.sfxGain) ?? -4
     const sp = soundPlan(values, D, fps, Math.min(6, Math.max(-30, gain)))
     const rendered = await renderIntroSound(sp.cues, D)
     if (rendered.sound) {
-      useEditor.getState().patchClip(introId, { sound: rendered.sound }, timeline.id)
-      soundNote = `挂在片头上（跟着它走，不用再 add_sfx）：${sp.cuts} 刀切换声 + ${tl.cutEnd >= 1.4 ? '上升铺垫 + ' : ''}结尾重音（${rendered.report ?? ''}）`
+      const audio = layIntroSound(next, timeline.id, anchor, rendered.sound, previous?.sound)
+      next = audio.project
+      audioClipId = audio.id
+      soundNote = `独立音轨（可单独移动或调整音量）：${sp.cuts} 刀切换声 + ${tl.cutEnd >= 1.4 ? '上升铺垫 + ' : ''}结尾重音（${rendered.report ?? ''}）`
     } else {
+      if (previous?.sound) return fail('未能更新片头音效，已保留原片头和声音。' + (rendered.message ?? ''))
       soundNote = `没配上：${rendered.message ?? '未知原因'}`
     }
   }
-
+  if (previous) next = rebuildMatchEdit(next, previous)
+  // Planning and sound rendering can run while another timeline is edited.
+  // Publish the owned timeline in one operation, preserving unrelated work.
+  const live = useEditor.getState().project
+  if (live.fps !== before.fps || live.width !== before.width || live.height !== before.height ||
+      live.timelines.find(t => t.id === timeline.id) !== before.timelines.find(t => t.id === timeline.id)) {
+    return fail('制作期间目标时间线已变化，未覆盖当前内容。请根据最新时间线重试')
+  }
+  const known = new Set(before.assets.map(a => a.id))
+  const additions = next.assets.filter(a => !known.has(a.id))
+  const updated = getTimeline(next,timeline.id)
+  useEditor.setState({project:mapTimeline({ ...live, assets:[...live.assets,...additions] },timeline.id,() => updated)})
   const finalProject = useEditor.getState().project
   useEditor.getState().selectClip(introId)
   const finalTl = getTimeline(finalProject, timeline.id)
@@ -718,8 +742,9 @@ async function makeMatchCutIntro(args: Raw): Promise<AgentToolResult> {
     ok: true,
     message: firstRun
       ? `同词快切片头做好了：「${word}」叠在画面正中，${visible.size} 页越切越快，${r2(tl.cutEnd)} 秒后${labelOf(MATCH_CUT_ENDINGS, tl.ending)}`
-      : '同词快切片头改好了（同一个片段，没有叠第二个）',
-    clipId: introId,
+      : '已更新原片头的各页与独立对象',
+    clipId: introId, audioClipId,
+    ...(previous ? { timelineElements:[{ clipId:introId,elements:updated.clips.filter(c => introOwner(c)?.id === introId).map(c => c.id) }] } : {}),
     ...(laneName ? { 轨道: laneName } : {}),
     ...plan,
     ...(ripple && ripple.untouched.length ? { 没跟着挪: `${[...new Set(ripple.untouched)].slice(0, 6).join('、')}（跨过插入点，比如更早开始的配乐，没动）` } : {}),

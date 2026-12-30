@@ -1,3 +1,7 @@
+import { mvPostValue, registerMvPost, type MvPass } from './mv18Post'
+import { inspectingObjects, registerPaintNode, withPaintObjects, paintSection } from './paintObjects'
+import type { ObjectState, ObjectChange } from './objectLayers'
+import type { MotionValues } from './motionParams'
 import { screenVS, textVS, textFS, backFS, finishFS } from './mv18Shaders'
 import { effectFont } from './effectFonts'
 type V3 = [number, number, number]
@@ -45,6 +49,7 @@ export type Shot = {
   rgb: number
   vignette: number
   opacity: number
+  baseAlpha?: number
   planes: Plane[]
 }
 const color = (s: string): V3 => {
@@ -55,37 +60,84 @@ function canvas() {
   return document.createElement('canvas')
 }
 let art: HTMLCanvasElement
-export function artLayer(w: number, h: number) {
+type Ctx = CanvasRenderingContext2D
+function canvasOfArt(w:number,h:number) {
   art ??= canvas()
   if (art.width !== w || art.height !== h) {
     art.width = w
     art.height = h
   }
-  const c = art.getContext('2d')!
+  const c = art.getContext('2d', { willReadFrequently: true })!
   c.resetTransform()
   c.clearRect(0, 0, w, h)
+  return c
+}
+
+function artLayer(w:number, h:number) {
+  const c = canvasOfArt(w,h)
   c.save()
   c.translate(w / 2, h / 2)
   c.scale(Math.min(w, h) / 1000, Math.min(w, h) / 1000)
   return c
 }
+
+function valuesFor(values:MotionValues, prefix:string):MotionValues {
+  if (typeof values.__objectState !== 'string' || !values.__objectState.includes(prefix)) return {}
+  const state = JSON.parse(values.__objectState) as ObjectState
+  const keys = state.keys.filter(key=>key.startsWith(prefix))
+  const items = state.items.filter(item=>item.key.startsWith(prefix))
+  return {__objectState:JSON.stringify({keys,items,reordered:state.reordered})}
+}
+
+// Record the 2D commands before uploading the texture. A shifted object samples
+// the same shot at its own time without changing the clock of the text meshes.
+export function artwork(w:number,h:number,values:MotionValues,clock:number,make:(c:Ctx,time:number)=>Shot|undefined) {
+  const ctx=canvasOfArt(w,h)
+  let first:Shot|undefined
+  withPaintObjects(ctx, valuesFor(values,'mv-art-'), (surface,at)=>{
+    paintSection(surface,{id:'mv-art',name:'底图'},c=>{
+      c.save()
+      try {
+        c.translate(w/2,h/2)
+        const scale=Math.min(w,h)/1000
+        c.scale(scale,scale)
+        const shot=make(c,at??clock)
+        if(at==null)first=shot
+      } finally { c.restore() }
+    })
+  },clock)
+  return first
+}
+
+function drawOverlay(ctx:Ctx, values:MotionValues, clock:number, get:(t?:number)=>Shot) {
+  withPaintObjects(ctx,valuesFor(values,'mv-front-'),(surface,at)=>{
+    paintSection(surface,{id:'mv-front',name:'前景'},target=>get(at).overlay?.(target))
+  },clock)
+}
 export function shader(gl: WebGL2RenderingContext, v: string, f: string) {
-  const p = gl.createProgram()!
-  for (const [kind, src] of [
-    [gl.VERTEX_SHADER, v],
-    [gl.FRAGMENT_SHADER, f]
-  ] as const) {
-    const s = gl.createShader(kind)!
-    gl.shaderSource(s, src)
-    gl.compileShader(s)
-    gl.attachShader(p, s)
-    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw Error(String(gl.getShaderInfoLog(s)))
-    gl.deleteShader(s)
+  const p = gl.createProgram()
+  if (!p) throw Error('MV18 无法创建着色器程序')
+  try {
+    for (const [kind, src] of [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]] as const) {
+      const s = gl.createShader(kind)
+      if (!s) throw Error('MV18 无法创建着色器')
+      try {
+        gl.shaderSource(s, src)
+        gl.compileShader(s)
+        if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw Error(String(gl.getShaderInfoLog(s)))
+        gl.attachShader(p, s)
+      } finally {
+        gl.deleteShader(s)
+      }
+    }
+    gl.linkProgram(p)
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw Error(String(gl.getProgramInfoLog(p)))
+  } catch (error) {
+    gl.deleteProgram(p)
+    throw error
   }
-  gl.linkProgram(p)
-  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw Error(String(gl.getProgramInfoLog(p)))
   const cache = new Map<string, WebGLUniformLocation | null>()
-  return (fields: Record<string, number | number[]>) => {
+  const bind = (fields: Record<string, number | number[]>) => {
     gl.useProgram(p)
     for (const [k, x] of Object.entries(fields)) {
       if (!cache.has(k)) cache.set(k, gl.getUniformLocation(p, k))
@@ -98,11 +150,23 @@ export function shader(gl: WebGL2RenderingContext, v: string, f: string) {
       else gl.uniform4fv(u, x)
     }
   }
+  return Object.assign(bind, { dispose: () => { cache.clear(); gl.deleteProgram(p) } })
 }
+
 function renderer() {
   const out = canvas(),
     gl = out.getContext('webgl2', { premultipliedAlpha: true, preserveDrawingBuffer: true, antialias: false })
   if (!gl) return null
+  try {
+    return initialize(out, gl)
+  } catch (error) {
+    gl.getExtension('WEBGL_lose_context')?.loseContext()
+    throw error
+  }
+}
+
+function initialize(out: HTMLCanvasElement, gl: WebGL2RenderingContext) {
+  gl.disable(gl.DITHER)
   const background = shader(gl, screenVS, backFS),
     foreground = shader(gl, textVS, textFS),
     finish = shader(gl, screenVS, finishFS)
@@ -138,19 +202,16 @@ void main(){frag=texture(img,vec2(uv.x,1.-uv.y));}`
   const scene = tex(true),
     paper = tex(false)
   const raster = canvas(),
-    r = raster.getContext('2d')!
+    r = raster.getContext('2d', { willReadFrequently: true })!
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true)
   const atlas = new Map<string, { texture: WebGLTexture; aspect: number; bytes: number }>()
   let bytes = 0
-  document.fonts?.addEventListener(
-    'loadingdone',
-    () => {
-      for (const g of atlas.values()) gl.deleteTexture(g.texture)
-      atlas.clear()
-      bytes = 0
-    },
-    { once: true }
-  )
+  const clearGlyphs = () => {
+    for (const g of atlas.values()) gl.deleteTexture(g.texture)
+    atlas.clear()
+    bytes = 0
+  }
+  document.fonts?.addEventListener('loadingdone', clearGlyphs)
   const glyph = (p: Plane) => {
     const key = [p.font, p.stroke, p.label].join('/')
     const found = atlas.get(key)
@@ -192,11 +253,31 @@ void main(){frag=texture(img,vec2(uv.x,1.-uv.y));}`
   }
   let width = 0,
     height = 0
-  out.addEventListener('webglcontextlost', (e) => {
+  let closed = false
+  const dispose = () => {
+    if (closed) return
+    closed = true
+    document.fonts?.removeEventListener('loadingdone', clearGlyphs)
+    out.removeEventListener('webglcontextlost', lost)
+    clearGlyphs()
+    gl.useProgram(null)
+    for (const program of [background, foreground, finish, overlay]) program.dispose()
+    gl.deleteBuffer(vbo)
+    gl.deleteVertexArray(vao)
+    gl.deleteFramebuffer(fb)
+    gl.deleteRenderbuffer(depth)
+    gl.deleteTexture(scene)
+    gl.deleteTexture(paper)
+    raster.width = raster.height = out.width = out.height = 0
+    if (!gl.isContextLost()) gl.getExtension('WEBGL_lose_context')?.loseContext()
+  }
+  const lost = (e: Event) => {
     e.preventDefault()
-    driver = undefined
-  })
-  return (c: CanvasRenderingContext2D, f: Shot) => {
+    if (driver?.dispose === dispose) driver = undefined
+    dispose()
+  }
+  out.addEventListener('webglcontextlost', lost)
+  const draw = (c: CanvasRenderingContext2D, f: Shot) => {
     const W = f.width,
       H = f.height,
       view = [W, H].map((n) => (1000 * n) / Math.min(W, H))
@@ -227,7 +308,7 @@ void main(){frag=texture(img,vec2(uv.x,1.-uv.y));}`
       rot: f.rot,
       beat: f.beat,
       phase: f.phase,
-      opacity: f.opacity
+      opacity: f.opacity, baseAlpha: f.baseAlpha??1
     })
     gl.drawArrays(gl.TRIANGLES, 0, 3)
     gl.enable(gl.BLEND)
@@ -277,14 +358,124 @@ void main(){frag=texture(img,vec2(uv.x,1.-uv.y));}`
     c.drawImage(out, 0, 0)
     return true
   }
+  return { draw, dispose }
 }
 let driver: ReturnType<typeof renderer> | undefined
 let warned = false
-export function composite(c: CanvasRenderingContext2D, f: Shot) {
+export function disposeMv18() {
+  driver?.dispose()
+  driver = undefined
+  warned = false
+  if (art) art.width = art.height = 0
+}
+/** MV18 submits its letters directly to the GL renderer. Expose the actual
+ * planes before the bloom pass, instead of intercepting its final blit. */
+export function composite(c: CanvasRenderingContext2D, f: Shot, values?: MotionValues, clock=0,
+  sample?: (t:number,send:(shot:Shot)=>void)=>void) {
+  if(inspectingObjects()){
+    registerPaintNode({key:'mv_base',name:'背景',kind:'shape',children:[],color:/^#[0-9a-f]{6}$/i.test(f.base)?f.base:undefined})
+    for(const [i,p] of f.planes.entries()){
+      const text=p.label.slice(0,4096)
+      registerPaintNode({key:'mv_plane_'+i,name:(text||'文字')+' · '+(i+1),kind:'text',children:[],text,
+        color:/^#[0-9a-f]{6}$/i.test(p.color)?p.color:undefined})
+    }
+    if(f.overlay){
+      const top=artLayer(f.width,f.height)
+      try{drawOverlay(top,{},clock,()=>f)}finally{top.restore()}
+    }
+    registerMvPost(f)
+    return
+  }
+  const raw=values?.__objectState
+  if(typeof raw!=='string')return renderShot(c,f)
+  const state=JSON.parse(raw) as ObjectState
+  if(!state.keys.includes('mv_base'))return renderShot(c,f)
+  const keys=new Set(state.keys)
+  const group=(key:string)=>state.items.filter(e=>e.key===key)
+  const part=(key:string)=>group(key)[0]
+  const base=part('mv_base')
+  const artItems:ObjectChange[]=keys.has('mv_art')?group('mv_art'):[{key:'mv_art',time:clock}]
+  const overlayItems=group('mv_overlay')
+  const table=new Map<number,Shot>()
+  const images=new Map<number,HTMLCanvasElement>()
+  const save=(t:number)=>{
+    const cp=canvas()
+    cp.width=f.width;cp.height=f.height
+    cp.getContext('2d', { willReadFrequently: true })!.drawImage(art,0,0)
+    images.set(t,cp)
+  }
+  const moved=(e:ObjectChange)=>Math.abs(e.time-clock)>1e-5
+  const source=(e?:ObjectChange)=>(e&&moved(e)&&table.get(e.time))||f
+  const hasOffset=(e:ObjectChange)=>e.x||e.y||e.angle||e.size||e.alpha!=null
+  const position=(g:CanvasRenderingContext2D,e:ObjectChange,size:number)=>{
+    g.translate((e.x??0)*f.width/size,(e.y??0)*f.height/size)
+    g.scale(e.size??1,e.size??1)
+    g.rotate((e.angle??0)*Math.PI/180)
+    g.globalAlpha*=e.alpha??1
+  }
+  try{
+    const times=new Set(state.items.filter(e=>moved(e)&&!e.key.startsWith('mv-art-')).map(e=>e.time))
+    if(times.size||artItems.length!==1||artItems.some(hasOffset)){
+      const g=art.getContext('2d', { willReadFrequently: true })!
+      if(artItems.some(e=>!moved(e)))save(clock)
+      for(const at of times)sample?.(at,shot=>{
+        table.set(at,shot)
+        if(artItems.some(e=>e.time===at))save(at)
+      })
+      g.reset()
+      for(const e of artItems){
+        const picture=images.get(moved(e)?e.time:clock)
+        if(!picture)continue
+        g.save()
+        g.translate(f.width/2,f.height/2)
+        position(g,e,1)
+        g.drawImage(picture,-f.width/2,-f.height/2)
+        g.restore()
+      }
+    }
+    const planes:Plane[]=[]
+    const scale=Math.min(f.width,f.height)/1000
+    const drawPlane=(e:ObjectChange,i:number)=>{
+      const p=source(e).planes[i]
+      if(!p)return
+      planes.push({...p,label:e.text??p.label,x:p.x+(e.x??0)*f.width/scale,y:p.y+(e.y??0)*f.height/scale,
+        w:p.w*(e.size??1),h:p.h*(e.size??1),spin:(p.spin??0)+(e.angle??0)*Math.PI/180,
+        alpha:(p.alpha??1)*(e.alpha??1),color:e.tint??p.color,to:e.tint??p.to})
+    }
+    // Planes that existed only between the discovery samples retain the original animation.
+    if(state.reordered){
+      for(const e of state.items)if(e.key.startsWith('mv_plane_'))drawPlane(e,Number(e.key.slice(9)))
+    }
+    const max=Math.max(f.planes.length,...[...table.values()].map(s=>s.planes.length))
+    for(let i=0;i<max;i++){
+      const key='mv_plane_'+i
+      if(!keys.has(key)){if(f.planes[i])planes.push(f.planes[i]);continue}
+      if(!state.reordered)for(const e of group(key))drawPlane(e,i)
+    }
+    const bg=source(base)
+    const post=(k:MvPass)=>mvPostValue(state,k,item=>source(item)[k])
+    const front:Shot['overlay']=state.keys.some(key=>key.startsWith('mv-front-'))
+      ?g=>drawOverlay(g,values??{},clock,t=>t==null?f:table.get(t)??f):f.overlay
+    const overlay:Shot['overlay']=!keys.has('mv_overlay')?front:overlayItems.length?g=>{
+      for(const e of overlayItems){
+        g.save()
+        try{position(g,e,scale);source(e).overlay?.(g)}finally{g.restore()}
+      }
+    }:undefined
+    renderShot(c,{...bg,planes,overlay,base:base?.tint??bg.base,baseAlpha:base?(base.alpha??1):0,
+      glow:post('glow'),grain:post('grain'),rgb:post('rgb'),blur:post('blur'),lens:post('lens'),vignette:post('vignette')})
+  }finally{
+    for(const image of images.values())image.width=image.height=0
+  }
+}
+
+function renderShot(c: CanvasRenderingContext2D, f: Shot) {
   try {
     if (driver === undefined) driver = renderer()
-    if (driver?.(c, f)) return
+    if (driver?.draw(c, f)) return
+    if (driver) { driver.dispose(); driver = undefined }
   } catch (err) {
+    driver?.dispose()
     driver = null
     console.error('MV18 WebGL2', err)
   }
@@ -295,7 +486,10 @@ export function composite(c: CanvasRenderingContext2D, f: Shot) {
   c.save()
   c.globalAlpha *= f.opacity
   c.fillStyle = f.base
+  c.save()
+  c.globalAlpha *= f.baseAlpha??1
   c.fillRect(0, 0, f.width, f.height)
+  c.restore()
   c.drawImage(art, 0, 0)
   c.restore()
   c.save()

@@ -382,7 +382,7 @@ ${COMMON_PRINCIPLES}
     slug: 'koubo-visual-edit',
     name: '画面设计：切素材 / 分屏 / 圆头像 / 抠像字在人后',
     description:
-      '口播成片的画面这一维：逐句决定切素材、半屏分屏、圆头像、小窗、推近、抠像（字在人后、人物描边、站在素材前）还是留在人脸上，整片排节奏后一次落地。剪口播成片、「加点素材 / 做得丰富点 / 别那么单调 / 分屏 / 抠像」时用它。',
+      '口播画面设计。逐句决定保留人脸、插素材、分屏、圆头像、小窗、推近或抠像，支持字在人后、人物描边、人物站在素材前。整片编排节奏并落轨。',
     scenarios: ['画面设计', '插素材', 'B-roll', '分屏', '画中画', '圆头像', '抠像', '字在人后', '文字在人物后面', '换背景', '丰富画面', '太单调', '剪辑思路'],
     tools: [
       'plan_visual_edit',
@@ -1184,11 +1184,12 @@ B-roll 只盖**画面**，人声全程连续 —— 所以不用担心「盖住�
 
 ### 抠像 apply_matting
 
-两步走，不能只调 apply_matting：
+抠像方式跟随「设置 → AI 剪辑 → 抠像设置」。默认用自定义抠像 SAM 2.1，自适应跟踪并逐帧修边，除非用户指定否则不传 method。以下效果条定义范围和修边参数，实际使用的模型以回执为准。两步走：
 
-1. \`add_effect\` 把 \`fx-modnet\`（快，预览档）或 \`fx-birefnet\`（慢，边缘细，成片档）
-   加到要抠的画面片段所在位置。
-2. \`apply_matting\` 找到那条待应用的效果并真的跑推理。
+1. 用 add_effect 把 fx-auto-matte 加到要抠的画面片段所在位置。
+2. \`apply_matting\` 找到待应用的效果并执行抠像。
+
+用户明确要求纯算法、OpenCV 或无需模型时，用 fx-algorithm-matte 效果条，或单次对 apply_matting / cutout_asset 传 method="algorithm"，按需传 algorithm.mode。auto 自动分离，portrait 居中口播，color 用 keyColor 指定背景色，grabcut 用 OpenCV 图割。mog2 和 knn 只用于固定机位、首帧为空景的运动视频。人物已在首帧时优先 grabcut 或 portrait。纯算法选物体用 box、points、bgPoints，勿用 what 调用视觉模型。
 
 抠完背景是透明的，**下面一层会透出来** —— 如果下面是空的，画面就是黑底。
 所以抠像之前先想好垫什么：一张真实的背景图（素材库里的，或联网 search_web_media 找）、或者铺一层纯色/渐变；真实的找不到才 AI 生成一张。`
@@ -1327,7 +1328,7 @@ ${COMMON_PRINCIPLES}
     slug: 'koubo-fullauto',
     name: '一键成片（端到端）',
     description:
-      '从原始口播素材一路做到可导出的成片：粗剪 → 字幕 → 看画面 → 画面设计（插素材 / 分屏 / 抠像）→ 包装 → 自检 → 导出。用户说「一键成片/全自动/帮我剪完/从头剪到尾」时用它。会串起其它 skill。只改某一处或追问时不要加载它。',
+      '用户说「一键成片、全自动、帮我剪完、从头剪到尾」时，串联口播粗剪、字幕、看画面、素材分屏与抠像、包装、自检和导出。局部修改与追问无需加载。',
     scenarios: ['一键成片', '全自动', '帮我剪完', '端到端', '从头到尾', 'full auto', '自动剪辑'],
     tools: [
       'run_full_auto',
@@ -1555,6 +1556,7 @@ ${COMMON_PRINCIPLES}
   抠图没成（没装模型、抠坏了）：如实告诉用户，可以在模板填空里那一格点「抠像…」用套索 / 魔棒 / 画笔手动抠。
 - **文字格**按这条视频的内容改写（\`get_transcript\` 提炼）：**行数、每行字数尽量贴着原文**（「模板.文字格」里给了），版面是按原文的字数排的；
   只改 \`text\`，字体、颜色、描边、底板都不动。标题候选先给用户看。
+- 要在时间线独立编辑封面元素时，用 place_cover_layers 新建分层时间线，或用 place="at" 和 startSec 将图层叠到指定位置。
 - 一次 \`edit_cover\` 把换图、抠图、改字都做完，然后 \`render_cover\` 看：脸被框裁掉了就 update 这格的 \`focusX / focusY / zoom\` 调取景；字溢出就缩短文案。
 
 没有「模板」时按下面的流程从头设计。
@@ -1713,7 +1715,7 @@ x/y 是图层中心、全部画面比例。排版要放配图就用 \`image\` �
     slug: 'koubo-art-text',
     name: '艺术花字（笔画级）',
     description:
-      '艺术字 / 花字 / 书法字 / 毛笔字 / 手写字 / 涂鸦字 / 描红 / 霓虹手写 / 泡泡胖字 / 立体字 / 写字动画 / 手绘图形：按**笔画**一笔一笔画出来（不是换字体）。用户要「艺术字、花字、手写、书法、逐笔写出来」时用它。',
+      '艺术字、花字和手绘图形的逐笔绘制动画。支持书法、毛笔、手写、涂鸦、描红、霓虹手写、泡泡胖字和立体字。',
     scenarios: ['艺术字', '花字', '书法', '毛笔字', '手写', '手写字', '涂鸦字', '描红', '霓虹字', '泡泡字', '胖字', '粉笔字', '立体字', '签名', '手绘', '写字动画', '逐笔', '笔顺'],
     tools: ['list_packaging', 'add_sticker', 'set_packaging_params', 'design_motion', 'motion_reference', 'define_effect', 'capture_preview'],
     checkpoints: ['先说清用哪种笔刷、什么颜色、放哪、怎么出现，再动手', '放上时间线后 capture_preview 抓帧（抓书写中和写完两个时刻）给用户看'],
@@ -1822,7 +1824,7 @@ capture_preview 抓两帧：书写进行中（确认笔顺、节奏）和写完�
     slug: 'koubo-wanggan',
     name: '网感口播包装手法',
     description:
-      '口播「网感」包装手法：画面空间感、开场黄金三秒、说重点放大 / 负面缩小 / 蒙版突出 / 抠像 / 插图 / 变形、并列句九种排版、高级感包装。用户说「做得有网感 / 有空间感 / 开场抓人 / 黄金三秒 / 并列句怎么排 / 高级感」时用它。',
+      '口播网感、空间感和高级感包装。开场黄金三秒抓人、重点放大、负面缩小、蒙版突出、抠像、插图和变形，含并列句九种排版。',
     scenarios: ['网感', '空间感', '开场', '黄金三秒', '抓人', '并列句', '排比', '列举', '高级感', '蒙版焦点', '出框', '抠像', '分层', '纵深', '第N招'],
     tools: ['list_packaging', 'describe_effect', 'anchor_quote', 'add_effect', 'track_effect', 'add_sticker', 'add_motion', 'set_packaging_params', 'set_param_keyframes', 'plan_punch_ins', 'apply_matting', 'matte_layer', 'matte_lock_swap', 'matte_preroll', 'matte_fill', 'make_person_vanish', 'make_strobe_loop', 'align_match_cut', 'design_motion', 'define_effect', 'add_sfx', 'capture_preview'],
     checkpoints: ['先按口播内容挑 2–4 个手法列给用户确认（哪句话用哪招）再动手', '开场 / 空间 / 大字先用「网感」分类的 fx-wg-* 现成效果，并列句用 fx-list-*，别从头手工拼', '并列句的 times 按 anchor_quote 的词起点填', '抠像很慢，apply_matting 前先告诉用户', '每做完一段 capture_preview 抓帧'],
@@ -1851,7 +1853,7 @@ ${COMMON_PRINCIPLES}
    边框 border（dash / solid / dots / none）+ flow（蚂蚁线流动）、吸附文字 labels（"利|用|**蒙**|**版**"，labelMode：sides 上下左右 /
    corners 四角 / arcTop / arcBottom 沿弧），入场 enter:shrink（从全屏收到框）。**让框跟着内容走**：对 cx / cy / w / h / round / size 用
    \`set_param_keyframes\`（脸 → 手 → 物；round 0 → 1 就是方框变圆）。
-2. **背景层与人像层之间插入边框**：人物片段先抠像（add_effect fx-modnet → apply_matting），下层轨道放同一段原片，
+2. **背景层与人像层之间插入边框**：人物片段先抠像（add_effect fx-auto-matte → apply_matting），下层轨道放同一段原片，
    抠像片段上加 **fx-popout-frame**（polaroid / rect / round / circle，popout:top 头部越出框上沿，bg 换 halftone 网点纸 / paper 皱纹纸 / grid，caption 写宝丽来底边字）。
 3. **文字的形变 / 位置 / 缩放**：
    - 文字在人物身后：fx-matte-text（mode behind，需抠像）——「大标题」压在头后
@@ -1907,7 +1909,7 @@ durationSeconds 盖住整句，最后一个词后多留 0.5–1 秒，下一句�
 - palette：每项主色（逗号分隔）；lettering：标题字形 font 字库粗体 / brush 毛笔 / bubble 泡泡胖字 / marker 马克笔 / block 立体块字（后四种是笔画艺术字）。
 - 位置、大小、背景虚化等各自的参数用 describe_effect 查。
 
-icons、cards3d 要「人在卡前 / 白描边贴纸」得先抠像（fx-modnet → apply_matting，下层轨放同一段原片）；没抠像也能用，只是换成白边框 / 人物右移。
+icons、cards3d 要「人在卡前 / 白描边贴纸」得先抠像（fx-auto-matte → apply_matting，下层轨放同一段原片）；没抠像也能用，只是换成白边框 / 人物右移。
 一段口播最多用 2–3 种，别九种轮着上。现成九种都不合适时才用 define_effect / design_motion 自己拼。
 
 ## 五、高级感包装
@@ -1971,7 +1973,7 @@ icons、cards3d 要「人在卡前 / 白描边贴纸」得先抠像（fx-modnet 
 版式是自动的：字和卡片按人脸避让，竖屏 / 横屏各有一套（横屏多半是人在一侧、字卡排一栏）；抠像片段上大字垫在头后（头顶只挡字的下三分之一）、人压在字前。
 只要背景花纹：动效「背景」分类有同一套画法的 bgd-wg-purple-waves（紫波纹）/ bgd-wg-halftone（网点纸）/ bgd-wg-pink-dots（点阵）/ bgd-wg-light-grid、bgd-wg-dark-grid（方格）/ bgd-wg-paper、bgd-wg-dark-paper（皱纹纸），add_motion 铺底；pattern 换花纹，c1 / c2 底色，ink / dens 花纹色和浓度，flow 流动速度。
 图卡类素材位 img…img5 从轨道收图（place_asset 放口播上方轨道、和效果条重叠），没素材画占位图。
-一段口播选 1–2 个就够，别连着上；fx-wg-bigtype 的 behind、fx-wg-stickercut、fx-wg-cardsfan 在抠像片段（fx-modnet → apply_matting）上最好看。
+一段口播选 1–2 个就够，别连着上；fx-wg-bigtype 的 behind、fx-wg-stickercut、fx-wg-cardsfan 在抠像片段（fx-auto-matte → apply_matting）上最好看。
 
 ## 做完
 
@@ -2875,9 +2877,9 @@ export function skillIndexPrompt(): string {
   const intro = [
     '',
     `# 技能库（共 ${skills.length} 个，按需 load_skill）`,
-    '下面每条说明这个技能什么时候适用。判断出该用哪个之后，**先调 load_skill(name=slug) 拿到完整工作流再动手**，',
-    '不要凭技能名猜流程。一次只加载相关的，不要全部加载。用户在侧栏显式选了技能时，这条消息属于它的范围就必须加载它。',
-    '只是改某一处、追问或问问题时（见「任务范围」的局部修改），不用加载整套流程技能。'
+    '按以下描述选择，**先调 load_skill(name=slug) 获取完整工作流再动手**。',
+    '只加载相关技能，勿按名称猜流程。侧栏选定的技能适用于本条消息时必须加载。',
+    '局部修改和追问不必加载整套流程。'
   ].join('\n')
   const line = (skill: AgentSkill): string => {
     if (skill.source === 'builtin') return `- **${skill.slug}** — ${skill.description}`

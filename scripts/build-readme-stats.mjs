@@ -8,6 +8,9 @@ import assert from 'node:assert/strict'
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const read = p => readFileSync(resolve(repo,p), 'utf8').replace(/\r\n/g, '\n')
 const {version} = JSON.parse(read('package.json'))
+// The local working tree may be newer than the release behind the download link.
+const release = read('README.md').match(/releases\/download\/v([0-9]+\.[0-9]+\.[0-9]+)\/ClipMaster9527Open-/)?.[1]
+assert.ok(release && read('README.zh-CN.md').includes('/releases/download/v' + release + '/ClipMaster9527Open-'))
 const data = JSON.parse(read('docs/reference/edition-counts.json'))
 assert.equal(data.version, version)
 const raw = read('docs/showcase-data.js')
@@ -33,11 +36,11 @@ function rect(x,y,w,h,r,fill) {
 for (const cn of [true,false]) {
   const locale=cn?'zh':'en'
   const labels=cn?[
-    ['下载便携版','Windows x64  ·  v'+version],
+    ['下载便携版','Windows x64  ·  v'+release],
     ['看宣传片','2 分 20 秒  ·  1080p'],
     ['浏览样片',groups.length+' 个技能  ·  '+clips+' 条']
   ]:[
-    ['Download','Windows x64  ·  v'+version],
+    ['Download','Windows x64  ·  v'+release],
     ['Watch trailer','2 min 20 s  ·  1080p'],
     ['Browse clips',groups.length+' skills  ·  '+clips+' clips']
   ]

@@ -1,4 +1,4 @@
-import { useEditor } from '../store'
+import { toolEditor as useEditor } from '../store'
 import {
   CANVAS_NODE_SPECS,
   useCanvas,

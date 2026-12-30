@@ -952,7 +952,7 @@ export function talkCardFrameAt(W: number, H: number, plan: TalkCardPlan, time: 
 }
 
 /** 这一刻在说的字幕（没有 = null）；淡入 / 淡出各 0.08 秒 */
-export function cueAt(plan: TalkCardPlan, time: number): { text: string; alpha: number; start: number } | null {
+export function cueAt(plan: TalkCardPlan, time: number): { text: string; alpha: number; start: number; end: number; index: number } | null {
   const cues = plan.c
   if (!cues?.length) return null
   let lo = 0
@@ -970,7 +970,7 @@ export function cueAt(plan: TalkCardPlan, time: number): { text: string; alpha: 
   if (time > b + EPS) return null
   const fade = 0.08
   const alpha = Math.min(1, clamp01((time - a) / fade + 0.35), clamp01((b - time) / fade + 0.35))
-  return { text, alpha, start: a }
+  return { text, alpha, start: a, end: b, index: hit }
 }
 
 // ── 自检：格子互不重叠、都在卡片内框里 ───────────────────────────────

@@ -26,12 +26,16 @@ export type VideoCodecId =
 export type AudioCodecId = 'aac' | 'libopus' | 'libmp3lame' | 'flac' | 'pcm_s16le' | 'none'
 
 /** 码率控制方式。quality = 恒定质量（体积随画面复杂度浮动，画质最稳） */
-export type RateMode = 'cbr' | 'vbr' | 'quality'
+export type RateMode = 'cbr' | 'vbr' | 'quality' | 'constqp'
 
 /** 目标尺寸与素材比例不一致时怎么处理 */
 export type ScaleMode = 'fit' | 'fill' | 'stretch'
 
 export type SpeedPreset = 'fast' | 'balanced' | 'quality'
+
+export function supportsFullChroma(codec: VideoCodecId): boolean {
+  return codec === 'h264_nvenc' || codec === 'hevc_nvenc' || codec === 'libx264' || codec === 'libvpx-vp9'
+}
 
 export type ExportSettings = {
   container: ExportContainer
@@ -42,6 +46,8 @@ export type ExportSettings = {
   /** null = 跟工程帧率 */
   fps: number | null
   videoCodec: VideoCodecId
+  /** Keep 4:2:0 for distribution. 4:4:4 preserves single-pixel graphics and text. */
+  pixelFormat?: 'yuv420p' | 'yuv444p'
   rateMode: RateMode
   /** cbr / vbr 用，形如 '8M' */
   videoBitrate: string
@@ -102,7 +108,7 @@ export const VIDEO_CODECS: VideoCodecInfo[] = [
     label: 'H.264 · NVENC（硬件）',
     hardware: true,
     containers: ['mp4', 'mov', 'mkv'],
-    rateModes: ['quality', 'vbr', 'cbr'],
+    rateModes: ['quality', 'vbr', 'cbr', 'constqp'],
     qualityRange: { min: 0, max: 51, default: 23, label: 'CQ' },
     supportsPreset: true,
     note: '兼容性最好，发布首选'
@@ -112,7 +118,7 @@ export const VIDEO_CODECS: VideoCodecInfo[] = [
     label: 'H.265/HEVC · NVENC（硬件）',
     hardware: true,
     containers: ['mp4', 'mov', 'mkv'],
-    rateModes: ['quality', 'vbr', 'cbr'],
+    rateModes: ['quality', 'vbr', 'cbr', 'constqp'],
     qualityRange: { min: 0, max: 51, default: 26, label: 'CQ' },
     supportsPreset: true,
     note: '同画质体积比 H.264 小约三成，但部分平台/浏览器不认'
@@ -197,6 +203,7 @@ export const CONTAINERS: Array<{ id: ExportContainer; label: string; note: strin
 
 export const RATE_MODES: Array<{ id: RateMode; label: string; note: string }> = [
   { id: 'quality', label: '恒定质量', note: '画质稳定，体积浮动' },
+  { id: 'constqp', label: '固定量化（QP）', note: '适合细线和高密度图形，文件可能很大' },
   { id: 'vbr', label: '动态码率', note: '按目标码率浮动' },
   { id: 'cbr', label: '固定码率', note: '体积可预测，直播/投放用' }
 ]
@@ -245,6 +252,7 @@ export function defaultExportSettings(): ExportSettings {
     scaleMode: 'fit',
     fps: null,
     videoCodec: 'h264_nvenc',
+    pixelFormat: 'yuv420p',
     rateMode: 'quality',
     videoBitrate: '12M',
     quality: 23,
@@ -289,6 +297,8 @@ export function reconcileSettings(settings: ExportSettings, available?: string[]
       vInfo = fallback
     }
   }
+
+  if (next.pixelFormat !== 'yuv444p' || !supportsFullChroma(next.videoCodec)) next.pixelFormat = 'yuv420p'
 
   // 2. 码率模式要在该编码器支持的范围内
   if (!vInfo.rateModes.includes(next.rateMode)) next.rateMode = vInfo.rateModes[0]

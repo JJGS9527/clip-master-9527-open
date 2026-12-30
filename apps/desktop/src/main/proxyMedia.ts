@@ -263,12 +263,12 @@ async function probeForProxy(filePath: string): Promise<ProbeInfo | null> {
 let chain: Promise<unknown> = Promise.resolve()
 let queued = 0
 let running = ''
-let cancelled = false
+let cancellationGeneration = 0
 
 /** 用户改了设置 / 关了窗口时叫停后续排队项（正在跑的那个由 ffmpeg 自己跑完）。 */
 export function cancelProxyQueue(): void {
   if (!queued && !running) return
-  cancelled = true
+  cancellationGeneration++
   mainLog('proxy', 'info', '代理队列已请求取消', { 排队中: queued, 正在转: running })
 }
 
@@ -585,8 +585,9 @@ export function ensureProxies(
   const rawFps = Number(request.conformFps)
   const conformFps = Number.isFinite(rawFps) && rawFps >= 1 && rawFps <= 240 ? rawFps : 0
   const items = request.items ?? []
+  // 取消涵盖已经入队但还没轮到的批次，新发起的任务使用下一个代次。
+  const generation = cancellationGeneration
   const run = async (): Promise<ProxyResult> => {
-    cancelled = false
     const out: ProxyResultItem[] = []
     mainLog('proxy', 'info', '代理任务开始', {
       素材数: items.length,
@@ -595,7 +596,7 @@ export function ensureProxies(
       缓存目录: proxyCacheDir()
     })
     for (let index = 0; index < items.length; index += 1) {
-      if (cancelled) {
+      if (generation !== cancellationGeneration) {
         // 剩下的全部记成 skipped，调用方能看出是被取消而不是失败
         for (let rest = index; rest < items.length; rest += 1) {
           out.push({
@@ -610,7 +611,8 @@ export function ensureProxies(
       }
       running = basename(items[index].path)
       try {
-        out.push(await buildOne(items[index], height, conformFps, index + 1, items.length, emit))
+        out.push(await buildOne(items[index], height, conformFps, index + 1, items.length,
+          (progress) => emit({ ...progress, requestId: request.requestId })))
       } catch (error) {
         // buildOne 内部已经兜住了绝大多数情况；这里防的是它自己抛（不该发生）
         stats.failedTotal += 1

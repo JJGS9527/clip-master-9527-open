@@ -22,6 +22,10 @@
  * 由 `loadEffectDocs` 整批装回。
  */
 
+import { projectSplitLayouts } from './split'
+import { projectEffects } from './effects'
+import { projectStickers } from './stickers'
+import { attachGsMotion } from './motion'
 import { z } from 'zod'
 import {
   ART_DECORS,
@@ -522,6 +526,18 @@ function fancyAsset(doc: FancyTextEffectDoc): StickerAssetDef {
 // ---------------------------------------------------------------------------
 
 /** 文档 id → 已装载的文档。list / 删除 / 重载都靠它知道「当初注册了什么」。 */
+export function attachProjectEffect(asset:object,doc:EffectDoc){
+  if(doc.kind==='split'){
+    const overlay=doc.overlay?.length?asMotionDoc(doc,doc.overlay):null
+    projectSplitLayouts.attach(asset,'u-'+doc.id,()=>({
+      cells:doc.cells as CustomSplitCell[],
+      paintOverlay:overlay?(ctx,width,height,progress,_time,_duration,params)=>paintMotionDoc(ctx,overlay,progress,width,height,params):undefined
+    }))
+    projectEffects.attach(asset,effectDocTargetId(doc),()=>splitAsset(doc))
+  }else if(doc.kind==='fancyText')projectStickers.attach(asset,doc.id,()=>fancyAsset(doc))
+  else attachGsMotion(asset,doc.id,()=>layersAsset(doc))
+}
+
 const loaded = new Map<string, EffectDoc>()
 
 export function customEffectDocs(): EffectDoc[] {

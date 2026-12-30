@@ -4,10 +4,10 @@
  * - 存文章：把文章重制版写好的 .md / .txt / .docx 写到工程目录下（只许写在工程目录、资产目录、文档目录里）；
  * - 人物画面铺满配音：用 FFmpeg 把一段人物视频往返播放 / 循环到配音那么长（真人无声口播对口型之前）。
  */
-import { app, BrowserWindow, type WebContents } from 'electron'
+import { app, BrowserWindow, screen, type WebContents } from 'electron'
 import { existsSync } from 'node:fs'
 import { mkdir, rm, writeFile } from 'node:fs/promises'
-import { isAbsolute, join, normalize, relative, resolve, sep } from 'node:path'
+import { dirname, isAbsolute, join, normalize, relative, resolve } from 'node:path'
 import { QUICK_FLOW_ACTION_CHANNEL, QUICK_FLOW_STATE_CHANNEL, sanitizeQfAction, type QfWindowState } from '../shared/quickFlow'
 import { hideMenuBar } from './editMenu'
 import { availableCodecNames } from './export'
@@ -43,11 +43,17 @@ function openFlowWindow(): void {
   }
   const preloadMjs = join(__dirname, '../preload/index.mjs')
   const preload = existsSync(preloadMjs) ? preloadMjs : join(__dirname, '../preload/index.js')
+  const host = owner && !owner.isDestroyed() ? BrowserWindow.fromWebContents(owner) : null
+  const { workArea } = host ? screen.getDisplayMatching(host.getBounds()) : screen.getDisplayNearestPoint(screen.getCursorScreenPoint())
+  const width = Math.min(2240, Math.round(workArea.width * 0.96))
+  const height = Math.min(1430, Math.round(workArea.height * 0.94))
   const w = new BrowserWindow({
-    width: 1440,
-    height: 900,
-    minWidth: 1080,
-    minHeight: 640,
+    width, height,
+    x: workArea.x + Math.floor((workArea.width - width) / 2),
+    y: workArea.y + Math.floor((workArea.height - height) / 2),
+    minWidth: Math.min(width, 880),
+    minHeight: Math.min(height, 520),
+    fullscreenable: true,
     title: '快捷工作流（实验功能）',
     backgroundColor: '#17181b',
     autoHideMenuBar: true,
@@ -98,19 +104,37 @@ const SAFE_NAME = /^[^\\/:*?"<>|\r\n]{1,120}$/
 
 async function writeArticleFiles(req: QfWriteRequest): Promise<{ ok: boolean; dir?: string; paths?: string[]; message: string }> {
   if (!req || typeof req.dir !== 'string' || !Array.isArray(req.files) || !req.files.length || req.files.length > 12) return { ok: false, message: '参数不对' }
-  const dir = resolve(normalize(req.dir))
-  const okRoot = (await allowedRoots()).some((root) => inside(root, dir) || root === dir)
-  if (!okRoot) return { ok: false, message: `不能写到这个位置：${dir}（只能写在工程目录、资产目录、文档或桌面下）` }
-  await mkdir(dir, { recursive: true })
-  const paths: string[] = []
+  const base = resolve(normalize(req.dir))
+  if (!(await allowedRoots()).some(root => inside(root,base))) {
+    return { ok:false, message:`请在工程或资产目录下为文章指定独立的文件夹：${base}` }
+  }
+  const entries = new Map<string,Buffer|string>()
   for (const f of req.files) {
-    if (!f || typeof f.name !== 'string' || !SAFE_NAME.test(f.name) || f.name.includes('..')) return { ok: false, message: `文件名不合法：${String(f?.name)}` }
-    const target = join(dir, f.name)
-    if (!target.startsWith(dir + sep)) return { ok: false, message: `文件名不合法：${f.name}` }
-    if (typeof f.text === 'string') await writeFile(target, f.text.slice(0, 2_000_000), 'utf8')
-    else if (typeof f.base64 === 'string') await writeFile(target, Buffer.from(f.base64.slice(0, 40_000_000), 'base64'))
-    else return { ok: false, message: `${f.name} 没有内容` }
-    paths.push(target)
+    if (!f || typeof f.name !== 'string' || !SAFE_NAME.test(f.name) || /\.\.|[. ]$/.test(f.name) ||
+        [...entries.keys()].some(name=>name.toLowerCase()===f.name.toLowerCase()))
+      return { ok:false, message:`文件名无效或重复：${String(f?.name)}` }
+    if (typeof f.text === 'string' && f.text.length <= 2_000_000) entries.set(f.name,f.text)
+    else if (typeof f.base64 === 'string' && f.base64.length <= 40_000_000) entries.set(f.name,Buffer.from(f.base64,'base64'))
+    else return {ok:false,message:`${f.name} 没有内容或超出长度限制`}
+  }
+  // Same title and minute (including concurrent writes) must not overwrite a previous revision.
+  await mkdir(dirname(base), {recursive:true})
+  let dir=base
+  for (let revision=1;;revision++) {
+    dir=revision===1 ? base : `${base}-${revision}`
+    try { await mkdir(dir); break }
+    catch(error) { if ((error as NodeJS.ErrnoException).code !== 'EEXIST' || revision>=10000) throw error }
+  }
+  const paths:string[]=[]
+  try {
+    for(const [name,data] of entries) {
+      const target=join(dir,name)
+      await writeFile(target,data,{flag:'wx'})
+      paths.push(target)
+    }
+  } catch(error) {
+    await rm(dir,{recursive:true,force:true}).catch(()=>undefined)
+    throw error
   }
   mainLog('quickFlow', 'info', '存文章', { dir, 文件: req.files.map((f) => f.name) })
   return { ok: true, dir, paths, message: `存好了 ${paths.length} 个文件` }

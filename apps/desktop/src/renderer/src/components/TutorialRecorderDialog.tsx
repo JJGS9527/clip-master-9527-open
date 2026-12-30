@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useEditor } from '../store'
-import { ingestImported } from '../lib/ingestMedia'
+import { captureImportTarget, ingestImported } from '../lib/ingestMedia'
 import {
   cancelTutorial,
   loadTutorialOptions,
@@ -81,12 +81,15 @@ export function TutorialRecorderDialog({ open, onClose }: { open: boolean; onClo
 
   const start = (): void => {
     const fps = useEditor.getState().project.fps
+    const current = captureImportTarget()
     void startTutorialRecording(opts, async (paths) => {
+      if (!current()) return '录屏文件已保存，工程已切换，未导入其他工程'
       const raw = await window.desktop.importMediaPaths(paths, fps)
       let msg = ''
       const added = await ingestImported(raw, fps, useEditor.getState().addAssets, (text) => {
         msg = text
-      })
+      }, undefined, current)
+      if (!current()) return '录屏文件已保存，工程已切换，未导入其他工程'
       return added.length ? `已保存并导入素材库：${added.map((a) => a.name).join('、')}` : msg || '文件已保存，导入素材库没成功'
     })
     // 面板自己关掉，免得录进去（倒数在浮动条上）

@@ -275,7 +275,7 @@ function paintBurst(ctx: CanvasRenderingContext2D, place: AvatarPlacement, sx: 1
 /**
  * 画一帧小窗（画在调用方给的画布上：overlay / embed 是透明画布，center 先铺过底）。
  */
-export function paintAvatarFrame(ctx: CanvasRenderingContext2D, input: AvatarFrameInput): void {
+export function paintAvatarFrame(ctx: CanvasRenderingContext2D, input: AvatarFrameInput, part?: 'wave'|'window'|'actor'|'rim'): void {
   const { def, atlas, place, look, cell, level, t } = input
   // 小窗本身不动
   const win = place.win
@@ -285,11 +285,12 @@ export function paintAvatarFrame(ctx: CanvasRenderingContext2D, input: AvatarFra
   const flip = look.mirror === 'on' || (look.mirror === 'auto' && def.facing !== 'front' && want !== null && def.facing !== want)
   const faceDir: 1 | -1 = (def.facing === 'left') !== flip ? -1 : 1
   // 声音符号：在角色朝向那一侧的斜上角；小窗贴着画面顶边时改到斜下角
-  if (look.waves !== 'none') {
+  if ((!part||part==='wave') && look.waves !== 'none') {
     // 正脸的角色没有朝向：放在内容那一侧（角落小窗另一侧贴着画面边，会出画）；全屏居中放右边
     const sx: 1 | -1 = look.waves === 'left' ? -1 : look.waves === 'right' ? 1 : def.facing === 'front' ? (want === 'left' ? -1 : 1) : faceDir
     paintBurst(ctx, place, sx, look.colors.wave, level, t, look.shake)
   }
+  if(part==='wave')return
   // 阴影 + 窗口底色
   ctx.save()
   ctx.shadowColor = 'rgba(15,30,70,0.32)'
@@ -300,8 +301,9 @@ export function paintAvatarFrame(ctx: CanvasRenderingContext2D, input: AvatarFra
   g.addColorStop(0, look.colors.bg1)
   g.addColorStop(1, look.colors.bg2)
   ctx.fillStyle = g
-  ctx.fill()
+  if(!part||part==='window')ctx.fill()
   ctx.restore()
+  if(part==='window')return
   // 角色（裁在窗口形状里）
   ctx.save()
   shapePath(ctx, win)
@@ -335,8 +337,9 @@ export function paintAvatarFrame(ctx: CanvasRenderingContext2D, input: AvatarFra
   if (flip) ctx.scale(-1, 1)
   ctx.imageSmoothingEnabled = true
   ctx.imageSmoothingQuality = 'high'
-  ctx.drawImage(atlas, cell * def.cellW, 0, def.cellW, def.cellH, -headCx * k, -dh, dw, dh)
+  if(!part||part==='actor')ctx.drawImage(atlas, cell * def.cellW, 0, def.cellW, def.cellH, -headCx * k, -dh, dw, dh)
   ctx.restore()
+  if(part==='actor')return
   // 描边
   ctx.save()
   shapePath(ctx, win)

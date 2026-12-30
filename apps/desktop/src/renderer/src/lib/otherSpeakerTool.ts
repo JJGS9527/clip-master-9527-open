@@ -16,7 +16,7 @@
  */
 import { clipEndFrame, getTimeline, type Asset, type AssetTranscript, type Clip } from '@kb/project-schema'
 import { parseFaceMeshFile } from '@kb/preview-engine'
-import { useEditor } from '../store'
+import { toolEditor as useEditor } from '../store'
 import type { AgentToolResult } from './agentTools'
 import { fail, json, r2, str, type Raw } from './windowBeatKit'
 
@@ -38,6 +38,7 @@ function hostClips(clipId: string): { asset: Asset; clips: Clip[] } | { error: s
     return Boolean(a && (a.kind === 'video' || a.kind === 'audio') && a.transcript?.words?.length)
   }
   let seed = tl.clips.find((c) => c.id === pickId && talk(c))
+  if (!seed && clipId) return { error: '指定的片段不存在或没有转写，请重新选择口播片段' }
   if (!seed) {
     // 没点名：带转写、在时间线上最长的那条素材
     const byAsset = new Map<string, number>()
@@ -47,7 +48,7 @@ function hostClips(clipId: string): { asset: Asset; clips: Clip[] } | { error: s
   }
   if (!seed) return { error: '时间线上没有带转写的口播片段：先把口播放上时间线并 transcribe_media' }
   const asset = project.assets.find((a) => a.id === seed!.assetId) as Asset
-  const clips = tl.clips.filter((c) => c.assetId === asset.id && c.trackId === seed!.trackId).sort((a, b) => a.startFrame - b.startFrame)
+  const clips = clipId ? [seed] : tl.clips.filter((c) => c.assetId === asset.id && c.trackId === seed!.trackId).sort((a, b) => a.startFrame - b.startFrame)
   return { asset, clips }
 }
 
@@ -202,6 +203,13 @@ async function finish(asset: Asset, clips: Clip[], words: Word[], labels: Array<
   })
   const otherWords = labels.filter((l) => l === 'other').length
   const otherMs = ranges.reduce((s, r) => s + (r.endMs - r.startMs), 0)
+  const current = useEditor.getState().project
+  const currentTl = getTimeline(current)
+  if (!current.assets.some(a => a.id === asset.id && a.transcript === asset.transcript && a.path === asset.path) ||
+      !clips.every(c => currentTl.clips.some(other => other.id === c.id && other.assetId === c.assetId && other.trackId === c.trackId &&
+        other.inFrame === c.inFrame && other.outFrame === c.outFrame && other.startFrame === c.startFrame))) {
+    return fail('检测期间素材、转写或时间线发生变化，未写入标记或剪切。请重新检测')
+  }
   const nextTx: AssetTranscript = {
     ...asset.transcript!,
     words: words.map((w, i) => ({ ...w, speaker: labels[i] })),
@@ -225,12 +233,23 @@ async function finish(asset: Asset, clips: Clip[], words: Word[], labels: Array<
       const nextMain = words.find((w, j) => labels[j] === 'main' && w.startMs >= r.endMs)
       return { startMs: Math.max(prevMain ? prevMain.endMs + 30 : 0, r.startMs - 50), endMs: Math.min(nextMain ? nextMain.startMs - 30 : r.endMs + 50, r.endMs + 50), reason: 'other-speaker', k }
     }).filter((r) => r.endMs - r.startMs > 120)
-    const first = clips[0]
-    if (first) {
-      const applied = await useEditor.getState().removeTalkingRanges(first.id, cut.map(({ startMs, endMs, reason }) => ({ startMs, endMs, reason })))
-      out.剪掉 = { ok: applied.ok, message: applied.message, removedMs: applied.removedMs }
-      out.message = `查到旁人说话 ${ranges.length} 段（${r2(otherMs / 1000)} 秒），已从时间线剪掉；这些词也标成了旁人，不会出字幕、不进编排`
+    // 只修改检测时选中的范围。倒序靠拢，以免影响同轨还未处理的片段。
+    const targets = clips.filter(c => cut.some(r => r.startMs * current.fps < c.outFrame * 1000 &&
+      r.endMs * current.fps > c.inFrame * 1000)).reverse()
+    const results = []
+    for (const c of targets) {
+      const applied = await useEditor.getState().removeTalkingRanges(c.id, cut)
+      results.push({ clipId: c.id, ok: applied.ok && applied.removedMs > 0, message: applied.message, removedMs: applied.removedMs })
+      if (!applied.ok) break
     }
+    const removedMs = results.reduce((sum, item) => sum + item.removedMs, 0)
+    const ok = removedMs > 0 && results.every(item => item.ok)
+    const message = !cut.length ? '插话太短，无法在保留主讲人声音的同时安全剪切'
+      : !targets.length ? '插话不在所选片段内，时间线未改变'
+      : results.map(r => r.message).join('、')
+    out.ok = ok
+    out.剪掉 = { ok, message, removedMs, results }
+    out.message = `检测到 ${ranges.length} 段插话，已标记旁人用词。${message}`
   } else if (mode === 'keep') {
     out.message = `查到旁人说话 ${ranges.length} 段（${r2(otherMs / 1000)} 秒）：声音保留，这些词标成了旁人，之后落字幕、写编排都会跳过（已经落好的字幕要重新 add_subtitles_from_transcript）`
   } else {

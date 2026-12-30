@@ -7,45 +7,9 @@ import { runFfprobeJson } from './ffmpeg'
 import { mainCount, mainError, mainLog, mainSpan } from './fileLog'
 import { ALPHA_OVERLAY_MIN } from '../shared/canvasImage'
 import { measureAlphaCoverage } from './imageAlpha'
-
-export type FfprobeStream = {
-  codec_type?: string
-  codec_name?: string
-  width?: number
-  height?: number
-  avg_frame_rate?: string
-  duration?: string
-  pix_fmt?: string
-  bit_rate?: string
-  sample_rate?: string
-  channels?: number
-  tags?: Record<string, string>
-  side_data_list?: Array<{ rotation?: number | string }>
-}
-/**
- * 手机竖拍的视频常常是「1920×1080 + 显示矩阵转 -90°」：播放器（Chromium、ffmpeg 默认 autorotate）按转正后的样子出画面。
- * 素材表上的宽高要记转正后的，不然 AI 和版式按横屏去排（2026-12-10：9:16 的口播被剪成了 16:9）。
- * 和 proxyMedia.ts 的 quarterTurned 同一个判法（这里不能 import 它，proxyMedia 反过来引用本文件）。
- */
-export function streamQuarterTurned(stream: FfprobeStream | undefined): boolean {
-  if (!stream) return false
-  const fromSide = stream.side_data_list?.find((entry) => entry.rotation !== undefined)?.rotation
-  const deg = Number(fromSide ?? stream.tags?.rotate ?? 0)
-  return Number.isFinite(deg) && Math.abs(Math.round(deg)) % 180 === 90
-}
-
-/**
- * 视频流带不带透明通道。
- *
- * VP9 alpha 的 WebM 在 ffprobe 里像素格式报的是 yuv420p（原生解码器不解 alpha），
- * 只有 Matroska 标签 alpha_mode=1 能看出来；ProRes 4444 / PNG / QuickTime Animation 这类直接体现在像素格式上。
- */
-export function streamHasAlpha(stream: FfprobeStream | undefined): boolean {
-  if (!stream) return false
-  const tags = stream.tags ?? {}
-  if (tags.alpha_mode === '1' || tags.ALPHA_MODE === '1') return true
-  return /^(yuva|rgba|bgra|argb|abgr|gbrap|ya\d)/.test(stream.pix_fmt ?? '')
-}
+import { resolveMovPlayback } from './movPlayback'
+import { streamQuarterTurned, streamHasAlpha, type FfprobeStream } from './mediaStreams'
+export { streamQuarterTurned, streamHasAlpha, type FfprobeStream } from './mediaStreams'
 
 /**
  * 图片是不是**真的**透明（带 alpha 通道、而且确实有透明的地方）。
@@ -339,6 +303,9 @@ async function probeWithFfprobe(filePath: string, projectFps: number, kind: Asse
     })
     throw new Error(`无法读取时长：${basename(filePath)}`)
   }
+  if (kind === 'video' && alpha && /\.mov$/i.test(filePath)) {
+    await resolveMovPlayback(filePath, raw)
+  }
   if (kind === 'video' && !video) {
     // 扩展名是视频但没有视频流：拖进时间线会得到一个画不出东西的片段
     mainLog('media:probe', 'warn', '扩展名是视频但没有视频流，只有音频', {
@@ -440,24 +407,9 @@ export async function probeAsset(filePath: string, projectFps: number): Promise<
             hasAudio: false
           }
         }
-        if (kind === 'video' || kind === 'audio') {
-          mainCount('media.probe.fallback.zeroDuration')
-          mainError(
-            'media:probe',
-            'ffprobe 失败，素材被降级成「时长 0 / 1 帧」——时间线上会表现为只有一帧',
-            error,
-            { file: filePath, kind, 字节: sizeBytes }
-          )
-          return {
-            id: createId('asset'),
-            path: filePath,
-            name: basename(filePath),
-            kind,
-            durationSec: 0,
-            durationFrames: 1,
-            hasAudio: true
-          }
-        }
+        // 损坏或不完整的输入不能伪装成可编辑的单帧片段。probeMany 收集逐项失败，其余素材正常导入。
+        mainCount('media.probe.failed')
+        mainError('media:probe', '无法读取素材，已跳过', error, { file: filePath, kind, 字节: sizeBytes })
         throw error
       }
     },

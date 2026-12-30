@@ -25,7 +25,7 @@ import { AI_EVAL_RUN_TOOL as AI_EVAL_TOOL_NAME } from '../../../shared/aiEvalToo
 const DESKTOP_GATED_NAMES: ReadonlySet<string> = new Set([DESKTOP_CONTROL_TOOL, AI_EVAL_TOOL_NAME])
 
 /** 自动封面开着时每次都带的工具（和 coverAuto.AUTO_COVER_REQUEST_TOOLS 一致；这里不 import coverAuto，免得把封面预设那一大包拖进来） */
-const AUTO_COVER_REQUEST_TOOLS: readonly string[] = ['auto_cover', 'get_cover', 'edit_cover', 'render_cover']
+const AUTO_COVER_REQUEST_TOOLS: readonly string[] = ['auto_cover', 'get_cover', 'edit_cover', 'render_cover', 'place_cover_layers']
 
 /**
  * 用户话里提到就带上的工具：这些不属于任何技能的 tools 清单，又是用户点名要的东西。
@@ -153,6 +153,10 @@ export const CORE_TOOL_NAMES: ReadonlySet<string> = new Set([
   'list_packaging',
   'describe_effect',
   'add_effect',
+  'timeline_elements',
+  'scene_elements',
+  'place_cover_layers',
+  'graphic_element',
   'add_motion',
   'add_sticker',
   'add_color',

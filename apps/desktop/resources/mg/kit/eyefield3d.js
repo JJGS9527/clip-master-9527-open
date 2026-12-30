@@ -131,8 +131,12 @@ export async function createEyeField(opts = {}) {
 
   // ── three.js ──
   const canvas = typeof opts.canvas === 'string' ? document.querySelector(opts.canvas) : opts.canvas
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })
-  renderer.setPixelRatio(1)
+  // Use a fixed sample grid for thin specular highlights. Driver MSAA resolves
+  // moved between adjacent colour values when a scene was reopened.
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' })
+  const gl = renderer.getContext()
+  gl.disable(gl.DITHER)
+  renderer.setPixelRatio(Math.max(1, Math.min(1.5, 2880 / Math.max(W, H))))
   renderer.setSize(W, H, false)
   // 中性色调映射：颜色不发灰、不偏色（ACES 会把高光压平、整体发闷）
   renderer.toneMapping = THREE.NeutralToneMapping
@@ -154,7 +158,11 @@ export async function createEyeField(opts = {}) {
   panel(1.2, 7, 8, 1, 5, 3) // 右边一条长灯
   panel(3, 3, 0, 9, -2, 1.5) // 顶上一块弱一点的
   panel(10, 2, 0, -8, 4, 0.25) // 地上一点反光（眼球下沿不至于全黑）
-  scene.environment = pmrem.fromScene(envScene, 0.02).texture
+  const environment = pmrem.fromScene(envScene, 0.02)
+  scene.environment = environment.texture
+  pmrem.dispose()
+  envScene.traverse(obj => { obj.geometry?.dispose(); obj.material?.dispose() })
+  envScene.clear()
   scene.environmentIntensity = 1
 
   // 画幅：方块一排的宽度占画面宽度的 fill（竖屏几乎占满、横屏留出两边的眼球）
@@ -268,7 +276,7 @@ export async function createEyeField(opts = {}) {
     const tex = new THREE.CanvasTexture(cv)
     tex.colorSpace = THREE.SRGBColorSpace
     tex.anisotropy = 8
-    return { cv, g: cv.getContext('2d'), tex, key: '', f }
+    return { cv, g: cv.getContext('2d', { willReadFrequently: true }), tex, key: '', f }
   }
   const drawFace = (slot, ch, hi) => {
     const k = `${ch}|${hi ? 1 : 0}`
@@ -360,7 +368,9 @@ export async function createEyeField(opts = {}) {
   const dirA = new THREE.Vector3()
   const dirB = new THREE.Vector3()
 
+  let disposed = false
   MG.onRender((t) => {
+    if (disposed) return
     // 镜头：几组很慢的正弦叠起来（左右 + 前后推拉为主，上下、侧倾很轻）
     const sw = swayAmt
     const ox = (Math.sin((TAU * t) / 9.4) * 0.75 + Math.sin((TAU * t) / 5.1 + 1.3) * 0.25) * rowW * 0.085 * sw
@@ -448,5 +458,25 @@ export async function createEyeField(opts = {}) {
     renderer.render(scene, camera)
   })
 
-  return { THREE, scene, camera, renderer, eyes, blocks, windows, glances, eyeCount: NE }
+  function dispose() {
+    if (disposed) return
+    disposed = true
+    window.removeEventListener('pagehide', dispose)
+    const resources = new Set(Object.values(eyes.textures))
+    scene.traverse(obj => {
+      if (obj.geometry) resources.add(obj.geometry)
+      if (obj.isInstancedMesh) resources.add(obj)
+      for (const mat of Array.isArray(obj.material) ? obj.material : [obj.material]) {
+        if (!mat) continue
+        resources.add(mat)
+        for (const value of Object.values(mat)) if (value?.isTexture) resources.add(value)
+      }
+    })
+    scene.environment = null
+    for (const resource of resources) resource?.dispose?.()
+    environment.dispose()
+    renderer.dispose()
+  }
+  window.addEventListener('pagehide', dispose, { once: true })
+  return { THREE, scene, camera, renderer, eyes, blocks, windows, glances, eyeCount: NE, dispose }
 }

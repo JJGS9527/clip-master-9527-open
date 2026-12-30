@@ -10,6 +10,10 @@ import { transcribeWithSherpa } from './asrSherpa'
 import { mainCount, mainError, mainLog, mainSpan } from './fileLog'
 import { tempWorkDir } from './paths'
 import { runLogged } from './runLog'
+import { randomUUID } from 'node:crypto'
+import { prepareWhisperPauses, restoreWhisperPauses } from './whisperPauses'
+import { whisperLog, whisperProgress } from './whisperProgress'
+import { withModel } from './modelResources'
 import { asciiSafeOutDir, resolveWhisperRuntime } from './localRuntime'
 import { explainNativeFailure, failureText, nvidiaInfo } from './nativeFailure'
 
@@ -130,13 +134,6 @@ export function parseWhisperJson(raw: unknown, modelId: string, requestedLanguag
   }
 }
 
-function parseProgress(line: string): number | null {
-  const match = line.match(/progress\s*=\s*(\d+)%/i) ?? line.match(/(\d+)%/)
-  if (!match) return null
-  const value = Number(match[1])
-  return Number.isFinite(value) ? Math.min(99, Math.max(0, value)) : null
-}
-
 async function runWhisper(
   binary: string,
   modelPath: string,
@@ -149,7 +146,8 @@ async function runWhisper(
   language = 'auto'
 ): Promise<{ usedGpu: boolean; log: string[] }> {
   const lang = language === 'yue' ? 'zh' : /^(?:auto|[a-z]{2,3})$/.test(language) ? language : 'auto'
-  const collected: string[] = []
+  const log = whisperLog(onLog)
+  const collected = log.tail
   const args = [
     '-m',
     modelPath,
@@ -170,26 +168,18 @@ async function runWhisper(
   if (noGpu) args.push('-ng')
   else args.push('-dev', device || '0')
 
-  const collect = (text: string): void => {
-    for (const line of text.split(/\r?\n/)) {
-      if (!line.trim()) continue
-      collected.push(line)
-      if (collected.length > 400) collected.shift()
-      onLog(line)
-    }
-  }
   const result = await runLogged(noGpu ? 'whisper:cpu' : 'whisper:gpu', binary, args, {
     // 长音频转写可以很久，但不能无限等
     timeoutMs: 3 * 60 * 60 * 1000,
     slowMs: 10 * 60 * 1000,
     captureStdout: false,
-    onStdout: (chunk) => collect(String(chunk)),
-    onStderr: collect,
+    onStdout: (chunk) => log.stdout(String(chunk)),
+    onStderr: log.stderr,
     failOnNonZero: false,
     data: { model: modelPath, device: noGpu ? 'cpu' : device || '0' }
   })
 
-  const usedGpu = collected.some((line) => /use gpu\s*=\s*1/i.test(line))
+  const usedGpu = log.finish()
   if (result.ok && result.code === 0) {
     // whisper 有时能跑完但其实退化到 CPU 了；这直接解释「为什么这么慢」
     if (!noGpu && !usedGpu) {
@@ -336,7 +326,7 @@ async function transcribeWithSherpaLocal(
    * 它就读不到文件（报 does not exist）。模型已经镜像到英文路径了，wav 也要放在纯英文目录里。
    * whisper-cli 能读中文路径，那条路不用改。
    */
-  const workDir = join(asciiSafeOutDir(tempWorkDir('kb-asr'), 'kb-asr'), `${request.assetId}-sherpa`.replace(/[^\x20-\x7E]/g, '_'))
+  const workDir = join(asciiSafeOutDir(tempWorkDir('kb-asr'), 'kb-asr'), randomUUID() + '-sherpa')
   const wavPath = join(workDir, 'audio.wav')
   await mkdir(workDir, { recursive: true })
   emit('extract', 4, '正在抽出音频…')
@@ -422,36 +412,8 @@ async function retryRepeatLoops(
   return fixed ? { ...transcript, words, segments } : transcript
 }
 
-let asrTail: Promise<void> = Promise.resolve()
-/** 排队中的转写任务数。批量转写时用户会觉得「后面几个没反应」，这个数能解释。 */
-let asrQueueDepth = 0
-
-export function transcribeAssetQueued(
-  request: AsrRequest,
-  onProgress?: (progress: AsrProgress) => void
-): Promise<AsrResult> {
-  asrQueueDepth += 1
-  if (asrQueueDepth > 1) {
-    mainLog('asr', 'info', '转写任务已排队等待', {
-      assetId: request.assetId,
-      队列深度: asrQueueDepth
-    })
-  }
-  const run = asrTail.then(() => transcribeAsset(request, onProgress))
-  asrTail = run.then(
-    () => undefined,
-    () => undefined
-  )
-  void run.then(
-    () => {
-      asrQueueDepth -= 1
-    },
-    () => {
-      asrQueueDepth -= 1
-    }
-  )
-  return run
-}
+// Keep both entry points on the same scheduler. Cloud requests do not reserve local memory.
+export const transcribeAssetQueued = transcribeAsset
 
 export async function transcribeAsset(
   request: AsrRequest,
@@ -476,14 +438,25 @@ export async function transcribeAsset(
   const engine = String(request.providerId ?? '').trim()
   // 本地引擎有两个（whisper / sherpa），必须先截住，否则会被当成云厂商送进
   // transcribeWithCloud，那边查不到 CLOUD_ASR_KINDS 就报「云转写还没接」——完全指不到病因
+  const wait = (reason: string) => emit('queued', 0, reason)
+  const failed = (error: unknown): AsrResult => {
+    const message = error instanceof Error ? error.message : String(error)
+    emit('error', 0, message)
+    return { ok: false, assetId: request.assetId, message }
+  }
   if (engine === 'sherpa') {
-    return transcribeWithSherpaLocal(request, settings, emit, onProgress, startedAt)
+    const fields = settings.providers.sherpa.fields
+    return withModel('sherpa', {
+      model: request.modelId || fields.defaultAsrModel,
+      cpu: fields.backend === 'cpu', detail: basename(request.filePath), onQueued: wait
+    }, () => transcribeWithSherpaLocal(request, settings, emit, onProgress, startedAt)).catch(failed)
   }
   if (engine && engine !== 'whisper') {
     mainLog('asr', 'info', '走云端转写', { engine, model: request.modelId || null })
     return transcribeWithCloud({ request, settings, onProgress })
   }
-  const runtime = await resolveWhisperRuntime(settings.providers.whisper.fields)
+  const fields = settings.providers.whisper.fields
+  const runtime = await resolveWhisperRuntime({ ...fields, defaultAsrModel: request.modelId?.trim() || fields.defaultAsrModel })
   mainLog('asr', 'info', '本地 whisper', {
     binary: runtime.binary,
     model: runtime.modelPath,
@@ -495,124 +468,139 @@ export async function transcribeAsset(
     return { ok: false, assetId: request.assetId, message: runtime.message }
   }
 
-  const workDir = tempWorkDir('kb-asr', request.assetId)
-  const wavPath = join(workDir, 'audio.wav')
-  const outPrefix = join(workDir, 'out')
-  const jsonPath = `${outPrefix}.json`
-  await mkdir(workDir, { recursive: true })
-  emit('extract', 4, '正在抽出音频…')
-  try {
-    await extractAsrWav(request.filePath, wavPath, request.assetId)
-    // 指定了语种时先听一下对不对（2 秒左右）：对不上就按听出来的转
-    const checked = await checkAskedLanguage(request.language, runtime, wavPath, settings.providers.whisper.fields.device || '0', request.assetId)
-    const language = checked.language
-    emit('transcribe', 8, '正在词级转写…')
-    let usedGpu = false
+  return withModel('whisper', {
+    model: runtime.modelId, file: runtime.modelPath, device: fields.device,
+    detail: basename(request.filePath), onQueued: wait
+  }, async (): Promise<AsrResult> => {
+    const workDir = tempWorkDir('kb-asr', randomUUID())
+    const original = join(workDir, 'audio.wav')
+    const outPrefix = join(workDir, 'out')
+    const jsonPath = `${outPrefix}.json`
+    await mkdir(workDir, { recursive: true })
+    emit('extract', 4, '正在抽出音频…')
     try {
-      const run = await runWhisper(
-        runtime.binary,
-        runtime.modelPath,
+      const { audioSec } = await extractAsrWav(request.filePath, original, request.assetId)
+      const speech = await prepareWhisperPauses(original, join(workDir,'speech.wav')).catch((error: unknown) => {
+        mainLog('asr','warn','停顿检测失败，按原录音转写', { detail:String(error) })
+        return { wavPath:original, rests:[], duration:0 }
+      })
+      const { wavPath } = speech
+      // 指定了语种时先听一下对不对（2 秒左右）：对不上就按听出来的转
+      const checked = await checkAskedLanguage(request.language, runtime, wavPath, settings.providers.whisper.fields.device || '0', request.assetId)
+      const language = checked.language
+      let percent = 8
+      let cpuRetry = false
+      const duration = speech.duration ? speech.duration - speech.rests.reduce((sum, gap) => sum + gap.to - gap.from, 0) : audioSec * 1000
+      const progress = whisperProgress(duration, value => {
+        percent = value
+        emit('transcribe', percent, cpuRetry ? '正在词级转写（CPU）…' : '正在词级转写…')
+      })
+      emit('transcribe', percent, '正在词级转写…')
+      let usedGpu = false
+      try {
+        const run = await runWhisper(
+          runtime.binary,
+          runtime.modelPath,
+          wavPath,
+          outPrefix,
+          settings.providers.whisper.fields.device || '0',
+          progress,
+          false,
+          language
+        )
+        usedGpu = run.usedGpu
+        mainLog('asr', 'info', 'whisper 完成', { usedGpu })
+      } catch (gpuError) {
+        // GPU 版失败（缺 DLL / 显存被占 / 驱动问题）→ 自动回退 CPU，别让转写直接失败
+        mainLog('asr', 'warn', 'GPU 转写失败，回退 CPU', {
+          message: gpuError instanceof Error ? gpuError.message : String(gpuError)
+        })
+        cpuRetry = true
+        emit('transcribe', percent, 'GPU 失败，改用 CPU 重试…')
+        const run = await runWhisper(
+          runtime.binary,
+          runtime.modelPath,
+          wavPath,
+          outPrefix,
+          settings.providers.whisper.fields.device || '0',
+          progress,
+          true,
+          language
+        )
+        usedGpu = run.usedGpu
+        mainLog('asr', 'info', 'whisper 完成（CPU 兜底）', { usedGpu })
+      }
+      emit('transcribe', 97, '正在校对词句与停顿…')
+      if (!existsSync(jsonPath)) {
+        mainCount('asr.noJsonResult')
+        mainError('asr', 'whisper 退出码 0 但没有产出 JSON 结果文件', undefined, {
+          jsonPath,
+          工作目录内容: existsSync(workDir) ? '(见下一条)' : '(工作目录已不存在)'
+        })
+        return { ok: false, assetId: request.assetId, message: '转写完成但没有 JSON 结果' }
+      }
+      const jsonText = await readFile(jsonPath, 'utf8')
+      let transcript: AssetTranscript
+      try {
+        transcript = parseWhisperJson(JSON.parse(jsonText), runtime.modelId, language === 'yue' ? 'zh' : language)
+      } catch (parseError) {
+        // JSON 结构变了（whisper 升级）时，原来会抛一个裸 SyntaxError 到外层
+        mainCount('asr.badJson')
+        mainError('asr', 'whisper 的 JSON 结果无法解析', parseError, {
+          jsonPath,
+          字节: jsonText.length,
+          开头: jsonText.slice(0, 200)
+        })
+        return { ok: false, assetId: request.assetId, message: '转写结果无法解析，可能是 whisper 版本不匹配' }
+      }
+      transcript = await retryRepeatLoops(transcript, {
+        binary: runtime.binary,
+        modelPath: runtime.modelPath,
+        modelId: runtime.modelId,
         wavPath,
-        outPrefix,
-        settings.providers.whisper.fields.device || '0',
-        (line) => {
-          const percent = parseProgress(line)
-          emit('transcribe', percent ?? 20, '正在词级转写…')
-        },
-        false,
-        language
-      )
-      usedGpu = run.usedGpu
-      mainLog('asr', 'info', 'whisper 完成', { usedGpu })
-    } catch (gpuError) {
-      // GPU 版失败（缺 DLL / 显存被占 / 驱动问题）→ 自动回退 CPU，别让转写直接失败
-      mainLog('asr', 'warn', 'GPU 转写失败，回退 CPU', {
-        message: gpuError instanceof Error ? gpuError.message : String(gpuError)
-      })
-      emit('transcribe', 12, 'GPU 失败，改用 CPU 重试…')
-      const run = await runWhisper(
-        runtime.binary,
-        runtime.modelPath,
-        wavPath,
-        outPrefix,
-        settings.providers.whisper.fields.device || '0',
-        (line) => {
-          const percent = parseProgress(line)
-          emit('transcribe', percent ?? 20, '正在词级转写（CPU）…')
-        },
-        true,
-        language
-      )
-      usedGpu = run.usedGpu
-      mainLog('asr', 'info', 'whisper 完成（CPU 兜底）', { usedGpu })
-    }
-    if (!existsSync(jsonPath)) {
-      mainCount('asr.noJsonResult')
-      mainError('asr', 'whisper 退出码 0 但没有产出 JSON 结果文件', undefined, {
-        jsonPath,
-        工作目录内容: existsSync(workDir) ? '(见下一条)' : '(工作目录已不存在)'
-      })
-      return { ok: false, assetId: request.assetId, message: '转写完成但没有 JSON 结果' }
-    }
-    const jsonText = await readFile(jsonPath, 'utf8')
-    let transcript: AssetTranscript
-    try {
-      transcript = parseWhisperJson(JSON.parse(jsonText), runtime.modelId, language === 'yue' ? 'zh' : language)
-    } catch (parseError) {
-      // JSON 结构变了（whisper 升级）时，原来会抛一个裸 SyntaxError 到外层
-      mainCount('asr.badJson')
-      mainError('asr', 'whisper 的 JSON 结果无法解析', parseError, {
-        jsonPath,
-        字节: jsonText.length,
-        开头: jsonText.slice(0, 200)
-      })
-      return { ok: false, assetId: request.assetId, message: '转写结果无法解析，可能是 whisper 版本不匹配' }
-    }
-    transcript = await retryRepeatLoops(transcript, {
-      binary: runtime.binary,
-      modelPath: runtime.modelPath,
-      modelId: runtime.modelId,
-      wavPath,
-      workDir,
-      device: settings.providers.whisper.fields.device || '0',
-      noGpu: !usedGpu,
-      assetId: request.assetId,
-      language
-    })
-    mainLog('asr', 'info', '转写结果已解析', {
-      assetId: request.assetId,
-      词数: transcript.words.length,
-      句数: transcript.segments?.length ?? 0,
-      语言: transcript.language,
-      模型: transcript.modelId,
-      usedGpu,
-      总耗时ms: Date.now() - startedAt
-    })
-    if (!transcript.words.length) {
-      mainCount('asr.emptyResult')
-      mainLog('asr', 'warn', '转写结果为空（没有任何词）', {
-        assetId: request.assetId,
-        句数: transcript.segments?.length ?? 0,
-        json字节: jsonText.length
-      })
-      return { ok: false, assetId: request.assetId, message: '转写结果是空的，请检查素材是否有人声' }
-    }
-    emit('done', 100, `转写完成，${transcript.words.length} 个词`)
-    return { ok: true, assetId: request.assetId, message: `转写完成，${transcript.words.length} 个词${checked.note ? `。${checked.note}` : ''}`, transcript }
-  } catch (error) {
-    const message = error instanceof Error ? error.message : '转写失败'
-    mainError('asr', '转写异常', error, { assetId: request.assetId, ms: Date.now() - startedAt })
-    emit('error', 0, message)
-    return { ok: false, assetId: request.assetId, message }
-  } finally {
-    void rm(workDir, { recursive: true, force: true }).catch((error: unknown) => {
-      // 临时目录清不掉会持续占磁盘（每个素材一个 wav），之前完全静默
-      mainLog('asr', 'warn', '转写临时目录清理失败', {
         workDir,
-        detail: error instanceof Error ? error.message : String(error)
+        device: settings.providers.whisper.fields.device || '0',
+        noGpu: !usedGpu,
+        assetId: request.assetId,
+        language
       })
-    })
-  }
+      transcript = restoreWhisperPauses(transcript,speech)
+      mainLog('asr', 'info', '转写结果已解析', {
+        映射静音段: speech.rests.length,
+        assetId: request.assetId,
+        词数: transcript.words.length,
+        句数: transcript.segments?.length ?? 0,
+        语言: transcript.language,
+        模型: transcript.modelId,
+        usedGpu,
+        总耗时ms: Date.now() - startedAt
+      })
+      if (!transcript.words.length) {
+        mainCount('asr.emptyResult')
+        mainLog('asr', 'warn', '转写结果为空（没有任何词）', {
+          assetId: request.assetId,
+          句数: transcript.segments?.length ?? 0,
+          json字节: jsonText.length
+        })
+        return { ok: false, assetId: request.assetId, message: '转写结果是空的，请检查素材是否有人声' }
+      }
+      emit('done', 100, `转写完成，${transcript.words.length} 个词`)
+      return { ok: true, assetId: request.assetId, message: `转写完成，${transcript.words.length} 个词${checked.note ? `。${checked.note}` : ''}`, transcript }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : '转写失败'
+      mainError('asr', '转写异常', error, { assetId: request.assetId, ms: Date.now() - startedAt })
+      emit('error', 0, message)
+      return { ok: false, assetId: request.assetId, message }
+    } finally {
+      void rm(workDir, { recursive: true, force: true }).catch((error: unknown) => {
+        // 临时目录清不掉会持续占磁盘（每个素材一个 wav），之前完全静默
+        mainLog('asr', 'warn', '转写临时目录清理失败', {
+          workDir,
+          detail: error instanceof Error ? error.message : String(error)
+        })
+      })
+    }
+  }).catch(failed)
 }
 
 export async function extractAssetFrames(request: ExtractFramesRequest): Promise<ExtractFramesResult> {

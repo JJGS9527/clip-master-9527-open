@@ -1,3 +1,4 @@
+import { withPaintObjects } from './paintObjects'
 /**
  * 「病毒式竖屏图文片」效果包（viral reels / documentary collage）。
  *
@@ -1917,22 +1918,26 @@ export function applyReelWork(
     const v = tools.values(item)
     ctx.save()
     try {
-      if (item.id === 'fx-reel-mono') monoBase(work, ctx, box, v)
-      else if (item.id === 'fx-reel-burst') radialBurst(work, ctx, box, item, v)
-      else if (item.id === 'fx-reel-ripple') paperRipple(work, ctx, box, item, v)
-      else if (item.id === 'fx-reel-cutout') cutoutSticker(work, ctx, box, item, v, tools)
-      else if (item.id === 'fx-reel-blurrise') blurRise(work, ctx, box, item, v, tools)
-      else if (item.id === 'fx-reel-wire') wireEcho(work, ctx, box, v, tools)
-      else if (item.id === 'fx-reel-stamps') stampGrid(work, ctx, box, item, v, tools)
-      else if (item.id === 'fx-reel-ghost') ghostWall(work, ctx, box, item, v)
-      else if (item.id === 'fx-reel-engrave') engraveText(work, ctx, box, item, v)
-      else if (item.id === 'fx-reel-marker') markerHighlight(work, ctx, box, item, v)
-      else if (item.id === 'fx-reel-barwipe') barWipe(work, ctx, box, item, v)
-      else if (item.id === 'fx-reel-odometer') odometer(work, ctx, box, item, v)
-      else if (item.id === 'fx-reel-flicker') flicker(work, ctx, box, item, v, tools)
-      else if (item.id === 'fx-reel-parallax') parallax(work, ctx, box, item, v, tools)
-      else if (item.id === 'fx-reel-whip') whip(work, ctx, box, item, v, tools)
-      else if (item.id === 'fx-reel-focus') focusPush(work, ctx, box, item, v, tools)
+      withPaintObjects(ctx,v,(surface,at)=>{
+        const ctx=surface
+        const timed=at==null?item:{...item,time:at,progress:at/Math.max(.001,item.duration??1)}
+        if (timed.id === 'fx-reel-mono') monoBase(work, ctx, box, v)
+        else if (timed.id === 'fx-reel-burst') radialBurst(work, ctx, box, timed, v)
+        else if (timed.id === 'fx-reel-ripple') paperRipple(work, ctx, box, timed, v)
+        else if (timed.id === 'fx-reel-cutout') cutoutSticker(work, ctx, box, timed, v, tools)
+        else if (timed.id === 'fx-reel-blurrise') blurRise(work, ctx, box, timed, v, tools)
+        else if (timed.id === 'fx-reel-wire') wireEcho(work, ctx, box, v, tools)
+        else if (timed.id === 'fx-reel-stamps') stampGrid(work, ctx, box, timed, v, tools)
+        else if (timed.id === 'fx-reel-ghost') ghostWall(work, ctx, box, timed, v)
+        else if (timed.id === 'fx-reel-engrave') engraveText(work, ctx, box, timed, v)
+        else if (timed.id === 'fx-reel-marker') markerHighlight(work, ctx, box, timed, v)
+        else if (timed.id === 'fx-reel-barwipe') barWipe(work, ctx, box, timed, v)
+        else if (timed.id === 'fx-reel-odometer') odometer(work, ctx, box, timed, v)
+        else if (timed.id === 'fx-reel-flicker') flicker(work, ctx, box, timed, v, tools)
+        else if (timed.id === 'fx-reel-parallax') parallax(work, ctx, box, timed, v, tools)
+        else if (timed.id === 'fx-reel-whip') whip(work, ctx, box, timed, v, tools)
+        else if (timed.id === 'fx-reel-focus') focusPush(work, ctx, box, timed, v, tools)
+      },item.time??0)
     } finally {
       ctx.restore()
     }

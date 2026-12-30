@@ -1,3 +1,4 @@
+import { cardImages } from '@kb/project-schema'
 /** 三维动效 风格9「动效卡片」· AI 智能体类的画法（中文名和参数在 fxEb7MvMeta.ts，注册在 fxEb7Mv.ts） */
 import { E, about, al, avatar, backOut, button, c01, check, chip, circ, cursor, cursorPath, glowAt, glyph, glyphTile, initial, lerp, line, markTile, measure, mix, pane, para, personPic, pickGlyph, rr, screen, screenPic, stage, text, tint, type MvArt, type Mx } from './fxEb7MvKit'
 import { motionPicture, type MotionPicture } from './motionImages'
@@ -25,9 +26,7 @@ function gpick(label: string, explicit: string | undefined, i: number, used?: Se
 }
 /** 英文逗号分隔的图片路径 → 读得到的图片（读不到的跳过） */
 const picsOf = (raw: string): MotionPicture[] =>
-    String(raw ?? '')
-        .split(/\s*,\s*/)
-        .filter(Boolean)
+    cardImages(raw)
         .map((p) => motionPicture(p))
         .filter((p): p is MotionPicture => !!p)
 

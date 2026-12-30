@@ -58,6 +58,19 @@ const MIX_KINDS: Record<string, string[]> = {
   chat: ['chat', 'social', 'notes']
 }
 
+// Only newly sliced timelines carry a page identity. Previously saved object
+// groups keep their drawImage keys and original time-driven page selection.
+export function pinnedMatchPage(v: MotionValues): number | undefined {
+  const part = v.__elementPart
+  if (part === 'matchpage-end') return -1
+  const page = typeof part === 'string' && /^matchpage-(?:zoom-)?(\d+)$/.exec(part)
+  return page ? Number(page[1]) : undefined
+}
+
+export function hasArticleLayers(v: MotionValues): boolean {
+  return (pinnedMatchPage(v) ?? -1) >= 0 && articleMix(v)
+}
+
 export const MATCH_CUT_MARKS: Array<[string, string]> = [
   ['auto', '每种页面用它自己的标法'],
   ['marker', '荧光笔'],
@@ -163,8 +176,11 @@ export function matchCutTimeline(v: MotionValues, D: number): MatchCutTimeline {
   const endSec = clamp(num(v.endSec, MATCH_CUT_DEFAULTS.endSec), 0, Math.max(0, total - 0.4))
   const C = Math.max(0.2, total - endSec)
   // 兜底值必须和动效参数的默认值一模一样（工具按合并过默认值的参数算音效，画的时候也是）
-  const first = clamp(num(v.first, MATCH_CUT_DEFAULTS.first), 0.03, 2)
-  const fastest = clamp(num(v.fastest, MATCH_CUT_DEFAULTS.fastest), 0.02, first)
+  // The editor stores the requested frame floor in seconds so sound planning,
+  // shot slicing and playback share one schedule, including the final cut.
+  const floor = clamp(num(v.minPageSec, 0), 0, C)
+  const first = Math.max(floor, clamp(num(v.first, MATCH_CUT_DEFAULTS.first), 0.03, 2))
+  const fastest = Math.max(floor, clamp(num(v.fastest, MATCH_CUT_DEFAULTS.fastest), 0.02, first))
   const starts = [0]
   let t = 0
   for (let guard = 0; guard < 800; guard += 1) {
@@ -180,7 +196,7 @@ export function matchCutTimeline(v: MotionValues, D: number): MatchCutTimeline {
     const d = first * Math.pow(fastest / first, clamp(e, 0, 1))
     t += d
     // 最后剩下不到半刀就并进上一页（不然结尾前会闪一帧）
-    if (t > C - Math.min(d, fastest) * 0.5) break
+    if (t > C - Math.min(d, fastest) * 0.5 || (floor && t > C - floor + 1e-8)) break
     starts.push(t)
   }
   return { starts, cutEnd: C, D: total, ending, rhythm }

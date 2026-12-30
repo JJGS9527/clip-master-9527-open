@@ -22,6 +22,8 @@
  *
  * id / 参数名 / 选项值会存进工程，发布后不能改。
  */
+import { EffectMembers } from './effectMembers'
+import type { ObjectChange, ObjectDescriptor } from './objectLayers'
 import { numParam, strParam, type MotionParamDef, type MotionValues } from './motionParams'
 import { C, R, Sel, T, sec, timeOf, type Box, type Ctx, type FxItem } from './fxWgKit'
 
@@ -70,6 +72,8 @@ export const COLOR_SPLIT_FINALE_ANIMS: Array<[string, string]> = [
 ]
 
 const COLOR_SPLIT_PARAMS: MotionParamDef[] = [
+  { ...T('__pictureClipId', '原照片片段', ''), hidden:true },
+  { ...T('__framingClipId', '原取景片段', ''), hidden:true },
   { ...T('masks', '遮罩（对话里的工具按画面内容写入）', ''), hidden: true },
   { ...T('beats', '切换时间（秒，相对效果条起点）', ''), hidden: true },
   R('gray', '遮罩外黑白程度', 'look', 0, 1, 0.01, 1),
@@ -325,9 +329,60 @@ function finaleOf(v: MotionValues): { kind: FinaleKind; sec: number } {
  * effects.ts 用它在末拍把 fx-color-split 从本帧效果链里摘掉：如果剩下只有 fx-transform，图片就能重新走直绘，
  * 不会因为一条已经什么都不做的效果仍绕一次 work 离屏画布、让高分辨率照片多一次双线性取样而变软。
  */
+/** Time intervals use the same frame centres, wave quantization and crossfades
+ * as planAt. A stack keeps earlier masks alive while the next ones appear. */
+export function colorSplitElements(v: MotionValues, total: number, fps: number): ObjectDescriptor[] {
+  const decoded = decodeColorSplitMasks(v.masks)
+  const states = decoded.length ? decoded : DEMO_STATES
+  const dur = Math.max(.04, total / fps)
+  const intro = clamp(numParam(v, 'introSec', 0), 0, dur * .9)
+  const cuts = colorSplitSchedule(states.length, decodeColorSplitBeats(v.beats), dur, intro)
+  const reveal = decodeColorSplitReveal(v.reveal)
+  const frameAt = (t: number) => clamp(Math.ceil(t * fps - .5 - 1e-9), 0, total)
+  const hold = strParam(v, 'finale', 'full') === 'hold'
+  const stack = strParam(v, 'build', 'switch') === 'stack'
+  const fade = strParam(v, 'switchAnim', 'none') === 'fade' ? clamp(numParam(v, 'animSec', .12), .02, 2) : 0
+  const final = cuts[cuts.length - 1]
+  const endMasks = hold ? total : frameAt(final + finaleOf(v).sec)
+  const nodes: ObjectDescriptor[] = [{key:'cs-base', name:'底片 · 去色与压暗', kind:'image', children:[]}]
+  let earliest = total
+  for (const [i,state] of states.entries()) {
+    const begin = i ? cuts[i - 1] : intro
+    const last = i === states.length - 1
+    const until = stack || last ? endMasks : frameAt(Math.min(cuts[i] + fade, hold && i === states.length - 2 ? dur : cuts[i + 1]))
+    for (const j of state.keys()) {
+      const delta = Math.round(Math.max(0, reveal[i]?.[j] ?? 0) * 1000) / 1000
+      let start = frameAt(begin + delta - 1e-6)
+      // Once a wave becomes a background or fading mask, the renderer
+      // includes every shape, even if an authored offset exceeded the beat.
+      if (!last || !hold) start = Math.min(start, frameAt(cuts[i]))
+      if (start >= until) continue
+      earliest = Math.min(earliest, start)
+      nodes.push({key:'cs-mask/'+i+'/'+j, name:'第 '+(i+1)+' 拍 · 彩色遮罩 '+(j+1),
+        kind:'image', children:[], startFrame:start, endFrame:until})
+    }
+  }
+  if (earliest < endMasks && ['outline','glow'].includes(strParam(v,'edge','none'))) {
+    nodes.push({key:'cs-edge', name:v.edge === 'glow' ? '遮罩发光' : '遮罩描边', kind:'shape',
+      color:strParam(v,'edgeColor','#ffffff'), children:[], startFrame:earliest, endFrame:endMasks})
+  }
+  if (!hold && frameAt(final) < total) {
+    nodes.push({key:'cs-finale', name:'恢复原色', kind:'image', children:[], startFrame:frameAt(final), endFrame:total})
+  }
+  return nodes
+}
+
 export function colorSplitPassThrough(item: FxItem, v: MotionValues): boolean {
   if (strParam(v, 'finale', 'full') === 'hold') return false
   const stateCount = decodeColorSplitMasks(v.masks).length || DEMO_STATES.length
+  if (v.__objectState) {
+    const parts = membersOf(item,v)
+    if (parts.keys.has('cs-finale')) {
+      const active = parts.at('cs-finale',timeOf(item)).find(e => (e.alpha ?? 1) > 0)
+      if (!active || (active.alpha ?? 1) < 1) return false
+      item = {...item,time:active.time,frameSec:0}
+    }
+  }
   const phase = phaseOf(item, v, stateCount)
   if (phase.kind !== 'final') return false
   const fin = finaleOf(v)
@@ -497,7 +552,7 @@ function stateCenter(shapes: ColorSplitShape[], m: ColorSplitMap): [number, numb
 // ── 遮罩画布 ──────────────────────────────────────────────────────────
 
 /** 遮罩画布里的一层：几个形状 × 透明度 × 缩放（淡入淡出 = 两层按 lighter 相加 = 线性插值） */
-type MaskLayer = { shapes: ColorSplitShape[]; alpha: number; scale: number }
+type MaskLayer = { shapes: ColorSplitShape[]; alpha: number; scale: number; edit?: ObjectChange }
 
 /** 收尾时额外画进遮罩的部分：圆形炸开（硬边）/ 柔边圆扩散 / 斜向擦开 */
 type Extra =
@@ -505,7 +560,7 @@ type Extra =
   | { t: 'spread'; x: number; y: number; r: number; soft: number }
   | { t: 'wipe'; dx: number; dy: number; front: number; soft: number }
 
-function paintMask(c: CanvasRenderingContext2D, W: number, H: number, layers: MaskLayer[], m: ColorSplitMap, featherPx: number, extra?: Extra): void {
+function paintMask(c: CanvasRenderingContext2D, W: number, H: number, layers: MaskLayer[], m: ColorSplitMap, featherPx: number, extra?: Extra, extraOpacity = 1): void {
   c.save()
   c.setTransform(1, 0, 0, 1, 0, 0)
   c.globalCompositeOperation = 'source-over'
@@ -519,8 +574,8 @@ function paintMask(c: CanvasRenderingContext2D, W: number, H: number, layers: Ma
     if (layer.alpha <= 0.002 || !layer.shapes.length) continue
     c.globalCompositeOperation = drawn ? 'lighter' : 'source-over'
     c.globalAlpha = clamp01(layer.alpha)
-    const path = shapesPath(layer.shapes, m, layer.scale)
-    if (extra?.t === 'burst' && extra.r > 0.5) {
+    const path = layerPath(layer, m)
+    if (extra?.t === 'burst' && extra.r > 0.5 && layers.length === 1 && layer.alpha === 1 && extraOpacity === 1) {
       // 单独起一段子路径：不然 arc 会从上一个形状的起点连一条线过来，填出一块楔形
       path.moveTo(extra.x + extra.r, extra.y)
       path.arc(extra.x, extra.y, extra.r, 0, Math.PI * 2)
@@ -529,11 +584,18 @@ function paintMask(c: CanvasRenderingContext2D, W: number, H: number, layers: Ma
     c.fill(path, 'nonzero')
     drawn += 1
   }
+  if (extra?.t === 'burst' && extra.r > .5 && (!drawn || layers.length !== 1 || layers[0].alpha !== 1 || extraOpacity !== 1)) {
+    c.globalCompositeOperation = drawn ? 'lighter' : 'source-over'
+    c.globalAlpha = extraOpacity
+    c.beginPath()
+    c.arc(extra.x, extra.y, extra.r, 0, Math.PI * 2)
+    c.fill()
+  }
   if (extra && extra.t !== 'burst') {
     // 柔边本身就是渐变，不再叠羽化（也省一次整幅模糊）
     c.filter = 'none'
     c.globalCompositeOperation = drawn ? 'lighter' : 'source-over'
-    c.globalAlpha = 1
+    c.globalAlpha = extraOpacity
     let g: CanvasGradient
     if (extra.t === 'spread') {
       g = c.createRadialGradient(extra.x, extra.y, Math.max(0, extra.r - extra.soft), extra.x, extra.y, Math.max(1, extra.r))
@@ -553,6 +615,11 @@ function paintMask(c: CanvasRenderingContext2D, W: number, H: number, layers: Ma
 type MaskCacheEntry = { key: string; canvas: HTMLCanvasElement }
 const maskCache: MaskCacheEntry[] = []
 const MASK_CACHE_MAX = 6
+const MASK_PIXELS = 12 * 1024 * 1024
+
+export function disposeColorMasks() {
+  for (const {canvas} of maskCache.splice(0)) canvas.width = canvas.height = 0
+}
 
 function cachedMask(key: string, W: number, H: number, paint: (c: CanvasRenderingContext2D) => void): HTMLCanvasElement | null {
   const at = maskCache.findIndex((e) => e.key === key)
@@ -575,6 +642,12 @@ function cachedMask(key: string, W: number, H: number, paint: (c: CanvasRenderin
   if (!c) return null
   paint(c)
   maskCache.unshift({ key, canvas })
+  let pixels = maskCache.reduce((n,e)=>n+e.canvas.width*e.canvas.height,0)
+  while (pixels > MASK_PIXELS && maskCache.length > 1) {
+    const old = maskCache.pop()!.canvas
+    pixels -= old.width * old.height
+    old.width = old.height = 0
+  }
   return canvas
 }
 
@@ -593,6 +666,7 @@ type Plan = {
   full: number
   /** 收尾：炸开 / 扩散 / 擦开 */
   extra?: Extra
+  extraOpacity?: number
   /** 描边透明度 */
   edge: number
   /** 可缓存（静止状态）时的键 */
@@ -689,7 +763,73 @@ function planAt(item: FxItem, v: MotionValues, m: ColorSplitMap): Plan | null {
     else layers.push({ shapes: w.shapes, alpha: clamp01(p * 4), scale: 0.7 + 0.3 * easeOutBack(p) })
   }
   const shown = waves.reduce((n, w) => n + w.shapes.length, 0)
-  return { layers, full: 0, edge: 1, cacheKey: moving ? null : `${maskKey}|${buildKey}|${k}|${shown}` }
+  return { layers, full: 0, edge: 1, cacheKey: moving ? null : `${maskKey}|${buildKey}|${k}|${shown}|${hashText(String(v.reveal ?? ''))}` }
+}
+
+function membersOf(item: FxItem, v: MotionValues) {
+  return new EffectMembers({...v, __sampleCenter:(item.frameSec ?? 0) / 2})
+}
+
+function layerPath(layer: MaskLayer, m: ColorSplitMap): Path2D {
+  const path = shapesPath(layer.shapes, m, layer.scale)
+  const e = layer.edit
+  if (!e || !(e.x || e.y || e.angle || e.size !== undefined)) return path
+  const [cx,cy] = centerOf(layer.shapes[0], m)
+  const out = new Path2D()
+  const matrix = new DOMMatrix().translate(cx + (e.x ?? 0) * m.box.w, cy + (e.y ?? 0) * m.box.h)
+    .rotate(e.angle ?? 0).scale(e.size ?? 1).translate(-cx,-cy)
+  out.addPath(path, matrix)
+  return out
+}
+
+/** Preserve native compound paths for unchanged waves (including overlapping
+ * polygons). Only edited instances get a new path and their own source clock. */
+function editablePlan(item: FxItem, v: MotionValues, m: ColorSplitMap, parts: EffectMembers): Plan | null {
+  if (!parts.keys.has('cs-base')) return planAt(item,v,m)
+  const time = timeOf(item)
+  const decoded = decodeColorSplitMasks(v.masks)
+  const states = decoded.length ? decoded : DEMO_STATES
+  const local = (t:number): FxItem => ({...item, time:t, frameSec:0})
+  const memo = new Map<number,Plan | null>()
+  function sample(t:number): Plan | null {
+    if (!memo.has(t)) memo.set(t,planAt(local(t),v,m))
+    return memo.get(t) ?? null
+  }
+  const finals = parts.keys.has('cs-finale') ? parts.at('cs-finale',time) : []
+  const active = finals.find(e => (e.alpha ?? 1) > 0)
+  const isFinal = phaseOf(item,v,states.length).kind === 'final'
+  const source = active ? sample(active.time) : isFinal ? planAt(item,{...v,finale:'hold'},m) : sample(time)
+  const amount = active ? clamp01(active.alpha ?? 1) : 0
+  if (!source && amount === 1) return null
+  const plan: Plan = source ? {...source} : {layers:[],full:1,edge:0,cacheKey:null}
+  if (active && amount < 1) {
+    plan.full *= amount
+    plan.edge = 1 - (1 - plan.edge) * amount
+    plan.extraOpacity = amount
+  }
+  const visible = new Map<ColorSplitShape,MaskLayer>()
+  for (const layer of plan.layers) for (const shape of layer.shapes) visible.set(shape,layer)
+  const keep = new Set<ColorSplitShape>()
+  const extra: MaskLayer[] = []
+  for (const [i,state] of states.entries()) for (const [j,shape] of state.entries()) {
+    const key = 'cs-mask/'+i+'/'+j
+    if (!parts.keys.has(key)) continue
+    const native = visible.get(shape)
+    for (const edit of parts.at(key,time)) {
+      if (edit.alpha === 0) continue
+      const same = Math.abs(edit.time - time) < 1e-6
+      const layer = same ? native : sample(edit.time)?.layers.find(l => l.shapes.includes(shape))
+      if (!layer) continue
+      if (same && !keep.has(shape) && Object.keys(edit).length === 2) keep.add(shape)
+      else extra.push({...layer, shapes:[shape], alpha:layer.alpha * (edit.alpha ?? 1), edit})
+    }
+  }
+  if (extra.length || keep.size !== visible.size) {
+    plan.layers = plan.layers.map(l=>({...l,shapes:l.shapes.filter(sh=>keep.has(sh))}))
+      .filter(l=>l.shapes.length).concat(extra)
+    plan.cacheKey = null
+  }
+  return plan
 }
 
 function strokeEdges(ctx: Ctx, plan: Plan, m: ColorSplitMap, v: MotionValues, k: number): void {
@@ -718,7 +858,7 @@ function strokeEdges(ctx: Ctx, plan: Plan, m: ColorSplitMap, v: MotionValues, k:
     const a = clamp01(layer.alpha * plan.edge)
     if (a <= 0.01 || !layer.shapes.length) continue
     ctx.globalAlpha = a
-    ctx.stroke(shapesPath(layer.shapes, m, layer.scale))
+    ctx.stroke(layerPath(layer,m))
   }
   ctx.restore()
 }
@@ -733,11 +873,14 @@ export function applyColorSplitWork(work: HTMLCanvasElement, ctx: Ctx, effects: 
   const m = tools.map
   if (W < 2 || H < 2 || m.box.w < 2 || m.box.h < 2) return
   const v = tools.values(item)
-  const plan = planAt(item, v, m)
+  const parts = membersOf(item,v)
+  const plan = editablePlan(item, v, m, parts)
   if (!plan) return
-  const gray = clamp01(numParam(v, 'gray', 1))
-  const dim = clamp(numParam(v, 'dim', 0), 0, 0.95)
-  const contrast = clamp(numParam(v, 'contrast', 1), 0.2, 3)
+  const base = parts.first('cs-base',timeOf(item))
+  const amount = clamp01(base.alpha ?? 1)
+  const gray = clamp01(numParam(v, 'gray', 1)) * amount
+  const dim = clamp(numParam(v, 'dim', 0), 0, 0.95) * amount
+  const contrast = 1 + (clamp(numParam(v,'contrast',1)*(base.contrast ?? 1),0.2,3) - 1) * amount
   const k = Math.min(W, H) / 1080
   const featherPx = clamp(numParam(v, 'feather', 2), 0, 80) * k
   const snap = tools.snapshot('color-split', work)
@@ -751,7 +894,7 @@ export function applyColorSplitWork(work: HTMLCanvasElement, ctx: Ctx, effects: 
   } else if (needMask) {
     const scratch = tools.scratch('color-split-mask', W, H)
     if (scratch) {
-      paintMask(scratch.ctx, W, H, plan.layers, m, featherPx, plan.extra)
+      paintMask(scratch.ctx, W, H, plan.layers, m, featherPx, plan.extra, plan.extraOpacity)
       mask = scratch.canvas
     }
   }
@@ -786,7 +929,10 @@ export function applyColorSplitWork(work: HTMLCanvasElement, ctx: Ctx, effects: 
   } finally {
     ctx.restore()
   }
-  strokeEdges(ctx, plan, m, v, k)
+  for (const e of parts.at('cs-edge',timeOf(item))) {
+    const edge = plan.edge * (e.alpha ?? 1)
+    if (edge > .01) strokeEdges(ctx, {...plan,edge}, m, e.tint ? {...v,edgeColor:e.tint} : v, k*(e.size ?? 1))
+  }
 }
 
 // ── 缩略图（没有示例素材时） ──────────────────────────────────────────

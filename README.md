@@ -24,6 +24,10 @@
 
 [**Download the portable build**](https://github.com/JJGS9527/clip-master-9527-open/releases/download/v0.1.5/ClipMaster9527Open-0.1.5-Windows-x64.zip), [extract the whole ZIP](docs/portable.md) and double-click `ClipMaster9527Open.exe`. `No sign-up, no license key.` The package includes FFmpeg and [659 sample clips](#samples). Large models and external software are [set up separately when you need them](docs/setup.md). Paid cloud services are billed by their providers.
 
+**Local build 0.1.6** · [Layer editing and timelines](docs/editing-layers.md) · [Changes](docs/updates.md) · [Bundled Codex plugin 1.1.0](docs/codex-plugin.md)
+
+This build adds editable graphics and cover layers, independent workflow rows, model-free matting and local inference scheduling. The download links above still point to the published 0.1.5 ZIP.
+
 **v0.1.5 · Export and upload by hand**
 After an AI edit, the built-in chat and MCP return a title, caption and full paths to each cover and video. Paste a path into your file picker. Account management and automatic publishing are off by default.
 
@@ -101,7 +105,7 @@ For manual setup, open `设置 → MCP 接口（外部 Agent）` (Settings → M
 
 Codex was tested over both HTTP and STDIO; the skateboard example uses HTTP. For Doubao desktop, WorkBuddy and Claude Code the config templates were checked, but the clients have not each been tested live yet. The demo script set the call order and the cut points.
 
-With the bundled plugins loaded, full mode listed [279 tools](docs/reference/mcp.md). Three additional tools appear only when you enable account management. Start with `read_timeline` to read the edit, then use `capture_preview` to look at a composited frame.
+With the bundled plugins loaded, full mode listed [283 tools](docs/reference/mcp.md). Three additional tools appear only when you enable account management. Start with `read_timeline` to read the edit, then use `capture_preview` to look at a composited frame.
 
 The server is off by default. The connection token only authenticates local clients, so keep it on this machine. [Connection and permissions](docs/mcp.md)　·　[Tool parameters (JSON)](docs/reference/mcp-index.json)
 
@@ -144,7 +148,7 @@ In the app, open `对话 → 技能与任务` (Chat → Skills and tasks). All 3
 
 ## Try editing "Tides and Stars"
 
-[**Editor screenshots**](https://jjgs9527.github.io/clip-master-9527-open/#windows)　·　[132 how-to entries](https://jjgs9527.github.io/clip-master-9527-open/windows.html)　·　[Example projects](examples/README.md)
+[**Editor screenshots**](https://jjgs9527.github.io/clip-master-9527-open/#windows)　·　[133 how-to entries](https://jjgs9527.github.io/clip-master-9527-open/windows.html)　·　[Example projects](examples/README.md)
 
 1. **Pick the shots**　Drag the coast, dusk and night-sky clips into the [Project panel](docs/guide.md#assets). In the [Source monitor](docs/guide.md#source), find the frame where the wave breaks white and mark the in and out points.
 2. **Build the tracks**　Lay out the shots on the [Timeline](docs/guide.md#timeline), put the title above them, and keep narration and music on separate tracks. Give the title a [keyframe curve](docs/guide.md#keyframecurve) so it slows down before it settles.
@@ -221,7 +225,7 @@ In [Hand-drawn animation](docs/guide.md#handanim), draw a small boat frame by fr
 
 [Motion design](docs/guide.md#motiondesign) makes reusable titles, charts and animations. The [AI canvas](docs/guide.md#canvas) connects reference images, prompts and generation jobs as nodes. The image shows how the nodes are organized; actual generation needs a configured service.
 
-v0.1.5 defines 17 experimental features, and 16 of them appear in Settings. With a fresh config, the portable build keeps them all off. Plugins, models, external hosts, character projects and platform authorization are prepared per feature.
+v0.1.6 defines 17 experimental features, and 16 of them appear in Settings. With a fresh config, the portable build keeps them all off. Plugins, models, external hosts, character projects and platform authorization are prepared per feature.
 
 - **Creation and assistance**　3D compositing, hand-drawn animation, tutorial screen recording, mouse-swarm intro, fruit assistant, quick workflows.
 - **Character animation**　Blender block-figure presenter, MetaHuman digital-human host, Blender podcast expression balls, Blender singing character. The AIR SUIT motion-capture dance MV is hidden for now.
@@ -232,20 +236,20 @@ v0.1.5 defines 17 experimental features, and 16 of them appear in Settings. With
 </details>
 
 <details>
-<summary>Motion graphics, transitions and parameters · 8,589 entries</summary>
+<summary>Motion graphics, transitions and parameters · 8,595 entries</summary>
 
 The [online catalog](https://jjgs9527.github.io/clip-master-9527-open/catalog.html) filters by name, description and parameter. Try looking up [chroma key](https://jjgs9527.github.io/clip-master-9527-open/catalog.html?q=fx-chroma), or compare [the face-slimming parameter of the two beauty levels](https://jjgs9527.github.io/clip-master-9527-open/catalog.html?q=美颜%20瘦脸). Expand an entry to see its default value, range, options and display conditions.
 
 | Picture and text | Entries | Workspace and tools | Entries |
 |---|---:|---|---:|
 | [Motion graphics](https://jjgs9527.github.io/clip-master-9527-open/catalog.html?kind=动效) | 3,338 | [Dockable panels](docs/guide.md) | 21 |
-| [Video effects](https://jjgs9527.github.io/clip-master-9527-open/catalog.html?kind=视频效果) | 3,273 | [Shortcut commands](docs/reference/shortcuts.md) | 63 |
+| [Video effects](https://jjgs9527.github.io/clip-master-9527-open/catalog.html?kind=视频效果) | 3,275 | [Shortcut commands](docs/reference/shortcuts.md) | 63 |
 | [Stickers](https://jjgs9527.github.io/clip-master-9527-open/catalog.html?kind=贴纸) | 1,054 | [General skills](docs/skills.md) | 53 |
-| [Transitions](https://jjgs9527.github.io/clip-master-9527-open/catalog.html?kind=转场) | 357 | [MCP tools incl. 3 optional](docs/reference/mcp.md) | 282 |
+| [Transitions](https://jjgs9527.github.io/clip-master-9527-open/catalog.html?kind=转场) | 357 | [MCP tools incl. 3 optional](docs/reference/mcp.md) | 286 |
 | [Caption animations](https://jjgs9527.github.io/clip-master-9527-open/catalog.html?kind=字幕动画) | 69 | [TTS engines and models](docs/reference/voice.md) | 62 |
-| [Experimental features](docs/experiments.md) | 17 | **Total** | **8,589** |
+| [Experimental features](docs/experiments.md) | 17 | **Total** | **8,595** |
 
-Counted from the v0.1.5 registry, including presets, no-animation options, hidden items and placeholder entries. Several presets may share one implementation. [See what was tested](docs/validation.md)
+Counted from the v0.1.6 registry, including presets, no-animation options, hidden items and placeholder entries. Several presets may share one implementation. [See what was tested](docs/validation.md)
 
 </details>
 
@@ -253,7 +257,7 @@ Counted from the v0.1.5 registry, including presets, no-animation options, hidde
 
 ## Open source or Pro?
 
-<a href="docs/editions.md"><picture><source media="(max-width: 640px)" srcset="docs/media/readme/edition-en-small.svg"><img src="docs/media/readme/edition-en.svg" width="100%" alt="Open source: free, 53 skills, 1,109,376 lines of desktop code. Pro: CNY 198, 75 skills, 1,213,160 lines. Click for the detailed comparison."></picture></a>
+<a href="docs/editions.md"><picture><source media="(max-width: 640px)" srcset="docs/media/readme/edition-en-small.svg"><img src="docs/media/readme/edition-en.svg" width="100%" alt="Open source: free, 53 skills, 1,126,979 lines of desktop code. Pro: CNY 198, 75 skills, 1,256,670 lines. Click for the detailed comparison."></picture></a>
 
 Both editions support multitrack editing, captions and voice-over, portrait effects, animation, 3D compositing and the built-in MCP server.
 

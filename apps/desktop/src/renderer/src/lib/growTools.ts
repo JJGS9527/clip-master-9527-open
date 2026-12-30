@@ -38,9 +38,11 @@ import {
   growLayersFromNearness,
   previewLog,
   type GrowLayers,
+  syntheticNearness,
+  type ObjectDescriptor,
   type GrowPhase
 } from '@kb/preview-engine'
-import { useEditor } from '../store'
+import { toolEditor as useEditor } from '../store'
 import { resolveVideoMusicArg } from './audioSplit'
 import { DEPTH_MODEL_ID } from '../../../shared/depthMap'
 import type { AgentToolResult } from './agentTools'
@@ -166,6 +168,38 @@ function whereOf(e: GrowLayers['elems'][number], w: number, h: number): string {
   if (wide) return v === '下' ? '底下一整片' : v === '上' ? '上面一整片' : '中间一整排'
   const hpos = cx < 0.36 ? '左' : cx > 0.64 ? '右' : '中'
   return hpos === '中' && v === '中' ? '正中' : `${hpos}${v}`
+}
+
+/** A still may have many more than the requested number of depth bands.
+ * Resolve connected regions before committing any timeline edits. Never use
+ * the loading frame or infer a count from a union of already landed masks. */
+export async function growElements(clip: Clip, fps: number): Promise<ObjectDescriptor[] | undefined> {
+  const params = clip.effect?.params ?? {}
+  const plan = decodeGrowPlan(params.plan)
+  if (!plan?.ph.length || clip.element?.node) return
+  const bands = Math.round(clamp(Number(params.bands ?? 4), 2, 6))
+  const out: ObjectDescriptor[] = [{
+    key:'grow-bg', name:'生长背景', kind:'shape', color:String(params.bgColor ?? '#000000'), children:[]
+  }]
+  for (const [i,ph] of plan.ph.entries()) {
+    const startFrame = Math.max(clip.inFrame, Math.ceil(ph.t * fps - .0001))
+    const endFrame = Math.min(clip.outFrame, plan.ph[i+1] ? Math.ceil(plan.ph[i+1].t * fps - .0001) : clip.outFrame)
+    if (endFrame <= startFrame) continue
+    const picture = ph.m ? await readNearness(ph.m) : null
+    if (ph.m && !picture) throw Error('第 '+(i+1)+' 张照片的深度图不可用，请重新计算深度')
+    const {elems,w,h} = picture ? growLayersFromNearness(picture.near,picture.w,picture.h,{bands})
+      : growLayersFromNearness(syntheticNearness(320,180),320,180,{bands})
+    if (!ph.g || !elems.length) {
+      out.push({key:'grow-'+i+'/0', name:'照片 '+(i+1), kind:'image', children:[], startFrame,endFrame})
+      continue
+    }
+    for (let k = elems.length-1; k >= 0; k--) {
+      const region = elems[k]
+      out.push({key:'grow-'+i+'/'+k,kind:'image',startFrame,endFrame,children:[],
+        name:'照片 '+(i+1)+' · '+(region.sky?'天空':whereOf(region,w,h))+' · 景深 '+(k+1)})
+    }
+  }
+  return out
 }
 
 function describeLayers(layers: GrowLayers): { 块数: number; 天空: string; 顺序: string } {

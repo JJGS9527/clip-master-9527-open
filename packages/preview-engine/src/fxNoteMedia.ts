@@ -296,7 +296,7 @@ export const NOTE_MAT_DESIGNS: MatDesign[] = [
         tornPath(c, b, s.idx + 7, b.w * 0.012)
         c.fill()
         shadowOff(c)
-        hand(c, s.label || 'NEWS', b.x + b.w * 0.07, b.y + b.h * 0.1, { size: b.h * 0.07, color: '#1e1e1e', font: 'bold', maxW: b.w * 0.86, maxLines: 1 })
+        hand(c, s.label || 'NEWS', b.x + b.w * 0.07, b.y + b.h * 0.1, { size: b.h * 0.07, color: e.pal.id === 'classic' ? '#1e1e1e' : e.pal.dark ? e.pal.card : e.pal.ink, font: 'bold', maxW: b.w * 0.86, maxLines: 1 })
         pictInto(c, p, { x: b.x + b.w * 0.07, y: b.y + b.h * 0.18, w: b.w * 0.86, h: b.h * 0.52 }, drift(s))
         c.fillStyle = 'rgba(40,40,40,0.25)'
         for (let i = 0; i < 6; i += 1) c.fillRect(b.x + b.w * 0.07, b.y + b.h * (0.76 + i * 0.035), b.w * (0.86 - (i === 5 ? 0.3 : 0)), Math.max(1, b.h * 0.008))

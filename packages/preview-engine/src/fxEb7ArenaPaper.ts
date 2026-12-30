@@ -375,6 +375,7 @@ export function drawPaperRoute(b: Build, K: ArenaKit) {
   const trail = num('paperTrail', .62)
   for (const p of stops) {
     if (Math.abs(p.x - pose.cam.x) > 1.55 * W || Math.abs(p.y - pose.cam.y) > 1.55 * H) continue
+    if (b.tracker)b.tracker.scope=String(p.index)
     const z = stops[p.index + 1]
     if (z && trail > 0) {
       // 纸页空白处的铅笔虚线，引向下一站。两头均让开视频及拼字。
@@ -391,6 +392,7 @@ export function drawPaperRoute(b: Build, K: ArenaKit) {
     if (Math.abs(p.index - pose.i) <= 1) drawStop(b, K, p)
   }
   // 角色只有一份，随镜头在世界空间移动，而非在每个分镜重复创建。
+  if (b.tracker)b.tracker.scope='badge'
   const { x, y, size, fly } = pose
   const rz = pose.angle * num('paperTilt', 1)
   const path = str('paperLogo') || str('toolIcon2')
@@ -408,6 +410,7 @@ export function drawPaperRoute(b: Build, K: ArenaKit) {
     if (title && sub.startsWith(title)) sub = sub.slice(title.length).replace(/^[？?！!。，,\s]+/u, '')
   }
   if (sub) {
+    if(b.tracker)b.tracker.scope='sub'
     const start = b.q.length
     cutLetters(b, K, sub, W / 2, H * num('paperCaptionY', .874), S * num('paperCaptionSize', .054), W * .864, false)
     for (let i = start; i < b.q.length; i++) {

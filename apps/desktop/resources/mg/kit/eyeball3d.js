@@ -49,7 +49,7 @@ function scleraCanvas(seed) {
   const cv = document.createElement('canvas')
   cv.width = W
   cv.height = H
-  const g = cv.getContext('2d')
+  const g = cv.getContext('2d', { willReadFrequently: true })
   const A0 = IRIS_ANGLE
   const angOf = (y) => A0 + (y / H) * (Math.PI - A0)
   const yOf = (a) => ((a - A0) / (Math.PI - A0)) * H
@@ -165,7 +165,7 @@ function irisAtlas() {
   const cv = document.createElement('canvas')
   cv.width = S * 4
   cv.height = S * 2
-  const g = cv.getContext('2d')
+  const g = cv.getContext('2d', { willReadFrequently: true })
   IRIS_ORDER.forEach((id, k) => {
     const [collar, base, fiber, rim] = IRISES[id].c
     const ox = (k % 4) * S + S / 2

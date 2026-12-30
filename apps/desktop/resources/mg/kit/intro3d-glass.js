@@ -177,7 +177,10 @@ export async function buildGlass(ctx) {
     mid.on = true
     mid.kind = 'person'
     mid.m = person
-    mid.bands = alphaBands(person)
+    const bands=ctx.P.timelineBands
+    mid.bands = Array.isArray(bands)&&bands.length&&bands.length<=64&&bands.every(b=>
+      b.x0>=0&&b.x1<=1&&b.x1>b.x0&&b.y0>=0&&b.y1<=1&&b.y1>b.y0)?bands:alphaBands(person)
+    ctx.timelineBands=mid.bands
     const tf = mid.bands[0].y0
     const bf = mid.bands[mid.bands.length - 1].y1
     const wMax = Math.max(...mid.bands.map((b) => b.x1 - b.x0))

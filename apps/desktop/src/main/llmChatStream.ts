@@ -1,9 +1,12 @@
 import { isLocalProvider, providerConfigured } from '../shared/apiSettings'
-import type { AgentToolCall } from '../shared/agentChat'
+import { AGENT_PROVIDER } from '../shared/localAgents'
+import { runLocalAgent } from './localAgentChat'
+import type { AgentChatRequest, AgentToolCall } from '../shared/agentChat'
 import type { AgentStreamEvent, AgentStreamRequest, AgentStreamResult } from '../shared/agentStream'
 import { finishKind, isRetryableStatus, isTransientErrorText } from '../shared/agentStream'
 import { mainCount, mainLog } from './fileLog'
 import { loadApiSettings } from './apiSettingsStore'
+import { withModel } from './modelResources'
 import { prepareLlama } from './llamaChat'
 import {
   capToolsFor,
@@ -112,6 +115,7 @@ async function* readSse(body: ReadableStream<Uint8Array>, onChunk?: () => void):
   const reader = body.getReader()
   const decoder = new TextDecoder()
   let buffer = ''
+  let encoding: 'json' | 'sse' | undefined
   let eventName = ''
   let dataLines: string[] = []
 
@@ -133,6 +137,11 @@ async function* readSse(body: ReadableStream<Uint8Array>, onChunk?: () => void):
       // 看门狗按「收到字节」续命，不按帧：心跳注释行不出帧，但说明连接还活着
       onChunk?.()
       buffer += decoder.decode(value, { stream: true })
+      if (buffer.length > 32 * 1024 * 1024) throw Error('模型返回的单个数据包过大，已停止。')
+      // Some gateways ignore stream:true or return a complete JSON even
+      // under the event-stream MIME type. Inspect the first non-space byte.
+      if (!encoding && buffer.trimStart()) encoding = /^[{[]/.test(buffer.trimStart()) ? 'json' : 'sse'
+      if (encoding === 'json') continue
       // 统一换行，某些网关会发 \r\n
       buffer = buffer.replace(/\r\n/g, '\n')
       let newline = buffer.indexOf('\n')
@@ -155,6 +164,18 @@ async function* readSse(body: ReadableStream<Uint8Array>, onChunk?: () => void):
       }
     }
     buffer += decoder.decode()
+    if (encoding === 'json') {
+      let packets: unknown
+      try { packets = JSON.parse(buffer) }
+      catch {
+        // NDJSON must consist entirely of complete packets. Never run a
+        // partial tool payload from a disconnected gateway.
+        try { packets = buffer.split(/\r?\n/).filter(s=>s.trim()).map(s=>JSON.parse(s)) }
+        catch { throw Error('网关返回的 JSON 不完整，工具未执行。') }
+      }
+      for (const packet of Array.isArray(packets) ? packets : [packets]) yield {event:'message',data:JSON.stringify(packet)}
+      return
+    }
     if (buffer.trim()) {
       // 末尾没有空行收尾的残帧
       for (const line of buffer.split('\n')) {
@@ -197,30 +218,18 @@ type ToolSlot = {
   id: string
   /** 服务端给的 id（没给就是空）：用来认「同一个 index 上来了另一个调用」 */
   wireId: string
+  gemini?: AgentToolCall['gemini']
   name: string
   args: string
   /** 建槽顺序：完成时按它排，工具按模型写出来的先后执行 */
   seq: number
 }
 
-/**
- * 工具调用的累加器：openai / claude 都是逐片拼参数，用 index 归位。
- *
- * ## 同一个 index 上来了第二个调用
- *
- * OpenAI 规范里并行调用各占一个 index，但有的兼容网关（以及部分模型的流式实现）不给 index、或者全给 0。
- * 原来按 index 归位，第二个调用的参数会直接拼在第一个后面，变成 `{…}{…}`，
- * 执行时报「工具参数不是合法 JSON」，第一个调用也跟着丢了。现在满足下面任一条就另开一格：
- * - 带了一个**不同的** id，而这一格的参数是空的或已经是完整 JSON；
- * - 没带 id 但带了工具名和参数，而这一格的参数已经是完整 JSON。
- * 参数还没写完的格子绝不拆（有的网关每一片都重发工具名 / id）。
- *
- * ## 没给 id
- *
- * 退回的 id 带上这次请求独有的前缀：原来是 `call-1`，每轮都一样，历史里同一个 tool_call_id 出现好几次，
- * 有的服务端会按 id 配对，配错了就整轮 400。
- */
+// Prefer the wire ID for interleaved parallel calls. Some gateways use
+// string indices, reset every index to zero, repeat completed snapshots,
+// or emit a placeholder object before the parameter deltas.
 class ToolCallBuffer {
+  private readonly byId = new Map<string, number>()
   private readonly slots = new Map<number, ToolSlot>()
   /** 服务端的 index → 实际槽位（另开格子之后，后续分片按这个归位） */
   private readonly route = new Map<number, number>()
@@ -240,6 +249,7 @@ class ToolCallBuffer {
   private open(key: number, id: string, name: string, args: string): void {
     const slot: ToolSlot = { id: id || `${this.prefix}_${key}`, wireId: id, name, args, seq: this.seq++ }
     this.slots.set(key, slot)
+    if (id) this.byId.set(id, key)
     this.emit({ type: 'tool-input-start', index: key, id: slot.id, name })
     if (args) this.emit({ type: 'tool-input-delta', index: key, delta: args })
   }
@@ -249,17 +259,19 @@ class ToolCallBuffer {
    * 判断「是不是新调用」要同时看这三样，所以不拆成 start + append 两步。
    */
   delta(index: number, id: string, name: string, args: string): void {
-    const key = this.keyOf(index)
+    const known = id ? this.byId.get(id) : undefined
+    const key = known ?? this.keyOf(index)
     const slot = this.slots.get(key)
     if (!slot) {
       if (id || name || args) this.open(key, id, name, args)
       return
     }
-    const otherId = Boolean(id && slot.wireId && id !== slot.wireId)
-    const done = completeJsonObject(slot.args)
-    const another =
-      (otherId && (done || slot.args.trim() === '')) || (!id && Boolean(name) && Boolean(args) && Boolean(slot.name) && done)
-    if (another) {
+    const complete = completeJsonObject(slot.args)
+    const separateId = id && slot.wireId && id !== slot.wireId
+    const looksLikeNew = (separateId && (complete || !slot.args.trim() ||
+        (name && (name !== slot.name || args.trimStart().startsWith('{'))))) ||
+      (!id && name && args && complete && slot.name && (name !== slot.name || slot.args.trim() !== '{}' && args !== slot.args))
+    if (looksLikeNew) {
       const next = this.spare++
       this.route.set(index, next)
       this.open(next, id, name, args)
@@ -268,12 +280,21 @@ class ToolCallBuffer {
     if (id && !slot.wireId) {
       slot.wireId = id
       slot.id = id
+      this.byId.set(id,key)
     }
-    if (name) slot.name = name
-    if (args) {
-      slot.args += args
-      this.emit({ type: 'tool-input-delta', index: key, delta: args })
+    if (name && name !== slot.name) {
+      // Function names can themselves arrive in several deltas.
+      if (!slot.name || name.startsWith(slot.name)) slot.name = name
+      else if (!slot.name.endsWith(name)) slot.name += name
     }
+    if (!args) return
+    const previous = slot.args
+    const objectStart = args.trimStart().startsWith('{')
+    if (complete && args === previous) return
+    const replace = objectStart && (previous.trim() === '{}' || args.startsWith(previous))
+    slot.args = replace ? args : previous + args
+    const delta = slot.args.startsWith(previous) ? slot.args.slice(previous.length) : args
+    if (delta) this.emit({ type: 'tool-input-delta', index: key, delta })
   }
 
   start(index: number, id: string, name: string): void {
@@ -304,8 +325,10 @@ class ToolCallBuffer {
   }
 
   /** 整块写入（gemini 的 functionCall 不分片） */
-  whole(index: number, id: string, name: string, args: string): void {
-    this.open(this.keyOf(index), id, name, args)
+  whole(index: number, id: string, name: string, args: string, gemini?: AgentToolCall['gemini']): void {
+    const key = this.keyOf(index)
+    this.open(key, id, name, args)
+    if (gemini) this.slots.get(key)!.gemini = gemini
   }
 
   get size(): number {
@@ -320,7 +343,8 @@ class ToolCallBuffer {
         id: slot.id,
         name: slot.name,
         // 空参数要给 `{}`，否则 JSON.parse 会炸
-        arguments: slot.args.trim() || '{}'
+        arguments: slot.args.trim() || '{}',
+        ...(slot.gemini ? {gemini:slot.gemini} : {})
       }))
   }
 }
@@ -458,7 +482,7 @@ function consumeOpenAiFrame(frame: SseFrame, ctx: StreamContext): { finishReason
     const thought = details || str(delta.reasoning_content)
     if (thought) ctx.text.pushThinking(ctx.minimax.thinking.take(thought))
     ctx.text.pushText(ctx.minimax.content.take(str(delta.content)))
-    consumeOpenAiToolDeltas(delta.tool_calls, ctx)
+    consumeOpenAiToolDeltas(delta.tool_calls ?? (delta.function_call ? [{ function: delta.function_call }] : []), ctx)
   } else if (delta) {
     // 思考流：DeepSeek 用 reasoning_content，部分网关用 reasoning
     const reasoning = str(delta.reasoning_content) || str(delta.reasoning)
@@ -480,7 +504,7 @@ function consumeOpenAiFrame(frame: SseFrame, ctx: StreamContext): { finishReason
       }
     }
     ctx.text.pushText(str(delta.content))
-    consumeOpenAiToolDeltas(delta.tool_calls, ctx)
+    consumeOpenAiToolDeltas(delta.tool_calls ?? (delta.function_call ? [{ function: delta.function_call }] : []), ctx)
   }
   const finishReason = str(choice.finish_reason)
   return finishReason ? { finishReason } : null
@@ -496,7 +520,8 @@ function consumeOpenAiToolDeltas(raw: unknown, ctx: StreamContext): void {
   items.forEach((item, position) => {
     const record = asRecord(item)
     if (!record) return
-    const index = typeof record.index === 'number' ? record.index : items.length > 1 ? position : 0
+    const rawIndex = typeof record.index === 'string' && /^\d+$/.test(record.index) ? Number(record.index) : record.index
+    const index = typeof rawIndex === 'number' && Number.isSafeInteger(rawIndex) && rawIndex >= 0 && rawIndex < 10000 ? rawIndex : position
     const fn = asRecord(record.function)
     ctx.tools.delta(index, str(record.id), str(fn?.name), argumentsText(fn?.arguments))
   })
@@ -530,11 +555,21 @@ function consumeClaudeFrame(frame: SseFrame, ctx: StreamContext): { finishReason
     }
     return null
   }
+  if (type === 'message' && Array.isArray(root.content)) {
+    for (const item of root.content) {
+      const block = asRecord(item)
+      if (block?.type === 'text') ctx.text.pushText(str(block.text))
+      if (block?.type === 'tool_use') ctx.tools.whole(ctx.tools.size, str(block.id), str(block.name), argumentsText(block.input) || '{}')
+    }
+    return {finishReason: str(root.stop_reason)}
+  }
   if (type === 'content_block_start') {
     const index = typeof root.index === 'number' ? root.index : 0
     const block = asRecord(root.content_block)
     if (str(block?.type) === 'tool_use') {
       ctx.tools.start(index, str(block?.id), str(block?.name))
+      const initial = asRecord(block?.input)
+      if (initial && Object.keys(initial).length) ctx.tools.append(index, JSON.stringify(initial))
     }
     return null
   }
@@ -596,7 +631,9 @@ function consumeGeminiFrame(frame: SseFrame, ctx: StreamContext): { finishReason
     ctx.text.pushText(str(record.text))
     const call = asRecord(record.functionCall)
     if (call && str(call.name)) {
-      ctx.tools.whole(ctx.tools.size, `tool-${ctx.tools.size + 1}`, str(call.name), JSON.stringify(call.args ?? {}))
+      ctx.tools.whole(ctx.tools.size, str(call.id), str(call.name), JSON.stringify(call.args ?? {}), {
+        id:str(call.id)||undefined, thoughtSignature:str(record.thoughtSignature)||undefined
+      })
     }
   }
   const finish = str(candidate.finishReason)
@@ -615,7 +652,8 @@ function providerErrorType(raw: string): string {
 }
 
 /** 建请求：把 llmChat 里那套 payload 构造复用过来，只多加 stream 开关。 */
-async function buildRequest(input: AgentStreamRequest): Promise<
+type ApiStreamRequest = AgentStreamRequest & AgentChatRequest
+async function buildRequest(input: ApiStreamRequest): Promise<
   | { ok: false; message: string }
   | {
     ok: true
@@ -729,18 +767,76 @@ async function buildRequest(input: AgentStreamRequest): Promise<
   }
 }
 
+/** Only react to explicit schema rejections before any response has been
+ * accepted. Keep tools and user intent intact. No token/quota/auth retries. */
+function compatibleBody(raw:string, previous:string, input:ApiStreamRequest):string|undefined {
+  if (!/unsupported|not (?:supported|allowed|available|permitted)|unknown (?:field|param)|unrecognized|extra (?:fields|inputs)|too many|at most|maximum|exceeds?|does not support|不支持|未知参数|最多|超出/i.test(raw)) return
+  const body=JSON.parse(previous) as Record<string,unknown>
+  let changed=false
+  for (const optional of ['stream_options','parallel_tool_calls','tool_choice','thinking_budget','reasoning_effort']) {
+    if (optional in body && raw.includes(optional)) {delete body[optional];changed=true}
+  }
+  if (!changed && body.stream === true && /\bstream(?:ing)?\b|流式/i.test(raw) && !/stream_options/i.test(raw)) {
+    body.stream=false
+    delete body.stream_options
+    changed=true
+  }
+  if (!changed && Array.isArray(body.tools) && /tools?|functions?|工具/i.test(raw)) {
+    const match=/(?:at most|maximum(?: (?:of|is))?|limit(?: is)?|最多|上限)\D{0,25}(\d{1,3})\b/i.exec(raw)
+    const count=match ? Number(match[1]) : 0
+    if (count>0 && count<body.tools.length) {
+      body.tools=openaiTools(capToolsFor(input.providerId,input.tools,input.messages,count))
+      changed=true
+    }
+  }
+  if(changed)return JSON.stringify(body)
+}
+
 export async function runAgentChatStream(
   input: AgentStreamRequest,
   emit: (event: AgentStreamEvent) => void
 ): Promise<AgentStreamResult> {
+  if (!input.streamId || running.has(input.streamId)) {
+    const message = '对话请求标识缺失或正在使用中。'
+    emit({ type: 'error', message })
+    return { ok: false, message, retryable: false }
+  }
+  // Register before loading settings or preparing a local model. Stop must
+  // work during startup, too. A later request may reuse a cancelled ID.
+  const controller = new AbortController()
+  running.set(input.streamId, controller)
+  try {
+    if (input.providerId === AGENT_PROVIDER) return await runLocalAgent(input, emit, controller.signal)
+    const api = { ...input, providerId: input.providerId }
+    if (api.providerId !== 'llama') return await runApiStream(api, emit, controller)
+    try {
+      return await withModel('llama', { model: api.modelId, signal: controller.signal },
+        () => runApiStream(api, emit, controller))
+    } catch (error) {
+      if (controller.signal.aborted || (error instanceof Error && error.name === 'AbortError')) {
+        emit({ type: 'aborted' })
+        return { ok: false, aborted: true, message: '已停止' }
+      }
+      const message = error instanceof Error ? error.message : String(error)
+      emit({ type: 'error', message })
+      return { ok: false, message, retryable: false }
+    }
+  } finally {
+    if (running.get(input.streamId) === controller) running.delete(input.streamId)
+  }
+}
+
+async function runApiStream(input: ApiStreamRequest, emit: (event: AgentStreamEvent) => void, controller: AbortController): Promise<AgentStreamResult> {
   const built = await buildRequest(input)
+  if (controller.signal.aborted) {
+    emit({ type: 'aborted' })
+    return {ok:false, aborted:true, message:'已停止'}
+  }
   if (!built.ok) {
     emit({ type: 'error', message: built.message })
     return { ok: false, message: built.message }
   }
 
-  const controller = new AbortController()
-  running.set(input.streamId, controller)
   const startedAt = Date.now()
   const text = new TextSink(emit)
   const tools = new ToolCallBuffer(emit)
@@ -801,15 +897,27 @@ export async function runAgentChatStream(
   })
 
   try {
-    const response = await fetch(built.url, {
+    const send = (body: string) => fetch(built.url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream', ...built.headers },
-      body: bodyText,
+      body,
       signal: controller.signal
     })
+    let request = bodyText
+    let response = await send(request)
+    let rejection = ''
+    for (let attempt=0;attempt<2 && built.style==='openai' && (response.status===400 || response.status===422);attempt++) {
+      rejection = await response.text().catch(()=>'')
+      const adjusted = compatibleBody(rejection,request,input)
+      if (!adjusted || controller.signal.aborted) break
+      mainCount('agent.stream.compatibleRequest')
+      request=adjusted
+      rejection=''
+      response=await send(request)
+    }
 
     if (!response.ok) {
-      const raw = await response.text().catch(() => '')
+      const raw = rejection || await response.text().catch(() => '')
       const errorType = providerErrorType(raw)
       /**
        * 内容安全拦截按「被过滤」交回去：Kimi 是 HTTP 400 + error.type=content_filter（它的 finish_reason 里没有这一项，
@@ -983,6 +1091,5 @@ export async function runAgentChatStream(
     return { ok: false, message, retryable, content: text.text, thinking: text.thinking }
   } finally {
     if (watchdog) clearTimeout(watchdog)
-    running.delete(input.streamId)
   }
 }

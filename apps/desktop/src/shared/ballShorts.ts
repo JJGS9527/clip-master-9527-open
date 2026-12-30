@@ -17,14 +17,14 @@ export type BallRequest = {
 }
 export type BallRecipe = { title:string; style:number; frames:number; cuts:number[]; lines:[number,number,string][] }
 export type BallResult = BallRecipe & {
-  variants:string[]; tracks:string[]; paths?:string[]; project?:string; sources?:string; fps:number
+  variants:string[]; tracks:string[]; paths?:string[]; rigRef?:string; project?:string; sources?:string; fps:number
   cuePlan?: BallCuePlan; cueReport?: BallCueReport
 }
 export const ballMethod = (style: number):string => 'make_glasses_ball_style' + style
 export const ballTools = ballStyles.map(s => ({
   name: ballMethod(s.id),
   description: '黑框眼镜球 · '+s.name+'。'+s.intro+' dryRun 列出可用题目、台词时间窗、镜头和分轨。实际执行新建时间线。'+
-    (s.id>=7?'在设置 → 实验功能开启 Blender 播客表情球，和内置 3D 合成独立。':'画面与花字预合成，按镜头拆开，配音、动作、音乐、提示分轨。'),
+    (s.id>=7?'在设置 → 实验功能开启 Blender 播客表情球。模型、摄影机和灯光独立入轨，展开角色可编辑零件。修改后使用本机 Blender 实时取帧。':'每个镜头的角色、布景、文字和绘制层独立入轨，可继续展开图形集合。配音、动作、音乐、提示分轨。'),
   parameters:{type:'object' as const,properties:{
     dryRun:{type:'boolean',description:'预览方案，不合成、不改工程'},
     title:{type:'string',description:'时间线名称'},

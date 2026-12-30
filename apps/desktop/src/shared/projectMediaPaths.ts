@@ -1,3 +1,4 @@
+import { cardImages, hasCardImages } from '@kb/project-schema'
 import type { Clip, Project } from '@kb/project-schema'
 
 /**
@@ -19,11 +20,49 @@ import type { Clip, Project } from '@kb/project-schema'
 /** 片段上带参数表的载荷 */
 const PAYLOAD_KEYS = ['motion', 'effect', 'sticker', 'subtitle', 'transition', 'transitionOut', 'transitionIn'] as const
 
-type Payload = { params?: Record<string, string | number | boolean> }
+type Payload = { id?: string; params?: Record<string, string | number | boolean> }
 
 /** 像本机文件的绝对路径（盘符、UNC、POSIX 绝对路径）；kb-xxx: 伪路径、网址、普通文字都不算 */
 export function looksLikeFilePath(value: string): boolean {
   return /^(?:[a-zA-Z]:[\\/]|\\\\[^\\]|\/[^/])/.test(value)
+}
+
+/** Only inspect structured media fields. In particular an ordinary caption,
+ * a drawing program or a model's source code is never parsed as project data. */
+function mapMediaParam(name: string, value: string, visit: (path: string) => string, id?:string): string {
+  if (name==='images' && hasCardImages(id)) {
+    const original=cardImages(value)
+    const mapped=original.map(path=>looksLikeFilePath(path)?visit(path):path)
+    if (mapped.every((item,i)=>item===original[i]))return value
+    return mapped.join(mapped.some(item=>item.includes(','))||value.includes('|')?'|':',')
+  }
+  if (looksLikeFilePath(value)) return visit(value)
+  const depth = name === 'plan' && value.includes('"ph"')
+  const masks = /mesh|roto/i.test(name) && /\.kb(?:face|roto)/i.test(value)
+  if (!depth && !masks) return value
+  try {
+    const data = JSON.parse(value)
+    const rows = depth ? data?.ph : Array.isArray(data) ? data : [data]
+    if (!Array.isArray(rows)) return value
+    let touched = false
+    const key = depth ? 'm' : 'f'
+    for (const row of rows) {
+      const ref = row?.[key]
+      if (typeof ref !== 'string' || !looksLikeFilePath(ref)) continue
+      if (depth ? !/\.png$/i.test(ref) : !/\.kb(?:face|roto)$/i.test(ref)) continue
+      const next = visit(ref)
+      if (next === ref) continue
+      row[key] = next
+      touched = true
+    }
+    return touched ? JSON.stringify(data) : value
+  } catch {
+    return value
+  }
+}
+
+function replacement(moved: Record<string, string>, value: string): string {
+  return Object.hasOwn(moved, value) && typeof moved[value] === 'string' && moved[value] ? moved[value] : value
 }
 
 function payloadsOf(clip: Clip): Payload[] {
@@ -38,6 +77,7 @@ function payloadsOf(clip: Clip): Payload[] {
 /** 工程里所有指向文件的路径（去重；片段参数里只收像绝对路径的字符串） */
 export function projectFileRefs(project: Project): string[] {
   const out = new Set<string>()
+  const collect = (ref: string) => { out.add(ref); return ref }
   for (const asset of project.assets) {
     if (asset.path) out.add(asset.path)
     if (asset.musicFit?.sourcePath) out.add(asset.musicFit.sourcePath)
@@ -46,8 +86,8 @@ export function projectFileRefs(project: Project): string[] {
     for (const clip of timeline.clips) {
       if (clip.sound?.path) out.add(clip.sound.path)
       for (const payload of payloadsOf(clip)) {
-        for (const value of Object.values(payload.params ?? {})) {
-          if (typeof value === 'string' && value && looksLikeFilePath(value)) out.add(value)
+        for (const [name, value] of Object.entries(payload.params ?? {})) {
+          if (typeof value === 'string' && value) mapMediaParam(name, value, collect, payload.id)
         }
       }
     }
@@ -59,7 +99,7 @@ export function projectFileRefs(project: Project): string[] {
 function rewriteClip(clip: Clip, moved: Record<string, string>): Clip {
   let next: Clip | null = null
   const soundPath = clip.sound?.path
-  if (soundPath && moved[soundPath] && clip.sound) {
+  if (soundPath && replacement(moved, soundPath) !== soundPath && clip.sound) {
     next = { ...clip, sound: { ...clip.sound, path: moved[soundPath] } }
   }
   for (const key of PAYLOAD_KEYS) {
@@ -68,9 +108,11 @@ function rewriteClip(clip: Clip, moved: Record<string, string>): Clip {
     if (!params) continue
     let changedParams: Record<string, string | number | boolean> | null = null
     for (const [name, value] of Object.entries(params)) {
-      if (typeof value !== 'string' || !moved[value]) continue
+      if (typeof value !== 'string') continue
+      const nextValue = mapMediaParam(name, value, ref => replacement(moved, ref), payload?.id)
+      if (nextValue === value) continue
       changedParams ??= { ...params }
-      changedParams[name] = moved[value] as string
+      changedParams[name] = nextValue
     }
     if (!changedParams) continue
     next = { ...(next ?? clip), [key]: { ...payload, params: changedParams } } as Clip
@@ -84,7 +126,7 @@ function rewriteClip(clip: Clip, moved: Record<string, string>): Clip {
  */
 export function rewriteMediaPaths(project: Project, moved: Record<string, string>): Project {
   if (!Object.keys(moved).length) return project
-  const swap = (path: string | undefined): string | undefined => (path && moved[path] ? moved[path] : path)
+  const swap = (path: string | undefined): string | undefined => (path ? replacement(moved, path) : path)
   let changed = false
   const assets = project.assets.map((asset) => {
     const path = swap(asset.path) ?? asset.path

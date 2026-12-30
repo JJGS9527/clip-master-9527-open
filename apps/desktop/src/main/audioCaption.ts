@@ -133,16 +133,9 @@ async function startServer(onWait: (message: string) => void, isCancelled: () =>
   if (!files) throw new Error(CAPTION_NOT_INSTALLED)
   const engineDir = await engineDirNow()
   if (!engineDir) throw new Error('没找到软件带的 llama.cpp（llama-server.exe），写描述用不了')
-  // 出图在忙就等它用完显卡（不抢）
-  let waited = 0
-  while (sdQueueBusy()) {
-    if (isCancelled()) throw new Error('已取消')
-    if (waited === 0) mainLog('caption', 'info', '出图在用显卡，听音描述等它用完')
-    onWait('排队中：等出图用完显卡')
-    await sleep(2000)
-    waited += 2
-  }
-  if (waited) mainLog('caption', 'info', '出图用完了，开始加载听音描述模型', { 等了秒: waited })
+  // The shared scheduler already holds the same GPU service lock as image jobs.
+  if (isCancelled()) throw new Error('已取消')
+  onWait('正在加载听音描述模型')
   releaseLlamaGpu('听音描述')
   stopSdServer('听音描述')
   const settings = await loadApiSettings()

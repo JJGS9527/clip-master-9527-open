@@ -434,6 +434,24 @@ type HeadSprite = { cv: HTMLCanvasElement; k: number; x0: number; y0: number; fa
 
 const spriteMemo = new Map<string, { n: number; sp: HeadSprite | null; body?: HTMLCanvasElement | null; bodyK?: number; bodyBox?: Box }>()
 
+// Replacing a photo can reuse its path. Keep its identity separate without
+// holding the image itself alive. Video frames remain quantised per clip.
+const photoIds = new WeakMap<object, number>()
+let nextPhotoId = 0
+function photoKey(path: string, image: CanvasImageSource): string {
+  let id = photoIds.get(image)
+  if (id === undefined) photoIds.set(image, id = ++nextPhotoId)
+  return path + ':' + id
+}
+
+function rememberSprite(key: string, value: NonNullable<ReturnType<typeof spriteMemo.get>>) {
+  if (spriteMemo.size >= 16 && !spriteMemo.has(key)) {
+    const oldest = spriteMemo.keys().next().value
+    if (oldest !== undefined) spriteMemo.delete(oldest)
+  }
+  spriteMemo.set(key, value)
+}
+
 /** 按脸框把头裁成一颗：椭圆（脸宽 1.0、脸高 0.9 的半径，中心在脸高 0.4），透明图里外面本来就是透明的 */
 function headSprite(src: Src, rim: string, S: number): HeadSprite | null {
   const f = src.face
@@ -920,28 +938,28 @@ function paintStopmo(work: HTMLCanvasElement, ctx: Ctx, box: Box, item: FxItem, 
   if (usePhoto) {
     const p = pictOf(tools.image(usePath) ?? null)
     if (p) {
+      const imageKey = photoKey(usePath, p.img)
       const nf = parseBox(wstr(v, usePath === pathOpen ? 'headOpenFace' : 'headFace', '')) ?? parseBox(wstr(v, 'headFace', ''))
       let face: Box
       if (nf) face = { x: nf.x * p.iw, y: nf.y * p.ih, w: nf.w * p.iw, h: nf.h * p.ih }
       else {
         // 没给脸框：按透明图里人的那一块估（头顶往下，宽一半）
-        const b = alphaBounds(p.img, p.iw, p.ih, usePath) ?? { x: 0, y: 0, w: p.iw, h: p.ih }
+        const b = alphaBounds(p.img, p.iw, p.ih, imageKey) ?? { x: 0, y: 0, w: p.iw, h: p.ih }
         const fw = Math.min(b.w * 0.5, b.h * 0.42)
         face = { x: b.x + b.w / 2 - fw / 2, y: b.y + fw * 0.35, w: fw, h: fw * 1.3 }
       }
-      src = { img: p.img, iw: p.iw, ih: p.ih, face, alpha: isPng(usePath), key: usePath }
+      src = { img: p.img, iw: p.iw, ih: p.ih, face, alpha: isPng(usePath), key: imageKey }
     }
   }
   if (!src && snap) src = { img: snap, iw: snap.width, ih: snap.height, face: faceRect(item, box, matted ? snap : null), alpha: matted, key: `live:${item.id}` }
   const rim = wstr(v, 'rim', 'none')
 
   // 头的精灵：每一格只裁一次（视频里的头也一格一格地跳）
-  const memoKey = `${item.id}:${src?.key ?? ''}`
+  const memoKey = JSON.stringify([item.clipId, item.targetAssetId, src?.key, src?.iw, src?.ih, src?.face, src?.alpha, rim, S])
   let memo = spriteMemo.get(memoKey)
   if (src && (!memo || (src.key.startsWith('live:') && memo.n !== n))) {
     memo = { n, sp: headSprite(src, rim, S) }
-    if (spriteMemo.size > 16) spriteMemo.clear()
-    spriteMemo.set(memoKey, memo)
+    rememberSprite(memoKey, memo)
   }
   const sp = memo?.sp ?? null
 
@@ -1075,22 +1093,23 @@ function paintStopmo(work: HTMLCanvasElement, ctx: Ctx, box: Box, item: FxItem, 
   if (L.head) drawHeadAt(L.head.cx, L.head.cy, L.head.hw, lifeS * headJump, rockA, 1)
   else if (L.body && src && sp) {
     const bodyPath = wstr(v, 'body', '')
-    const bodyKey = `${memoKey}:body:${bodyPath}`
-    let bm = spriteMemo.get(bodyKey)
     let bsrc: Src | null = src
     if (bodyPath) {
       const p = pictOf(tools.image(bodyPath) ?? null)
       const nf = parseBox(wstr(v, 'bodyFace', ''))
       if (p) {
-        const bb = alphaBounds(p.img, p.iw, p.ih, bodyPath)
+        const imageKey = photoKey(bodyPath, p.img)
+        const bb = alphaBounds(p.img, p.iw, p.ih, imageKey)
         const face = nf ? { x: nf.x * p.iw, y: nf.y * p.ih, w: nf.w * p.iw, h: nf.h * p.ih } : bb ? { x: bb.x + bb.w / 2 - bb.w * 0.14, y: bb.y + bb.h * 0.02, w: bb.w * 0.28, h: bb.w * 0.36 } : null
-        if (face) bsrc = { img: p.img, iw: p.iw, ih: p.ih, face, alpha: true, key: bodyPath }
+        if (face) bsrc = { img: p.img, iw: p.iw, ih: p.ih, face, alpha: true, key: imageKey }
       }
     }
+    const bodyKey = JSON.stringify(['body', item.clipId, bsrc?.key, bsrc?.iw, bsrc?.ih, bsrc?.face, bsrc?.alpha])
+    let bm = spriteMemo.get(bodyKey)
     if (bsrc && (!bm || (bsrc.key.startsWith('live:') && bm.n !== n))) {
       const b = bsrc.alpha ? bodySprite(bsrc) : null
       bm = { n, sp: null, body: b?.cv ?? null, bodyK: b?.k, bodyBox: b?.box }
-      spriteMemo.set(bodyKey, bm)
+      rememberSprite(bodyKey, bm)
     }
     if (bm?.body && bm.bodyBox && bsrc) {
       // 身子占 body.h 的六成，大头放大一圈压在脖子上（大头小身子）

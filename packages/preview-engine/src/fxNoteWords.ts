@@ -309,7 +309,7 @@ export const NOTE_KW_DESIGNS: Array<Design<WordSpec>> = [
         c.fill()
         c.restore()
         const f = fitFont(c, plain(s.text), w * 0.8, h * 0.5, h * 0.34)
-        hand(c, s.text, cx, ty + h * 0.58, { size: f.size, color: '#3a2a1d', align: 'center', maxW: w * 0.8, maxLines: 2 })
+        hand(c, s.text, cx, ty + h * 0.58, { size: f.size, color: e.pal.id === 'classic' ? '#3a2a1d' : e.pal.dark ? e.pal.card : e.pal.ink, align: 'center', maxW: w * 0.8, maxLines: 2 })
         if (s.note) hand(c, s.note, cx, ty + h * 0.88, { size: h * 0.09, color: '#6b4f33', align: 'center', maxLines: 1 })
       })
       pin(c, cx, top, e.S * 0.012, e.pal.red)
@@ -337,8 +337,8 @@ export const NOTE_KW_DESIGNS: Array<Design<WordSpec>> = [
       c.fill()
       c.restore()
       const f = fitFont(c, plain(s.text), w * 0.8, h * 0.5, h * 0.34)
-      hand(c, s.text, cx, cy - (s.note ? h * 0.08 : 0), { size: f.size, color: 'rgba(250,250,245,0.94)', align: 'center', k: prog(s.age, 0.3, 0.6), maxW: w * 0.8, maxLines: 2 })
-      if (s.note) hand(c, s.note, cx, cy + h * 0.3, { size: h * 0.09, color: '#ffe680', align: 'center', k: prog(s.age, 0.8, 0.3), maxLines: 1 })
+      hand(c, s.text, cx, cy - (s.note ? h * 0.08 : 0), { size: f.size, color: e.pal.id === 'classic' ? 'rgba(250,250,245,0.94)' : e.pal.hl, align: 'center', k: prog(s.age, 0.3, 0.6), maxW: w * 0.8, maxLines: 2 })
+      if (s.note) hand(c, s.note, cx, cy + h * 0.3, { size: h * 0.09, color: e.pal.note, align: 'center', k: prog(s.age, 0.8, 0.3), maxLines: 1 })
     }
   }
 ]
@@ -477,7 +477,7 @@ export const NOTE_TITLE_DESIGNS: Array<Design<WordSpec>> = [
       c.restore()
       const f = fitFont(c, plain(s.text), w * 0.8, h * 0.4, h * 0.26)
       hand(c, s.text, cx, y + h * 0.56, { size: f.size, color: '#3a2a1d', align: 'center', k: prog(s.age, 0.45, 0.5), maxW: w * 0.8, maxLines: 2 })
-      if (s.note) hand(c, s.note, cx - w * 0.32, y + h * 0.07, { size: h * 0.06, color: '#6b4f33', align: 'center', k: prog(s.age, 0.5, 0.3) })
+      if (s.note) hand(c, s.note, cx - w * 0.32, y + h * 0.07, { size: h * 0.06, color: e.pal.id === 'classic' ? '#6b4f33' : e.pal.dark ? e.pal.card : e.pal.soft, align: 'center', k: prog(s.age, 0.5, 0.3) })
     }
   },
   {

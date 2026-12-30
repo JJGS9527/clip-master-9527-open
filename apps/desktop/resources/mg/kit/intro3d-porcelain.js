@@ -69,10 +69,12 @@ export async function buildPorcelain(ctx) {
   }
   const scene = new THREE.Scene()
   scene.background = new THREE.Color(studio.wall)
-  scene.environment = IT.studioEnv(renderer, studio.env)
+  const targets = []
+  scene.environment = IT.studioEnv(renderer, studio.env, 1, targets)
   scene.environmentIntensity = studio.envI
   // 金属单独一张亮的柔光箱环境（建道具之前设好）
-  if (slots.some((s) => s.kind === 'item' && s.family === 'metal') || seq === 'rain' || seq === 'stack') IT.useMetalEnv(IT.studioEnv(renderer, '#7d7a75', 1.25))
+  const hasMetal = slots.some((s) => s.kind === 'item' && s.family === 'metal') || seq === 'rain' || seq === 'stack'
+  const metal = IT.createMetalLighting(hasMetal ? IT.studioEnv(renderer, '#7d7a75', 1.25, targets) : null)
   const camera = new THREE.PerspectiveCamera(fov, A, 0.05, 200)
   scene.add(camera)
   const T15 = Math.tan((fov * Math.PI) / 360)
@@ -102,7 +104,7 @@ export async function buildPorcelain(ctx) {
     front.intensity = (1.55 * fillBase + 0.2) * LV.fill
     spot.intensity = SPOT_I * LV.spot
     scene.environmentIntensity = studio.envI * K.lerp(0.01, 1, LV.env)
-    IT.setMetalLevel(K.lerp(0.01, 1, LV.env))
+    metal.setLevel(K.lerp(0.01, 1, LV.env))
   }
   /** 一盏不带阴影的池灯（一排的每个台、多宝格每一格） */
   function poolLight(x, z, aimY = 0.6, o = {}) {
@@ -303,7 +305,7 @@ export async function buildPorcelain(ctx) {
   function propOf(slot, k, o = {}) {
     if (slot.kind === 'person') return IT.makePerson(personMedia(slot.person))
     const withPerson = slot.person !== undefined && !o.noPerson
-    return IT.makePair(slot, seed + k * 17, withPerson ? personMedia(slot.person) : null)
+    return IT.makePair(slot, seed + k * 17, withPerson ? personMedia(slot.person) : null, metal)
   }
   const props = slots.map((s, k) => propOf(s, k, { noPerson: walk }))
   props.forEach((p, k) => {
@@ -1272,7 +1274,7 @@ export async function buildPorcelain(ctx) {
     const pieces = []
     for (let i = 0; i < Math.min(N, spots.length); i += 1) {
       const s = slots[i % slots.length]
-      const pr = IT.makeYuanbao(s.itemKind === 'yuanbao' ? s : { ...s, id: i % 2 ? 'silver' : 'gold' }, seed + 7, 0.3, true)
+      const pr = IT.makeYuanbao(s.itemKind === 'yuanbao' ? s : { ...s, id: i % 2 ? 'silver' : 'gold' }, seed + 7, 0.3, true, metal)
       const [rad, ang] = spots[i]
       const x = Math.sin(ang) * rad
       let z = Math.cos(ang) * rad * 0.85
@@ -1339,7 +1341,7 @@ export async function buildPorcelain(ctx) {
   function dirStack() {
     const disc = makeDisc(0, 0, 0.82)
     const sb = 0.5
-    const bars = marks.map((m, k) => IT.makeIngot(slots[m.slot % slots.length], seed + k * 13, sb))
+    const bars = marks.map((m, k) => IT.makeIngot(slots[m.slot % slots.length], seed + k * 13, sb, false, metal))
     const hb = bars[0].h * 0.985
     const places = [
       [-0.47, 0],
@@ -1415,5 +1417,9 @@ export async function buildPorcelain(ctx) {
     flushCaptions()
     return Object.assign({ vignette: fillBase < 0.5 ? 0.42 : 0.26, grain: 0.012 }, fxOut)
   }
-  return { scene, camera, update, fadeIn: cfg.open !== 'cut' }
+  function dispose() {
+    metal.dispose()
+    for (const target of targets.splice(0)) target.dispose()
+  }
+  return { scene, camera, update, dispose, fadeIn: cfg.open !== 'cut' }
 }

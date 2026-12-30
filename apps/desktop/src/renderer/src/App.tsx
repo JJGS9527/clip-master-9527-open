@@ -47,6 +47,7 @@ import {
   attachLayoutRedraw,
   attachTimelineTabSettled,
   bindUnboundTimelineTabs,
+  restoreProjectTimelineTab,
   buildModel,
   clearLayout,
   closeCanvasPanel,
@@ -86,7 +87,7 @@ import { installFaceMeshWatch } from './lib/cv/faceMeshJobs'
 import { registerWindowOpener } from './lib/windowOpeners'
 import { syncInstalledFonts } from './lib/fontInstall'
 import { setEffectFontsLoading, setPlanetTextureDir, setTalkCardTextureDir, setXiaojuModelResolver } from '@kb/preview-engine'
-import { ingestImported } from './lib/ingestMedia'
+import { captureImportTarget, ingestImported } from './lib/ingestMedia'
 import { homeTimeline } from './lib/timelineNav'
 import { useEditor } from './store'
 import { CursorFleetDialog } from './components/CursorFleetDialog'
@@ -117,6 +118,7 @@ import { installSfxChannelWatch } from './lib/sfxChannel'
 import { installClapAutoIndex } from './lib/sfxClap'
 import { installSaasMg } from './lib/saasMg'
 import { installProjectSessionParts } from './lib/projectSessionParts'
+import { ensureGpuStatus } from './lib/gpuStatus'
 import { copyDiagnostics, desktopCall, uiAction, uiFail } from './lib/uiLog'
 import { bindCommands, installShortcutDispatcher, runCommand, shortcutLabel, type CommandHandler } from './lib/shortcuts/dispatcher'
 import { installEditorCommands } from './lib/shortcuts/editorCommands'
@@ -580,8 +582,9 @@ export function App() {
    * flexlayout 的 Layout 跟着递增 revision，所有可见面板整体重渲染一遍。App 自己只关心时间线的 id 和名字
    * （同步时间线页签），用字符串 selector 订阅，内容不变就不重渲染；导入、导出在点下去那一刻现读工程。
    */
+  const timelineEpoch = useEditor(s => s.projectEpoch)
+  const lastTimelineEpoch = useRef<number | null>(null)
   const timelineSyncKey = useEditor((s) => s.project.timelines.map((item) => `${item.id}:${item.name}`).join('|'))
-  const setGpu = useEditor((s) => s.setGpu)
   const setStatus = useEditor((s) => s.setStatus)
   const setBusy = useEditor((s) => s.setBusy)
   const addAssets = useEditor((s) => s.addAssets)
@@ -727,22 +730,27 @@ export function App() {
   }, [])
 
   useEffect(() => {
-    void desktopCall('boot', 'getGpuStatus', () => window.desktop.getGpuStatus())
-      .then(setGpu)
+    void ensureGpuStatus()
       .catch((error: unknown) => {
         // GPU 探测失败意味着后面拿不到 ffmpeg 路径与编码能力，导入导出都会跟着失败
         setStatus(uiFail('boot', 'GPU 探测失败，导入/导出可能不可用', error))
       })
-  }, [setGpu, setStatus])
+  }, [setStatus])
 
   useEffect(() => {
     const current = useEditor.getState().project
     // 兜底绑定只用顶层时间线：复合片段的子时间线不该被空页签抢走
     const home = homeTimeline(current)
+    const changed = lastTimelineEpoch.current !== timelineEpoch
+    lastTimelineEpoch.current = timelineEpoch
+    if (changed && !isPreEditSwapping()) {
+      const target = current.timelines.find(t => t.id === current.activeTimelineId) ?? home
+      restoreProjectTimelineTab(target)
+    }
     bindUnboundTimelineTabs(home)
     syncTimelineTabNames(current.timelines)
     closeRemovedTimelineTabs(new Set(current.timelines.map((item) => item.id)), home)
-  }, [timelineSyncKey])
+  }, [timelineSyncKey, timelineEpoch])
 
   /**
    * 快捷键：window 上唯一的全局 keydown（lib/shortcuts/dispatcher.ts）+ 内置命令（editorCommands.ts）。
@@ -887,16 +895,17 @@ export function App() {
   }
 
   const importMedia = async (): Promise<void> => {
-    const { fps } = useEditor.getState().project
+    const { projectEpoch, project: { fps } } = useEditor.getState()
+    const current = captureImportTarget()
     uiAction('import', '用户点了导入素材', { fps })
     try {
       setBusy(true)
       const raw = await desktopCall('import', 'importMedia', () => window.desktop.importMedia(fps))
-      await ingestImported(raw, fps, addAssets, setStatus)
+      await ingestImported(raw, fps, addAssets, setStatus, undefined, current)
     } catch (error) {
-      setStatus(uiFail('import', '导入失败', error, { fps }))
+      if (current()) setStatus(uiFail('import', '导入失败', error, { fps }))
     } finally {
-      setBusy(false)
+      if (useEditor.getState().projectEpoch === projectEpoch) setBusy(false)
     }
   }
 
@@ -1016,7 +1025,7 @@ export function App() {
       帧率: settings.fps ?? '跟工程',
       视频编码: settings.videoCodec,
       码率模式: settings.rateMode,
-      码率或质量: settings.rateMode === 'quality' ? `q${settings.quality}` : settings.videoBitrate,
+      码率或质量: settings.rateMode === 'constqp' ? `QP${settings.quality}` : settings.rateMode === 'quality' ? `q${settings.quality}` : settings.videoBitrate,
       音频: `${settings.audioCodec} ${settings.audioBitrate}`,
       GPU探测结论: gpu?.encoder ?? '(无)'
     })

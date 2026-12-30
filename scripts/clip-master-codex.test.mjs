@@ -49,8 +49,22 @@ async function harness(t) {
       result = { serverInfo: { name, version: '0.1.5' } }
     } else {
       state.calls.push({ edition, ...params })
-      const data = params.name === 'app_status' ? { ok: true, 工程: { 时间线: [{ 当前: true, id: state.id }] } }
-        : { ok: true, edition }
+      const binding = () => state.epoch == null ? {} : { binding: { timelineId: state.id, path: state.file ?? null, epoch: state.epoch } }
+      if (params.name === 'new_project' && state.epoch != null) {
+        state.epoch++
+        state.id = 'created'
+      }
+      if (params.name === 'place_cover_layers') state.id = 'cover'
+      if (params.name === 'ensure_timeline') state.id = params.arguments.name
+      if (params.name === 'timeline_elements') {
+        const action = params.arguments.action
+        if (action === 'group' || action === 'enter') state.id = 'inside'
+        if (action === 'exit') state.id = 'outside'
+      }
+      if (params.name === 'save_project') state.file = params.arguments.path
+      const data = params.name === 'app_status'
+        ? { ok: true, ...binding(), 工程: { 存档路径: state.file, 时间线: [{ 当前: true, id: state.id }] } }
+        : { ok: true, edition, ...binding() }
       result = { content: [{ type: 'text', text: JSON.stringify(data) }] }
     }
     res.setHeader('Content-Type', 'application/json')
@@ -97,7 +111,7 @@ async function harness(t) {
 test('offline tools are discoverable and the public contract is enforced at call time', async t => {
   const { call, profile, rpc, state } = await harness(t)
   const { tools } = await rpc('tools/list')
-  assert.equal(new Set(tools.map(x => x.name)).size, 41)
+  assert.equal(new Set(tools.map(x => x.name)).size, 54)
   for (const tool of tools) {
     assert.doesNotMatch(tool.name, /^(account_|plugin_|call_tool|search_tools)/)
     for (const key of ['openWorldHint','destructiveHint','readOnlyHint']) assert.equal(typeof tool.annotations[key], 'boolean')
@@ -144,4 +158,45 @@ test('only loopback editor endpoints with the matching identity are accepted', a
   state.wrong = true
   assert.ok((await call('app_status')).isError)
   assert.equal(state.calls.length, 0)
+})
+
+test('only a matching receipt lets a fresh project continue without a redundant reconnect', async t => {
+  const { call, profile, state } = await harness(t)
+  profile('open')
+  state.epoch = 7
+  assert.ok(!(await call('connect_editor')).isError)
+  assert.ok(!(await call('new_project', { name: '练习' })).isError)
+  assert.ok(!(await call('add_subtitle', { text: '第一句' })).isError)
+  assert.ok(!(await call('save_project', { path: 'C:/example/lesson.jjgs9527' })).isError)
+  assert.ok(!(await call('add_subtitle', { text: '第二句' })).isError)
+  state.epoch++
+  assert.ok((await call('add_subtitle', { text: '换工程后不能写入' })).isError)
+  assert.equal(state.calls.filter(c => c.name === 'add_subtitle').length, 2)
+})
+
+test('legacy editors still need an explicit target check after starting a new project', async t => {
+  const { call, profile } = await harness(t)
+  profile('open')
+  assert.ok(!(await call('connect_editor')).isError)
+  assert.ok(!(await call('new_project', { name: '练习' })).isError)
+  assert.ok((await call('add_subtitle', { text: '未核对' })).isError)
+  assert.ok(!(await call('app_status')).isError)
+  assert.ok(!(await call('add_subtitle', { text: '已核对' })).isError)
+})
+
+test('explicit timeline changes and nested edits use only the returned target', async t => {
+  const { call, profile, state } = await harness(t)
+  profile('open')
+  state.epoch = 1
+  assert.ok(!(await call('connect_editor')).isError)
+  assert.ok(!(await call('ensure_timeline', { name: 'outside' })).isError)
+  for (const action of ['group', 'exit', 'enter', 'exit']) {
+    assert.ok(!(await call('timeline_elements', { action, clipId: 'sample' })).isError)
+    assert.ok(!(await call('add_subtitle', { text: action })).isError)
+  }
+  assert.ok(!(await call('place_cover_layers', { place: 'new' })).isError)
+  assert.ok(!(await call('add_subtitle', { text: '封面字幕' })).isError)
+  state.id = 'switched-by-user'
+  assert.ok((await call('timeline_elements', { action: 'group', clipId: 'sample' })).isError)
+  assert.equal(state.calls.filter(c => c.name === 'timeline_elements').length, 4)
 })

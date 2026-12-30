@@ -9,7 +9,7 @@
  *    原来那条配音片段删掉（成片里带着同一段配音，逐字时间抄到成片上）。
  */
 import { getTimeline, type Asset, type AssetTranscript } from '@kb/project-schema'
-import { useEditor, playheadOf } from '../store'
+import { toolEditor as useEditor, playheadOf } from '../store'
 import type { AgentToolResult } from './agentTools'
 import { completeAssets } from './completeAsset'
 import { toolSignal } from './toolSignal'

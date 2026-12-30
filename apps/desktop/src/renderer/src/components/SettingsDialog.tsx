@@ -16,6 +16,7 @@ import { PluginSection } from './PluginSection'
 import { ShortcutEditor } from './ShortcutEditor'
 import { StorageSection } from './StorageSection'
 import { WebMediaSection } from './WebMediaSection'
+import { AiMattingSettings } from './AiMattingSettings'
 import { FavoritePreferenceSetting } from './FavoritePreferenceSetting'
 import {
   EXTERNAL_FOOTAGE_TABS,
@@ -1362,6 +1363,8 @@ export function SettingsDialog() {
                 </p>
 
                 <FavoritePreferenceSetting />
+
+                <AiMattingSettings />
 
                 <h4 className="settings-subtitle">剪辑速度</h4>
                 <label className="music-dialog__field">

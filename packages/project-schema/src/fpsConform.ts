@@ -154,6 +154,13 @@ function conformClip(clip: Clip, ratio: number): Clip {
   const next: Clip = {
     ...clip,
     startFrame: newStart,
+    ...(clip.extendedOutFrame ? { extendedOutFrame: Math.max(1, scaleFrame(clip.extendedOutFrame, ratio)) } : {}),
+    ...(clip.retimeSource ? { retimeSource: {
+      totalFrames: Math.max(1, scaleFrame(clip.retimeSource.totalFrames, ratio)),
+      offsetFrames: scaleFrame(clip.retimeSource.offsetFrames, ratio),
+      sourceDelta: clip.retimeSource.sourceDelta * ratio
+    } } : {}),
+    ...(clip.element ? { element: { ...clip.element, totalFrames: Math.max(1, scaleFrame(clip.element.totalFrames, ratio)) } } : {}),
     inFrame: newIn,
     outFrame: newIn + length
   }
@@ -205,7 +212,9 @@ function conformClip(clip: Clip, ratio: number): Clip {
     next.audio = {
       ...clip.audio,
       fadeInFrames: scaleFrame(clip.audio.fadeInFrames ?? 0, ratio),
-      fadeOutFrames: scaleFrame(clip.audio.fadeOutFrames ?? 0, ratio)
+      fadeOutFrames: scaleFrame(clip.audio.fadeOutFrames ?? 0, ratio),
+      ...(clip.audio.fadeInOffsetFrames ? {fadeInOffsetFrames:scaleFrame(clip.audio.fadeInOffsetFrames,ratio)} : {}),
+      ...(clip.audio.fadeOutOffsetFrames ? {fadeOutOffsetFrames:scaleFrame(clip.audio.fadeOutOffsetFrames,ratio)} : {})
     }
   }
 

@@ -5,6 +5,7 @@ import { stopLiveComments } from '../lib/liveComments'
 import { defaults, labels, type LiveSettings, type Mode } from './director'
 import { WindowStream } from './capture'
 import { Producer, type Status } from './producer'
+import { idlePipe, liveSizes } from '../../../shared/livePipe'
 import './studio.css'
 
 const modes: Mode[] = ['auto', 'edit', 'talk', 'follow', 'review']
@@ -17,6 +18,40 @@ function Studio({ session }: { session: string }) {
   const [status, setStatus] = useState<Status>()
   const [guide, guides] = useState(true)
   const [size, resize] = useState(540)
+  const [pipe, setPipe] = useState(idlePipe)
+  const [audio, setAudio] = useState(true)
+  const [changing, change] = useState(false)
+  const linked = pipe.phase === 'sending' || pipe.phase === 'connected'
+  const enabled = linked || pipe.phase === 'waiting'
+  const sequence = useRef(0)
+  const connectPipe = async (start: boolean) => {
+    const id = ++sequence.current
+    change(true)
+    try {
+      if (!start) producer.current?.pipeState(false, false, size)
+      const next = await window.desktop.aiLivePipe(start ? 'start' : 'stop')
+      if (id === sequence.current) setPipe(next)
+    } catch {
+      setPipe({ ...idlePipe(), phase: 'error', message: '连接失败，请重新打开导播台。' })
+    } finally {
+      change(false)
+    }
+  }
+  useEffect(() => {
+    if (!enabled || changing) return
+    const id = sequence.current
+    const timer = window.setInterval(() => {
+      void window.desktop
+        .aiLivePipe('state')
+        .then((next) => {
+          if (id === sequence.current) setPipe(next)
+        })
+        .catch(() => {
+          if (id === sequence.current) setPipe({ ...idlePipe(), phase: 'error', message: '伴侣状态读取失败' })
+        })
+    }, 400)
+    return () => clearInterval(timer)
+  }, [enabled, changing])
   const [list, pick] = useState(false)
   const [choice, select] = useState<Selection>()
   const [notice, report] = useState('')
@@ -48,6 +83,9 @@ function Studio({ session }: { session: string }) {
   useEffect(() => {
     producer.current?.set(s)
   }, [s])
+  useEffect(() => {
+    producer.current?.pipeState(linked, audio && !s.privacy, size)
+  }, [linked, audio, size, s.privacy])
   const output = async (w: number) => {
     try {
       await producer.current?.output(w)
@@ -120,7 +158,15 @@ function Studio({ session }: { session: string }) {
         </b>
         <small>实验性</small>
         <span className="grow" />
-        <span className={'signal ' + (status?.active ? 'on' : '')}>{status?.active ? '输出窗口已打开' : '本地预演'}</span>
+        <span className={'signal ' + (linked || status?.active ? 'on' : '')}>
+          {pipe.phase === 'sending'
+            ? '伴侣 · 正在发送'
+            : linked
+              ? '伴侣已连接'
+              : status?.active
+                ? '输出窗口已打开'
+                : '本地预演'}
+        </span>
         <button
           title="导播台内按 Ctrl + Shift + H 快速遮屏"
           className={s.privacy ? 'restore' : 'pause'}
@@ -130,10 +176,10 @@ function Studio({ session }: { session: string }) {
         </button>
         <button
           className="start"
-          disabled={!status?.ready && !status?.active}
-          onClick={() => void output(status?.active ? 0 : size)}
+          disabled={changing || (!enabled && !status?.ready)}
+          onClick={() => void connectPipe(!enabled)}
         >
-          {status?.active ? '关闭输出' : '打开输出窗口'}
+          {enabled ? '断开伴侣' : '连接直播伴侣'}
         </button>
       </header>
       <aside>
@@ -189,7 +235,9 @@ function Studio({ session }: { session: string }) {
             {toggle('follow', '跟随落片')}
           </div>
           <div className="sources">
-            <span>{status?.ready ? (status.fallback ? '剪辑全窗 · 兼容采集' : '剪辑全窗 · 已连接') : '等待剪辑窗口'}</span>
+            <span>
+              {status?.ready ? (status.fallback ? '剪辑全窗 · 兼容采集' : '剪辑全窗 · 已连接') : '等待剪辑窗口'}
+            </span>
             <span>已跟拍 {status?.serial ?? 0} 次</span>
           </div>
         </section>
@@ -234,7 +282,20 @@ function Studio({ session }: { session: string }) {
           {(notice || status?.error) && <p role="alert">{notice || status?.error}</p>}
         </section>
         <section>
-          <h2>窗口采集</h2>
+          <div className="line">
+            <h2>抖音直播伴侣</h2>
+            <small>PipeSDK</small>
+            <span className="grow" />
+            <em>
+              {pipe.phase === 'sending'
+                ? '发送中 · 通道 0'
+                : linked
+                  ? '等待首帧'
+                  : enabled
+                    ? '等待伴侣启动插件'
+                    : '未连接'}
+            </em>
+          </div>
           <div className="line">
             <label>
               输出尺寸
@@ -246,16 +307,43 @@ function Studio({ session }: { session: string }) {
                   if (status?.active) void output(n)
                 }}
               >
-                {[360, 540, 720, 1080].map((n) => (
+                {liveSizes.map((n) => (
                   <option key={n} value={n}>
                     {n} × {(n * 16) / 9}
                   </option>
                 ))}
               </select>
             </label>
-            <span className="hint">竖屏 9∶16</span>
+            <label>
+              <input type="checkbox" checked={audio} onChange={(e) => setAudio(e.target.checked)} />
+              发送工程声音
+            </label>
+            <button onClick={() => void window.desktop.aiLivePipe('locate')}>定位插件</button>
           </div>
-          <p>在 OBS 或抖音直播伴侣中采集「AI 剪辑直播」窗口，并采集剪辑高手的声音。导播台可最小化，关闭后停止输出。</p>
+          {linked ? (
+            <div className="sources">
+              <span>画面 {pipe.video} 帧</span>
+              <span>音频 {pipe.audio} 包</span>
+              <span>丢弃 {pipe.dropped} 包</span>
+            </div>
+          ) : (
+            <p>
+              需由伴侣启动插件。官方调试版选择
+              ClipMasterLive.exe，正式版需先完成插件接入。等待期间不发送画面，连接不会开播。
+            </p>
+          )}
+          {pipe.message && <p role="alert">{pipe.message}</p>}
+          {linked && audio && <p>只发送节目和回看的工程声音。若伴侣同时采集系统声音，请留意重复收音。</p>}
+        </section>
+        <section>
+          <div className="line">
+            <h2>独立输出窗口</h2>
+            <span className="grow" />
+            <button disabled={!status?.ready && !status?.active} onClick={() => void output(status?.active ? 0 : size)}>
+              {status?.active ? '关闭输出' : '打开输出窗口'}
+            </button>
+          </div>
+          <p>供 OBS 等工具使用。直连伴侣时无需打开窗口。关闭导播台会停止所有输出。</p>
         </section>
         <details>
           <summary>跟拍与回看</summary>

@@ -139,7 +139,7 @@ void main() {
     vec2 hb = max(uSize * 0.5 - uSoft, vec2(1.0));
     float ds = sdRound(p, hb, min(uRadius, min(hb.x, hb.y)));
     float a = 1.0 - smoothstep(-uSoft * 0.6, uSoft, ds);
-    fragColor = vec4(0.0, 0.0, 0.0, a * a * uOpacity);
+    fragColor = vec4(uFill.rgb, a * a * uOpacity);
     return;
   }
   float fleck = 0.;
@@ -473,6 +473,8 @@ function createHost(): Host | null {
       lost: false
     }
     canvas.addEventListener('webglcontextlost', (event) => {
+      // Intentional teardown also dispatches a loss event, often after the next host was created.
+      if (host !== created) return
       event.preventDefault()
       created.lost = true
       previewLog.error('effects', '「AI 剪辑大测评」舞台的 WebGL 上下文丢了，下一帧重建', undefined, {})
@@ -491,7 +493,27 @@ function disposeHost(h: Host): void {
   h.rtA?.dispose()
   h.rtB?.dispose()
   h.rtC?.dispose()
+  h.tex.clear()
+  for (const mesh of h.pool) {
+    for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) material.dispose()
+  }
+  h.geom.dispose()
+  h.fullQuad.geometry.dispose()
+  h.bgMat.dispose()
+  h.blurMat.dispose()
+  h.postMat.dispose()
+  h.white.dispose()
+  const canvas = h.renderer.domElement
+  const lost = h.renderer.getContext().isContextLost()
   h.renderer.dispose()
+  if (!lost) h.renderer.forceContextLoss()
+  canvas.width = canvas.height = 0
+}
+
+export function disposeArenaGl(): void {
+  const old = host
+  host = null
+  if (old) disposeHost(old)
 }
 
 function getHost(): Host | null {
@@ -562,9 +584,11 @@ function textureFor(h: Host, q: ArenaQuad): TexEntry | null {
           tex.generateMipmaps = false
           e.tex = tex
         }
-        const c2 = e.canvas.getContext('2d')
+        const c2 = e.canvas.getContext('2d', { willReadFrequently: true })
         if (c2) {
           try {
+            // A fresh transparent frame must not retain a previous silhouette.
+            c2.clearRect(0, 0, w, ht)
             c2.drawImage(src, 0, 0, w, ht)
             e.tex.needsUpdate = true
             e.w = sw

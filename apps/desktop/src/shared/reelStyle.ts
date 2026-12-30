@@ -587,7 +587,7 @@ export const REEL_PACE: Record<
 
 // ── 解析（认中文名 / 键名） ──────────────────────────────────────────
 
-const norm = (value: unknown): string => String(value ?? '').trim().toLowerCase().replace(/\s+/g, '')
+const norm = (value: unknown): string => String(value ?? '').trim().toLowerCase().replace(/[\s_-]+/g, '')
 
 export function resolveReelLook(value: unknown): string | null {
   const v = norm(value)
@@ -610,7 +610,7 @@ export function resolveReelMove(value: unknown): string | null {
 }
 
 export function reelLookOf(key: string | null | undefined): ReelLook | null {
-  return REEL_LOOKS.find((l) => l.key === key) ?? null
+  return REEL_LOOKS.find((l) => norm(l.key) === norm(key)) ?? null
 }
 
 export function reelMoveOf(key: string | null | undefined): ReelMove | null {
@@ -678,7 +678,7 @@ plan_reel_style 默认图片、视频都配（同分图片先，media:"image" �
 \`\`\`
 ① 定基调（reel_look）→ 决定底色、强调色、要不要去色
 ② 铺底：place_asset 放素材 → fx-reel-mono 去色 → fx-cornerburn 暗角
-③ 摆剪贴：add_effect fx-modnet / fx-birefnet → apply_matting → fx-reel-cutout 描边投影 → fx-reel-blurrise 入场
+③ 摆剪贴：add_effect fx-auto-matte → apply_matting → fx-reel-cutout 描边投影 → fx-reel-blurrise 入场
 ④ 上字：add_subtitles_from_transcript（要词级时间戳）→ 按 plan_reel_style 的版式排
 ⑤ 加强调：fx-reel-marker / fx-reel-barwipe / fx-reel-odometer
 ⑥ 运镜：fx-reel-focus 聚焦推近，**放在这一段效果的最后**（底、字、高亮一起推），焦点给这一段的主角

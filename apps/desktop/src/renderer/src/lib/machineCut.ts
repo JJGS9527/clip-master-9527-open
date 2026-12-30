@@ -1,5 +1,5 @@
 import { clipDurationFrames, type Asset, type Clip } from '@kb/project-schema'
-import { useEditor } from '../store'
+import { toolEditor as useEditor } from '../store'
 import { useSettings } from '../store/settingsStore'
 import {
   DEFAULT_CUT_DOCTRINE,

@@ -16,6 +16,7 @@
  * 插件工具本身的确认规则见 pluginToolGate。
  */
 
+import { toolSession } from './toolSession'
 import { OPEN_WORLD_TOOLS } from '../../../shared/mcp'
 import { previewLog } from '@kb/preview-engine'
 import { useEditor } from '../store'
@@ -64,13 +65,25 @@ type ChannelState = {
   allowed: Set<string>
 }
 
-const states: Record<TaintChannel, ChannelState> = {
-  agent: { level: 'none', sources: [], since: 0, allowed: new Set() },
-  mcp: { level: 'none', sources: [], since: 0, allowed: new Set() }
+const sessions = new Map<string, ChannelState>()
+
+function channelState(channel: TaintChannel, chatId = toolSession()?.sessionId): ChannelState {
+  const id = channel === 'mcp' ? 'mcp' : 'agent:' + (chatId ?? '')
+  let state = sessions.get(id)
+  if (!state) {
+    state = { level: 'none', sources: [], since: 0, allowed: new Set() }
+    sessions.set(id, state)
+  }
+  return state
+}
+
+export function forgetUserTurns(chatId?: string): void {
+  if (chatId !== undefined) sessions.delete('agent:' + chatId)
+  else for (const id of sessions.keys()) if (id.startsWith('agent:')) sessions.delete(id)
 }
 
 function effectiveLevel(channel: TaintChannel): TaintLevel {
-  const state = states[channel]
+  const state = channelState(channel)
   if (channel !== 'mcp' || state.level === 'none') return state.level
   const age = Date.now() - state.since
   if (age < MCP_FULL_MS) return 'full'
@@ -89,8 +102,8 @@ function effectiveLevel(channel: TaintChannel): TaintLevel {
  * 内置 AI：用户发了一条消息（或点了继续）。完整 → 残留，残留 → 解除。
  * 「这一轮都允许」的记录跟着清掉（那是对上一轮的授权）。
  */
-export function noteUserTurn(): void {
-  const state = states.agent
+export function noteUserTurn(chatId = ''): void {
+  const state = channelState('agent', chatId)
   if (state.level === 'full') state.level = 'residual'
   else if (state.level === 'residual') {
     state.level = 'none'
@@ -101,7 +114,7 @@ export function noteUserTurn(): void {
 
 /** 调用过一个污染来源工具 */
 export function markTainted(tool: string, channel: TaintChannel): void {
-  const state = states[channel]
+  const state = channelState(channel)
   const fresh = effectiveLevel(channel) !== 'full'
   state.level = 'full'
   state.since = Date.now()
@@ -127,7 +140,7 @@ function sourceKind(tool: string): string {
  *   同一个插件连着调自己的工具不算串联。
  */
 export function pluginToolGate(tool: string, channel: TaintChannel, info: { risky: boolean; prefix: string; skillPrefix?: string }): string | null {
-  const state = states[channel]
+  const state = channelState(channel)
   if (state.allowed.has(tool)) return null
   if (info.risky) return '这个插件声明了联网或调云端模型的权限，它可能把工程内容发到外面：每次调用都要你确认。'
   if (effectiveLevel(channel) === 'full') {
@@ -158,7 +171,7 @@ function argsPreview(rawArgs: string): string {
  * 「这一轮都允许这个工具」只对当前这一轮有效（noteUserTurn 时清掉）。
  */
 export async function confirmGatedTool(tool: string, rawArgs: string, channel: TaintChannel, level: TaintLevel): Promise<boolean> {
-  const state = states[channel]
+  const state = channelState(channel)
   const who = channel === 'mcp' ? '外部 Agent（MCP）' : 'AI'
   const why =
     level === 'full'
@@ -180,7 +193,7 @@ export async function confirmWithReason(
   channel: TaintChannel,
   level: TaintLevel | 'plugin'
 ): Promise<boolean> {
-  const state = states[channel]
+  const state = channelState(channel)
   if (state.allowed.has(tool)) return true
   if (isAlwaysAllowed(tool, channel)) {
     previewLog.log('agent', 'info', '工具在「始终允许」里，不弹确认框', { tool, 通道: channel, 档位: level })
@@ -224,5 +237,5 @@ export async function confirmWithReason(
 
 /** 诊断 / 界面用：当前污染状态 */
 export function taintStatus(channel: TaintChannel): { level: TaintLevel; sources: string[] } {
-  return { level: effectiveLevel(channel), sources: [...states[channel].sources] }
+  return { level: effectiveLevel(channel), sources: [...channelState(channel).sources] }
 }

@@ -18,7 +18,12 @@
     "description": "读取当前时间线：轨道、片段、播放头、选中项。改时间线前先调用。",
     "inputSchema": {
       "type": "object",
-      "properties": {},
+      "properties": {
+        "timelineId": {
+          "type": "string",
+          "description": "目标时间线 ID，使用 read_timeline 中的 timelineId"
+        }
+      },
       "additionalProperties": false
     },
     "annotations": {
@@ -289,6 +294,48 @@
     }
   },
   {
+    "name": "list_param_keyframes",
+    "description": "读取当前片段可打关键帧的数值字段 available（含视频、图片、字幕、独立对象）以及已有轨道、相对帧、时间线帧、数值和插值类型。",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "clipId": {
+          "type": "string",
+          "description": "不传用当前选中片段"
+        }
+      },
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "describe_clip_timing",
+    "description": "读取时间线上所有可直接对齐的时间锚点（音频轨/素材上的卡点 marker），返回绝对帧号与秒数。配合 get_transcript（语音时间点）、read_timeline（片段边界）决定\"什么时候切、效果动画多长、要跟哪个拍点\"。",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "fromSec": {
+          "type": "number",
+          "description": "只看这个时间之后的锚点（秒）"
+        },
+        "toSec": {
+          "type": "number",
+          "description": "只看这个时间之前的锚点（秒）"
+        }
+      },
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
     "name": "import_media",
     "description": "将用户指定的本机视频、音频或图片导入素材库，返回 assetId。不会直接添加到时间线。",
     "inputSchema": {
@@ -323,6 +370,24 @@
     "inputSchema": {
       "type": "object",
       "properties": {
+        "timelineId": {
+          "type": "string",
+          "description": "目标时间线 ID，使用 read_timeline 中的 timelineId"
+        },
+        "trackId": {
+          "type": "string",
+          "description": "指定字幕轨 ID，必须属于目标时间线"
+        },
+        "newTrackIfBusy": {
+          "type": "boolean",
+          "description": "指定轨已有内容时允许换用空轨，保持时间不变"
+        },
+        "startSec": {
+          "type": "number"
+        },
+        "durationSec": {
+          "type": "number"
+        },
         "text": {
           "type": "string",
           "description": "字幕文案"
@@ -427,7 +492,7 @@
   },
   {
     "name": "add_transition",
-    "description": "在两段画面的交接点上加转场。转场不是片段，它挂在剪切点上、不占轨道空间。默认挂到指定片段（不传 clipId 用选中片段）的出点，也就是它和下一段的交接处；用 startSeconds 可以指向别的交接点，落点会吸附到最近的那个。",
+    "description": "在两段画面的交接点上加转场。自动生成独立转场片段，返回 stripId，可通过 timeline_elements 或 set_packaging_params 调整。同一交接点重复添加会更新已有转场。默认挂到指定片段（不传 clipId 用选中片段）的出点，也就是它和下一段的交接处；用 startSeconds 可以指向别的交接点，落点会吸附到最近的那个。",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -626,7 +691,7 @@
         },
         "trackId": {
           "type": "string",
-          "description": "目标轨道 id；传 \"new\" 新建一条合适种类的轨道。音频素材指定的轨不合用途/被占时会自动改放并说明"
+          "description": "目标轨道 id，默认留空自动复用。仅明确需要新轨时传 \"new\"。音频素材指定的轨不合用途/被占时会自动改放并说明"
         },
         "trackIndex": {
           "type": "number",
@@ -845,6 +910,10 @@
     "inputSchema": {
       "type": "object",
       "properties": {
+        "followOverlays": {
+          "type": "boolean",
+          "description": "false 只处理目标，不联动上方包装。省略时保留独立展开的元素，只联动同起止包装。true 也联动同起止的展开元素。锁定轨保持原样。"
+        },
         "clipId": {
           "type": "string"
         },
@@ -884,6 +953,10 @@
     "inputSchema": {
       "type": "object",
       "properties": {
+        "followOverlays": {
+          "type": "boolean",
+          "description": "false 只处理目标，不联动上方包装。省略时保留独立展开的元素，只联动同起止包装。true 也联动同起止的展开元素。锁定轨保持原样。"
+        },
         "clipId": {
           "type": "string"
         },
@@ -921,6 +994,10 @@
     "inputSchema": {
       "type": "object",
       "properties": {
+        "followOverlays": {
+          "type": "boolean",
+          "description": "false 只处理目标，不联动上方包装。省略时保留独立展开的元素，只联动同起止包装。true 也联动同起止的展开元素。锁定轨保持原样。"
+        },
         "clipId": {
           "type": "string"
         },
@@ -943,7 +1020,7 @@
   },
   {
     "name": "set_clip_props",
-    "description": "改片段属性：音量（0–2）、不透明度（0–1）、隐藏 / 显示，以及音频属性：音速 speed（0.25–4）、音调 pitch（半音，-12–12）、音像 pan（-1 左 ~ 1 右）、淡入/淡出（秒）；还有人声处理（和属性面板「音频」页同一套）：降噪 denoise、噪声门 gateDb、低切 highpassHz、高切 lowpassHz、三段 EQ、去齿音 deEss、压缩 compress、混响 reverb、响度标准化 loudnessLufs。只改传了的项，没传的保持原样。不传 clipId 用选中片段。音量要随时间变化用 set_volume_keyframes。",
+    "description": "修改指定片段的显隐、声音、缩放、位移和旋转。已启用关键帧时按播放头位置写入，修改前先核对目标帧。",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -954,7 +1031,46 @@
           "type": "number"
         },
         "opacity": {
-          "type": "number"
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "不透明度。用 set_param_keyframes 动画时 key 为 clipOpacity。"
+        },
+        "pictureX": {
+          "type": "number",
+          "minimum": -2,
+          "maximum": 2,
+          "description": "水平位移比例，正值向右"
+        },
+        "pictureY": {
+          "type": "number",
+          "minimum": -2,
+          "maximum": 2,
+          "description": "垂直位移比例，正值向下"
+        },
+        "pictureScale": {
+          "type": "number",
+          "minimum": 0.01,
+          "maximum": 8,
+          "description": "等比缩放倍率"
+        },
+        "pictureScaleX": {
+          "type": "number",
+          "minimum": 0.01,
+          "maximum": 8,
+          "description": "横向缩放倍率"
+        },
+        "pictureScaleY": {
+          "type": "number",
+          "minimum": 0.01,
+          "maximum": 8,
+          "description": "纵向缩放倍率"
+        },
+        "pictureRotate": {
+          "type": "number",
+          "minimum": -3600,
+          "maximum": 3600,
+          "description": "顺时针旋转角度"
         },
         "hidden": {
           "type": "boolean",
@@ -1098,6 +1214,22 @@
     "inputSchema": {
       "type": "object",
       "properties": {
+        "timelineId": {
+          "type": "string",
+          "description": "目标时间线 ID，使用 read_timeline 中的 timelineId"
+        },
+        "trackId": {
+          "type": "string",
+          "description": "指定字幕轨 ID，必须属于目标时间线"
+        },
+        "fillMissing": {
+          "type": "boolean",
+          "description": "保留该口播已有字幕，只补没有对应字幕的部分"
+        },
+        "newTrackIfBusy": {
+          "type": "boolean",
+          "description": "指定轨已有内容时允许换用空轨，保持时间不变"
+        },
         "clipId": {
           "type": "string",
           "description": "要落字幕的片段 id（有转写的视频或配音片段；剪过气口的传任一段）"
@@ -1129,6 +1261,10 @@
     "inputSchema": {
       "type": "object",
       "properties": {
+        "timelineId": {
+          "type": "string",
+          "description": "目标时间线 ID，使用 read_timeline 中的 timelineId"
+        },
         "genre": {
           "type": "string",
           "description": "题材 id（beauty / finance / …），套它的字幕预设"
@@ -1344,6 +1480,45 @@
     }
   },
   {
+    "name": "place_cover_layers",
+    "description": "把当前封面放进时间线。底色、图片、文字、图形和贴纸各自成为独立片段，保留画面比例和图层顺序。用 timeline_elements 编辑。默认放在新时间线，以免覆盖正片。每次创建独立副本，后续不影响封面编辑器。",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "place": {
+          "type": "string",
+          "enum": [
+            "new",
+            "at"
+          ],
+          "description": "新建时间线，或 at 放在当前时间线的上方"
+        },
+        "startSec": {
+          "type": "number",
+          "description": "当前时间线上的起点秒数"
+        },
+        "durationSec": {
+          "type": "number",
+          "description": "封面图层时长，默认 5 秒"
+        },
+        "animate": {
+          "type": "boolean",
+          "description": "true 播放贴纸和动效，默认使用封面定格"
+        },
+        "name": {
+          "type": "string",
+          "description": "时间线与素材名称"
+        }
+      },
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
     "name": "export_video",
     "description": "渲染并写入本机视频文件。先核对工程、封面、输出目录与同名文件。按要求填写纯文字发布文案。长任务使用 wait_job，不触发上传。",
     "inputSchema": {
@@ -1434,11 +1609,698 @@
           ],
           "description": "完整合成的音频码率，与导出面板一致。默认 192k，细碎机械拟音可用 320k。"
         },
+        "qp": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 51,
+          "description": "完整合成 H.264 NVENC 固定量化。图形母版可配 yuv444p 与 qp 10–18，数值越低文件越大。与 quality、videoBitrate 互斥。"
+        },
+        "pixelFormat": {
+          "type": "string",
+          "enum": [
+            "yuv420p",
+            "yuv444p"
+          ],
+          "description": "完整合成色度。默认 yuv420p，兼容优先。细字和高饱和图形母版可用 yuv444p，需要支持 4:4:4 的编码器及播放器。"
+        },
+        "quality": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 51,
+          "description": "完整合成恒定质量档，值越小画质越高。与 videoBitrate 二选一。"
+        },
         "videoBitrate": {
           "type": "string",
           "description": "码率，如 \"12M\"；不传用质量档（CQ 23）"
         }
       },
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "ensure_timeline",
+    "description": "按名称查找或新建时间线，取回 timelineId。后续素材和字幕沿用该 ID。",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "时间线名，通常等于素材文件夹名"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "edit_track",
+    "description": "轨道操作：action=set（默认）改开关 —— locked 锁定 / 解锁（锁定的轨上加包装、修剪、移动都会报「轨道已锁定」，要动就先解锁）、muted 静音、solo 独奏、fxHidden 隐藏本轨效果 / 贴纸 / 动效（字幕轨上 = 隐藏这一轨的字幕，预览和导出都不出）、role 音频轨用途；只改传了的项。action=add 新建一条轨（kind=video/audio/subtitle，音频轨可带 role）；action=delete 删轨（轨上有片段要 force=true，会连片段一起删）。",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "type": "string",
+          "enum": [
+            "set",
+            "add",
+            "delete"
+          ]
+        },
+        "trackId": {
+          "type": "string",
+          "description": "轨道 id（read_timeline 查）"
+        },
+        "trackIndex": {
+          "type": "number",
+          "description": "按序号指定（当前时间线，从 0 数），和 trackId 二选一"
+        },
+        "locked": {
+          "type": "boolean"
+        },
+        "muted": {
+          "type": "boolean"
+        },
+        "solo": {
+          "type": "boolean"
+        },
+        "fxHidden": {
+          "type": "boolean",
+          "description": "true = 隐藏本轨的效果 / 贴纸 / 动效（对比有无包装时用）；字幕轨上 = 隐藏这一轨的字幕"
+        },
+        "role": {
+          "type": "string",
+          "enum": [
+            "voice",
+            "sfx",
+            "music",
+            "ambience"
+          ],
+          "description": "音频轨用途"
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "video",
+            "audio",
+            "subtitle"
+          ],
+          "description": "action=add 时新轨的类型"
+        },
+        "force": {
+          "type": "boolean",
+          "description": "action=delete 时轨上有片段也删"
+        }
+      },
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "smart_pause_cut",
+    "description": "分析口播停顿和重复。先返回分析清单，核对后再用相同的 timelineId、clipId、analysisId 和 apply:true 执行。可撤销。",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "clipId": {
+          "type": "string",
+          "description": "目标时间线上的人声片段"
+        },
+        "timelineId": {
+          "type": "string",
+          "description": "目标时间线 ID，默认使用当前对话绑定的时间线"
+        },
+        "analysisId": {
+          "type": "string",
+          "description": "上一轮分析返回的清单标识"
+        },
+        "offset": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "复用 analysisId 查看后续条目，从 0 开始"
+        },
+        "guardMs": {
+          "type": "number",
+          "minimum": 20,
+          "maximum": 250,
+          "description": "每侧人声保护毫秒数，默认 65"
+        },
+        "trimEdges": {
+          "type": "boolean",
+          "description": "检查开头和结尾的空白"
+        },
+        "keepExpression": {
+          "type": "boolean",
+          "description": "保护强调与转折停顿"
+        },
+        "autoTranscribe": {
+          "type": "boolean",
+          "description": "没有转录时先进行转录"
+        },
+        "adjustments": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "integer"
+              },
+              "keepFrames": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "id",
+              "keepFrames"
+            ]
+          },
+          "description": "单独调整某个停顿保留的帧数"
+        },
+        "judge": {
+          "type": "string",
+          "enum": [
+            "ai",
+            "rules"
+          ],
+          "description": "ai = 大模型读前后的话判断（默认）；rules = 按标点和停顿长短的本地规则"
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "trim",
+            "compress"
+          ],
+          "description": "trim = 剪到只留几帧（按逗号 / 句末 / 段落分级）；compress = 统一压到 compressSec 秒，更自然"
+        },
+        "compressSec": {
+          "type": "number",
+          "description": "mode=compress 时停顿统一压到多少秒（0.1–1.5，默认 0.35）"
+        },
+        "residualFrames": {
+          "type": "number",
+          "description": "mode=trim 时拖长的句末停顿剪完留几帧（默认 10，约 0.33 秒；逗号约七成、段落约一倍半）"
+        },
+        "pace": {
+          "type": "string",
+          "enum": [
+            "tight",
+            "natural",
+            "relaxed"
+          ],
+          "description": "多长的停顿才算拖长：natural 自然（默认）/ tight 紧凑（用户明确要求快节奏才用）/ relaxed 舒缓"
+        },
+        "minPauseSec": {
+          "type": "number",
+          "description": "停顿超过多少秒才处理（默认取设置里的静默阈值）"
+        },
+        "detect": {
+          "type": "string",
+          "enum": [
+            "waveform",
+            "vocals"
+          ],
+          "description": "waveform = 看原声波形（默认）；vocals = 先分离人声再看（有背景音乐 / 噪音时用，要装 htdemucs）"
+        },
+        "fillers": {
+          "type": "boolean",
+          "description": "附带去语气词（默认 true）"
+        },
+        "retakes": {
+          "type": "boolean",
+          "description": "附带去说错重来的那一遍（默认 true，只默认勾低风险的）"
+        },
+        "apply": {
+          "type": "boolean",
+          "description": "true = 按上一次的清单剪掉；不传只出清单"
+        },
+        "include": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "description": "apply 时只剪这些序号"
+        },
+        "reanalyze": {
+          "type": "boolean",
+          "description": "apply 时不用上一次的清单、重新分析"
+        }
+      },
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "apply_matting",
+    "description": "处理指定时间线内已添加的 fx-auto-matte 抠像范围，默认遵循 AI 剪辑设置。先核对范围和算法。",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "algorithm": {
+          "type": "object",
+          "description": "纯算法抠像参数。单次抠像填写此项即选择纯算法，参数仅本次有效。auto 自动判断背景，portrait 提取人像，color 按指定底色抠像，grabcut 用 OpenCV 图割，mog2 或 knn 用于固定机位、首帧为空景的视频。数值范围 0 到 1。",
+          "properties": {
+            "mode": {
+              "type": "string",
+              "enum": [
+                "auto",
+                "portrait",
+                "color",
+                "grabcut",
+                "mog2",
+                "knn"
+              ]
+            },
+            "keyColor": {
+              "type": "string",
+              "description": "背景色，如 #00ff00"
+            },
+            "tolerance": {
+              "type": "number",
+              "description": "颜色容差"
+            },
+            "softness": {
+              "type": "number",
+              "description": "边缘过渡"
+            },
+            "despill": {
+              "type": "number",
+              "description": "去除背景溢色"
+            },
+            "stability": {
+              "type": "number",
+              "description": "连续帧稳定度"
+            }
+          }
+        },
+        "method": {
+          "type": "string",
+          "enum": [
+            "custom",
+            "algorithm",
+            "modnet",
+            "birefnet"
+          ],
+          "description": "algorithm 使用纯算法，不加载抠像模型。仅在用户明确指定本次算法时填写，省略遵循全局偏好"
+        },
+        "frame": {
+          "type": "number",
+          "description": "在哪一帧找待应用的抠像效果，不传用当前播放头"
+        }
+      },
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "timeline_elements",
+    "description": "时间线元素。list 列出当前时间线已拆分的片段，includeAll=true 时包含字幕、音视频等。list 与 members 均可按 query 搜索，使用 offset、limit 分页。expand 把选中动效文档、空间对象或分镜表拆成独立片段。objects 继续展开画面内的文字、形状、素材、三维模型、灯光、相机和后期。对 kind=batch 的集合，用 members 查看成员，再用 extract 指定 clipId、key 只提取其中一项。transitions 把片段的交接转场分离为独立转场条，可指定 edge。controls 读对象参数和范围。set_object 指定 clipId、key、value 只修改该对象。fields 查看单个分镜的文案，set_field 仅改本段指定字段。group 组合并进入，可继续嵌套。enter 进入复合片段，exit 返回上级，ungroup 解组。参数关键帧用 set_param_keyframes。",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "type": "string",
+          "enum": [
+            "list",
+            "expand",
+            "objects",
+            "members",
+            "extract",
+            "transitions",
+            "controls",
+            "set_object",
+            "fields",
+            "set_field",
+            "group",
+            "enter",
+            "exit",
+            "ungroup"
+          ]
+        },
+        "includeAll": {
+          "type": "boolean"
+        },
+        "query": {
+          "type": "string"
+        },
+        "offset": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "clipIds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "clipId": {
+          "type": "string"
+        },
+        "edge": {
+          "type": "string",
+          "enum": [
+            "in",
+            "out"
+          ]
+        },
+        "key": {
+          "type": "string"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "boolean"
+            }
+          ]
+        }
+      },
+      "required": [
+        "action"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "scene_elements",
+    "description": "直接编辑 3D合成内部的时间线，指向父时间线的 clipId，所有帧号相对合成开头。catalog 列类型，create 新建，list 列各节点的 id、父组和出现区间。controls 读节点参数、输入输出、关键帧和层级。set 改面板参数，key 在 frame 写数字关键帧，两者用面板显示的数值。span 裁剪 [startFrame,endFrame) 或只给 startFrame 整段平移。hide 设 hidden。duplicate 复制输入和合并关系，order 用 position 指定从 0 数的层序，必要时写 mixer。group 给 nodeIds。add 给 type，attach 可直接接入 3D 场景。connect 和 disconnect 用 from、to 指定节点和插口。",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "type": "string",
+          "enum": [
+            "catalog",
+            "create",
+            "list",
+            "controls",
+            "add",
+            "connect",
+            "disconnect",
+            "set",
+            "key",
+            "span",
+            "hide",
+            "rename",
+            "order",
+            "duplicate",
+            "delete",
+            "group",
+            "ungroup"
+          ]
+        },
+        "clipId": {
+          "type": "string"
+        },
+        "nodeId": {
+          "type": "string"
+        },
+        "nodeIds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "parent": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string"
+        },
+        "key": {
+          "type": "string"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "boolean"
+            }
+          ]
+        },
+        "frame": {
+          "type": "integer"
+        },
+        "startFrame": {
+          "type": "integer"
+        },
+        "endFrame": {
+          "type": "integer"
+        },
+        "moveKeys": {
+          "type": "boolean"
+        },
+        "hidden": {
+          "type": "boolean"
+        },
+        "attach": {
+          "type": "boolean"
+        },
+        "mixer": {
+          "type": "string"
+        },
+        "position": {
+          "type": "integer"
+        },
+        "from": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "to": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "action"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "graphic_element",
+    "description": "直接写独立图形片段。每个可编辑对象单独调用，后加的在上方。支持空时间线。mode 为 three / webgl2 / canvas2d 时，source 定义同步 draw({gl,ctx,canvas,THREE,Matter,renderer,compile,width,height,time,frame,fps,duration,progress,params,state})，可选 setup(env) 返回可复用建模资源。时间单位秒，任意跳帧须可复现。three 已建 WebGLRenderer，webgl2 可用 compile(vertex,fragment)，canvas2d 用 ctx。glsl 和 webgl2 使用直通 RGBA，输出时 RGB 不乘透明度。three 沿用渲染器的预乘透明度。glsl 传完整 GLSL ES 300 片元，uniform vec2 resolution，float time,frame,fps,duration,progress，自定义 float / bool / vec3 与参数同名。无网络和 DOM。test 仅试绘，replace 只修改指定片段。用 set_packaging_params 和 set_param_keyframes 调整。",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "type": "string",
+          "enum": [
+            "add",
+            "test",
+            "read",
+            "replace"
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "clipId": {
+          "type": "string"
+        },
+        "startFrame": {
+          "type": "integer"
+        },
+        "durationFrames": {
+          "type": "integer"
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "webgl2",
+            "three",
+            "glsl",
+            "canvas2d"
+          ]
+        },
+        "source": {
+          "type": "string"
+        },
+        "inputAssetId": {
+          "type": "string",
+          "description": "可选工程素材 ID。原始图片或视频逐帧传给 draw 的 input (ImageBitmap)，GLSL 采样 uniform sampler2D sourceImage。"
+        },
+        "inputStart": {
+          "type": "number",
+          "description": "输入素材从第几秒开始"
+        },
+        "controls": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "description": "每个控件含 key, label, type, default。range 另填 min, max, step, unit。还支持 color (#RRGGBB)、toggle、text。"
+        }
+      },
+      "required": [
+        "action"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "set_packaging_params",
+    "description": "读/改**已经在时间线上**的包装参数：传 clipId 指到一条动效/效果/贴纸片段，也可传独立转场片段 stripId 或画面片段 id 和 edge。不传 params 就是只读：返回完整参数表（含范围、默认值、单位、可选值）与当前值，用来推理该改哪个。capture_preview 看到位置不对、颜色不搭、时机不准时用它微调，不用删掉重加。",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "clipId": {
+          "type": "string",
+          "description": "包装片段的 id（不是底下那条画面片段）；不传用当前选中"
+        },
+        "params": {
+          "type": "object",
+          "description": "要改的参数键值对；省略则只读当前状态",
+          "additionalProperties": true
+        },
+        "edge": {
+          "type": "string",
+          "enum": [
+            "in",
+            "out"
+          ],
+          "description": "改转场时用：画面片段两端都挂着转场时默认是出点那个，要改入点那个传 in"
+        },
+        "reset": {
+          "type": "boolean",
+          "description": "true = 先把参数全部恢复默认（和属性面板「重置」一样），再应用这次的 params（不传 params 就只重置）"
+        }
+      },
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "set_param_keyframes",
+    "description": "写入某个参数的关键帧轨道（AI 控制\"参数随时间变化\"）。参数名用 list_param_keyframes 查 available，画面不透明度用 clipOpacity，字幕可调 x、y、scale 等。ease 可选 ease/linear/easeIn/easeOut/hold。points 与 pointsSec 二选一。只有单独传 clear=true 才会清空。非法缓动、重帧和越界会整批拒绝。",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "clipId": {
+          "type": "string",
+          "description": "不传用当前选中片段"
+        },
+        "key": {
+          "type": "string",
+          "description": "参数名，例如 brightness / scaleX / cx"
+        },
+        "points": {
+          "type": "array",
+          "description": "关键帧：[[帧, 值], …] 或 [{frame, value, ease}, …]，帧是片段内相对帧",
+          "items": {}
+        },
+        "pointsSec": {
+          "type": "array",
+          "description": "同上但用秒：[[秒, 值, 缓动?], …] 或 [{sec, value, ease?}, …]",
+          "items": {}
+        },
+        "clear": {
+          "type": "boolean",
+          "description": "true = 清空该参数的关键帧"
+        }
+      },
+      "required": [
+        "key"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "set_volume_keyframes",
+    "description": "给一段声音（配乐 / 原声 / 配音 / 音效）写音量包络：说话处压低配乐（ducking）、渐强渐弱、某句话突出。写了包络以后按包络走，固定音量不再生效；clear=true 清空回到固定音量。整段统一音量用 set_clip_props volume，淡入淡出用 set_clip_props fadeIn/OutSeconds。",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "clipId": {
+          "type": "string",
+          "description": "有声音的片段 id"
+        },
+        "points": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "description": "[[片段内秒, 音量 0–2], …]，按时间升序；相邻两点之间线性过渡。例：[[0,1],[3.2,1],[3.5,0.2],[9,0.2],[9.4,1]]"
+        },
+        "clear": {
+          "type": "boolean",
+          "description": "true = 清空音量关键帧"
+        }
+      },
+      "required": [
+        "clipId"
+      ],
       "additionalProperties": false
     },
     "annotations": {

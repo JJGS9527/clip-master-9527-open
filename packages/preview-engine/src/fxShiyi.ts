@@ -1,3 +1,4 @@
+import { withPaintObjects } from './paintObjects'
 /**
  * 口播包装（学自一位口播剪辑博主的成片，逐帧看过后复刻）。都在 work 阶段改写本层画面，
  * 预览与导出同一条管线。人像窗口按人脸框（AppliedEffect.face，没有就按口播构图猜）取景；
@@ -571,7 +572,7 @@ function fallbackWindow(ctx: Ctx, snap: HTMLCanvasElement, face: Box, W: number,
 
 function warnNoMatte(id: string): void {
   previewLog.warnOnce(`sy-no-matte:${id}`, 'effects', `「${id}」要先抠像才能把背景换到人后面，现在先用画面小窗代替`, {
-    怎么用: '口播片段先加「AI 抠像」（fx-modnet / fx-birefnet），或用抠像三明治（复制一层再抠）'
+    怎么用: '口播片段先加「AI 抠像」（fx-auto-matte，默认自定义抠像），或用抠像三明治（复制一层再抠）'
   })
 }
 
@@ -1682,58 +1683,62 @@ export function applySyWork(work: HTMLCanvasElement, ctx: Ctx, box: Box, effects
     const v = tools.values(item)
     ctx.save()
     try {
-      switch (item.id) {
-        case 'fx-sy-speedzoom':
-          sySpeedZoom(work, ctx, box, item, v, tools)
-          break
-        case 'fx-sy-window':
-          syWindow(work, ctx, box, item, v, tools)
-          break
-        case 'fx-sy-card':
-          syCard(work, ctx, box, item, v, tools)
-          break
-        case 'fx-sy-shape':
-          syShape(work, ctx, box, item, v, tools)
-          break
-        case 'fx-sy-outro':
-          syOutro(work, ctx, box, item, v, tools)
-          break
-        case 'fx-sy-avatar':
-          syAvatar(work, ctx, box, item, v, tools)
-          break
-        case 'fx-sy-multi':
-          syMulti(work, ctx, box, item, v, tools)
-          break
-        case 'fx-sy-duo':
-          syDuo(work, ctx, box, item, v, tools)
-          break
-        case 'fx-sy-blurpanel':
-          syBlurPanel(work, ctx, box, item, v, tools)
-          break
-        case 'fx-sy-search':
-          sySearch(work, ctx, box, item, v, tools)
-          break
-        case 'fx-sy-softedge':
-          sySoftEdge(work, ctx, box, item, v)
-          break
-        case 'fx-sy-bgcycle':
-          syBgCycle(work, ctx, box, item, v, tools)
-          break
-        case 'fx-sy-rays':
-          syRays(work, ctx, box, item, v, tools)
-          break
-        case 'fx-sy-paper':
-          syPaper(work, ctx, box, item, v, tools)
-          break
-        case 'fx-sy-glowcut':
-          syGlowCut(work, ctx, box, item, v, tools)
-          break
-        case 'fx-sy-behind':
-          syBehind(work, ctx, box, item, v, tools)
-          break
-        default:
-          break
-      }
+      withPaintObjects(ctx,v,(surface,at)=>{
+        const ctx=surface
+        const timed=at==null?item:{...item,time:at,progress:at/Math.max(.001,item.duration??1)}
+        switch (timed.id) {
+          case 'fx-sy-speedzoom':
+            sySpeedZoom(work, ctx, box, timed, v, tools)
+            break
+          case 'fx-sy-window':
+            syWindow(work, ctx, box, timed, v, tools)
+            break
+          case 'fx-sy-card':
+            syCard(work, ctx, box, timed, v, tools)
+            break
+          case 'fx-sy-shape':
+            syShape(work, ctx, box, timed, v, tools)
+            break
+          case 'fx-sy-outro':
+            syOutro(work, ctx, box, timed, v, tools)
+            break
+          case 'fx-sy-avatar':
+            syAvatar(work, ctx, box, timed, v, tools)
+            break
+          case 'fx-sy-multi':
+            syMulti(work, ctx, box, timed, v, tools)
+            break
+          case 'fx-sy-duo':
+            syDuo(work, ctx, box, timed, v, tools)
+            break
+          case 'fx-sy-blurpanel':
+            syBlurPanel(work, ctx, box, timed, v, tools)
+            break
+          case 'fx-sy-search':
+            sySearch(work, ctx, box, timed, v, tools)
+            break
+          case 'fx-sy-softedge':
+            sySoftEdge(work, ctx, box, timed, v)
+            break
+          case 'fx-sy-bgcycle':
+            syBgCycle(work, ctx, box, timed, v, tools)
+            break
+          case 'fx-sy-rays':
+            syRays(work, ctx, box, timed, v, tools)
+            break
+          case 'fx-sy-paper':
+            syPaper(work, ctx, box, timed, v, tools)
+            break
+          case 'fx-sy-glowcut':
+            syGlowCut(work, ctx, box, timed, v, tools)
+            break
+          case 'fx-sy-behind':
+            syBehind(work, ctx, box, timed, v, tools)
+            break
+          default:
+            break
+        }
+      },item.time??0)
     } finally {
       ctx.restore()
     }

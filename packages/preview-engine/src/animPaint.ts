@@ -12,6 +12,7 @@
  *
  * 笔带的 Path2D 按笔迹对象缓存（WeakMap）：笔迹是不可变的，改一笔就是换一个新对象。
  */
+import type { ObjectChange } from './objectLayers'
 import {
   animFrameStarts,
   animInstanceMatrix,
@@ -477,10 +478,33 @@ function pencilFill(ctx: CanvasRenderingContext2D, color: string): CanvasPattern
   return pattern ?? color
 }
 
+export type AnimPaintItem = AnimItem & { adjust?: ObjectChange }
+
 type Pens = { fill: CanvasRenderingContext2D; line: CanvasRenderingContext2D }
 
-function drawItems(doc: AnimDoc, pens: Pens, items: AnimItem[], tick: number, boil: [number, number] | undefined, depth: number): void {
+function drawItems(doc: AnimDoc, pens: Pens, items: AnimPaintItem[], tick: number, boil: [number, number] | undefined, depth: number): void {
   for (const item of items) {
+    const edit=item.adjust
+    if(edit){
+      const targets=pens.fill===pens.line?[pens.fill]:[pens.fill,pens.line]
+      for(const ctx of targets){
+        ctx.save()
+        ctx.translate(doc.width*(.5+(edit.x??0)),doc.height*(.5+(edit.y??0)))
+        ctx.rotate((edit.angle??0)*Math.PI/180)
+        ctx.scale(edit.size??1,edit.size??1)
+        ctx.translate(-doc.width/2,-doc.height/2)
+        ctx.globalAlpha*=edit.alpha??1
+      }
+      try{
+        if(item.t==='i'&&depth<4)drawInstance(doc,pens.line,item,tick,boil,depth,edit.tint)
+        else {
+          const copy={...item,adjust:undefined}
+          if(edit.tint&&(copy.t==='f'||copy.t==='s'))copy.c=edit.tint
+          drawItems(doc,pens,[copy],tick,boil,depth)
+        }
+      }finally{for(const ctx of targets)ctx.restore()}
+      continue
+    }
     if (item.t === 's') {
       const spec = BRUSH[item.b ?? 'pen']
       const g = pens.line
@@ -516,7 +540,7 @@ const instScratch: Array<[HTMLCanvasElement, HTMLCanvasElement]> = []
  * 部件实例自成一层：先在子画布上画（自己的平涂垫在自己的线下、自己的橡皮只擦自己），再按顺序叠到线稿画布上。
  * 角色是一组互相压着的部件（头压着身体、手压着衣服），不这样的话身体的线会从脸的平涂上透出来
  */
-function drawInstance(doc: AnimDoc, target: CanvasRenderingContext2D, inst: AnimInstance, tick: number, boil: [number, number] | undefined, depth: number): void {
+function drawInstance(doc: AnimDoc, target: CanvasRenderingContext2D, inst: AnimInstance, tick: number, boil: [number, number] | undefined, depth: number, tint?:string): void {
   const part = animPart(doc, inst.part)
   if (!part) return
   const variant = animPartVariant(part, animTrackVariantAt(doc, part.id, tick) ?? inst.v)
@@ -557,7 +581,8 @@ function drawInstance(doc: AnimDoc, target: CanvasRenderingContext2D, inst: Anim
   const lg = pair[1].getContext('2d')
   if (!fg || !lg) return
   for (const g of [fg, lg]) g.setTransform(t.a, t.b, t.c, t.d, t.e - x0, t.f - y0)
-  drawItems(doc, { fill: fg, line: lg }, variant.items, tick, boil, depth + 1)
+  const members=tint?variant.items.map(it=>it.t==='f'||it.t==='s'?{...it,c:tint}:it):variant.items
+  drawItems(doc, { fill: fg, line: lg }, members, tick, boil, depth + 1)
   target.save()
   target.setTransform(1, 0, 0, 1, 0, 0)
   target.drawImage(pair[0], 0, 0, w, h, x0, y0, w, h)
@@ -596,6 +621,11 @@ function cameraMatrix(doc: AnimDoc, cam: AnimCameraState): [number, number, numb
 }
 
 export type AnimPaintOpts = {
+  timeline?:{layer:AnimLayer;items:AnimPaintItem[];tick:number}[]
+  cameraPose?:AnimCameraState
+  boilAmount?:number
+  boilTick?:number
+  paper?:ObjectChange
   /** 第几拍（决定表演轨变体、活线种子、镜头）。不传 = 这张画的第一拍 */
   tick?: number
   /** 只画这些层（截某一层 / 填色参考） */
@@ -654,28 +684,40 @@ export function paintAnimFrame(ctx: CanvasRenderingContext2D, doc: AnimDoc, fram
   const bx1 = Math.min(ctx.canvas.width, Math.ceil(Math.max(...xs)))
   const by1 = Math.min(ctx.canvas.height, Math.ceil(Math.max(...ys)))
   if (bx1 <= bx0 || by1 <= by0) return
-  const cam = opts.camera ? cameraMatrix(doc, animCameraAt(doc, tick)) : null
+  const cam = opts.cameraPose ? cameraMatrix(doc,opts.cameraPose) : opts.camera ? cameraMatrix(doc, animCameraAt(doc, tick)) : null
   const boil: [number, number] | undefined =
-    opts.boil && doc.boil.amp > 0 ? [doc.boil.amp, Math.floor((tick / Math.max(1, doc.fps)) * doc.boil.fps) % 3] : undefined
+    opts.boil && doc.boil.amp > 0 ? [doc.boil.amp*(opts.boilAmount??1), Math.floor(((opts.boilTick??tick) / Math.max(1, doc.fps)) * doc.boil.fps) % 3] : undefined
   const only = opts.layerIds ? new Set(opts.layerIds) : null
   ctx.save()
   ctx.beginPath()
   ctx.rect(0, 0, W, H)
   ctx.clip()
   if (doc.bg && !opts.noBg) {
-    ctx.fillStyle = doc.bg
+    ctx.save()
+    const paper=opts.paper
+    if(paper&&(paper.x||paper.y||paper.angle||paper.size!=null)){
+      ctx.translate(W*(.5+(paper.x??0)),H*(.5+(paper.y??0)))
+      ctx.rotate((paper.angle??0)*Math.PI/180)
+      ctx.scale(paper.size??1,paper.size??1)
+      ctx.translate(-W/2,-H/2)
+    }
+    ctx.globalAlpha*=paper?.alpha??1
+    ctx.fillStyle = paper?.tint??doc.bg
     ctx.fillRect(0, 0, W, H)
+    ctx.restore()
   }
-  for (const layer of doc.layers) {
+  for (let i=0;i<(opts.timeline??doc.layers).length;i++) {
+    const timed=opts.timeline?.[i]
+    const layer=timed?.layer??doc.layers[i]
     if (only && !only.has(layer.id)) continue
     if (!layer.visible && !opts.includeHidden) continue
-    const items = layerItems(doc, frameIndex, layer, opts)
+    const items = timed?.items??layerItems(doc, frameIndex, layer, opts)
     if (!items.length) continue
     // 只有线稿、不透明的层直接画（平涂 / 橡皮 / 部件 / 半透明层才要离屏合成）
     if (layer.opacity >= 0.999 && items.every((item) => item.t === 's')) {
       ctx.save()
       if (cam) ctx.transform(cam[0], cam[1], cam[2], cam[3], cam[4], cam[5])
-      drawItems(doc, { fill: ctx, line: ctx }, items, tick, boil, 0)
+      drawItems(doc, { fill: ctx, line: ctx }, items, timed?.tick??tick, boil, 0)
       ctx.restore()
       continue
     }
@@ -689,7 +731,7 @@ export function paintAnimFrame(ctx: CanvasRenderingContext2D, doc: AnimDoc, fram
       g.setTransform(m.a, m.b, m.c, m.d, m.e - bx0, m.f - by0)
       if (cam) g.transform(cam[0], cam[1], cam[2], cam[3], cam[4], cam[5])
     }
-    drawItems(doc, { fill: fg, line: lg }, items, tick, boil, 0)
+    drawItems(doc, { fill: fg, line: lg }, items, timed?.tick??tick, boil, 0)
     ctx.save()
     ctx.setTransform(1, 0, 0, 1, 0, 0)
     ctx.globalAlpha *= layer.opacity

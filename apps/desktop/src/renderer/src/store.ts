@@ -1,3 +1,8 @@
+import { toolSession, type ToolSession } from './lib/toolSession'
+import { planSubtitlePlacement, type SubtitleDestination } from './lib/subtitlePlacement'
+import { applyElementParameterEdit as changeElementParameter, survivingElement } from './lib/elementParams'
+import { bindGraphicDocument, registerGraphicDocument } from '@kb/preview-engine'
+import { replaceStrip, separateTransitions, stripAt } from './lib/transitionStrips'
 import { registerGsDesigns } from '@kb/preview-engine'
 import {newLiveLip,matchingSpeaker,speakerParams} from './lib/liveLipDefaults'
 import { tryExternalInsert } from './lib/externalInsert'
@@ -8,6 +13,8 @@ import {
   clearTrackClips,
   clipDurationFrames,
   clipEndFrame,
+  clipMediaLimit,
+  type PictureKey,
   clipConflictsLane,
   clipFitsTrack,
   clipStreamsForAsset,
@@ -31,6 +38,8 @@ import {
   measureFpsConform,
   findAudioTrackWithRoom,
   findDetachedAudioClips,
+  sliceAudioFades,
+  sliceVolumeKeyframes,
   findSourceVideoClip,
   folderPathLabel,
   folderSubtreeIds,
@@ -47,7 +56,6 @@ import {
   removedSpansOf,
   resolveAudioLane,
   resolveUnoccupiedStart,
-  rippleTracks,
   syncCompoundAsset,
   syncTimelineTracks,
   trackGapSpans,
@@ -71,6 +79,7 @@ import {
 import {
   describeParamTracks,
   shiftParamTracks,
+  sliceRetimeSource,
   splitParamTracks,
   PARAM_EASES
 } from '@kb/composition-graph'
@@ -110,6 +119,7 @@ import {
 } from '@kb/preview-engine'
 import { create, useStore, type StoreApi } from 'zustand'
 import type { GpuStatus } from '../../shared/gpu'
+import { talkingRipple } from './lib/talkingRipple'
 import { keepRangesFromRemoves } from './lib/talkingCuts'
 import { livePlayhead, publishPlayhead, resetPlayheadBus } from './lib/playheadBus'
 import { clampTimelineZoom } from './lib/timelineZoom'
@@ -127,9 +137,9 @@ import {
   skipNextHistory,
   type HistorySnapshot
 } from './lib/history'
-import { pendingMattingAt, projectDirFromFile, type PendingMatting } from './lib/aiMatting'
+import { mattingConflict, pendingMattingAt, projectDirFromFile, type PendingMatting } from './lib/aiMatting'
 import { skipNextDirty } from './lib/projectDirtyFlag'
-import type { MattingApplyResult } from '../../shared/matting'
+import { isMattingEffectId, type MattingApplyResult } from '../../shared/matting'
 import { projectShape, storeAction, storeFail, storeNoop, trackedSet } from './lib/storeLog'
 import { useSettings } from './store/settingsStore'
 
@@ -304,9 +314,9 @@ type EditorState = {
   setProjectFilePath: (path: string | null) => void
   requestPlay: (playing: boolean) => void
   dismissMattingPrompt: () => void
-  applyMattingResult: (pending: PendingMatting, asset: NonNullable<MattingApplyResult['asset']>) => void
+  applyMattingResult: (pending: PendingMatting, asset: NonNullable<MattingApplyResult['asset']>, epoch?:number) => boolean
   restoreMatting: (clipId?: string) => void
-  addMotionToTrack: (motionId: string, trackId: string, startFrame: number, timelineId?: string) => void
+  addMotionToTrack: (motionId: string, trackId: string, startFrame: number, timelineId?: string, opts?: { durationFrames?: number }) => void
   /**
    * @param opts.durationFrames 效果片段长度。不传按 5 秒。**要跟宿主等长时一定要传** ——
    *   落点是按这个长度判断占用的，先按 5 秒放、事后再拉长会拉进别的片段里
@@ -319,23 +329,23 @@ type EditorState = {
     timelineId?: string,
     opts?: { durationFrames?: number; params?: Record<string, number | string | boolean> }
   ) => void
-  addStickerToTrack: (stickerId: string, trackId: string, startFrame: number, timelineId?: string) => void
+  addStickerToTrack: (stickerId: string, trackId: string, startFrame: number, timelineId?: string, opts?: { durationFrames?: number }) => void
   /**
    * 在某条轨道上加转场：落点会被吸附到**最近的交接点**（两段画面之间的剪切点，
-   * 或者一段画面的头/尾）。转场不是片段，它挂在交接点上，不占轨道空间。
+   * 或者一段画面的头/尾）。新转场生成独立片段并保留交接点关联。
    */
   addTransitionToTrack: (
     transitionId: string,
     trackId: string,
     startFrame: number,
     timelineId?: string
-  ) => { ok: boolean; message: string; slot?: TransitionSlot; durationFrames?: number }
+  ) => { ok: boolean; message: string; slot?: TransitionSlot; stripId?: string; durationFrames?: number }
   /** 把转场挂到指定交接点上（已有的会被替换）。返回真正挂上去的那个交接点。 */
   attachTransition: (
     transitionId: string,
     slot: TransitionSlot,
     timelineId?: string
-  ) => { ok: boolean; message: string; slot?: TransitionSlot; durationFrames?: number }
+  ) => { ok: boolean; message: string; slot?: TransitionSlot; stripId?: string; durationFrames?: number }
   removeTransition: (slot?: TransitionSlot | null, timelineId?: string) => void
   /** 改过渡长度（帧）。会被这个交接点的容量封顶。 */
   setTransitionDuration: (slot: TransitionSlot, durationFrames: number, timelineId?: string) => void
@@ -384,7 +394,7 @@ type EditorState = {
     key: string,
     value: MotionParamValue
   ) => void
-  applySubtitleParamsToClips: (clipIds: string[], patch: Record<string, MotionParamValue>) => void
+  applySubtitleParamsToClips: (clipIds: string[], patch: Record<string, MotionParamValue>, timelineId?: string) => void
   /** 批量：每条字幕各自一份参数补丁，一次提交（AI 批量设关键词这类「每条值不同」的改动用） */
   applySubtitleParamPatches: (patches: Array<{ clipId: string; patch: Record<string, MotionParamValue> }>) => void
   clearSubtitleParamsOnClips: (clipIds: string[], mode: 'all' | 'style' | 'anim') => void
@@ -708,11 +718,11 @@ type EditorState = {
    *
    * 和逐条 addSubtitleClip 的区别：几百上千条也只 set 一次；目标字幕轨在这段时间里
    * 已经有字幕时（`newTrackIfBusy`）另建一条字幕轨放，不和原有字幕互相避让、整串错位。
-   * 调用方要先把同一条轨上互相重叠的条目处理掉（重叠的会按 addSubtitleClip 的规则往后避让）。
+   * 重叠的字幕自动找空轨，明确指定轨道时严格校验，不移动原始时间。
    */
   addSubtitleClips: (
-    cues: Array<{ text: string; startFrame: number; durationFrames: number }>,
-    options?: { trackId?: string; timelineId?: string; newTrackIfBusy?: boolean; label?: string }
+    cues: Array<{ text: string; sourceClipId?: string; startFrame: number; durationFrames: number }>,
+    options?: SubtitleDestination
   ) => { ok: boolean; message: string; clipIds: string[]; trackId?: string; newTrack?: boolean }
   deleteClip: (clipId?: string) => { ok: boolean; message: string }
   unlinkSelectedAudio: () => void
@@ -737,7 +747,7 @@ type EditorState = {
   moveClipMarker: (clipId: string, index: number, absoluteFrame: number) => void
   removeClipMarker: (clipId: string, index: number) => void
   clearClipMarkers: (clipId: string) => void
-  toggleSelectedClipHidden: () => void
+  toggleSelectedClipHidden: (clipId?: string, timelineId?: string) => void
   deleteSelected: () => void
   createTimeline: (name?: string) => Timeline
   /**
@@ -757,7 +767,7 @@ type EditorState = {
   renameTimeline: (timelineId: string, name: string) => void
   setActiveTimeline: (timelineId: string) => void
   /** 复合片段：把选中片段（以及完整落在同一时间范围内的叠加片段）打包成子时间线。 */
-  createCompoundFromSelection: () => CompoundResult
+  createCompoundFromSelection: (includeContained?: boolean) => CompoundResult
   /** 解散复合片段：把子时间线内容放回当前时间线。 */
   dissolveCompound: (clipId: string) => CompoundResult
   /** 进入复合片段（切到子时间线编辑）。 */
@@ -802,6 +812,30 @@ function doodleDrawAfter(
   const current = state.doodleDrawClipId
   if (!current) return {}
   return selectedIds.includes(current) ? {} : { doodleDrawClipId: null }
+}
+
+/** 已有动画曲线的滑块在播放头处写关键帧。位于片段外时定位到最近的可见帧。 */
+/** One update for the inspector and set_clip_props. A keyed field edits the local playhead. */
+export function visualPatch(clip: Clip, values: Partial<Record<PictureKey | 'clipOpacity', number>>, playhead: number): Partial<Clip> {
+  const patch: Partial<Clip> = {}
+  for (const key of Object.keys(values) as (PictureKey | 'clipOpacity')[]) {
+    const value = values[key]
+    if (typeof value !== 'number' || !Number.isFinite(value)) continue
+    const tracks = animatedParamEdit({ ...clip, ...patch }, key, value, playhead)
+    if (tracks) patch.paramTracks = tracks
+    else if (key === 'clipOpacity') patch.opacity = value
+    else patch.picture = { ...(patch.picture ?? clip.picture), [key]: value }
+  }
+  return patch
+}
+
+function animatedParamEdit(clip: Clip, key: string, value: MotionParamValue, playhead: number) {
+  const track = clip.paramTracks?.[key]
+  if (!track?.length || typeof value !== 'number') return
+  const frame = Math.min(clipDurationFrames(clip) - 1, Math.max(0, Math.round(playhead - clip.startFrame)))
+  const existing = track.find(point => point.frame === frame)
+  const points = [...track.filter(point => point.frame !== frame), { ...existing, frame, value }]
+  return { ...clip.paramTracks, [key]: points.sort((a, b) => a.frame - b.frame) }
 }
 
 function locateClip(
@@ -918,6 +952,8 @@ function resolveEffectLane(
 }
 
 export type RemoveTalkingOptions = {
+  timelineId?: string
+  strictSync?: boolean
   /**
    * 其它轨道跟不跟着走。
    *
@@ -987,7 +1023,7 @@ function locateTransition(
  *
  * 会破坏邻接关系的编辑（移动、裁剪、删片段）之后各调一次。删掉的转场跟着那一步一起撤销。
  */
-function pruneOrphanTransitions(
+export function pruneOrphanTransitions(
   project: Project,
   timelineId: string
 ): { project: Project; lostPartner: number; dormant: number } {
@@ -1207,7 +1243,7 @@ export function playheadOf(state: Pick<EditorState, 'project' | 'playheads'>, ti
  * （复合片段里的效果按子时间线自己的长度算进度，不受父片段分割影响）。
  */
 export function clipProgressIsLengthBased(clip: Clip): boolean {
-  return Boolean(clip.motion || clip.effect || clip.sticker || clip.transition)
+  return !clip.element && !clip.motion?.id.startsWith('gpu1-') && Boolean(clip.motion || clip.effect || clip.sticker || clip.transition)
 }
 
 /** 片段占的是视频层还是音频层。混合轨两层独立占位，三处都是这同一个三元式 */
@@ -1331,10 +1367,11 @@ function splitPairDiffers(a: Clip, b: Clip): boolean {
       transitionIn: _ti,
       transitionOut: _to,
       detachedFromClipId: _det,
+      retimeSource: _retime,
       audio,
       ...rest
     } = clip
-    const { fadeInFrames: _fi, fadeOutFrames: _fo, ...audioRest } = audio ?? {}
+    const { fadeInFrames: _fi, fadeOutFrames: _fo, fadeInOffsetFrames: _fio, fadeOutOffsetFrames: _foo, ...audioRest } = audio ?? {}
     return JSON.stringify({ ...rest, audio: audioRest })
   }
   return strip(a) !== strip(b)
@@ -1365,7 +1402,7 @@ function mergeSplitPair(a: Clip, b: Clip): Clip {
     }
     paramTracks = Object.keys(out).length ? out : undefined
   }
-  const audio = a.audio || b.audio ? { ...(a.audio ?? {}), fadeOutFrames: b.audio?.fadeOutFrames } : undefined
+  const audio = a.audio || b.audio ? { ...(a.audio ?? {}), fadeOutFrames: b.audio?.fadeOutFrames, fadeOutOffsetFrames:b.audio?.fadeOutOffsetFrames } : undefined
   return {
     ...a,
     outFrame: b.outFrame,
@@ -1562,7 +1599,7 @@ function resolveAboveTracks(
  * 这条片段的出点最多能到哪一帧。
  *
  * 静帧和程序化素材没有「素材帧数」这回事 —— 画面是按片段长度现算出来的，
- * 所以可以随意拉长；普通媒体（视频/音频/复合片段）仍以素材时长封顶，拉过头就没有源帧了。
+ * 所以可以随意拉长。普通媒体以素材时长封顶，已制作的延时或定格可以拉回原有出点。
  *
  * **字幕也在此列**。字幕的画面完全由 `paintSubtitleText` 按片段长度绘制
  * （engine.ts 里 `capTotal = clipDurationFrames(clip)`），素材上那个 `durationFrames`
@@ -1571,15 +1608,20 @@ function resolveAboveTracks(
  *
  * 裁剪、涟漪、滚动、滑动四处共用这一个上限，口径只有这一份。
  */
-function maxOutFrameOf(clip: Clip, asset: Asset, fps: number): number {
+export function maxOutFrameOf(clip: Clip, asset: Asset, fps: number): number {
   const generated =
     asset.kind === 'image' ||
     asset.kind === 'motion' ||
     asset.kind === 'effect' ||
     asset.kind === 'sticker' ||
     asset.kind === 'subtitle'
-  if (!generated) return asset.durationFrames
+  if (!generated) return clipMediaLimit(clip, asset)
   return Math.max(asset.durationFrames, clip.inFrame + Math.round(Math.max(1, fps) * 600))
+}
+
+function keepExtendedOut(clip: Clip, asset?: Asset): Pick<Clip, 'extendedOutFrame'> {
+  if (asset?.kind !== 'video' || clip.outFrame <= Math.max(asset.durationFrames, clip.extendedOutFrame ?? 0)) return {}
+  return { extendedOutFrame: clip.outFrame }
 }
 
 /**
@@ -1592,22 +1634,28 @@ function maxOutFrameOf(clip: Clip, asset: Asset, fps: number): number {
  *
  * **不碰 `startFrame`**：片段在时间线上的位置由各工具自己决定（滑移不动、滚动要动）。
  */
-function retimeClipEdges(clip: Clip, nextIn: number, nextOut: number): Clip {
+function retainElementRange(clip: Clip, asset?: Asset): Pick<Clip, 'element'> {
+  if (!clip.element || clip.element.sampleRange || asset?.kind === 'video' || asset?.kind === 'audio') return {}
+  return { element: { ...clip.element, sampleRange: [clip.inFrame, clip.outFrame] } }
+}
+
+function retimeClipEdges(clip: Clip, nextIn: number, nextOut: number, asset?: Asset): Clip {
   // 头部相对老位置往后挪了多少帧（裁掉头部为正，往前放出余量为负）
   const headShift = nextIn - clip.inFrame
   const nextDuration = Math.max(1, nextOut - nextIn)
   const markers = (clip.markers ?? [])
     .map((marker) => ({ ...marker, frame: marker.frame - headShift }))
     .filter((marker) => marker.frame >= 0 && marker.frame < nextDuration)
-  const volumeKeyframes = (clip.volumeKeyframes ?? [])
-    .map((key) => ({ ...key, frame: key.frame - headShift }))
-    .filter((key) => key.frame >= 0 && key.frame <= nextDuration)
+  const volumeKeyframes = sliceVolumeKeyframes(clip,headShift,nextDuration)
   return {
     ...clip,
     inFrame: nextIn,
     outFrame: nextOut,
     markers: markers.length ? markers : undefined,
     volumeKeyframes: volumeKeyframes.length ? volumeKeyframes : undefined,
+    ...keepExtendedOut(clip, asset),
+    ...retainElementRange(clip, asset),
+    ...sliceRetimeSource(clip, headShift, nextDuration),
     paramTracks: shiftParamTracks(clip.paramTracks, headShift, nextDuration)
   }
 }
@@ -1755,6 +1803,8 @@ function cloneClip(clip: Clip, idMap: Map<string, string>): Clip {
   return {
     ...clip,
     id: nextId,
+    transitionStrip:clip.transitionStrip?{...clip.transitionStrip,anchorId:idMap.get(clip.transitionStrip.anchorId)??clip.transitionStrip.anchorId}:undefined,
+    matteSource:clip.matteSource?{...clip.matteSource,effectClipId:idMap.get(clip.matteSource.effectClipId)??clip.matteSource.effectClipId}:undefined,
     markers: clip.markers ? clip.markers.map((marker) => ({ ...marker })) : undefined,
     volumeKeyframes: clip.volumeKeyframes ? clip.volumeKeyframes.map((key) => ({ ...key })) : undefined,
     paramTracks,
@@ -1842,12 +1892,115 @@ function alsoOnReal(assetIds: string[], replay: () => void): void {
   })
 }
 
+// 只有工具入口读这个视图。React、自动保存和用户输入始终看到前台工程。
+// 同步 action 内的 get/set 使用同一目标，await 期间不保留任何全局时间线切换。
+let actionTarget: ToolSession | undefined
+function insideTarget<T>(target: ToolSession | undefined, action: () => T): T {
+  const outer = actionTarget
+  actionTarget = target
+  try {
+    return action()
+  } finally {
+    actionTarget = outer
+  }
+}
+
+const views = new WeakMap<Project, Map<string, Project>>()
+
+function targetView(state: EditorState, target?: ToolSession): EditorState {
+  if (!target) return state
+  if (target.signal?.aborted) throw new DOMException('操作已停止', 'AbortError')
+  if (target.projectEpoch !== undefined && target.projectEpoch !== state.projectEpoch) {
+    throw new Error('工程已更换，已取消原工程的操作')
+  }
+  const id = target.timelineId
+  if (!id) return state
+  const project = state.project
+  if (!project.timelines.some((t) => t.id === id)) throw new Error('对话绑定的时间线已删除，请重新选择')
+  if (id === project.activeTimelineId) return state
+  let byId = views.get(project)
+  if (!byId) views.set(project, byId = new Map())
+  let view = byId.get(id)
+  if (!view) {
+    view = { ...project, activeTimelineId: id }
+    byId.set(id, view)
+  }
+  return {
+    ...state, project: view, selectedClipId: null, selectedClipIds: [], selectedTrackId: null,
+    selectedGap: null, selectedTransition: null, focusedParamTrack: null
+  }
+}
+
+function targetPatch(
+  raw: EditorState,
+  target: ToolSession,
+  change: Partial<EditorState> | ((state: EditorState) => Partial<EditorState>)
+): Partial<EditorState> {
+  const view = targetView(raw, target)
+  const value = typeof change === 'function' ? change(view) : change
+  if (value === view || value === raw) return {}
+  const patch = { ...value }
+  const foreground = raw.project.activeTimelineId
+  const bound = target.timelineId
+  const next = patch.project?.activeTimelineId
+  const switched = !!bound && !!next && next !== bound
+  if (patch.project && bound) {
+    if (target.restrictTimeline) {
+      for (const timeline of raw.project.timelines) {
+        if (timeline.id === bound) continue
+        const after = patch.project.timelines.find((t) => t.id === timeline.id)
+        if (timeline !== after && (!after || JSON.stringify(timeline) !== JSON.stringify(after))) {
+          throw new Error('此工作流只允许编辑自己的时间线')
+        }
+      }
+      if (switched && raw.project.timelines.some((t) => t.id === next)) throw new Error('此工作流不能切到其他任务的时间线')
+    }
+    if (patch.project === view.project) patch.project = raw.project
+    else if (!target.staging && patch.project.activeTimelineId !== foreground && patch.project.timelines.some((t) => t.id === foreground)) {
+      patch.project = { ...patch.project, activeTimelineId: foreground }
+    }
+  }
+  if (view !== raw || switched || target.restrictTimeline) {
+    delete patch.selectedClipId
+    delete patch.selectedClipIds
+    delete patch.selectedTrackId
+    delete patch.selectedTransition
+    delete patch.selectedGap
+    delete patch.focusedParamTrack
+    delete patch.selectedAssetId
+    delete patch.playing
+  }
+  if (switched && next) {
+    target.timelineId = next
+    target.onTimelineChange?.(next)
+  }
+  return patch
+}
+
 const editorStore = create<EditorState>((rawSet, rawGet) => {
   // 试改中（trialEdit）：action 读到的是试改中的那份状态；试剪期间用户的操作读真实这一侧
-  const get: typeof rawGet = () => (trial ? trial.state : userSide() ? displayState() : rawGet())
+  const get: typeof rawGet = () => (trial ? trial.state : userSide() ? displayState() : targetView(rawGet(), actionTarget))
   // 所有状态变更都过一遍打点：变了哪些键、工程规模前后差异，全部进日志。
   // 语义信息（哪个用户动作、为什么空操作）由下面各 action 里的 storeAction/storeNoop 补。
   const logged = trackedSet<EditorState>('editor', rawSet, rawGet)
+  const applyElementParameterEdit = (...args:Parameters<typeof changeElementParameter>):Partial<EditorState> => {
+    const result=changeElementParameter(...args)
+    if(!('project' in result)||!args[2].element?.node)return result
+    const state=get()
+    if(!state.selectedClipId&&!state.selectedClipIds.length)return result
+    const old=getTimeline(args[0],args[1])
+    const next=getTimeline(result.project,args[1])
+    if(next.tracks===old.tracks&&next.clips.length===old.clips.length)return result
+    const surviving=new Set(next.clips.map(c=>c.id))
+    const removed=new Set(old.clips.filter(c=>c.element?.node?.group===args[2].element!.node!.group&&!surviving.has(c.id)).map(c=>c.id))
+    if(!removed.size)return result
+    const ids=state.selectedClipIds.filter(id=>!removed.has(id))
+    const selected=state.selectedClipId
+    if(!selected||!removed.has(selected))return {...result,selectedClipIds:ids}
+    const replacement=survivingElement(next.clips,old.clips.find(c=>c.id===selected)!)?.id
+    if(replacement&&!ids.includes(replacement))ids.push(replacement)
+    return {...result,selectedClipIds:ids,selectedClipId:replacement??ids[0]??null}
+  }
   /**
    * 选中片段和选中转场是互斥的两种状态，而设片段选中的地方有二十多处
    * （加素材、分割、删除、进出复合片段…都会顺手 `set({ selectedClipId })`）。
@@ -1871,6 +2024,11 @@ const editorStore = create<EditorState>((rawSet, rawGet) => {
       if ('selectedClipId' in patch && patch.selectedClipId && patch.selectedTransition === undefined) patch.selectedTransition = null
       if ((('selectedClipId' in patch && patch.selectedClipId) || ('selectedTransition' in patch && patch.selectedTransition)) && patch.selectedGap === undefined) patch.selectedGap = null
       rawSet(userPatch(side, patch))
+      return
+    }
+    if (actionTarget) {
+      const patch = targetPatch(rawGet(), actionTarget, partial)
+      insideTarget(undefined, () => logged(patch))
       return
     }
     if (typeof partial === 'object' && partial !== null) {
@@ -1956,6 +2114,11 @@ const editorStore = create<EditorState>((rawSet, rawGet) => {
       set((state) => ({
         project: next,
         playheads: emptyPlayheads(next),
+        busy: false,
+        selectedAssetId: null,
+        selectedClipIds: [],
+        selectedTransition: null,
+        focusedParamTrack: null,
         selectedClipId: null,
         selectedTrackId: null,
         selectedGap: null,
@@ -2016,7 +2179,12 @@ const editorStore = create<EditorState>((rawSet, rawGet) => {
       set({ playing: true, mattingPrompt: null })
     },
     dismissMattingPrompt: () => set({ mattingPrompt: null }),
-    applyMattingResult: (pending, probed) => {
+    applyMattingResult: (pending, probed, epoch) => {
+      const conflict = epoch!==undefined && epoch!==get().projectEpoch ? '工程已切换，未替换片段' : mattingConflict(get().project,pending)
+      if (conflict) {
+        set({status:conflict})
+        return false
+      }
       // 注意：磁盘上的抠像缓存文件不会随撤销删除，但工程数据可以完整回滚
       markHistory('应用 AI 抠像')
       const { project } = get()
@@ -2031,6 +2199,7 @@ const editorStore = create<EditorState>((rawSet, rawGet) => {
         width: probed.width,
         height: probed.height,
         nativeFps: probed.nativeFps,
+        ...(probed.mattingMethod ? { mattingMethod: probed.mattingMethod } : {}),
         hasAudio: probed.hasAudio,
         /**
          * 抠像产物恒带透明通道。旧版主进程没回传这个字段，这里不看 probed.alpha、直接标上：
@@ -2039,13 +2208,12 @@ const editorStore = create<EditorState>((rawSet, rawGet) => {
         alpha: true
       }
       let next: Project = { ...project, assets: [...project.assets, asset] }
-      const located = locateClip(next, pending.targetClip.id)
-      if (!located) {
+      const timelineId = pending.timelineId
+      const clip = getTimeline(next, timelineId)?.clips.find(item => item.id === pending.targetClip.id)
+      if (!clip) {
         set({ status: '找不到被抠像的片段' })
-        return
+        return false
       }
-      const timelineId = located.timelineId
-      const clip = located.clip
       const tStart = clip.startFrame
       const tEnd = clipEndFrame(clip)
       const ovStart = pending.overlapStartFrame
@@ -2056,15 +2224,11 @@ const editorStore = create<EditorState>((rawSet, rawGet) => {
       const coveredIn = clip.inFrame + (ovStart - tStart)
       const extraIds: string[] = []
       const segments: Clip[] = []
-      // 之前的部分：保持原素材
-      const allMarkers = clip.markers ?? []
-      const beforeMarkers = allMarkers.filter((marker) => marker.frame < beforeLen)
-      const coveredMarkers = allMarkers
-        .filter((marker) => marker.frame >= beforeLen && marker.frame < beforeLen + coveredLen)
-        .map((marker) => ({ ...marker, frame: marker.frame - beforeLen }))
-      const afterMarkers = allMarkers
-        .filter((marker) => marker.frame >= beforeLen + coveredLen)
-        .map((marker) => ({ ...marker, frame: marker.frame - beforeLen - coveredLen }))
+      // 与普通剪切共用相对时钟。移动入点时同步截取标记、淡入淡出、音量和参数关键帧。
+      const part = (offset: number, length: number): Clip => ({
+        ...retimeClipEdges(clip, clip.inFrame + offset, clip.inFrame + offset + length),
+        audio: sliceAudioFades(clip, offset, length)
+      })
       /**
        * 交接点转场只留在首尾两段。
        *
@@ -2081,18 +2245,15 @@ const editorStore = create<EditorState>((rawSet, rawGet) => {
         const id = createId('clip')
         extraIds.push(id)
         segments.push({
-          ...clip,
+          ...part(0, beforeLen),
           ...headOnly,
           id,
-          startFrame: tStart,
-          inFrame: clip.inFrame,
-          outFrame: clip.inFrame + beforeLen,
-          markers: beforeMarkers.length ? beforeMarkers : undefined
+          startFrame: tStart
         })
       }
       // 覆盖段：换成抠像后的素材（复用原片段 id，便于选中/恢复）
       segments.push({
-        ...clip,
+        ...part(beforeLen, coveredLen),
         ...(firstIsBefore && lastIsAfter
           ? middleOnly
           : firstIsBefore
@@ -2105,21 +2266,18 @@ const editorStore = create<EditorState>((rawSet, rawGet) => {
         inFrame: 0,
         outFrame: Math.min(durationFrames, coveredLen),
         assetId: asset.id,
-        hasAudio: asset.hasAudio,
-        markers: coveredMarkers.length ? coveredMarkers : undefined
+        matteSource: { effectClipId: pending.effectClip.id, mattedAssetId: asset.id, sourceAssetId: pending.targetClip.assetId, sourceInFrame: coveredIn },
+        hasAudio: Boolean(clip.hasAudio && asset.hasAudio)
       })
       // 之后的部分：保持原素材
       if (lastIsAfter) {
         const id = createId('clip')
         extraIds.push(id)
         segments.push({
-          ...clip,
+          ...part(beforeLen + coveredLen, afterLen),
           ...tailOnly,
           id,
-          startFrame: ovEnd,
-          inFrame: coveredIn + coveredLen,
-          outFrame: clip.outFrame,
-          markers: afterMarkers.length ? afterMarkers : undefined
+          startFrame: ovEnd
         })
       }
       next = mapTimeline(next, timelineId, (timeline) =>
@@ -2128,27 +2286,29 @@ const editorStore = create<EditorState>((rawSet, rawGet) => {
           clips: timeline.clips.flatMap((entry) => (entry.id === clip.id ? segments : [entry]))
         })
       )
-      const effect = locateClip(next, pending.effectClip.id)
-      if (effect?.clip.effect) {
-        next = updateClip(next, pending.effectClip.id, {
+      next = mapTimeline(next, timelineId, (timeline) => ({
+        ...timeline,
+        clips: timeline.clips.map(item => item.id === pending.effectClip.id && item.effect ? {
+          ...item,
           effect: {
-            ...effect.clip.effect,
+            ...item.effect,
             params: {
-              ...(effect.clip.effect.params ?? {}),
+              ...item.effect.params,
               applied: true,
               mattedAssetId: asset.id,
-              sourceAssetId: pending.targetClip.assetId,
+              sourceAssetId: clip.assetId,
               sourceInFrame: coveredIn,
               sourceOutFrame: coveredIn + coveredLen,
               split: true,
               splitClipIds: JSON.stringify(extraIds),
               origStartFrame: tStart,
               origInFrame: clip.inFrame,
-              origOutFrame: clip.outFrame
+              origOutFrame: clip.outFrame,
+              origHasAudio: clip.hasAudio
             }
           }
-        })
-      }
+        } : item)
+      }))
       set({
         project: next,
         selectedAssetId: asset.id,
@@ -2156,9 +2316,9 @@ const editorStore = create<EditorState>((rawSet, rawGet) => {
         mattingPrompt: null,
         status: `已分段抠像「${asset.name}」（只处理效果条覆盖的片段）`
       })
+      return true
     },
     restoreMatting: (clipId) => {
-      markHistory('恢复抠像前素材')
       const state = get()
       const found = clipId
         ? locateClip(state.project, clipId)
@@ -2171,12 +2331,11 @@ const editorStore = create<EditorState>((rawSet, rawGet) => {
       }
       const timeline = getTimeline(state.project, found.timelineId)
       if (!timeline) return
-      const isMattingEffect = (id: string | undefined): boolean => id === 'fx-modnet' || id === 'fx-birefnet'
       let effectClip = found.clip
       let targetClipId = ''
       let sourceAssetId = ''
       let mattedAssetId = ''
-      if (isMattingEffect(effectClip.effect?.id)) {
+      if (isMattingEffectId(effectClip.effect?.id)) {
         const params = effectClip.effect?.params ?? {}
         if (!params.applied || !params.sourceAssetId) {
           set({ status: '该抠像效果还没有应用' })
@@ -2184,7 +2343,8 @@ const editorStore = create<EditorState>((rawSet, rawGet) => {
         }
         sourceAssetId = String(params.sourceAssetId)
         mattedAssetId = String(params.mattedAssetId ?? '')
-        const target = timeline.clips.find((item) => item.assetId === mattedAssetId && item.id !== effectClip.id)
+        const target = timeline.clips.find((item) => item.assetId === mattedAssetId && item.matteSource?.effectClipId === effectClip.id)
+          ?? timeline.clips.find((item) => item.assetId === mattedAssetId && item.id !== effectClip.id)
         if (!target) {
           set({ status: '找不到被抠像的片段' })
           return
@@ -2193,7 +2353,8 @@ const editorStore = create<EditorState>((rawSet, rawGet) => {
       } else {
         const effect = timeline.clips.find(
           (item) =>
-            isMattingEffect(item.effect?.id) &&
+            isMattingEffectId(item.effect?.id) &&
+            (!found.clip.matteSource || item.id === found.clip.matteSource.effectClipId) &&
             String(item.effect?.params?.mattedAssetId ?? '') === found.clip.assetId
         )
         if (!effect) {
@@ -2219,57 +2380,64 @@ const editorStore = create<EditorState>((rawSet, rawGet) => {
           return []
         }
       })()
-      const isSplit = Boolean(params.split) && params.origInFrame != null
+      // 只还原这条效果关联的透明片段，不能合并或删除后来移动、替换、另行调整的左右段。
+      const linked = timeline.clips.filter(entry => entry.assetId === mattedAssetId &&
+        (entry.id === targetClipId || entry.matteSource?.effectClipId === effectClip.id))
+      if (!linked.length || timeline.tracks.some(track => track.locked &&
+        (track.id === effectClip.trackId || linked.some(entry => entry.trackId === track.id)))) {
+        set({ status: '找不到可恢复的片段或所在轨道已锁定' })
+        return
+      }
+      const restored = new Map<string, Clip>()
+      for (const entry of linked) {
+        const offset = entry.matteSource?.sourceInFrame ?? Number(params.sourceInFrame ?? 0)
+        const start = Math.max(0, Number.isFinite(offset) ? offset : 0)
+        restored.set(entry.id, {
+          ...entry,
+          assetId: source.id,
+          matteSource: undefined,
+          inFrame: start + entry.inFrame,
+          outFrame: start + entry.outFrame,
+          hasAudio: Boolean(source.hasAudio && (params.origHasAudio ?? entry.hasAudio))
+        })
+      }
+      const siblings = timeline.clips.filter(entry => splitIds.includes(entry.id))
+      const parts = [...siblings, ...restored.values()].sort((a, b) => a.startFrame - b.startFrame)
+      const first = parts[0]
+      const merge = Boolean(params.split) && linked.length === 1 && siblings.length > 0 &&
+        siblings.length === splitIds.length && first.inFrame === Number(params.origInFrame) &&
+        parts[parts.length - 1].outFrame === Number(params.origOutFrame) &&
+        parts.every((part, i) => {
+          if (part.assetId !== source.id || part.trackId !== first.trackId || part.matteSource) return false
+          if (i === 0) return true
+          const prev = parts[i - 1]
+          return prev.outFrame === part.inFrame && clipEndFrame(prev) === part.startFrame &&
+            !prev.transitionOut && !part.transitionIn && !splitPairDiffers(prev, part)
+        })
+      if (merge) restored.set(targetClipId, { ...parts.reduce(mergeSplitPair), id: targetClipId })
+      markHistory('恢复抠像前素材')
       set({
         project: mapTimeline(state.project, found.timelineId, (item) =>
           syncTimelineTracks({
             ...item,
             clips: item.clips
-              .filter((entry) => !splitIds.includes(entry.id))
-              .map((entry) => {
-                if (entry.id === targetClipId) {
-                  if (isSplit) {
-                    const origStart = Number(params.origStartFrame)
-                    const origIn = Number(params.origInFrame)
-                    const origOut = Number(params.origOutFrame)
-                    return {
-                      ...entry,
-                      assetId: source.id,
-                      startFrame: Number.isFinite(origStart) ? origStart : entry.startFrame,
-                      inFrame: Number.isFinite(origIn) ? Math.max(0, origIn) : 0,
-                      outFrame: Number.isFinite(origOut) ? Math.max(1, origOut) : Math.max(1, source.durationFrames),
-                      hasAudio: source.hasAudio
-                    }
-                  }
-                  const storedIn = Number(params.sourceInFrame)
-                  const storedOut = Number(params.sourceOutFrame)
-                  const inFrame = Number.isFinite(storedIn) ? Math.max(0, storedIn) : 0
-                  const outFrame = Number.isFinite(storedOut)
-                    ? Math.max(inFrame + 1, storedOut)
-                    : Math.max(1, source.durationFrames)
-                  return { ...entry, assetId: source.id, inFrame, outFrame, hasAudio: source.hasAudio }
-                }
-                if (entry.id === effectClip.id && entry.effect) {
-                  return {
-                    ...entry,
-                    effect: {
-                      ...entry.effect,
-                      params: {
-                        ...(entry.effect.params ?? {}),
-                        applied: false,
-                        mattedAssetId: '',
-                        split: false,
-                        splitClipIds: '[]'
-                      }
-                    }
+              .filter(entry => !merge || !splitIds.includes(entry.id))
+              .map(entry => {
+                const original = restored.get(entry.id)
+                if (original) return original
+                if (entry.id !== effectClip.id || !entry.effect) return entry
+                return {
+                  ...entry,
+                  effect: {
+                    ...entry.effect,
+                    params: { ...entry.effect.params, applied: false, mattedAssetId: '', split: false, splitClipIds: '[]' }
                   }
                 }
-                return entry
               })
           })
         ),
         selectedClipId: targetClipId,
-        status: `已恢复原素材「${source.name}」（分段已合并，抠像效果条保留，可再次播放重新抠像）`
+        status: `已恢复原素材「${source.name}」${merge ? '，分段已合并' : ''}。抠像效果条已保留，可调整后重新应用。`
       })
     },
     // 范围只认 lib/timelineZoom.ts 那一份（以前这里写死 0.2，和时间线滑块的 0.02 对不上）
@@ -2575,6 +2743,11 @@ const editorStore = create<EditorState>((rawSet, rawGet) => {
       }
       const used = new Set<string>()
       for (const timeline of project.timelines) for (const clip of timeline.clips) used.add(clip.assetId)
+      for(const asset of project.assets)if(used.has(asset.id)){
+        if(asset.graphic?.inputAssetId)used.add(asset.graphic.inputAssetId)
+        if(asset.nativeScene?.sourceAssetId)used.add(asset.nativeScene.sourceAssetId)
+        for(const input of asset.nativeScene?.inputs??[])used.add(input.id)
+      }
       const removed: string[] = []
       const kept: string[] = []
       for (const asset of project.assets) {
@@ -2640,6 +2813,11 @@ const editorStore = create<EditorState>((rawSet, rawGet) => {
       const { project } = get()
       const used = new Set<string>()
       for (const timeline of project.timelines) for (const clip of timeline.clips) used.add(clip.assetId)
+      for(const asset of project.assets)if(used.has(asset.id)){
+        if(asset.graphic?.inputAssetId)used.add(asset.graphic.inputAssetId)
+        if(asset.nativeScene?.sourceAssetId)used.add(asset.nativeScene.sourceAssetId)
+        for(const input of asset.nativeScene?.inputs??[])used.add(input.id)
+      }
       const wanted = new Set(assetIds)
       const removed: string[] = []
       const skipped: string[] = []
@@ -2718,8 +2896,9 @@ const editorStore = create<EditorState>((rawSet, rawGet) => {
       }))
     },
     removeTalkingRanges: async (clipId, ranges, options) => {
-      const { project } = get()
-      const found = locateClip(project, clipId)
+      const { project, playheads } = get()
+      const targetId = options?.timelineId ?? project.activeTimelineId
+      const found = locateClip(project, clipId, targetId)
       if (!found) return { ok: false, message: '找不到该片段', removedMs: 0, keptClips: 0 }
       const { clip, timelineId } = found
       if (isTrackLocked(project, clip.trackId, timelineId)) {
@@ -2727,13 +2906,10 @@ const editorStore = create<EditorState>((rawSet, rawGet) => {
       }
       const ripple = options?.ripple ?? 'timeline'
       const keeps = keepRangesFromRemoves(clip.inFrame, clip.outFrame, ranges, project.fps, {
-        minClipFrames: options?.minClipFrames
+        minClipFrames: options?.minClipFrames, bridgeMs:options?.strictSync ? 0 : undefined
       })
-      if (!keeps.length) {
-        // 整段都被剪掉：一次 deleteClip 就完了，没有「逐段出现」可言
-        historyStep('AI 粗剪（整段剪掉）')
-        get().deleteClip(clip.id)
-        return { ok: true, message: '这段都被剪掉了', removedMs: clipDurationFrames(clip) * (1000 / project.fps), keptClips: 0 }
+      if (!keeps.length && options?.strictSync) {
+        return { ok: false, message: '这些切点会删除整段，请保留有效语音', removedMs: 0, keptClips: 0 }
       }
       const oldDur = clipDurationFrames(clip)
       const newDur = keeps.reduce((sum, item) => sum + (item.outFrame - item.inFrame), 0)
@@ -2741,67 +2917,24 @@ const editorStore = create<EditorState>((rawSet, rawGet) => {
       if (shrink <= 0) {
         return { ok: false, message: '这些范围不在片段内，没有剪掉内容', removedMs: 0, keptClips: 1 }
       }
-      let cursor = clip.startFrame
-      const replacements: Clip[] = keeps.map((item, index) => {
-        const next: Clip = {
-          ...clip,
-          id: index === 0 ? clip.id : createId('clip'),
-          inFrame: item.inFrame,
-          outFrame: item.outFrame,
-          startFrame: cursor,
-          // 交接点转场只留在两头：入点转场给第一段，出点转场给最后一段。
-          // 不这么做的话每一段都会复制一份，粗剪之后凭空多出十几条转场。
-          transitionIn: index === 0 ? clip.transitionIn : undefined,
-          transitionOut: index === keeps.length - 1 ? clip.transitionOut : undefined
-        }
-        cursor += item.outFrame - item.inFrame
-        return next
-      })
-      const total = replacements.length
-      // 其它轨道要跟着搬多少，取决于「某个时间点之前一共剪掉了多少」，见 removedSpansOf
-      const spans = ripple === 'timeline' ? removedSpansOf(clip, keeps) : []
-
-      /**
-       * 一次原子写入，**不分批**。
-       *
-       * 改造前这里是分批落片的（每批之间 `await yieldToUi()`），为的是让用户看到
-       * 片段一段段铺出来而不是几十段凭空出现。代价是中间状态**有洞** ——
-       * 原注释自己写明是「这一段还没铺满、后面暂时是空的」。而让出主线程期间用户
-       * 完全可能按 Ctrl+Z 或切时间线，那时候循环 `break`，那些洞就**永久留下**了
-       * （`landed < total`，函数只是把实际段数报出去，没有任何修复）。
-       *
-       * 为一个进度动画换来一类会静默损坏工程的 bug，不值得。计算量本来也不在这里：
-       * 慢的是前面读波形那一步（已经 await 完了），这里只是重建一个几百项的数组，
-       * 一次 set 是毫秒级的。
-       *
-       * 撤销仍然是一步，而且现在是**真正的一步** —— 没有中间态可言。
-       */
-      historyStep(options?.label ?? `AI 粗剪（${ranges.length} 段）`)
-      let rippled = 0
-      let lockedOut = 0
+      const timeline = getTimeline(project, timelineId)
+      const result = talkingRipple(timeline, clip, keeps, project.assets, retimeClipEdges, ripple,
+        playheads[timelineId] ?? 0, options?.strictSync)
+      if (!result.ok) return { ok: false, message: result.message, removedMs: 0, keptClips: 0 }
+      const { rippled, lockedOut, ids } = result
+      const total = ids.length
+      const spans = removedSpansOf(clip, keeps)
+      const foreground = timelineId === project.activeTimelineId
+      historyStep(options?.label ?? `AI 粗剪（${spans.length} 段）`)
       set({
-        project: mapTimeline(project, timelineId, (timeline) => {
-          // ① 被剪片段 → N 个保留段（同轨首尾相接）
-          const replaced = timeline.clips.flatMap((item) =>
-            item.id === clip.id ? replacements : [item]
-          )
-          // ② 同轨后续片段：按总收缩量前移。这一轨内部是连续的，所以是个常数位移
-          const sameTrack = replaced.map((item) => {
-            if (item.trackId !== clip.trackId) return item
-            if (item.startFrame < cursor) return item
-            const isReplacement = replacements.some((entry) => entry.id === item.id)
-            if (isReplacement) return item
-            return { ...item, startFrame: Math.max(0, item.startFrame - shrink) }
-          })
-          // ③ 其它轨道：按时间重映射位移/收短/删除（实现见 project-schema/ripple.ts）
-          const result = rippleTracks(timeline, sameTrack, clip.trackId, spans)
-          rippled = result.rippled
-          lockedOut = result.lockedOut
-          return syncTimelineTracks({ ...timeline, clips: result.clips })
-        }),
-        selectedClipId: replacements[0]?.id ?? null
+        project: mapTimeline(project, timelineId, () => syncTimelineTracks(result.timeline)),
+        playheads: { ...playheads, [timelineId]: result.head },
+        ...(foreground ? {
+          selectedClipId: ids[0] ?? null, selectedClipIds: ids.slice(0, 1),
+          selectedTrackId: clip.trackId, playing: false
+        } : {})
       })
-
+      publishPlayhead(timelineId, result.head)
       const savedSec = (shrink / project.fps).toFixed(2)
       const parts = [`已剪掉 ${savedSec} 秒，保留 ${total} 段`]
       if (rippled) parts.push(`${rippled} 个其它轨道片段跟着调整`)
@@ -3075,7 +3208,8 @@ const editorStore = create<EditorState>((rawSet, rawGet) => {
     addTrack: (kind, timelineId, role) => {
       const { project } = get()
       const targetId = timelineId ?? project.activeTimelineId
-      const timeline = getTimeline(project, targetId)
+      const timeline = project.timelines.find(t => t.id === targetId)
+      if (!timeline) return ''
       const inserted = insertTrackOfKind(timeline.tracks, kind as TrackKind, role)
       const label = kind === 'subtitle' ? '字幕轨道' : kind === 'audio' ? '音频轨道' : '视频轨道'
       markHistory(`添加${label}`)
@@ -3083,7 +3217,7 @@ const editorStore = create<EditorState>((rawSet, rawGet) => {
         project: mapTimeline(project, targetId, (item) =>
           syncTimelineTracks({ ...item, tracks: inserted.tracks })
         ),
-        selectedTrackId: inserted.track.id,
+        ...(targetId === project.activeTimelineId ? { selectedTrackId: inserted.track.id } : {}),
         status: `已添加${label}`
       })
       return inserted.track.id
@@ -3136,9 +3270,9 @@ const editorStore = create<EditorState>((rawSet, rawGet) => {
       }
       const inWindow = (item: Clip): boolean => item.startFrame < to && from < clipEndFrame(item)
       const targeting = timeline.clips.filter((item) => {
-        if (!item.effect || !inWindow(item) || item.hidden) return false
+        if (!isPicture(clip) || !item.effect || item.transitionStrip || !inWindow(item) || item.hidden) return false
         const id = item.effect.id
-        if (id.startsWith('fx-split-') || id === 'fx-modnet' || id === 'fx-birefnet') return false
+        if (id.startsWith('fx-split-') || isMattingEffectId(id)) return false
         const at = order.get(item.trackId) ?? -1
         if (at < 0 || at >= hostIndex) return false
         return !timeline.clips.some((other) => {
@@ -3154,33 +3288,30 @@ const editorStore = create<EditorState>((rawSet, rawGet) => {
         const lane = insertTrackRelative(tracks, clip.trackId, 'above')
         if (lane) {
           tracks = lane.tracks
+          const mirroredGroups = new Map<string,string>()
           for (const effectClip of targeting) {
             const start = Math.max(from, effectClip.startFrame)
             const end = Math.min(to, clipEndFrame(effectClip))
             if (end - start < 1) continue
             const shift = start - effectClip.startFrame
-            const paramTracks = effectClip.paramTracks
-              ? Object.fromEntries(
-                Object.entries(effectClip.paramTracks).map(([key, keys]) => [
-                  key,
-                  keys.map((entry) => ({ ...entry, frame: Math.max(0, entry.frame - shift) }))
-                ])
-              )
-              : undefined
-            mirrored.push({
-              ...effectClip,
-              id: createId('clip'),
-              trackId: lane.track.id,
-              startFrame: start,
-              inFrame: effectClip.inFrame + shift,
-              outFrame: effectClip.inFrame + shift + (end - start),
-              ...(paramTracks ? { paramTracks } : {})
-            })
+            const begin=effectClip.inFrame+shift
+            const copy=retimeClipEdges(cloneClip(effectClip,new Map()),begin,begin+end-start)
+            const node=copy.element?.node
+            if(node && copy.element){
+              const group=mirroredGroups.get(node.group)??createId('group')
+              mirroredGroups.set(node.group,group)
+              copy.element={...copy.element,node:{...node,group}}
+            }
+            mirrored.push({...copy,trackId:lane.track.id,startFrame:start})
           }
         }
       }
       const inFrame = clip.inFrame + (from - clip.startFrame)
+      // Keep payload, object identities, local keyframes and strip anchors
+      // for visual overlays. A plain media reference loses every such edit.
+      const overlay=clip.motion||clip.effect||clip.sticker||clip.subtitle||clip.element
       const copy: Clip = {
+        ...(overlay?retimeClipEdges(cloneClip(clip,new Map()),inFrame,inFrame+to-from):{}),
         id: createId('clip'),
         assetId: clip.assetId,
         trackId: inserted.track.id,
@@ -3304,7 +3435,8 @@ const editorStore = create<EditorState>((rawSet, rawGet) => {
     addAssetToTrack: (assetId, trackId, startFrame, timelineId, opts) => {
       const { project } = get()
       const targetId = timelineId ?? project.activeTimelineId
-      const timeline = getTimeline(project, targetId)
+      const timeline = project.timelines.find(t => t.id === targetId)
+      if (!timeline) return
       const asset = project.assets.find((item) => item.id === assetId)
       const track = timeline.tracks.find((item) => item.id === trackId)
       if (!asset || !track) return
@@ -3444,11 +3576,9 @@ const editorStore = create<EditorState>((rawSet, rawGet) => {
            */
           return audioOnly ? unfoldMixedTrack(synced, trackId) : synced
         }),
-        selectedClipId: clip.id,
-        // 多选集必须跟着收敛到这一条，否则它会一直留着上一次框选的内容，
-        // 而 Ctrl+C 之类按「多选集优先」取值的地方就会复制到用户没在看的片段
-        selectedClipIds: [clip.id],
-        selectedTrackId: fxLane.trackId,
+        ...(targetId === project.activeTimelineId ? {
+          selectedClipId: clip.id, selectedClipIds: [clip.id], selectedTrackId: fxLane.trackId
+        } : {}),
         status: fxLane.createdName
           ? `已放入「${asset.name}」，并新建了叠加轨「${fxLane.createdName}」`
           : `已放入「${timeline.name}」：${asset.name}`
@@ -3842,10 +3972,42 @@ const editorStore = create<EditorState>((rawSet, rawGet) => {
         }
       }
 
-      const placed = clipboard.clips.map((clip) => ({
-        ...cloneClip(clip, idMap),
-        startFrame: Math.max(0, clip.startFrame + delta)
-      }))
+      // A complete copied scene is a separate instance. Individual object copies
+      // intentionally stay in the source scene so its camera, masks and lights survive.
+      const siblings = new Map<string, string>()
+      for (const c of clipboard.clips) {
+        const key = c.element?.node?.group
+        if (key && !siblings.has(key)) siblings.set(key,createId('group'))
+      }
+      // A pasted title on a live book cover, for example, still needs that
+      // cover and its camera. Across timelines or after the scene has ended,
+      // give pasted elements their own recipe, including its parameter curves.
+      if (clipboard.timelineId === timeline.id && siblings.size) {
+        const ranges = new Map<string, {start:number; end:number}>()
+        for (const c of clipboard.clips) {
+          const key = c.element?.node?.group
+          if (!key) continue
+          const start = Math.max(0, c.startFrame + delta)
+          const end = start + clipDurationFrames(c)
+          const range = ranges.get(key)
+          ranges.set(key, {start: Math.min(start, range?.start ?? start), end: Math.max(end, range?.end ?? end)})
+        }
+        for (const c of timeline.clips) {
+          const key = c.element?.node?.group
+          const range = key && ranges.get(key)
+          if (key && range && !idMap.has(c.id) && c.startFrame < range.end && clipEndFrame(c) > range.start) {
+            siblings.delete(key)
+          }
+        }
+      }
+      const placed = clipboard.clips.map((clip) => {
+        const copy = cloneClip(clip, idMap)
+        const node = copy.element?.node
+        const group = node && siblings.get(node.group)
+        if (node && group && copy.element) copy.element={...copy.element,node:{...node,group}}
+        copy.startFrame = Math.max(0, clip.startFrame + delta)
+        return copy
+      })
 
       /**
        * 粘贴一律用 strict 口径：效果 / 贴纸 / 动效 / 转场 / 效果链复合片段虽然不占轨道空间，
@@ -3946,7 +4108,7 @@ const editorStore = create<EditorState>((rawSet, rawGet) => {
       })
       return { ok: true, message }
     },
-    addMotionToTrack: (motionId, trackId, startFrame, timelineId) => {
+    addMotionToTrack: (motionId, trackId, startFrame, timelineId, opts) => {
       const disabled = motionCreationHint(motionId)
       if (disabled) return set({ status: disabled })
       // 三维 MG 模板这类条目：由认领方渲染成视频再放（见 lib/externalInsert.ts）
@@ -3968,13 +4130,15 @@ const editorStore = create<EditorState>((rawSet, rawGet) => {
         set({ status: '轨道已锁定' })
         return
       }
-      const path = motionPath(def.id)
+      const binding = bindGraphicDocument(project,def.id,'motion')
+      const path = motionPath(binding.id)
       let nextProject = project
       let asset = project.assets.find((item) => item.path === path)
       if (!asset) {
         asset = {
           id: createId('asset'),
           path,
+          ...(binding.embeddedDoc ? {embeddedDoc:binding.embeddedDoc} : {}),
           name: def.name,
           kind: 'motion',
           durationSec: def.durationFrames / project.fps,
@@ -3984,20 +4148,23 @@ const editorStore = create<EditorState>((rawSet, rawGet) => {
         nextProject = { ...project, assets: [...project.assets, asset] }
       }
       // 落点避让：请求的轨被占了就往上找/建一条，避免十几个动效糊在同一行。见 resolveFxLane
+      registerGraphicDocument(asset)
       const at = Math.max(0, Math.floor(startFrame))
-      const lane = resolveFxLane(timeline, trackId, at, at + asset.durationFrames)
+      const requested = Math.round(Number(opts?.durationFrames))
+      const frames = Number.isFinite(requested) && requested > 0 ? requested : asset.durationFrames
+      const lane = resolveFxLane(timeline, trackId, at, at + frames)
       const clip: Clip = {
         id: createId('clip'),
         assetId: asset.id,
         trackId: lane.trackId,
         startFrame: at,
         inFrame: 0,
-        outFrame: asset.durationFrames,
+        outFrame: frames,
         volume: 1,
         opacity: 1,
         hasVideo: true,
         hasAudio: false,
-        motion: { id: def.id, durationFrames: def.durationFrames, params: {} }
+        motion: { id: binding.id, durationFrames: def.durationFrames, params: {} }
       }
       markHistory(`放入动效「${def.name}」`)
       set({
@@ -4034,7 +4201,8 @@ const editorStore = create<EditorState>((rawSet, rawGet) => {
         set({ status: '轨道已锁定' })
         return
       }
-      const path = effectPath(def.id)
+      const binding = bindGraphicDocument(project,def.id,'effect')
+      const path = effectPath(binding.id)
       let nextProject = project
       let asset = project.assets.find((item) => item.path === path)
       const span = Math.max(1, Math.round(project.fps * 5))
@@ -4046,6 +4214,7 @@ const editorStore = create<EditorState>((rawSet, rawGet) => {
         asset = {
           id: createId('asset'),
           path,
+          ...(binding.embeddedDoc ? {embeddedDoc:binding.embeddedDoc} : {}),
           name: def.name,
           kind: 'effect',
           durationSec: maxFrames / project.fps,
@@ -4061,6 +4230,7 @@ const editorStore = create<EditorState>((rawSet, rawGet) => {
         nextProject = { ...project, assets: project.assets.map((item) => (item.id === updated.id ? updated : item)) }
       }
       // 落点避让：请求的轨被占了就找一条能让效果作用到宿主的轨。见 resolveEffectLane
+      registerGraphicDocument(asset)
       const at = Math.max(0, Math.floor(startFrame))
       const wanted = Math.round(Number(opts?.durationFrames))
       const frames = Number.isFinite(wanted) && wanted > 0 ? Math.min(asset.durationFrames, wanted) : Math.min(asset.durationFrames, span)
@@ -4076,7 +4246,7 @@ const editorStore = create<EditorState>((rawSet, rawGet) => {
         opacity: 1,
         hasVideo: true,
         hasAudio: false,
-        effect: { id: def.id, durationFrames: frames, params: {
+        effect: { id: binding.id, durationFrames: frames, params: {
           ...(def.id===LIVE_LIP_ID&&!opts?.params?.lipMode ? newLiveLip : {}), ...opts?.params
         } }
       }
@@ -4093,7 +4263,7 @@ const editorStore = create<EditorState>((rawSet, rawGet) => {
         selectedClipId: clip.id,
         selectedTrackId: lane.trackId,
         status:
-          def.id === 'fx-modnet' || def.id === 'fx-birefnet'
+          isMattingEffectId(def.id)
             ? `已放入「${def.name}」${laneNote}。点播放会提示应用，抠完后用缓存素材预览，不会实时抠`
             : `已放入效果「${def.name}」${laneNote}。播放头要落在这段青色条上，才会作用到最近一条重叠的画面`
       })
@@ -4125,7 +4295,7 @@ const editorStore = create<EditorState>((rawSet, rawGet) => {
         }).catch(()=>{ /* Keep the generic driver if model discovery is unavailable. */ })
       }
     },
-    addStickerToTrack: (stickerId, trackId, startFrame, timelineId) => {
+    addStickerToTrack: (stickerId, trackId, startFrame, timelineId, opts) => {
       const { project } = get()
       const def = stickerAssetById(stickerId)
       if (!def) {
@@ -4143,13 +4313,15 @@ const editorStore = create<EditorState>((rawSet, rawGet) => {
         set({ status: '轨道已锁定' })
         return
       }
-      const path = stickerPath(def.id)
+      const binding = bindGraphicDocument(project,def.id,'sticker')
+      const path = stickerPath(binding.id)
       let nextProject = project
       let asset = project.assets.find((item) => item.path === path)
       if (!asset) {
         asset = {
           id: createId('asset'),
           path,
+          ...(binding.embeddedDoc ? {embeddedDoc:binding.embeddedDoc} : {}),
           name: def.name,
           kind: 'sticker',
           durationSec: def.durationFrames / project.fps,
@@ -4159,20 +4331,23 @@ const editorStore = create<EditorState>((rawSet, rawGet) => {
         nextProject = { ...project, assets: [...project.assets, asset] }
       }
       // 落点避让：请求的轨被占了就往上找/建一条。见 resolveFxLane
+      registerGraphicDocument(asset)
       const at = Math.max(0, Math.floor(startFrame))
-      const lane = resolveFxLane(timeline, trackId, at, at + asset.durationFrames)
+      const requested = Math.round(Number(opts?.durationFrames))
+      const frames = Number.isFinite(requested) && requested > 0 ? requested : asset.durationFrames
+      const lane = resolveFxLane(timeline, trackId, at, at + frames)
       const clip: Clip = {
         id: createId('clip'),
         assetId: asset.id,
         trackId: lane.trackId,
         startFrame: at,
         inFrame: 0,
-        outFrame: asset.durationFrames,
+        outFrame: frames,
         volume: 1,
         opacity: 1,
         hasVideo: true,
         hasAudio: false,
-        sticker: { id: def.id, durationFrames: def.durationFrames, params: {} }
+        sticker: { id: binding.id, durationFrames: def.durationFrames, params: {} }
       }
       markHistory(`放入贴纸「${def.name}」`)
       set({
@@ -4279,6 +4454,21 @@ const editorStore = create<EditorState>((rawSet, rawGet) => {
         return { ok: false, message }
       }
       const previous = attachedTransition(found.clip, slot.edge)
+      const existing = !previous && stripAt(project, timeline, slot)
+      if (existing) {
+        if (isTrackLocked(project, existing.trackId, found.timelineId)) {
+          set({ status: '转场轨道已锁定' })
+          return { ok: false, message: '转场轨道已锁定' }
+        }
+        const message = `已更新转场「${def.name}」`
+        markHistory(message)
+        set({
+          project: replaceStrip(project, timeline, existing, def.id),
+          selectedClipId: existing.id, selectedClipIds: [existing.id], selectedTransition: null,
+          status: message
+        })
+        return { ok: true, message, slot, stripId: existing.id, durationFrames: clipDurationFrames(existing) }
+      }
       const align = previous?.align ?? 'center'
       const capacity = transitionCapacityFrames(junction, align)
       const wanted = previous?.durationFrames ?? transitionDefaultFrames(def, project.fps)
@@ -4319,6 +4509,20 @@ const editorStore = create<EditorState>((rawSet, rawGet) => {
         容量帧: capacity
       })
       const message = transitionStatusText(def.name, room, project.fps)
+      // Keep legacy edge editing intact. A new transition gets a draggable clip by default.
+      if (!previous) {
+        const split = separateTransitions(nextProject, nextTimeline,
+          target => target.clipId === slot.clipId && target.edge === slot.edge)
+        const stripId = split.changes[0]?.elements[0]
+        if (stripId) {
+          set({
+            project: split.project, selectedTransition: null, selectedClipId: stripId, selectedClipIds: [stripId],
+            status: message
+          })
+          const strip = getTimeline(split.project, timeline.id).clips.find(c => c.id === stripId)
+          return { ok: true, message, slot, stripId, durationFrames: strip ? clipDurationFrames(strip) : durationFrames }
+        }
+      }
       set({
         project: nextProject,
         selectedTransition: slot,
@@ -4465,6 +4669,16 @@ const editorStore = create<EditorState>((rawSet, rawGet) => {
       })
     },
     patchClip: (clipId, patch, timelineId) => {
+      const found=locateClip(get().project,clipId,timelineId)
+      if(!found)return
+      if(isTrackLocked(get().project,found.clip.trackId,found.timelineId))return set({status:'轨道已锁定'})
+      if(patch.audio&&found.clip.audio){
+        const old=found.clip.audio
+        const audio={...patch.audio}
+        if(audio.fadeInFrames!==old.fadeInFrames)delete audio.fadeInOffsetFrames
+        if(audio.fadeOutFrames!==old.fadeOutFrames)delete audio.fadeOutOffsetFrames
+        patch={...patch,audio}
+      }
       // patchClip 是很多面板的公共出口（拖动/改数值都会连续调），必须合并，
       // 否则拖一次滑块就能塞满整个历史栈。
       // 字段名要排序：同一次拖动里 patch 的键顺序可能变（{x,y} / {y,x}），不排序就会被拆成好几步
@@ -4476,6 +4690,7 @@ const editorStore = create<EditorState>((rawSet, rawGet) => {
     setMotionParam: (clipId, key, value, timelineId) => {
       const { project } = get()
       const found = locateClip(project, clipId, timelineId)
+      if (found && getTimeline(project, found.timelineId).tracks.find(track => track.id === found.clip.trackId)?.locked) return set({ status: '轨道已锁定' })
       if (!found) return
       const asset = project.assets.find((item) => item.id === found.clip.assetId)
       const motionId = found.clip.motion?.id ?? (asset ? motionIdFromPath(asset.path) : null)
@@ -4485,25 +4700,24 @@ const editorStore = create<EditorState>((rawSet, rawGet) => {
       if (!motionId || !def) return
       if (motionId === CURSOR_FLEET_ID && def.ownParams?.some((p) => p.key === key && p.hidden)) return
       markHistory('调整动效参数', { coalesceKey: `motionParam:${clipId}:${key}` })
+      const paramTracks = animatedParamEdit(found.clip, key, value, playheadOf(get(), found.timelineId))
+      if (paramTracks) {
+        set(applyElementParameterEdit(project, found.timelineId, found.clip, { paramTracks }))
+        return
+      }
       const params = compactMotionParams(def, { ...(found.clip.motion?.params ?? {}), [key]: value })
-      set({
-        project: updateClip(
-          project,
-          clipId,
-          {
-            motion: {
-              id: motionId,
-              durationFrames: found.clip.motion?.durationFrames ?? def.durationFrames,
-              params
-            }
-          },
-          found.timelineId
-        )
-      })
+      set(applyElementParameterEdit(project, found.timelineId, found.clip, {
+        motion: {
+          id: motionId,
+          durationFrames: found.clip.motion?.durationFrames ?? def.durationFrames,
+          params
+        }
+      }))
     },
     resetMotionParams: (clipId, timelineId) => {
       const { project } = get()
       const found = locateClip(project, clipId, timelineId)
+      if (found && getTimeline(project, found.timelineId).tracks.find(track => track.id === found.clip.trackId)?.locked) return set({ status: '轨道已锁定' })
       if (!found) return
       const asset = project.assets.find((item) => item.id === found.clip.assetId)
       const motionId = found.clip.motion?.id ?? (asset ? motionIdFromPath(asset.path) : null)
@@ -4513,27 +4727,22 @@ const editorStore = create<EditorState>((rawSet, rawGet) => {
       if (!motionId || !def) return
       markHistory('重置动效参数')
       // 工程快照和原片段坐标是片头的输入。重置只还原鼠标和运镜。
-      const params = motionId === CURSOR_FLEET_ID
+      const params = found.clip.element?.part ? Object.fromEntries(Object.entries(found.clip.motion?.params ?? {}).filter(([k]) =>
+        ['plan','track','at','items','kind','title','head','sub','n','kicker','first'].includes(k))) : motionId === CURSOR_FLEET_ID
         ? Object.fromEntries(Object.entries(found.clip.motion?.params ?? {}).filter(([key]) => def.ownParams?.some((p) => p.key === key && p.hidden)))
         : {}
-      set({
-        project: updateClip(
-          project,
-          clipId,
-          {
-            motion: {
-              id: motionId,
-              durationFrames: found.clip.motion?.durationFrames ?? def.durationFrames,
-              params
-            }
-          },
-          found.timelineId
-        )
-      })
+      set(applyElementParameterEdit(project, found.timelineId, found.clip, {
+        motion: {
+          id: motionId,
+          durationFrames: found.clip.motion?.durationFrames ?? def.durationFrames,
+          params
+        }
+      }))
     },
     setEffectParams: (clipId, patch, label, timelineId) => {
       const { project } = get()
       const found = locateClip(project, clipId, timelineId)
+      if (found && getTimeline(project, found.timelineId).tracks.find(track => track.id === found.clip.trackId)?.locked) return set({ status: '轨道已锁定' })
       if (!found) return
       const asset = project.assets.find((item) => item.id === found.clip.assetId)
       const effectId = found.clip.effect?.id ?? (asset ? effectIdFromPath(asset.path) : null)
@@ -4542,74 +4751,44 @@ const editorStore = create<EditorState>((rawSet, rawGet) => {
       markHistory(label ?? '调整效果参数')
       const params = compactEffectParams(def, { ...(found.clip.effect?.params ?? {}), ...patch })
       storeAction('editor', 'setEffectParams', { clipId, 效果: effectId, 参数: Object.keys(patch) })
-      set({
-        project: updateClip(
-          get().project,
-          clipId,
-          {
-            effect: {
-              id: effectId,
-              durationFrames: found.clip.effect?.durationFrames ?? def.durationFrames,
-              params
-            }
-          },
-          found.timelineId
-        )
-      })
+      set(applyElementParameterEdit(get().project, found.timelineId, found.clip, {
+        effect: {
+          id: effectId,
+          durationFrames: found.clip.effect?.durationFrames ?? def.durationFrames,
+          params
+        }
+      }))
     },
     setEffectParam: (clipId, key, value, timelineId) => {
       markHistory('调整效果参数', { coalesceKey: `effectParam:${clipId}:${key}` })
       const { project } = get()
       const found = locateClip(project, clipId, timelineId)
+      if (found && getTimeline(project, found.timelineId).tracks.find(track => track.id === found.clip.trackId)?.locked) return set({ status: '轨道已锁定' })
       if (!found) return
       const asset = project.assets.find((item) => item.id === found.clip.assetId)
       const effectId = found.clip.effect?.id ?? (asset ? effectIdFromPath(asset.path) : null)
+      if(found.clip.transitionStrip&&found.clip.effect){
+        const touched=animatedParamEdit(found.clip,key,value,playheadOf(get(),found.timelineId))
+        const before=found.clip.effect
+        const patch=touched?{paramTracks:touched}:{effect:{...before,params:{...before.params,[key]:value}}}
+        set(applyElementParameterEdit(project, found.timelineId, found.clip, patch))
+        return
+      }
       const def = effectId ? effectAssetById(effectId) : undefined
       if (!effectId || !def) return
-      // 这个参数已经有（数值型）关键帧：改滑块 = 在播放头处新增/更新关键帧，而不是改静态值
-      const track = found.clip.paramTracks?.[key]
-      if (track && track.length > 0 && typeof value === 'number') {
-        const localFrame = Math.max(0, Math.round(playheadOf(get(), found.timelineId) - found.clip.startFrame))
-        // 覆盖同一帧上的关键帧时要保留它原有的插值类型：
-        // 不保留的话「调一下滑块」会把用户设的阶跃/线性静默改回默认平滑
-        const existing = track.find((item) => item.frame === localFrame)
-        const next = [
-          ...track.filter((item) => item.frame !== localFrame),
-          { frame: localFrame, value, ...(existing?.ease ? { ease: existing.ease } : {}) }
-        ].sort((a, b) => a.frame - b.frame)
-        storeAction('editor', 'setEffectParam.keyframe', {
-          clipId,
-          参数: key,
-          片段内帧: localFrame,
-          值: value,
-          原插值: existing?.ease ?? '(新建/默认平滑)',
-          该参数关键帧数: next.length
-        })
-        set({
-          project: updateClip(
-            project,
-            clipId,
-            { paramTracks: { ...(found.clip.paramTracks ?? {}), [key]: next } },
-            found.timelineId
-          )
-        })
+      const paramTracks = animatedParamEdit(found.clip, key, value, playheadOf(get(), found.timelineId))
+      if (paramTracks) {
+        set(applyElementParameterEdit(project, found.timelineId, found.clip, { paramTracks }))
         return
       }
       const params = compactEffectParams(def, { ...(found.clip.effect?.params ?? {}), [key]: value })
-      set({
-        project: updateClip(
-          project,
-          clipId,
-          {
-            effect: {
-              id: effectId,
-              durationFrames: found.clip.effect?.durationFrames ?? def.durationFrames,
-              params
-            }
-          },
-          found.timelineId
-        )
-      })
+      set(applyElementParameterEdit(project, found.timelineId, found.clip, {
+        effect: {
+          id: effectId,
+          durationFrames: found.clip.effect?.durationFrames ?? def.durationFrames,
+          params
+        }
+      }))
     },
     /**
      * 秒表：参数没有关键帧 → 在播放头处建第一个（值用当前生效值，画面不跳）；
@@ -4619,6 +4798,7 @@ const editorStore = create<EditorState>((rawSet, rawGet) => {
       markHistory('开关关键帧轨道')
       const { project } = get()
       const found = locateClip(project, clipId, timelineId)
+      if (found && getTimeline(project, found.timelineId).tracks.find(track => track.id === found.clip.trackId)?.locked) return set({ status: '轨道已锁定' })
       if (!found) return
       const tracks = { ...(found.clip.paramTracks ?? {}) }
       const existing = tracks[key]
@@ -4631,7 +4811,7 @@ const editorStore = create<EditorState>((rawSet, rawGet) => {
           说明: '整条轨道删掉，该参数回到静态值'
         })
       } else {
-        const localFrame = Math.max(0, Math.round(playheadOf(get(), found.timelineId) - found.clip.startFrame))
+        const localFrame = Math.min(clipDurationFrames(found.clip)-1, Math.max(0, Math.round(playheadOf(get(), found.timelineId) - found.clip.startFrame)))
         tracks[key] = [{ frame: localFrame, value }]
         storeAction('editor', 'toggleParamKeyframe.on', {
           clipId,
@@ -4641,35 +4821,23 @@ const editorStore = create<EditorState>((rawSet, rawGet) => {
           片段长度帧: clipDurationFrames(found.clip)
         })
       }
-      set({
-        project: updateClip(
-          project,
-          clipId,
-          { paramTracks: Object.keys(tracks).length > 0 ? tracks : undefined },
-          found.timelineId
-        )
-      })
+      set(applyElementParameterEdit(project, found.timelineId, found.clip, { paramTracks: Object.keys(tracks).length > 0 ? tracks : undefined }))
     },
     clearParamKeyframes: (clipId, key, timelineId) => {
       markHistory('清空关键帧')
       const { project } = get()
       const found = locateClip(project, clipId, timelineId)
+      if (found && getTimeline(project, found.timelineId).tracks.find(track => track.id === found.clip.trackId)?.locked) return set({ status: '轨道已锁定' })
       if (!found?.clip.paramTracks?.[key]) return
       const tracks = { ...found.clip.paramTracks }
       delete tracks[key]
-      set({
-        project: updateClip(
-          project,
-          clipId,
-          { paramTracks: Object.keys(tracks).length > 0 ? tracks : undefined },
-          found.timelineId
-        )
-      })
+      set(applyElementParameterEdit(project, found.timelineId, found.clip, { paramTracks: Object.keys(tracks).length > 0 ? tracks : undefined }))
     },
     addParamKeyframe: (clipId, key, frame, value, timelineId) => {
       markHistory('添加关键帧', { coalesceKey: `addKf:${clipId}:${key}:${Math.round(frame)}` })
       const { project } = get()
       const found = locateClip(project, clipId, timelineId)
+      if (found && getTimeline(project, found.timelineId).tracks.find(track => track.id === found.clip.trackId)?.locked) return set({ status: '轨道已锁定' })
       if (!found) return
       const at = Math.max(0, Math.round(frame))
       const track = found.clip.paramTracks?.[key] ?? []
@@ -4688,20 +4856,14 @@ const editorStore = create<EditorState>((rawSet, rawGet) => {
         原插值: existing?.ease ?? '(新建)',
         该参数关键帧数: next.length
       })
-      set({
-        project: updateClip(
-          project,
-          clipId,
-          { paramTracks: { ...(found.clip.paramTracks ?? {}), [key]: next } },
-          found.timelineId
-        )
-      })
+      set(applyElementParameterEdit(project, found.timelineId, found.clip, { paramTracks: { ...(found.clip.paramTracks ?? {}), [key]: next } }))
     },
     moveParamKeyframe: (clipId, key, fromFrame, toFrame, timelineId) => {
       // 拖关键帧时每移动一像素都会调一次，合并键不含帧号才能整段拖动算一步
       markHistory('移动关键帧', { coalesceKey: `moveKf:${clipId}:${key}` })
       const { project } = get()
       const found = locateClip(project, clipId, timelineId)
+      if (found && getTimeline(project, found.timelineId).tracks.find(track => track.id === found.clip.trackId)?.locked) return set({ status: '轨道已锁定' })
       const track = found?.clip.paramTracks?.[key]
       if (!found || !track) return
       const from = Math.round(fromFrame)
@@ -4712,19 +4874,13 @@ const editorStore = create<EditorState>((rawSet, rawGet) => {
       const next = [...track.filter((item) => item.frame !== from && item.frame !== to), { ...moved, frame: to }].sort(
         (a, b) => a.frame - b.frame
       )
-      set({
-        project: updateClip(
-          project,
-          clipId,
-          { paramTracks: { ...(found.clip.paramTracks ?? {}), [key]: next } },
-          found.timelineId
-        )
-      })
+      set(applyElementParameterEdit(project, found.timelineId, found.clip, { paramTracks: { ...(found.clip.paramTracks ?? {}), [key]: next } }))
     },
     removeParamKeyframe: (clipId, key, frame, timelineId) => {
       markHistory('删除关键帧')
       const { project } = get()
       const found = locateClip(project, clipId, timelineId)
+      if (found && getTimeline(project, found.timelineId).tracks.find(track => track.id === found.clip.trackId)?.locked) return set({ status: '轨道已锁定' })
       const track = found?.clip.paramTracks?.[key]
       if (!found || !track) return
       const at = Math.round(frame)
@@ -4732,19 +4888,13 @@ const editorStore = create<EditorState>((rawSet, rawGet) => {
       const tracks = { ...(found.clip.paramTracks ?? {}) }
       if (next.length > 0) tracks[key] = next
       else delete tracks[key]
-      set({
-        project: updateClip(
-          project,
-          clipId,
-          { paramTracks: Object.keys(tracks).length > 0 ? tracks : undefined },
-          found.timelineId
-        )
-      })
+      set(applyElementParameterEdit(project, found.timelineId, found.clip, { paramTracks: Object.keys(tracks).length > 0 ? tracks : undefined }))
     },
     setParamKeyframeEase: (clipId, key, frame, ease, timelineId) => {
       markHistory('修改关键帧插值')
       const { project } = get()
       const found = locateClip(project, clipId, timelineId)
+      if (found && getTimeline(project, found.timelineId).tracks.find(track => track.id === found.clip.trackId)?.locked) return set({ status: '轨道已锁定' })
       const track = found?.clip.paramTracks?.[key]
       if (!found || !track) return
       const at = Math.round(frame)
@@ -4787,19 +4937,13 @@ const editorStore = create<EditorState>((rawSet, rawGet) => {
         插值: ease ?? 'ease（默认平滑）',
         说明: '插值类型作用于「这个关键帧到下一个关键帧」之间'
       })
-      set({
-        project: updateClip(
-          project,
-          clipId,
-          { paramTracks: { ...(found.clip.paramTracks ?? {}), [key]: next } },
-          found.timelineId
-        )
-      })
+      set(applyElementParameterEdit(project, found.timelineId, found.clip, { paramTracks: { ...(found.clip.paramTracks ?? {}), [key]: next } }))
     },
     setParamKeyframes: (clipId, key, points, timelineId) => {
       markHistory('写入关键帧轨道')
       const { project } = get()
       const found = locateClip(project, clipId, timelineId)
+      if (found && getTimeline(project, found.timelineId).tracks.find(track => track.id === found.clip.trackId)?.locked) return set({ status: '轨道已锁定' })
       if (!found) return
       const tracks = { ...(found.clip.paramTracks ?? {}) }
       const cleaned = points
@@ -4843,14 +4987,7 @@ const editorStore = create<EditorState>((rawSet, rawGet) => {
         // 关键帧写到片段外面是「AI 打了关键帧但没效果」的常见原因
         超出片段的点: cleaned.filter((point) => point.frame > clipDurationFrames(found.clip)).length
       })
-      set({
-        project: updateClip(
-          project,
-          clipId,
-          { paramTracks: Object.keys(tracks).length > 0 ? tracks : undefined },
-          found.timelineId
-        )
-      })
+      set(applyElementParameterEdit(project, found.timelineId, found.clip, { paramTracks: Object.keys(tracks).length > 0 ? tracks : undefined }))
     },
     // 值没变不 set：zustand 的 set 不管新旧值都会通知全部订阅者，每个组件的选择器都要重跑一遍
     setTimelineScrollX: (value) => {
@@ -4864,80 +5001,78 @@ const editorStore = create<EditorState>((rawSet, rawGet) => {
       markHistory('重置效果参数')
       const { project } = get()
       const found = locateClip(project, clipId, timelineId)
+      if (found && getTimeline(project, found.timelineId).tracks.find(track => track.id === found.clip.trackId)?.locked) return set({ status: '轨道已锁定' })
       if (!found) return
+      if (found.clip.transitionStrip && found.clip.effect) {
+        set(applyElementParameterEdit(project, found.timelineId, found.clip, {effect:{...found.clip.effect,params:{}}}))
+        return
+      }
       const asset = project.assets.find((item) => item.id === found.clip.assetId)
       const effectId = found.clip.effect?.id ?? (asset ? effectIdFromPath(asset.path) : null)
       const def = effectId ? effectAssetById(effectId) : undefined
       if (!effectId || !def) return
-      set({
-        project: updateClip(
-          project,
-          clipId,
-          {
-            effect: {
-              id: effectId,
-              durationFrames: found.clip.effect?.durationFrames ?? def.durationFrames,
-              params: {}
-            }
-          },
-          found.timelineId
-        )
-      })
+      set(applyElementParameterEdit(project, found.timelineId, found.clip, {
+        effect: {
+          id: effectId,
+          durationFrames: found.clip.effect?.durationFrames ?? def.durationFrames,
+          params: found.clip.element ? Object.fromEntries(Object.entries(found.clip.effect?.params ?? {}).filter(([k]) =>
+            k===found.clip.element?.field || k.startsWith('__') || /^(beats|track|shots|plan|storyMode|storyScript|lectureMode|lectureScript|posterMode|posterScript|img\d*)$/.test(k))) : {}
+        }
+      }))
     },
     setStickerParam: (clipId, key, value, timelineId) => {
       markHistory('调整贴纸参数', { coalesceKey: `stickerParam:${clipId}:${key}` })
       const { project } = get()
       const found = locateClip(project, clipId, timelineId)
+      if (found && getTimeline(project, found.timelineId).tracks.find(track => track.id === found.clip.trackId)?.locked) return set({ status: '轨道已锁定' })
       if (!found) return
       const asset = project.assets.find((item) => item.id === found.clip.assetId)
       const stickerId = found.clip.sticker?.id ?? (asset ? stickerIdFromPath(asset.path) : null)
       const def = stickerId ? stickerAssetById(stickerId) : undefined
       if (!stickerId || !def) return
+      const paramTracks = animatedParamEdit(found.clip, key, value, playheadOf(get(), found.timelineId))
+      if (paramTracks) {
+        set(applyElementParameterEdit(project, found.timelineId, found.clip, { paramTracks }))
+        return
+      }
       const params = compactStickerParams(def, { ...(found.clip.sticker?.params ?? {}), [key]: value })
-      set({
-        project: updateClip(
-          project,
-          clipId,
-          {
-            sticker: {
-              id: stickerId,
-              durationFrames: found.clip.sticker?.durationFrames ?? def.durationFrames,
-              params
-            }
-          },
-          found.timelineId
-        )
-      })
+      set(applyElementParameterEdit(project, found.timelineId, found.clip, {
+        sticker: {
+          id: stickerId,
+          durationFrames: found.clip.sticker?.durationFrames ?? def.durationFrames,
+          params
+        }
+      }))
     },
     resetStickerParams: (clipId, timelineId) => {
       markHistory('重置贴纸参数')
       const { project } = get()
       const found = locateClip(project, clipId, timelineId)
+      if (found && getTimeline(project, found.timelineId).tracks.find(track => track.id === found.clip.trackId)?.locked) return set({ status: '轨道已锁定' })
       if (!found) return
       const asset = project.assets.find((item) => item.id === found.clip.assetId)
       const stickerId = found.clip.sticker?.id ?? (asset ? stickerIdFromPath(asset.path) : null)
       const def = stickerId ? stickerAssetById(stickerId) : undefined
       if (!stickerId || !def) return
-      set({
-        project: updateClip(
-          project,
-          clipId,
-          {
-            sticker: {
-              id: stickerId,
-              durationFrames: found.clip.sticker?.durationFrames ?? def.durationFrames,
-              params: {}
-            }
-          },
-          found.timelineId
-        )
-      })
+      set(applyElementParameterEdit(project, found.timelineId, found.clip, {
+        sticker: {
+          id: stickerId,
+          durationFrames: found.clip.sticker?.durationFrames ?? def.durationFrames,
+          params: {}
+        }
+      }))
     },
     setSubtitleParam: (clipId, key, value, timelineId) => {
-      markHistory('调整字幕样式', { coalesceKey: `subtitleParam:${clipId}:${key}` })
       const { project } = get()
       const found = locateClip(project, clipId, timelineId)
       if (!found) return
+      if (isTrackLocked(project, found.clip.trackId, found.timelineId)) return set({ status: '字幕轨已锁定' })
+      markHistory('调整字幕样式', { coalesceKey: `subtitleParam:${clipId}:${key}` })
+      const paramTracks = animatedParamEdit(found.clip, key, value, playheadOf(get(), found.timelineId))
+      if (paramTracks) {
+        set({ project: updateClip(project, clipId, { paramTracks }, found.timelineId) })
+        return
+      }
       set({
         project: updateClip(
           project,
@@ -4953,10 +5088,11 @@ const editorStore = create<EditorState>((rawSet, rawGet) => {
       })
     },
     resetSubtitleParams: (clipId, timelineId) => {
-      markHistory('重置字幕样式')
       const { project } = get()
       const found = locateClip(project, clipId, timelineId)
       if (!found) return
+      if (isTrackLocked(project, found.clip.trackId, found.timelineId)) return set({ status: '字幕轨已锁定' })
+      markHistory('重置字幕样式')
       set({
         project: updateClip(
           project,
@@ -4967,22 +5103,35 @@ const editorStore = create<EditorState>((rawSet, rawGet) => {
       })
     },
     setSubtitleText: (clipId, text) => {
-      markHistory('修改字幕文字', { coalesceKey: `subtitleText:${clipId}`, coalesceMs: 1500 })
       const next = text.trim()
-      if (!next) {
-        set({ status: '字幕文案不能为空' })
-        return
-      }
+      if (!next) return set({ status: '字幕文案不能为空' })
       const { project } = get()
       const found = locateClip(project, clipId)
       if (!found) return
-      const assets = project.assets.map((item) =>
-        item.id === found.clip.assetId ? { ...item, name: next } : item
-      )
-      set({
-        project: { ...project, assets },
-        status: '已更新字幕文字'
-      })
+      if (isTrackLocked(project, found.clip.trackId, found.timelineId)) return set({ status: '字幕轨已锁定' })
+      const old = project.assets.find(a => a.id === found.clip.assetId)
+      if (!old || old.kind !== 'subtitle' || old.name === next) return
+      markHistory('修改字幕文字', { coalesceKey: `subtitleText:${clipId}`, coalesceMs: 1500 })
+      // Split, pasted and nested captions may still share a backing asset.
+      // Fork it on first write, including an untouched copy on the clipboard.
+      const shared = project.timelines.some(t => t.clips.some(c => c.id !== clipId && c.assetId === old.id)) ||
+        get().clipboard?.clips.some(c => c.assetId === old.id)
+      if (shared) {
+        const asset:Asset = { ...old, name: next, id:createId('asset'), path:`kb-caption:${createId('cap')}` }
+        const changed = mapTimeline({ ...project, assets:[...project.assets,asset] },found.timelineId,t => ({
+          ...t, clips:t.clips.map(c => c.id === clipId ? {...c,assetId:asset.id} : c),
+          filmEdits:t.filmEdits?.map(edit => edit.items.some(item => item.id === clipId) ? {
+            ...edit, assets:[...new Set([...edit.assets,asset.id])],
+            items:edit.items.map(item => item.id === clipId ? {...item,assetId:asset.id} : item)
+          } : edit)
+        }))
+        set({project:changed,status:'已单独修改这条字幕'})
+      } else {
+        set({
+          project: { ...project, assets:project.assets.map(a => a.id === old.id ? {...a,name:next} : a) },
+          status: '已更新字幕文字'
+        })
+      }
     },
     clearSubtitleTrack: (trackId, mode) => {
       markHistory(mode === 'style' ? '清理整轨字幕样式' : mode === 'anim' ? '清理整轨字幕动画' : '清理整轨字幕样式与动画')
@@ -5054,11 +5203,17 @@ const editorStore = create<EditorState>((rawSet, rawGet) => {
       })
     },
     /** 批量：只作用于指定的一组字幕片段（字幕文本页的批量标记用）。 */
-    applySubtitleParamsToClips: (clipIds, patch) => {
-      markHistory(`批量更新 ${clipIds.length} 条字幕`)
+    applySubtitleParamsToClips: (clipIds, patch, timelineId) => {
       const { project } = get()
-      const timeline = getTimeline(project)
+      const timeline = project.timelines.find(t => t.id === (timelineId ?? project.activeTimelineId))
+      if (!timeline) return
+      const locked = new Set(timeline.tracks.filter(t => t.locked).map(t => t.id))
       const ids = new Set(clipIds)
+      if (timeline.clips.some(c => ids.has(c.id) && locked.has(c.trackId))) {
+        set({ status: '字幕轨已锁定，未修改样式' })
+        return
+      }
+      markHistory(`批量更新 ${clipIds.length} 条字幕`)
       const touched = timeline.clips.filter((clip) => ids.has(clip.id))
       if (!touched.length) {
         set({ status: '没有选中字幕' })
@@ -5184,11 +5339,14 @@ const editorStore = create<EditorState>((rawSet, rawGet) => {
       const timeline = getTimeline(project, targetId)
       const byId = new Map(timeline.clips.map((clip) => [clip.id, clip]))
       // 联动：视频带上它分离出去的音频，音频带上它的源视频，否则一移动音画就错位
+      // 音画联动保持时间同步。只让用户实际选中的片段移动轨道。
+      const picked = new Set(clipIds)
       const moving = new Map<string, Clip>()
-      for (const id of clipIds) {
+      for (const id of picked) {
         const clip = byId.get(id)
         if (!clip) continue
         moving.set(clip.id, clip)
+        if (Math.round(deltaFrames) === 0) continue
         for (const partner of findDetachedAudioClips(clip, timeline.clips)) moving.set(partner.id, partner)
         const source = findSourceVideoClip(clip, timeline.clips)
         if (source) moving.set(source.id, source)
@@ -5207,6 +5365,7 @@ const editorStore = create<EditorState>((rawSet, rawGet) => {
       const resolveTracks = (shift: number): Map<string, string> | null => {
         const out = new Map<string, string>()
         for (const clip of moving.values()) {
+          if (!picked.has(clip.id)) continue
           const from = trackIndex.get(clip.trackId)
           if (from === undefined) return null
           const dest = timeline.tracks[from + shift]
@@ -5342,9 +5501,7 @@ const editorStore = create<EditorState>((rawSet, rawGet) => {
           .filter((marker) => marker.frame >= 0 && marker.frame < nextDuration)
         // 音量关键帧和标记一样是相对片段起点的，左裁之后必须同样平移，
         // 否则整条音量曲线会相对内容漂移
-        const keyframes = (clip.volumeKeyframes ?? [])
-          .map((key) => ({ ...key, frame: key.frame - delta }))
-          .filter((key) => key.frame >= 0 && key.frame <= nextDuration)
+        const keyframes = sliceVolumeKeyframes(clip,delta,nextDuration)
         /**
          * 参数关键帧同样是相对片段起点的，左裁之后必须一起平移。
          *
@@ -5367,6 +5524,8 @@ const editorStore = create<EditorState>((rawSet, rawGet) => {
             project,
             clipId,
             {
+              ...retainElementRange(clip, asset),
+              ...sliceRetimeSource(clip, delta, nextDuration),
               startFrame: nextStartFrame,
               inFrame: nextIn,
               ...(nextOutForHead !== clip.outFrame ? { outFrame: nextOutForHead } : {}),
@@ -5394,10 +5553,7 @@ const editorStore = create<EditorState>((rawSet, rawGet) => {
       const nextOut = Math.max(clip.inFrame + 1, Math.min(maxOut, clip.inFrame + (end - clip.startFrame)))
       const nextDuration = Math.max(1, nextOut - clip.inFrame)
       const markers = (clip.markers ?? []).filter((marker) => marker.frame < nextDuration)
-      // 右裁：超出新长度的关键帧收到末尾，避免曲线尾段丢失或跑到片段外面
-      const keyframes = (clip.volumeKeyframes ?? [])
-        .map((key) => (key.frame > nextDuration ? { ...key, frame: nextDuration } : key))
-        .filter((key, index, list) => index === 0 || key.frame !== list[index - 1].frame)
+      const keyframes = sliceVolumeKeyframes(clip,0,nextDuration)
       // 右裁只需裁掉片段外的关键帧（起点没动，不用平移）
       const paramTracks = shiftParamTracks(clip.paramTracks, 0, nextDuration)
       storeAction('editor', 'trimClip.out', {
@@ -5414,6 +5570,9 @@ const editorStore = create<EditorState>((rawSet, rawGet) => {
           project,
           clipId,
           {
+            ...keepExtendedOut(clip, asset),
+            ...retainElementRange(clip, asset),
+            ...sliceRetimeSource(clip, 0, nextDuration),
             outFrame: nextOut,
             markers: markers.length ? markers : undefined,
             volumeKeyframes: keyframes.length ? keyframes : undefined,
@@ -5517,7 +5676,7 @@ const editorStore = create<EditorState>((rawSet, rawGet) => {
       for (const item of group) {
         const nextIn = edge === 'in' ? item.inFrame + shift : item.inFrame
         const nextOut = edge === 'out' ? item.outFrame + shift : item.outFrame
-        retimed.set(item.id, retimeClipEdges(item, nextIn, nextOut))
+        retimed.set(item.id, retimeClipEdges(item, nextIn, nextOut, assetOf(item)))
       }
       storeAction('editor', 'rippleTrimClip', {
         clipId,
@@ -5611,7 +5770,7 @@ const editorStore = create<EditorState>((rawSet, rawGet) => {
       for (const junction of junctions.values()) {
         patches.set(
           junction.left.id,
-          retimeClipEdges(junction.left, junction.left.inFrame, junction.left.outFrame + delta)
+          retimeClipEdges(junction.left, junction.left.inFrame, junction.left.outFrame + delta, assetOf(junction.left))
         )
         patches.set(junction.right.id, {
           ...retimeClipEdges(junction.right, junction.right.inFrame + delta, junction.right.outFrame),
@@ -5669,7 +5828,7 @@ const editorStore = create<EditorState>((rawSet, rawGet) => {
         }
         // 入点不能退到 0 之前，出点不能越过素材末尾
         low = Math.max(low, -item.inFrame)
-        high = Math.min(high, asset.durationFrames - item.outFrame)
+        high = Math.min(high, clipMediaLimit(item, asset) - item.outFrame)
       }
       const delta = Math.max(low, Math.min(high, Math.round(deltaFrames)))
       if (delta === 0) {
@@ -5681,7 +5840,7 @@ const editorStore = create<EditorState>((rawSet, rawGet) => {
         return { ok: true, message: '' }
       }
       const slipped = new Map(
-        group.map((item) => [item.id, retimeClipEdges(item, item.inFrame + delta, item.outFrame + delta)])
+        group.map((item) => [item.id, retimeClipEdges(item, item.inFrame + delta, item.outFrame + delta, assetOf(item))])
       )
       storeAction('editor', 'slipClip', {
         clipId,
@@ -5772,7 +5931,7 @@ const editorStore = create<EditorState>((rawSet, rawGet) => {
         if (!edge) continue
         patches.set(item.id, { ...item, startFrame: Math.max(0, item.startFrame + delta) })
         if (edge.prev) {
-          patches.set(edge.prev.id, retimeClipEdges(edge.prev, edge.prev.inFrame, edge.prev.outFrame + delta))
+          patches.set(edge.prev.id, retimeClipEdges(edge.prev, edge.prev.inFrame, edge.prev.outFrame + delta, assetOf(edge.prev)))
         }
         if (edge.next) {
           patches.set(edge.next.id, {
@@ -5875,7 +6034,6 @@ const editorStore = create<EditorState>((rawSet, rawGet) => {
       return { ok: count > 0, message, count }
     },
     splitClipAt: (clipId, frame) => {
-      markHistory('分割片段')
       const { project } = get()
       const found = locateClip(project, clipId)
       if (!found) {
@@ -5889,8 +6047,9 @@ const editorStore = create<EditorState>((rawSet, rawGet) => {
         return { ok: false, message: '轨道已锁定' }
       }
       const cut = Math.max(0, Math.floor(frame))
+      const timeline=getTimeline(project,timelineId)
       const local = cut - clip.startFrame
-      if (local <= 0 || local >= clipDurationFrames(clip)) {
+      if (!Number.isFinite(local) || local <= 0 || local >= clipDurationFrames(clip)) {
         // 「按了 S 没分割」最常见的原因：播放头压在片段边界或根本不在片段上
         storeNoop('editor', 'splitClipAt', '切点不在片段内部', {
           clipId,
@@ -5902,6 +6061,17 @@ const editorStore = create<EditorState>((rawSet, rawGet) => {
         set({ status: '切点要落在片段内部' })
         return { ok: false, message: '切点要落在片段内部' }
       }
+      const keepIdOnRight = Boolean(clip.transitionOut) && !clip.transitionIn
+      const linked = clip.hasVideo && !clip.hasAudio ? findDetachedAudioClips(clip, timeline.clips) : []
+      // A shortened audio clip may lie entirely on one side. Only the side with
+      // the new video ID needs to be relinked. Reject edits to locked partners.
+      if (linked.some(c => isTrackLocked(project,c.trackId,timelineId) &&
+          (keepIdOnRight ? c.startFrame < cut : clipEndFrame(c) > cut))) {
+        const message='关联音频所在轨道已锁定，不能同步分割'
+        set({status:message})
+        return {ok:false,message}
+      }
+      markHistory('分割片段')
       storeAction('editor', 'splitClipAt', {
         clipId,
         timelineId,
@@ -5921,13 +6091,12 @@ const editorStore = create<EditorState>((rawSet, rawGet) => {
        * 左半段多出片段外的尾巴，右半段的 frame 还以旧起点为基准 ——
        * 表现就是「切一刀之后，后半段的参数动画又从头播了一遍」。
        */
+      const sourceAsset = project.assets.find((asset) => asset.id === clip.assetId)
       const leftLength = local
       const rightLength = Math.max(1, clipDurationFrames(clip) - local)
       const splitTracks = splitParamTracks(clip.paramTracks, local, leftLength, rightLength)
-      const leftVolume = (clip.volumeKeyframes ?? []).filter((key) => key.frame <= local)
-      const rightVolume = (clip.volumeKeyframes ?? [])
-        .filter((key) => key.frame >= local)
-        .map((key) => ({ ...key, frame: key.frame - local }))
+      const leftVolume = sliceVolumeKeyframes(clip,0,leftLength)
+      const rightVolume = sliceVolumeKeyframes(clip,local,rightLength)
       /**
        * 交接点转场跟着它所在的那一端走：
        * 入点转场留给左半段，出点转场跟到右半段（右半段的出点才是原来那个出点）。
@@ -5946,7 +6115,6 @@ const editorStore = create<EditorState>((rawSet, rawGet) => {
        *
        * 所以出点带转场时把原 id 留给右半段。两端都带转场只能保一边，保左半段（现状）。
        */
-      const keepIdOnRight = Boolean(clip.transitionOut) && !clip.transitionIn
       const leftId = keepIdOnRight ? createId('clip') : clip.id
       const rightId = keepIdOnRight ? clip.id : createId('clip')
       // 分割血缘：「移除分割」靠它确认两段出自同一条片段（切了几刀的一串共用同一个值）
@@ -5957,7 +6125,10 @@ const editorStore = create<EditorState>((rawSet, rawGet) => {
         splitOrigin,
         outFrame: clip.inFrame + local,
         markers: leftMarkers.length ? leftMarkers : undefined,
+        audio: sliceAudioFades(clip,0,leftLength),
         volumeKeyframes: leftVolume.length ? leftVolume : undefined,
+        ...keepExtendedOut(clip, sourceAsset),
+        ...sliceRetimeSource(clip, 0, leftLength),
         paramTracks: splitTracks.left,
         transitionOut: undefined
       }
@@ -5968,7 +6139,10 @@ const editorStore = create<EditorState>((rawSet, rawGet) => {
         startFrame: cut,
         inFrame: clip.inFrame + local,
         markers: rightMarkers.length ? rightMarkers : undefined,
+        audio: sliceAudioFades(clip,local,rightLength),
         volumeKeyframes: rightVolume.length ? rightVolume : undefined,
+        ...keepExtendedOut(clip, sourceAsset),
+        ...sliceRetimeSource(clip, local, rightLength),
         paramTracks: splitTracks.right,
         transitionIn: undefined
       }
@@ -5985,32 +6159,31 @@ const editorStore = create<EditorState>((rawSet, rawGet) => {
           const replace = new Map<string, Clip[]>()
           replace.set(clip.id, [left, right])
           if (clip.hasVideo && !clip.hasAudio) {
-            for (const audio of findDetachedAudioClips(clip, timeline.clips)) {
+            for (const audio of linked) {
               const audioLocal = cut - audio.startFrame
-              if (audioLocal <= 0 || audioLocal >= clipDurationFrames(audio)) continue
-              const audioLeftMarkers = (audio.markers ?? []).filter((marker) => marker.frame < audioLocal)
-              const audioRightMarkers = (audio.markers ?? [])
-                .filter((marker) => marker.frame >= audioLocal)
-                .map((marker) => ({ ...marker, frame: marker.frame - audioLocal }))
+              if (audioLocal <= 0 || audioLocal >= clipDurationFrames(audio)) {
+                const owner = audioLocal <= 0 ? right.id : left.id
+                if (owner !== clip.id) replace.set(audio.id, [{ ...audio, detachedFromClipId: owner }])
+                continue
+              }
+              const audioCut=audio.inFrame+audioLocal
               // 两半各自指回对应的画面半段：左半音频跟左半画面，右半音频跟右半画面。
               // 原 id 可能已经给了右半画面（见 keepIdOnRight），所以这里一律用 left.id / right.id。
               const audioOrigin = audio.splitOrigin ?? audio.id
               replace.set(audio.id, [
                 {
-                  ...audio,
+                  ...retimeClipEdges(audio,audio.inFrame,audioCut),
                   splitOrigin: audioOrigin,
-                  outFrame: audio.inFrame + audioLocal,
-                  detachedFromClipId: left.id,
-                  markers: audioLeftMarkers.length ? audioLeftMarkers : undefined
+                  audio: sliceAudioFades(audio,0,audioLocal),
+                  detachedFromClipId: left.id
                 },
                 {
-                  ...audio,
+                  ...retimeClipEdges(audio,audioCut,audio.outFrame),
                   id: createId('clip'),
                   splitOrigin: audioOrigin,
                   startFrame: cut,
-                  inFrame: audio.inFrame + audioLocal,
-                  detachedFromClipId: right.id,
-                  markers: audioRightMarkers.length ? audioRightMarkers : undefined
+                  audio: sliceAudioFades(audio,audioLocal,clipDurationFrames(audio)-audioLocal),
+                  detachedFromClipId: right.id
                 }
               ])
             }
@@ -6021,6 +6194,7 @@ const editorStore = create<EditorState>((rawSet, rawGet) => {
           }
         }),
         selectedClipId: right.id,
+        selectedClipIds: [right.id],
         status: '已分割片段'
       })
       return { ok: true, message: '已分割片段', leftId: left.id, rightId: right.id }
@@ -6063,6 +6237,18 @@ const editorStore = create<EditorState>((rawSet, rawGet) => {
         set({ status: message })
         return { ok: false, message }
       }
+      // joinSplitPair computes new objects without touching the timeline.
+      // Check the full change before committing, including both linked tracks.
+      const source = getTimeline(project, targetId)
+      const locked = new Set(source.tracks.filter(t => t.locked).map(t => t.id))
+      if (locked.size) {
+        const retained = new Set(clips)
+        if (source.clips.some(c => locked.has(c.trackId) && !retained.has(c))) {
+          const message = '关联片段所在轨道已锁定，不能同步移除分割'
+          set({ status: message })
+          return { ok: false, message }
+        }
+      }
       markHistory(joined > 1 ? `移除分割（${joined + 1} 段连成一条）` : '移除分割')
       const message = `已移除分割，${joined + 1} 段连回一条${differs ? '（几段各自改过的属性以最左边那段为准）' : ''}`
       storeAction('editor', 'joinSplitClips', { clipId, side, 连接次数: joined, 结果: currentId, 属性不同: differs })
@@ -6078,148 +6264,34 @@ const editorStore = create<EditorState>((rawSet, rawGet) => {
     addSubtitleClip: (input) => {
       const text = input.text.trim()
       if (!text) return { ok: false, message: '字幕文案不能为空' }
-      // 可能连带新建一条字幕轨（两次 set），用 historyStep 把同步的多次 set 合成一步
-      historyStep(`添加字幕「${text.slice(0, 12)}」`)
-      const start = get()
-      /**
-       * 目标时间线在这里就定死，后面每一步都用它。
-       *
-       * 从 `getTimeline(project).id` 取而不是直接用入参：入参是失效 id 时
-       * `getTimeline` 会静默退回第一条，那样「查轨道」和「写片段」会落到两条不同的
-       * 时间线上 —— 字幕建在第一条，轨道却是从别处查来的。
-       */
-      const targetId = getTimeline(start.project, input.timelineId).id
-      const timeline = getTimeline(start.project, targetId)
-      let track = input.trackId
-        ? timeline.tracks.find((item) => item.id === input.trackId && item.kind === 'subtitle')
-        : timeline.tracks.find((item) => item.kind === 'subtitle')
-      if (!track) {
-        get().addTrack('subtitle', targetId)
-        track = getTimeline(get().project, targetId).tracks.find((item) => item.kind === 'subtitle')
-      }
-      if (!track) return { ok: false, message: '没有字幕轨' }
-      if (track.locked) return { ok: false, message: '字幕轨已锁定' }
-      const { project } = get()
-      const duration = Math.max(1, Math.floor(input.durationFrames))
-      const asset: Asset = {
-        id: createId('asset'),
-        path: `kb-caption:${createId('cap')}`,
-        name: text,
-        kind: 'subtitle',
-        durationSec: duration / project.fps,
-        durationFrames: duration,
-        hasAudio: false
-      }
-      const clip: Clip = {
-        id: createId('clip'),
-        assetId: asset.id,
-        trackId: track.id,
-        startFrame: unoccupiedStart(
-          project,
-          getTimeline(project, targetId),
-          track.id,
-          input.startFrame,
-          duration
-        ),
-        inFrame: 0,
-        outFrame: duration,
-        volume: 1,
-        opacity: 1,
-        hasVideo: true,
-        hasAudio: false
-      }
-      set({
-        project: mapTimeline({ ...project, assets: [...project.assets, asset] }, targetId, (item) =>
-          syncTimelineTracks({
-            ...item,
-            clips: [...item.clips, clip]
-          })
-        ),
-        selectedClipId: clip.id,
-        status: `已添加字幕「${text.slice(0, 18)}」`
+      const result = get().addSubtitleClips([input], {
+        timelineId: input.timelineId, trackId: input.trackId, label: `添加字幕「${text.slice(0, 12)}」`
       })
-      return { ok: true, message: `已添加字幕「${text.slice(0, 24)}」`, clipId: clip.id }
+      return result.ok
+        ? { ok: true, clipId: result.clipIds[0], message: `已添加字幕「${text.slice(0, 24)}」` }
+        : { ok: false, message: result.message }
     },
+
     addSubtitleClips: (input, options) => {
-      const cues = input
-        .map((cue) => ({
-          text: cue.text.trim(),
-          startFrame: Math.max(0, Math.round(cue.startFrame)),
-          durationFrames: Math.max(1, Math.floor(cue.durationFrames))
-        }))
-        .filter((cue) => cue.text && Number.isFinite(cue.startFrame) && Number.isFinite(cue.durationFrames))
-        .sort((a, b) => a.startFrame - b.startFrame)
-      if (!cues.length) return { ok: false, message: '没有可以放的字幕', clipIds: [] }
-      // 可能连带新建一条字幕轨（两次 set），合成一步撤销
-      historyStep(options?.label ?? `添加 ${cues.length} 条字幕`)
-      const start = get()
-      // 目标时间线在这里定死，理由同 addSubtitleClip
-      const targetId = getTimeline(start.project, options?.timelineId).id
-      const before = getTimeline(start.project, targetId)
-      let track = options?.trackId
-        ? before.tracks.find((item) => item.id === options.trackId && item.kind === 'subtitle')
-        : before.tracks.find((item) => item.kind === 'subtitle' && !item.locked) ??
-        before.tracks.find((item) => item.kind === 'subtitle')
-      const rangeFrom = cues[0].startFrame
-      const rangeTo = Math.max(...cues.map((cue) => cue.startFrame + cue.durationFrames))
-      // 那条字幕轨在这段时间里已经有字幕：另起一条，别和原有的互相避让（避让会把后面整串推错位）
-      const busy =
-        track &&
-        before.clips.some(
-          (clip) => clip.trackId === track?.id && clip.startFrame < rangeTo && clipEndFrame(clip) > rangeFrom
-        )
-      let newTrack = false
-      if (!track || (options?.newTrackIfBusy && (busy || track.locked))) {
-        const id = get().addTrack('subtitle', targetId)
-        track = getTimeline(get().project, targetId).tracks.find((item) => item.id === id)
-        newTrack = Boolean(track)
-      }
-      if (!track) return { ok: false, message: '没有字幕轨', clipIds: [] }
-      if (track.locked) return { ok: false, message: '字幕轨已锁定', clipIds: [] }
       const { project } = get()
-      const assets: Asset[] = cues.map((cue) => ({
-        id: createId('asset'),
-        path: `kb-caption:${createId('cap')}`,
-        name: cue.text,
-        kind: 'subtitle',
-        durationSec: cue.durationFrames / project.fps,
-        durationFrames: cue.durationFrames,
-        hasAudio: false
-      }))
-      // 一千条字幕逐条按 assetLookup（线性查找）判避让会很慢：这里用一张表
-      const assetById = new Map([...project.assets, ...assets].map((asset) => [asset.id, asset]))
-      const assetOf = (clip: Clip): Asset | undefined => assetById.get(clip.assetId)
-      const trackId = track.id
-      const working = getTimeline(project, targetId).clips.filter((clip) => clip.trackId === trackId)
-      const clips: Clip[] = cues.map((cue, index) => {
-        const clip: Clip = {
-          id: createId('clip'),
-          assetId: assets[index].id,
-          trackId,
-          startFrame: resolveUnoccupiedStart(working, trackId, cue.startFrame, cue.durationFrames, undefined, assetOf),
-          inFrame: 0,
-          outFrame: cue.durationFrames,
-          volume: 1,
-          opacity: 1,
-          hasVideo: true,
-          hasAudio: false
-        }
-        working.push(clip)
-        return clip
-      })
-      const message = `已添加 ${clips.length} 条字幕${newTrack ? `（放在新建的字幕轨「${track.name}」上）` : ''}`
+      const plan = planSubtitlePlacement(project, input, options)
+      if ('error' in plan) return { ok: false, message: plan.error, clipIds: [] }
+      const { timeline, clips, newTracks } = plan
+      const trackId = clips[0].trackId
+      const background = timeline.id !== project.activeTimelineId
+      const message = `已在「${timeline.name}」添加 ${clips.length} 条字幕${newTracks ? `（新增 ${newTracks} 条字幕轨）` : ''}`
+      historyStep(options?.label ?? `添加 ${clips.length} 条字幕`)
       set({
-        project: mapTimeline({ ...project, assets: [...project.assets, ...assets] }, targetId, (item) =>
-          syncTimelineTracks({ ...item, clips: [...item.clips, ...clips] })
-        ),
-        selectedClipId: clips[0]?.id ?? null,
-        selectedClipIds: clips[0] ? [clips[0].id] : [],
-        selectedTrackId: trackId,
-        status: message
+        project: plan.project,
+        ...(!background ? {
+          selectedClipId: clips[0].id, selectedClipIds: [clips[0].id], selectedTrackId: trackId,
+          selectedTransition: null, status: message
+        } : {})
       })
-      storeAction('editor', 'addSubtitleClips', { timelineId: targetId, trackId, count: clips.length, newTrack })
-      return { ok: true, message, clipIds: clips.map((clip) => clip.id), trackId, newTrack }
+      storeAction('editor', 'addSubtitleClips', { timelineId: timeline.id, trackId, count: clips.length, newTracks })
+      return { ok: true, message, clipIds: clips.map(c => c.id), trackId, newTrack: newTracks > 0 }
     },
+
     deleteClip: (clipId) => {
       markHistory('删除片段')
       const id = clipId ?? get().selectedClipId
@@ -6433,6 +6505,9 @@ const editorStore = create<EditorState>((rawSet, rawGet) => {
       })
     },
     setClipVolume: (clipId, volume, timelineId) => {
+      const found=locateClip(get().project,clipId,timelineId)
+      if(!found||!Number.isFinite(volume))return
+      if(isTrackLocked(get().project,found.clip.trackId,found.timelineId))return set({status:'轨道已锁定'})
       markHistory('调整音量', { coalesceKey: `clipVolume:${clipId}` })
       set({
         project: updateClip(get().project, clipId, { volume: Math.min(2, Math.max(0, volume)) }, timelineId)
@@ -6442,6 +6517,7 @@ const editorStore = create<EditorState>((rawSet, rawGet) => {
       markHistory('添加音量关键帧')
       const found = locateClip(get().project, clipId)
       if (!found) return
+      if(isTrackLocked(get().project,found.clip.trackId,found.timelineId))return set({status:'轨道已锁定'})
       // value 必须夹到 0..2：schema 上是 `.min(0).max(2)`，越界值存进去之后
       // 下次打开工程 parseProject 会直接抛，等于这份工程打不开了。
       // moveVolumeKeyframe 一直是夹的，这里原来漏了。
@@ -6449,22 +6525,27 @@ const editorStore = create<EditorState>((rawSet, rawGet) => {
         frame: Math.max(0, Math.round(frame)),
         value: Math.min(2, Math.max(0, value))
       }
-      const keys = [...(found.clip.volumeKeyframes ?? []), key].sort((a, b) => a.frame - b.frame)
+      if(!Number.isFinite(frame)||!Number.isFinite(value))return
+      key.frame=Math.min(clipDurationFrames(found.clip),key.frame)
+      const keys = [...(found.clip.volumeKeyframes ?? []).filter(k=>k.frame!==key.frame), key].sort((a, b) => a.frame - b.frame)
       set({ project: updateClip(get().project, clipId, { volumeKeyframes: keys }, found.timelineId) })
     },
     moveVolumeKeyframe: (clipId, index, frame, value) => {
       markHistory('移动音量关键帧', { coalesceKey: `moveVolKf:${clipId}:${index}` })
       const found = locateClip(get().project, clipId)
       if (!found) return
+      if(isTrackLocked(get().project,found.clip.trackId,found.timelineId))return set({status:'轨道已锁定'})
       const keys = [...(found.clip.volumeKeyframes ?? [])]
       if (index < 0 || index >= keys.length) return
-      keys[index] = { frame: Math.max(0, Math.round(frame)), value: Math.min(2, Math.max(0, value)) }
+      if(!Number.isFinite(frame)||!Number.isFinite(value))return
+      keys[index] = { frame: Math.min(clipDurationFrames(found.clip),Math.max(0, Math.round(frame))), value: Math.min(2, Math.max(0, value)) }
       set({ project: updateClip(get().project, clipId, { volumeKeyframes: keys }, found.timelineId) })
     },
     removeVolumeKeyframe: (clipId, index) => {
       markHistory('删除音量关键帧')
       const found = locateClip(get().project, clipId)
       if (!found) return
+      if(isTrackLocked(get().project,found.clip.trackId,found.timelineId))return set({status:'轨道已锁定'})
       const keys = [...(found.clip.volumeKeyframes ?? [])]
       if (index < 0 || index >= keys.length) return
       keys.splice(index, 1)
@@ -6481,12 +6562,14 @@ const editorStore = create<EditorState>((rawSet, rawGet) => {
       markHistory('清空音量关键帧')
       const found = locateClip(get().project, clipId)
       if (!found) return
+      if(isTrackLocked(get().project,found.clip.trackId,found.timelineId))return set({status:'轨道已锁定'})
       set({ project: updateClip(get().project, clipId, { volumeKeyframes: undefined }, found.timelineId) })
     },
     addClipMarker: (clipId, absoluteFrame, color) => {
       markHistory('添加卡点标记')
       const found = locateClip(get().project, clipId)
       if (!found) return
+      if(isTrackLocked(get().project,found.clip.trackId,found.timelineId))return set({status:'轨道已锁定'})
       const relative = Math.min(Math.max(0, clipDurationFrames(found.clip) - 1), Math.max(0, Math.round(absoluteFrame - found.clip.startFrame)))
       const markers = [...(found.clip.markers ?? [])]
       const existing = markers.findIndex((marker) => marker.frame === relative)
@@ -6498,6 +6581,7 @@ const editorStore = create<EditorState>((rawSet, rawGet) => {
       markHistory('移动卡点标记', { coalesceKey: `moveMarker:${clipId}:${index}` })
       const found = locateClip(get().project, clipId)
       if (!found) return
+      if(isTrackLocked(get().project,found.clip.trackId,found.timelineId))return set({status:'轨道已锁定'})
       const markers = [...(found.clip.markers ?? [])]
       if (index < 0 || index >= markers.length) return
       const relative = Math.min(Math.max(0, clipDurationFrames(found.clip) - 1), Math.max(0, Math.round(absoluteFrame - found.clip.startFrame)))
@@ -6511,6 +6595,7 @@ const editorStore = create<EditorState>((rawSet, rawGet) => {
       markHistory('删除卡点标记')
       const found = locateClip(get().project, clipId)
       if (!found) return
+      if(isTrackLocked(get().project,found.clip.trackId,found.timelineId))return set({status:'轨道已锁定'})
       const markers = [...(found.clip.markers ?? [])]
       if (index < 0 || index >= markers.length) return
       markers.splice(index, 1)
@@ -6522,14 +6607,15 @@ const editorStore = create<EditorState>((rawSet, rawGet) => {
       markHistory('清空卡点标记')
       const found = locateClip(get().project, clipId)
       if (!found) return
+      if(isTrackLocked(get().project,found.clip.trackId,found.timelineId))return set({status:'轨道已锁定'})
       set({ project: updateClip(get().project, clipId, { markers: undefined }, found.timelineId) })
     },
-    toggleSelectedClipHidden: () => {
-      markHistory('隐藏/显示效果')
+    toggleSelectedClipHidden: (clipId, targetId) => {
       const { project, selectedClipId } = get()
-      const found = selectedClipId ? locateClip(project, selectedClipId) : null
+      const id = clipId ?? selectedClipId
+      const found = id ? locateClip(project, id, targetId) : null
       if (!found) {
-        set({ status: '先点选一个效果或贴纸' })
+        set({ status: '先选中一个片段' })
         return
       }
       const { clip, timelineId } = found
@@ -6537,21 +6623,15 @@ const editorStore = create<EditorState>((rawSet, rawGet) => {
         set({ status: '轨道已锁定' })
         return
       }
-      const asset = project.assets.find((item) => item.id === clip.assetId)
-      if (
-        !asset ||
-        (asset.kind !== 'effect' && asset.kind !== 'sticker' && !isEffectChainAsset(asset))
-      ) {
-        set({ status: '只能隐藏效果、效果链或贴纸' })
-        return
-      }
+      const name = clip.element?.label || project.assets.find(item => item.id === clip.assetId)?.name || '片段'
       const hidden = !clip.hidden
+      markHistory(hidden ? '隐藏片段' : '显示片段')
       set({
         project: mapTimeline(project, timelineId, (timeline) => ({
           ...timeline,
           clips: timeline.clips.map((item) => (item.id === clip.id ? { ...item, hidden } : item))
         })),
-        status: hidden ? `已隐藏「${asset.name}」，预览不再显示` : `已显示「${asset.name}」`
+        status: hidden ? `已隐藏「${name}」，预览和导出时跳过此片段` : `已显示「${name}」`
       })
     },
     deleteSelected: () => {
@@ -6760,7 +6840,9 @@ const editorStore = create<EditorState>((rawSet, rawGet) => {
        * 页签绑的 id 存在 localStorage 里、和工程文件分开持久化，换工程后就会这样。
        */
       const exists = project.timelines.some((timeline) => timeline.id === timelineId)
-      const target = exists ? timelineId : getTimeline(project, timelineId).id
+      // Ignore late UI events from closed tabs when a valid active timeline still exists.
+      if (!exists && project.timelines.some(t => t.id === project.activeTimelineId)) return
+      const target = exists ? timelineId : getTimeline(project).id
       if (!exists) {
         storeAction('editor', 'setActiveTimeline 纠正失效时间线 id', {
           请求的: timelineId,
@@ -6782,6 +6864,9 @@ const editorStore = create<EditorState>((rawSet, rawGet) => {
         set({
           project: { ...project, activeTimelineId: target },
           selectedClipId: null,
+          selectedTrackId: null,
+          selectedTransition: null,
+          focusedParamTrack: null,
           selectedClipIds: [],
           selectedGap: null,
           // 切时间线时选中被清空，涂鸦授权态也必须跟着清（见 doodleDrawAfter 的说明）
@@ -6799,7 +6884,7 @@ const editorStore = create<EditorState>((rawSet, rawGet) => {
        */
       publishPlayhead(target, get().playheads[target] ?? 0)
     },
-    createCompoundFromSelection: () => {
+    createCompoundFromSelection: (includeContained = true) => {
       // 建复合片段会连带新建子时间线 + 新建 compound 素材 + 改写宿主时间线，多次 set 合成一步
       historyStep('建立复合片段')
       const state = get()
@@ -6842,7 +6927,7 @@ const editorStore = create<EditorState>((rawSet, rawGet) => {
       // 只选一个片段时，把这段时间里「完整落在范围内」的叠加片段（效果 / 贴纸 / 字幕 / 配音）一起打包；
       // 跨出范围的片段留在上级，否则子时间线会出现负起点、长度也会和复合片段不一致
       const packed = new Map<string, Clip>(picked.map((clip) => [clip.id, clip]))
-      if (picked.length === 1) {
+      if (includeContained && picked.length === 1) {
         for (const clip of timeline.clips) {
           if (packed.has(clip.id)) continue
           if (isTrackLocked(project, clip.trackId, timeline.id)) continue
@@ -7019,6 +7104,7 @@ const editorStore = create<EditorState>((rawSet, rawGet) => {
           id: nextId,
           trackId: trackRemap.get(clip.trackId) ?? clip.trackId,
           startFrame: from,
+          paramTracks: shiftParamTracks(clip.paramTracks, trimHead, span),
           inFrame: clip.inFrame + trimHead,
           outFrame: clip.inFrame + trimHead + span
         }
@@ -7029,9 +7115,7 @@ const editorStore = create<EditorState>((rawSet, rawGet) => {
           next.markers = markers.length ? markers : undefined
         }
         if (clip.volumeKeyframes?.length) {
-          const keys = clip.volumeKeyframes
-            .map((key) => ({ ...key, frame: Math.max(0, key.frame - trimHead) }))
-            .filter((key) => key.frame <= span)
+          const keys = sliceVolumeKeyframes(clip,trimHead,span)
           next.volumeKeyframes = keys.length ? keys : undefined
         }
         restored.push(next)
@@ -7294,6 +7378,11 @@ const editorStore = create<EditorState>((rawSet, rawGet) => {
       set((state) => ({
         project,
         projectEpoch: state.projectEpoch + 1,
+        busy: false,
+        selectedClipIds: [],
+        selectedTransition: null,
+        selectedGap: null,
+        focusedParamTrack: null,
         playheads: emptyPlayheads(project),
         selectedClipId: null,
         selectedTrackId: null,
@@ -7370,6 +7459,36 @@ export const useEditor = Object.assign(useEditorHook, {
   }) as typeof editorStore.setState,
   subscribe: editorStore.subscribe
 }) as typeof editorStore
+
+export const visibleEditorState = (): EditorState => displayState()
+
+// 编辑命令保存的函数引用携带调用时的工程代次和停止信号，迟到的回写不落到新工程。
+export function editorStateFor(target?: ToolSession, state = useEditor.getState()): EditorState {
+  const view = targetView(state, target)
+  if (!target) return view
+  return new Proxy(view, {
+    get(object, key) {
+      const value = Reflect.get(object, key)
+      if (typeof value !== 'function') return value
+      return (...args: unknown[]) => {
+        targetView(useEditor.getState(), target)
+        return insideTarget(target, () => Reflect.apply(value, object, args))
+      }
+    }
+  })
+}
+
+export function setEditorFor(target: ToolSession | undefined, partial: Partial<EditorState> | ((state: EditorState) => Partial<EditorState>)): void {
+  if (!target) useEditor.setState(partial as never)
+  else useEditor.setState(targetPatch(useEditor.getState(), target, partial))
+}
+
+export const toolEditor = {
+  getState: (): EditorState => editorStateFor(toolSession()),
+  setState: ((partial) => setEditorFor(toolSession(), partial)) as typeof useEditor.setState,
+  subscribe: useEditor.subscribe,
+  getInitialState: useEditor.getInitialState
+}
 
 /**
  * 后台回写素材上的派生数据（代理路径、转写、镜头、素材理解）时，把同样的补丁打进历史里的每份快照。

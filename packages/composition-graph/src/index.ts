@@ -1,3 +1,4 @@
+import { isMattingEffectId } from '@kb/project-schema'
 import {
   clipDurationFrames,
   clipEndFrame,
@@ -16,6 +17,10 @@ import {
   type Track,
   type TrackKind
 } from '@kb/project-schema'
+import { retimeMapping, type RetimeMapping } from './retime'
+import { clipOpacityAt } from './picture'
+export { clipOpacityAt, pictureAt } from './picture'
+export { sliceRetimeSource } from './retime'
 import {
   REVERSE_RATE_MAX,
   REVERSE_RATE_MIN,
@@ -160,8 +165,10 @@ export function clipFadeGain(clip: Clip, frame: number): number {
   const fadeIn = Math.max(0, audio.fadeInFrames ?? 0)
   const fadeOut = Math.max(0, audio.fadeOutFrames ?? 0)
   let gain = 1
-  if (fadeIn > 0 && elapsed < fadeIn) gain = Math.min(gain, Math.max(0, elapsed / fadeIn))
-  if (fadeOut > 0 && duration - elapsed < fadeOut) gain = Math.min(gain, Math.max(0, (duration - elapsed) / fadeOut))
+  const inTime = elapsed + (audio.fadeInOffsetFrames ?? 0)
+  const outTime = duration - elapsed + (audio.fadeOutOffsetFrames ?? 0)
+  if (fadeIn > 0 && inTime < fadeIn) gain = Math.min(gain, Math.max(0, inTime / fadeIn))
+  if (fadeOut > 0 && outTime < fadeOut) gain = Math.min(gain, Math.max(0, outTime / fadeOut))
   return Math.min(1, gain)
 }
 
@@ -242,6 +249,7 @@ type SpeedWindow = {
   /** reverse 模式的倒放倍率（1 = 原速倒放）；speed 模式恒为 1 */
   rate: number
   audioMode: SpeedAudioMode
+  mapping?: RetimeMapping
 }
 
 function speedAudioModeOf(params: Record<string, unknown>): SpeedAudioMode {
@@ -295,13 +303,15 @@ function isPictureClip(clip: Clip, asset: Asset | undefined): boolean {
 function speedWindowsAtFrame(
   view: TimelineContext,
   frame: number,
-  trackIndex: Map<string, number>
+  trackIndex: Map<string, number>,
+  assets: ReadonlyMap<string, Asset>
 ): Map<string, SpeedWindow> {
   const entries: Array<{ clip: Clip; asset: Asset; passthrough: boolean }> = []
   for (const clip of view.clips) {
-    const track = view.tracks.find((item) => item.id === clip.trackId)
-    const asset = view.assets.find((item) => item.id === clip.assetId)
+    const track = view.tracks[trackIndex.get(clip.trackId) ?? -1]
+    const asset = assets.get(clip.assetId)
     if (!track || !asset) continue
+    if (!isRetimeEffect(asset) && !isPictureClip(clip, asset)) continue
     if (track.kind === 'audio' || track.kind === 'subtitle') continue
     if (clipIsPreviewHidden(clip, track, asset)) continue
     const duration = clipDurationFrames(clip)
@@ -375,6 +385,7 @@ function speedWindowsAtFrame(
       windows.set(target.clip.id, {
         clip: entry.clip,
         mode: 'reverse',
+        mapping: retimeMapping(entry.clip),
         points: [],
         smooth: 0,
         // 范围和 effects.ts 里 fx-reverse 的 rate 滑块同一份（speedCurve.ts 的 REVERSE_RATE_*）
@@ -387,6 +398,7 @@ function speedWindowsAtFrame(
     windows.set(target.clip.id, {
       clip: entry.clip,
       mode: 'speed',
+      mapping: retimeMapping(entry.clip),
       points: curve.points,
       smooth: curve.smooth,
       rate: 1,
@@ -414,63 +426,111 @@ export type ClipSpeedWindow = {
   /** reverse 模式的倒放倍率；speed 模式恒为 1 */
   rate: number
   audioMode: SpeedAudioMode
+  mapping?: RetimeMapping
+  spans?: ClipSpeedSpan[]
 }
 
 /**
- * 一次算出整条时间线上「被变速压住的画面片段 → 变速窗口」。
- *
- * 为什么需要这个：`getLayersAtFrame` 是**逐帧**解析的（变速和别的效果一样，作用目标取决于
- * 那一帧的图层栈），而时间线上要画整段波形时得按像素列取样，逐列调 `getLayersAtFrame`
- * 完全不现实 —— 它每次都要重新扫一遍所有片段。
- *
- * 这里只在「变速片段 × 与它重叠的片段」这几个组合的重叠区中点上调一次
- * `speedWindowsAtFrame`，复用它那套目标解析规则（往下找最近画面层、找不到再往上兜一层、
- * 多个变速压同一段时后者覆盖前者），所以判定口径和逐帧路径完全一致。
- * 没有变速片段时外层循环一次都不会进去，开销为零。
+ * A continuous interval where a speed effect targets this exact picture.
+ * Keep the full effect interval too, since its curve does not restart when a
+ * higher layer cuts in, or when a second effect ends.
  */
-export function speedWindowsForTimeline(
+export type ClipSpeedSpan = ClipSpeedWindow & { from: number; to: number }
+
+/** Build the same stack used in getLayersAtFrame at visibility boundaries,
+ * avoiding a timeline scan per pixel in the waveform or per audio sample.
+ */
+export function speedSpansForTimeline(
   ctx: TimelineContext | Project,
   timelineId?: string
-): Map<string, ClipSpeedWindow> {
+): Map<string, ClipSpeedSpan[]> {
   const view = resolve(ctx, timelineId)
-  const out = new Map<string, ClipSpeedWindow>()
-  const speedClips = view.clips.filter((clip) =>
-    isRetimeEffect(view.assets.find((asset) => asset.id === clip.assetId))
-  )
-  if (!speedClips.length) return out
+  const out = new Map<string, ClipSpeedSpan[]>()
+  if (!view.assets.some(isRetimeEffect)) return out
+  const assets = new Map(view.assets.map(a => [a.id, a]))
   const trackIndex = new Map(view.tracks.map((track, index) => [track.id, index]))
-  for (const effect of speedClips) {
-    const frames = clipDurationFrames(effect)
-    if (frames <= 0) continue
-    const effectEnd = effect.startFrame + frames
-    for (const host of view.clips) {
-      if (host.id === effect.id) continue
-      const hostFrames = clipDurationFrames(host)
-      if (hostFrames <= 0) continue
-      // 取重叠区的中点做探针：变速片段只压住宿主的一小段时，用变速片段自己的中点会探空
-      const from = Math.max(effect.startFrame, host.startFrame)
-      const to = Math.min(effectEnd, host.startFrame + hostFrames)
-      if (to <= from) continue
-      const window = speedWindowsAtFrame(view, Math.floor((from + to) / 2), trackIndex).get(host.id)
-      if (!window || window.clip.id !== effect.id) continue
-      out.set(host.id, {
-        startFrame: effect.startFrame,
-        frames,
-        mode: window.mode,
-        points: window.points,
-        smooth: window.smooth,
-        rate: window.rate,
-        audioMode: window.audioMode
-      })
+  const events = new Map<number, { add: Clip[]; remove: Clip[] }>()
+  const order = new Map<Clip, number>()
+  const at = (frame: number) => {
+    let change = events.get(frame)
+    if (!change) {
+      change = { add: [], remove: [] }
+      events.set(frame, change)
+    }
+    return change
+  }
+  const effects = new Set<Clip>()
+  for (const clip of view.clips) {
+    const asset = assets.get(clip.assetId)
+    const track = view.tracks[trackIndex.get(clip.trackId) ?? -1]
+    if (!track || !asset || track.kind === 'audio' || track.kind === 'subtitle') continue
+    if (clipEndFrame(clip) <= clip.startFrame || clipIsPreviewHidden(clip, track, asset)) continue
+    if (isRetimeEffect(asset)) effects.add(clip)
+    else if (!isPictureClip(clip, asset)) continue
+    at(clip.startFrame).add.push(clip)
+    at(clipEndFrame(clip)).remove.push(clip)
+    order.set(clip, order.size)
+  }
+  if (!effects.size) return out
+  const times = [...events.keys()].sort((a, b) => a - b)
+  const active = new Set<Clip>()
+  const last = new Map<string, Clip>()
+  let count = 0
+  for (let i = 0; i + 1 < times.length; i++) {
+    const from = times[i], to = times[i + 1]
+    const event = events.get(from)!
+    for (const clip of event.remove) {
+      active.delete(clip)
+      if (effects.has(clip)) count--
+    }
+    for (const clip of event.add) {
+      active.add(clip)
+      if (effects.has(clip)) count++
+    }
+    if (!count) continue
+    const clips = [...active].sort((a,b) => order.get(a)! - order.get(b)!)
+    const windows = speedWindowsAtFrame({ ...view, clips }, from, trackIndex, assets)
+    for (const [id, window] of windows) {
+      const list = out.get(id) ?? []
+      const prev = list[list.length - 1]
+      if (prev && prev.to === from && last.get(id) === window.clip) prev.to = to
+      else {
+        const { clip, ...curve } = window
+        list.push({ from, to, startFrame: clip.startFrame, frames: clipDurationFrames(clip), ...curve })
+      }
+      last.set(id, window.clip)
+      out.set(id, list)
     }
   }
   return out
 }
 
-/** 这一帧是否落在变速窗口内。窗口外等于没有变速，和逐帧路径一致。 */
-function inSpeedWindow(speed: ClipSpeedWindow | null, frame: number): boolean {
-  if (!speed) return false
-  return frame >= speed.startFrame && frame < speed.startFrame + speed.frames
+export function speedWindowsForTimeline(
+  ctx: TimelineContext | Project,
+  timelineId?: string
+): Map<string, ClipSpeedWindow> {
+  const result = new Map<string, ClipSpeedWindow>()
+  for (const [id, spans] of speedSpansForTimeline(ctx, timelineId)) {
+    const { from, to, ...window } = spans[0]
+    if (spans.length > 1 || from !== window.startFrame || to !== window.startFrame + window.frames) {
+      window.spans = spans
+    }
+    result.set(id, window)
+  }
+  return result
+}
+
+function activeSpeed(speed: ClipSpeedWindow | null, frame: number): ClipSpeedWindow | null {
+  if (!speed) return null
+  if (!speed.spans) return frame >= speed.startFrame && frame < speed.startFrame + speed.frames ? speed : null
+  let lo = 0, hi = speed.spans.length - 1
+  while (lo <= hi) {
+    const mid = (lo + hi) >>> 1, span = speed.spans[mid]
+    if (frame < span.from) hi = mid - 1
+    else if (frame >= span.to) lo = mid + 1
+    else return span
+  }
+  return null
 }
 
 /**
@@ -483,7 +543,7 @@ function inSpeedWindow(speed: ClipSpeedWindow | null, frame: number): boolean {
  *   `inFrame + local × audio.speed`（音速只作用在音频流上，不影响画面）。
  * - follow（音画同步变速）：音频跟画面走同一条曲线，源帧是
  *   `inFrame + local + ∫(v-1)dt`，而不是 `local × 某个固定倍率` ——
- *   曲线变速下速度逐帧变化，只有积分才对。超出素材长度时和画面一样停在最后一帧。
+ *   最后一帧内仍可取音频采样，波形区间的右端点可以到素材末尾。
  * - 倒放：音频**不**跟着倒（没有实时反向音频通路），所以按普通音速走。
  *   倒放段默认是静音的，波形会被 `speedMutesAudioAt` 压平。
  *
@@ -498,18 +558,18 @@ export function clipAudioSourceFrame(
   assetDurationFrames: number
 ): number {
   const local = frame - clip.startFrame
+  speed = activeSpeed(speed, frame)
   if (
     !speed ||
     speed.mode !== 'speed' ||
-    !inSpeedWindow(speed, frame) ||
     speed.audioMode !== 'follow'
   ) {
     return clip.inFrame + local * audioSpeed
   }
-  const extra = speedExtraFrames(speed.points, frame - speed.startFrame, speed.frames, speed.smooth)
+  const extra = speed.mapping?.extra(frame - speed.startFrame)
+    ?? speedExtraFrames(speed.points, frame - speed.startFrame, speed.frames, speed.smooth)
   const sourceFrame = clip.inFrame + local + extra
-  if (assetDurationFrames > 0 && sourceFrame > assetDurationFrames - 1) return assetDurationFrames - 1
-  return sourceFrame
+  return Math.max(0, assetDurationFrames > 0 ? Math.min(sourceFrame, assetDurationFrames) : sourceFrame)
 }
 
 /**
@@ -520,7 +580,37 @@ export function clipAudioSourceFrame(
  * 否则用户看到满格波形却听不到声音。
  */
 export function speedMutesAudioAt(speed: ClipSpeedWindow | null, frame: number): boolean {
-  return Boolean(speed) && speed!.audioMode === 'mute' && inSpeedWindow(speed, frame)
+  return activeSpeed(speed, frame)?.audioMode === 'mute'
+}
+
+// Applied MODNet / BiRefNet clips point to baked alpha video. Resolve the
+// original only on frames where no matching matte strip is active. A shared
+// imported video may occur elsewhere in the timeline and must stay untouched.
+function matteFallback(
+  view: TimelineContext, clip: Clip, frame: number, strips: readonly Clip[],
+  trackIndex: ReadonlyMap<string, number>, assets: ReadonlyMap<string, Asset>
+) {
+  const mapping = clip.matteSource
+  if (mapping && mapping.mattedAssetId !== clip.assetId) return
+  let original = mapping?.sourceAssetId
+  let offset = mapping?.sourceInFrame
+  for (const strip of strips) {
+    const params = strip.effect?.params
+    if (!params?.applied || params.mattedAssetId !== clip.assetId) continue
+    if (!mapping) {
+      // Legacy projects stored the link exclusively on the effect.
+      if (frame < strip.startFrame || frame >= clipEndFrame(strip)) continue
+      original = String(params.sourceAssetId ?? '')
+      offset = Number(params.sourceInFrame)
+    }
+    if (frame < strip.startFrame || frame >= clipEndFrame(strip)) continue
+    const track = view.tracks[trackIndex.get(strip.trackId) ?? -1]
+    if (track && !track.fxHidden && !strip.hidden) return
+  }
+  if (!original || offset === undefined || !Number.isFinite(offset)) return
+  const source = assets.get(original)
+  if (!source || source.id === clip.assetId || (source.kind !== 'video' && source.kind !== 'image')) return
+  return { asset: source, offset }
 }
 
 export function getLayersAtFrame(
@@ -532,8 +622,20 @@ export function getLayersAtFrame(
   const layers: ResolvedLayer[] = []
   const trackIndex = new Map(view.tracks.map((track, index) => [track.id, index]))
   // 先算这一帧每个「变速」效果压在谁身上（和别的效果一样作用于下层画面）
-  const speedWindows = speedWindowsAtFrame(view, frame, trackIndex)
+  const assets = new Map(view.assets.map(asset => [asset.id, asset]))
+  // 同一帧只索引一次。拆成笔画后，一个可见画面就可能包含上万个片段。
+  const audioTracks = new Set<string>()
+  const matteStrips: Clip[] = []
+  for (const current of view.clips) {
+    if (current.hasAudio) audioTracks.add(current.trackId)
+    const fx = current.effect?.id
+    if (isMattingEffectId(fx)) matteStrips.push(current)
+  }
+  const speedWindows = view.assets.some(isRetimeEffect)
+    ? speedWindowsAtFrame(view, frame, trackIndex, assets)
+    : new Map<string, SpeedWindow>()
   for (const clip of view.clips) {
+    if(clip.transitionStrip)continue // Composited once by the transition pass.
     const duration = clipDurationFrames(clip)
     if (duration <= 0) {
       // 长度为 0 的片段在时间线上看得见却永远画不出来（inFrame >= outFrame）
@@ -546,8 +648,8 @@ export function getLayersAtFrame(
       continue
     }
     if (frame < clip.startFrame || frame >= clip.startFrame + duration) continue
-    const track = view.tracks.find((item) => item.id === clip.trackId)
-    const asset = view.assets.find((item) => item.id === clip.assetId)
+    const track = view.tracks[trackIndex.get(clip.trackId) ?? -1]
+    const asset = assets.get(clip.assetId)
     if (!track || !asset) {
       // 「时间线上有片段，预览里就是不出来」最常见的落点
       schemaWarnOnce(`layer-orphan:${clip.id}`, CAT, '片段的轨道或素材找不到，这一层被丢弃', {
@@ -579,11 +681,18 @@ export function getLayersAtFrame(
     const speedProgress = speed
       ? Math.min(1, Math.max(0, (frame - speed.clip.startFrame) / Math.max(1, speedFrames)))
       : 0
-    const extraFrames = speed && !reversing
+    const extraFrames = speed && !speed.mapping && !reversing
       ? speedExtraFrames(speed.points, frame - speed.clip.startFrame, speedFrames, speed.smooth)
       : 0
     let sourceFrame: number
-    if (speed && reversing) {
+    if (speed?.mapping) {
+      const local = frame - speed.clip.startFrame
+      // Align to source zero, which stays fixed when the underlying picture
+      // is split or trimmed. Counting its new start alone applies the cut twice.
+      const sourceZero = clip.startFrame - clip.inFrame
+      const overlap = reversing ? Math.max(0, sourceZero - speed.clip.startFrame + speed.mapping.offset) : 0
+      sourceFrame = clip.inFrame + frame - clip.startFrame + speed.mapping.extra(local) + overlap
+    } else if (speed && reversing) {
       /**
        * 倒放：把效果窗口覆盖的那一段时间轴**镜像**过来。
        *
@@ -603,19 +712,24 @@ export function getLayersAtFrame(
      * 变速/倒放把源用光了就停在边界帧，别让播放元素去 seek 一个不存在的帧。
      * 图片不夹：静帧不看源时间，动图（GIF）按源时间循环播放 —— 夹住的话变速段后半截动图就定住了。
      */
+    // Video needs a frame index. The audio clock retains fractional samples
+    // throughout the last frame, up to the exclusive end of the source.
+    const followFrame = Math.max(0, asset.durationFrames > 0 ? Math.min(sourceFrame, asset.durationFrames) : sourceFrame)
     const stillKind = asset.kind === 'image'
     if (speed && !stillKind && asset.durationFrames > 0 && sourceFrame > asset.durationFrames - 1) {
       // 「快进变速的后半段画面定住不动了」= 素材帧被快进吃完了，只能停在最后一帧
-      schemaWarnOnce(`speed-exhausted:${clip.id}`, 'graph:speed', '变速/倒放把素材帧用完了，画面停在最后一帧', {
-        clipId: clip.id,
-        素材: asset.name,
-        模式: reversing ? '倒放' : '变速',
-        素材总帧: asset.durationFrames,
-        本该取帧: Math.round(sourceFrame),
-        超出帧: Math.round(sourceFrame - (asset.durationFrames - 1)),
-        效果片段: speed.clip.id,
-        提示: '把效果片段缩短，或者给宿主片段留更长的源素材'
-      })
+      if (sourceFrame >= asset.durationFrames) {
+        schemaWarnOnce(`speed-exhausted:${clip.id}`, 'graph:speed', '变速/倒放把素材帧用完了，画面停在最后一帧', {
+          clipId: clip.id,
+          素材: asset.name,
+          模式: reversing ? '倒放' : '变速',
+          素材总帧: asset.durationFrames,
+          本该取帧: Math.round(sourceFrame),
+          超出帧: Math.round(sourceFrame - (asset.durationFrames - 1)),
+          效果片段: speed.clip.id,
+          提示: '把效果片段缩短，或者给宿主片段留更长的源素材'
+        })
+      }
       sourceFrame = asset.durationFrames - 1
     }
     /**
@@ -644,7 +758,9 @@ export function getLayersAtFrame(
      * 超出元素能力的部分由预览引擎自己处理（applyRate 夹紧 + 超过 16× 改逐帧 seek），
      * 导出音频的 atempo 也要拿到真实倍率才能和画面对齐。
      */
-    const speedRate = speed ? (reversing ? speed.rate : speedAt(speed.points, speedProgress, speed.smooth)) : 1
+    const speedRate = speed
+      ? speed.mapping?.rate(frame - speed.clip.startFrame) ?? (reversing ? speed.rate : speedAt(speed.points, speedProgress, speed.smooth))
+      : 1
     const audio = clipAudioSettings(clip)
     const followAudio = Boolean(speed) && speed?.audioMode === 'follow'
     /**
@@ -656,21 +772,25 @@ export function getLayersAtFrame(
      * **两处要一起改**。
      */
     const audioFrame = followAudio
-      ? sourceFrame
+      ? followFrame
       : clip.inFrame + (frame - clip.startFrame) * audio.speed
+    const bypass = clip.hasVideo && (clip.matteSource || asset.alpha)
+      ? matteFallback(view, clip, frame, matteStrips, trackIndex, assets)
+      : undefined
+    const shift = bypass?.offset ?? 0
     layers.push({
-      clip,
-      asset,
-      trackKind: visualTrackKind(track, view.clips),
-      sourceTimeSec: sourceFrame / view.fps,
+      clip: bypass ? { ...clip, assetId: bypass.asset.id, inFrame: clip.inFrame + shift, outFrame: clip.outFrame + shift } : clip,
+      asset: bypass?.asset ?? asset,
+      trackKind: visualTrackKind(track, audioTracks),
+      sourceTimeSec: (sourceFrame + shift) / view.fps,
       speedRate,
       reverse: reversing,
-      audioTimeSec: audioFrame / view.fps,
+      audioTimeSec: (audioFrame + shift) / view.fps,
       volume:
         clipVolumeAt(clip, frame) *
         (speed && speed.audioMode === 'mute' ? 0 : 1) *
         clipFadeGain(clip, frame),
-      opacity: clip.opacity ?? 1,
+      opacity: clipOpacityAt(clip, frame),
       audio: { ...audio, rate: followAudio ? speedRate : audio.speed }
     })
   }
@@ -741,8 +861,9 @@ export type MaterialPick = { clip: Clip; asset: Asset; track: Track }
  */
 export function materialClipsFor(ctx: TimelineContext | Project, pack: Clip, timelineId?: string): MaterialPick[] {
   const view = resolve(ctx, timelineId)
-  const start = pack.startFrame
-  const end = clipEndFrame(pack)
+  // A shot still references the original numbered media slots, including earlier B-roll.
+  const start = pack.startFrame - (pack.element ? pack.inFrame : 0)
+  const end = pack.element ? start + pack.element.totalFrames : clipEndFrame(pack)
   const order = new Map(view.tracks.map((track, index) => [track.id, index]))
   const tracks = new Map(view.tracks.map((track) => [track.id, track]))
   const assets = new Map(view.assets.map((asset) => [asset.id, asset]))
@@ -759,6 +880,14 @@ export function materialClipsFor(ctx: TimelineContext | Project, pack: Clip, tim
   // 轨道数组里越靠后越在下面
   picks.sort((a, b) => (order.get(b.clip.trackId) ?? 0) - (order.get(a.clip.trackId) ?? 0) || a.clip.startFrame - b.clip.startFrame)
   // 讲解板、白卡讲解：素材按时间顺序进素材位，静音的 B-roll 不当口播
+  // The screen replacement is fitted to a target below its strip. The
+  // carrier can be an exactly matching silent clip and is never a source
+  // for its own insert, even when the replacement contains dialogue.
+  if(pack.effect?.id==='fx-track-screen'){
+    const layer=order.get(pack.trackId)
+    if(layer===undefined)return []
+    return picks.filter(item=>(order.get(item.clip.trackId)??Infinity)<layer)
+  }
   const board = pack.effect?.id === 'fx-er2-s3' || pack.effect?.id === 'fx-er2-s5' || pack.effect?.id === 'fx-er2-s6' || pack.effect?.id === 'fx-er2-s7' || pack.effect?.id === 'fx-er2-s8' || /^fx-er2-s(9|1[0-3])$/.test(pack.effect?.id ?? '') || /^fx-er1-s1[1-5]$/.test(pack.effect?.id ?? '') || pack.effect?.id === 'fx-er1-px-layout'
   const clean = pack.effect?.id === 'fx-er2-s1' || board
   /**
@@ -789,7 +918,11 @@ export function materialClipsFor(ctx: TimelineContext | Project, pack: Clip, tim
    */
   // 三维动效 风格21「AI 剪辑大测评」的整片舞台同理：最底下一条是盖满整片的纯黑承载画面（原片、成片都在上面的轨，带声音也不是口播）
   // 天际色卡的 matte 是可选项。没有透明层时，不要把正好铺满效果的静音底片当作 matte 收走。
-  const carrierFx = pack.effect?.id === 'fx-eb4-fish' || pack.effect?.id === 'fx-eb7-arena' || pack.effect?.id === 'fx-e11-grade' || pack.effect?.id.startsWith('fx-e10-vlog-') || pack.effect?.id.startsWith('fx-e10-ref-')
+  // A comparison layout uses a silent, full-length bottom image exactly as long as its effect.
+  // Consuming it as slot 1 would leave every layer of the presentation without a target.
+  const promoBase = pack.effect?.id.startsWith('fx-eb6-') && onBottom.some(item =>
+    item.asset.kind === 'image' && /^promo-carrier(?:[-_.]|$)/i.test(item.asset.name) && covers(item))
+  const carrierFx = promoBase || pack.effect?.id === 'fx-eb4-fish' || pack.effect?.id === 'fx-eb7-arena' || pack.effect?.id === 'fx-e11-grade' || pack.effect?.id.startsWith('fx-e10-vlog-') || pack.effect?.id.startsWith('fx-e10-ref-')
   // 手绘讲解台：最底轨上盖满整条效果的那段就是主画面（静音真人视频 + AI 配音，或没有真人时编排工具铺的垫底图），
   // 它没声音也没转写，按上面的口径会被当成素材收走，效果没有作用目标、整片黑屏（2026-12-08 效果图复现）
   const handMg = pack.effect?.id === 'fx-er2-s6'
@@ -829,14 +962,30 @@ export function materialClipsFor(ctx: TimelineContext | Project, pack: Clip, tim
   })
   // 剪辑前后对比的底轨就是原片；同一文件的另一个片段也可当成片，
   // 必须按轨道区分，否则时间线录屏会被挤到成片卡里。
-  const compareBase = pack.effect?.id === 'fx-eb6-compare' && onBottom.length > 0 && bottomChained()
-  const bottomIsMain = compareBase || onBottom.some((item) => speaks(item) || runsUnder(item) || ((carrierFx || handMg) && covers(item))) || (handMg && onBottom.length > 0 && bottomCovers()) || (halfLong && onBottom.length > 0 && bottomChained())
-    || (voiceOver && onBottom.length > 0 && onBottom.every((item) => item.asset.kind === 'video' && !item.asset.alpha) && bottomCovers())
+  // Showreels loop the first work on the bottom lane. A silent video or image
+  // is still the host. A second use of the same file in the gallery stays a slot.
+  const reel = pack.effect?.id.startsWith('fx-eb6-') && typeof pack.effect.params?.heroes==='string'
+  const compareBase = (pack.effect?.id === 'fx-eb6-compare' || reel) && onBottom.length > 0 && bottomChained()
+  // These style decks use the lowest visible picture as their host. It may be a silent
+  // video, a still, or consecutive edits. Reserving it keeps material selection from
+  // consuming the only input, including when its length exactly matches the deck.
+  const hostDeck = /^fx-eb(?:[12]-s\d+|[127]-kit)$/.test(pack.effect?.id ?? '')
+  const deckBottom = hostDeck && bottomTrack !== undefined &&
+    (order.get(bottomTrack) ?? -1) >= (order.get(pack.trackId) ?? Infinity) &&
+    onBottom.some(item => !item.asset.alpha)
+  // A generated B-roll sequence can fill its lane after gap packing. Explicit
+  // story inputs must stay in the material list even when that lane now spans
+  // the whole scene. Find the speaking clip on the remaining tracks instead.
+  const story = (pack.effect?.id.startsWith('fx-e19-s'))
+    ? String(pack.effect.params?.beats ?? '') : ''
+  const storyInput = (item: MaterialPick): boolean => !!story && story.includes(JSON.stringify(item.asset.id))
+  const bottomIsMain = !onBottom.some(storyInput) && (deckBottom || compareBase || onBottom.some((item) => speaks(item) || runsUnder(item) || ((carrierFx || handMg) && covers(item))) || (handMg && onBottom.length > 0 && bottomCovers()) || (halfLong && onBottom.length > 0 && bottomChained())
+    || (voiceOver && onBottom.length > 0 && onBottom.every((item) => item.asset.kind === 'video' && !item.asset.alpha) && bottomCovers()))
   const bottom = bottomIsMain ? bottomTrack : undefined
   const main = new Set(bottomIsMain && !compareBase ? onBottom.map((item) => item.asset.id) : [])
   if (!bottomIsMain) {
     const voiced = picks.find(
-      (item) => detachedFrom.has(item.clip.id) || Boolean(item.asset.transcript?.words?.length) || (audible(item) && covers(item))
+      (item) => !storyInput(item) && (detachedFrom.has(item.clip.id) || Boolean(item.asset.transcript?.words?.length) || (audible(item) && covers(item)))
     )
     if (voiced) main.add(voiced.asset.id)
   }
@@ -849,11 +998,29 @@ export function materialClipsFor(ctx: TimelineContext | Project, pack: Clip, tim
     const id = materialClipIdOf(value)
     return id ? [id] : []
   })) : null
+  // The frenzy tool lays down an original plate and a second copy carrying
+  // the matte. Consuming either as optional B-roll removes the actual subject
+  // from the effect stack (the entire frame used to turn black).
+  if (pack.effect?.id === 'fx-eb5-frenzy') {
+    const linked = new Set(String(pack.effect.params?.__frenzyClips ?? '').split(',').filter(Boolean))
+    if (!picks.some(p=>linked.has(p.clip.id))) {
+      // Legacy/manual strips may have no links. Keep the nearest underlying
+      // picture and its matching original, including an alpha-over-photo pair.
+      const below = picks.filter(p=>(order.get(p.track.id) ?? -1) > (order.get(pack.trackId) ?? -1))
+      const host = below.at(-1)
+      if (host) {
+        linked.add(host.clip.id)
+        const under = below.at(-2)
+        if (under && (host.asset.alpha || host.asset.id === under.asset.id)) linked.add(under.clip.id)
+      }
+    }
+    return picks.filter(p=>!linked.has(p.clip.id) && p.asset.alpha !== true)
+  }
   // 透明视频最后才剔：口播本身是透明视频（预先抠好的人像）时，最底轨的判定不能被它带偏
   const materials = picks.filter((item) => {
     // 口播2 的透明道具和渲染转台按显式素材 ID 收入画面。其他透明层仍走普通叠加轨。
-    const storyInput = pack.effect?.id.startsWith('fx-e19-s') && String(pack.effect.params?.beats ?? '').includes(JSON.stringify(item.asset.id))
-    const overlay = item.asset.kind === 'video' && item.asset.alpha && !(clean && item.asset.mgScene) && !storyInput
+    if (storyInput(item)) return true
+    const overlay = item.asset.kind === 'video' && item.asset.alpha && !(clean && item.asset.mgScene)
     return bound?.has(item.clip.id) || ((bottom === undefined || item.clip.trackId !== bottom) && !main.has(item.asset.id) && !overlay)
   })
   // 规整律动的 @N 按时间顺序编号，与临时分配的素材轨无关。

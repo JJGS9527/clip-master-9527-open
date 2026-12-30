@@ -688,13 +688,7 @@ export function hasNonAscii(value: string): boolean {
  * 中文路径会让 whisper-cli 在读模型时直接崩（0xC0000409），实测把模型/exe 放到
  * 英文路径就正常。优先硬链接（同盘瞬间完成），失败再复制。
  */
-function asciiRuntimeDir(sourceExeDir: string): string {
-  /**
-   * 必须放在**盘根**（路径里还有中文的话 whisper-cli / sd-cli 都会崩；盘根还能同盘硬链接，秒完成），
-   * 但**每个来源目录各占一个子目录** —— 否则 whisper 与 sd 的 ggml*.dll 会互相覆盖，
-   * 引擎启动就报 0xC0000139（入口点找不到）。
-   */
-  const driveRoot = parse(sourceExeDir).root || parse(app.getPath('userData')).root
+function asciiRuntimeName(sourceExeDir: string): string {
   const sub = basename(sourceExeDir)
     .replace(/[^\x20-\x7E]/g, '')
     .replace(/[^A-Za-z0-9._-]/g, '') || 'engine'
@@ -702,7 +696,17 @@ function asciiRuntimeDir(sourceExeDir: string): string {
   for (let index = 0; index < sourceExeDir.length; index += 1) {
     hash = (hash * 31 + sourceExeDir.charCodeAt(index)) >>> 0
   }
-  const name = `${sub.slice(0, 28)}-${hash.toString(16)}`
+  return `${sub.slice(0, 28)}-${hash.toString(16)}`
+}
+
+function asciiRuntimeDir(sourceExeDir: string): string {
+  /**
+   * 必须放在**盘根**（路径里还有中文的话 whisper-cli / sd-cli 都会崩；盘根还能同盘硬链接，秒完成），
+   * 但**每个来源目录各占一个子目录** —— 否则 whisper 与 sd 的 ggml*.dll 会互相覆盖，
+   * 引擎启动就报 0xC0000139（入口点找不到）。
+   */
+  const driveRoot = parse(sourceExeDir).root || 'C:\\'
+  const name = asciiRuntimeName(sourceExeDir)
   /**
    * 候选顺序：盘根 → userData → `%PUBLIC%` → `%ProgramData%`。
    * userData 只在路径是英文时才放进来：中文用户名的电脑上它在用户目录下，镜像过去引擎照样读不了；
@@ -798,6 +802,13 @@ export function asciiFileName(name: string): string {
 export function asciiMirrorFile(filePath: string): string {
   if (!filePath || !existsSync(filePath) || !hasNonAscii(filePath)) return filePath
   try {
+    // An already-linked model needs no writes, DLL enumeration or probe.
+    const cached = join(parse(filePath).root, 'clipmaster-open-runtime', asciiRuntimeName(dirname(filePath)), asciiFileName(basename(filePath)))
+    if (existsSync(cached)) {
+      const original = statSync(filePath, { bigint:true })
+      const mirror = statSync(cached, { bigint:true })
+      if (original.ino && original.dev === mirror.dev && original.ino === mirror.ino) return cached
+    }
     const dir = asciiMirrorDirFor(dirname(filePath))
     mkdirSync(dir, { recursive: true })
     const target = join(dir, asciiFileName(basename(filePath)))

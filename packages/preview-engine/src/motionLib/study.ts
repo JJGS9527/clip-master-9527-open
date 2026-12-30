@@ -553,7 +553,7 @@ const STUDY_A: MotionAssetDef[] = [
     sec: 7,
     build: 1.6,
     note: '一台墨水屏阅读器：屏幕上是书名、章节标题和一行行文字，每隔两秒左右翻一页（新的一页从右边滑进来），底部进度条和「68% · 第 214 / 316 页」跟着往前走。读书打卡 / 读书分享用',
-    params: [P.text('book', '书名', '《置身事内》'), P.text('chapter', '章节', '第三章 · 政府投融资与债务'), P.num('page', '当前页', 214, 1, 9999, 1), P.num('total', '总页数', 316, 1, 9999, 1), P.accent('#111827')],
+    params: [P.text('book', '书名', '《置身事内》'), P.text('chapter', '章节', '第三章 · 政府投融资与债务'), P.num('page', '当前页', 214, 1, 9999, 1), P.num('total', '总页数', 316, 1, 9999, 1), P.accent('#1C1C1A')],
     draw(m) {
       const { c, u } = m
       const z = zone(m)
@@ -583,7 +583,7 @@ const STUDY_A: MotionAssetDef[] = [
       const total = Math.max(1, m.n('total', 316))
       const drawPage = (pg: number): void => {
         text(c, m.s('book'), sx + sw / 2, sy + sh * 0.06, { size: sh * 0.03, weight: 600, fam: 'serif', color: '#6B6B66' })
-        if (pg === m.n('page', 214)) text(c, m.s('chapter'), sx + sw * 0.08, sy + sh * 0.15, { size: sh * 0.042, weight: 800, fam: 'serif', color: '#1C1C1A', align: 'left', maxW: sw * 0.84 })
+        if (pg === m.n('page', 214)) text(c, m.s('chapter'), sx + sw * 0.08, sy + sh * 0.15, { size: sh * 0.042, weight: 800, fam: 'serif', color: m.col('accent', '#1C1C1A'), align: 'left', maxW: sw * 0.84 })
         const R = rng(pg * 7 + 3)
         const start = pg === m.n('page', 214) ? 0.24 : 0.12
         for (let i = 0; i < 12; i++) {

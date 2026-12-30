@@ -1,3 +1,4 @@
+import { withPaintObjects } from './paintObjects'
 /**
  * 视频效果「人像排版」分类（fx-eb2-*）：口播排版，照竖屏口播排版参考图（168 张）做的版式。
  * 都在 work 阶段改写本层画面（预览与导出同一条管线）。人像按人脸框（AppliedEffect.face，没有就从抠像 alpha 找头 / 按口播构图猜）取景；
@@ -2485,7 +2486,11 @@ export function applyEb2Work(work: HTMLCanvasElement, ctx: Ctx, box: Box, effect
     const v = tools.values(item)
     ctx.save()
     try {
-      paint(work, ctx, box, item, v, tools)
+      withPaintObjects(ctx,v,(surface,at)=>{
+        const ctx=surface
+        const timed=at==null?item:{...item,time:at,progress:at/Math.max(.001,item.duration??1)}
+        paint(work, ctx, box, timed, v, tools)
+      },item.time??0)
     } catch (error) {
       previewLog.error('effects', `「${item.id}」绘制失败`, error)
     } finally {

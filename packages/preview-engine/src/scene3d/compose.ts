@@ -84,7 +84,7 @@ export type ComposeResult = {
   footage: Map<string, FootageInfo>
 }
 
-type Slot = { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D; sig: string; used: boolean }
+type Slot = { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D; sig: string; used: boolean; textRaster: boolean }
 
 const pools = new Map<string, Map<string, Slot>>()
 const MAX_SIDE = 8192
@@ -99,17 +99,24 @@ function resetCtx(ctx: CanvasRenderingContext2D): void {
 }
 
 /** 池里这个节点的画布（尺寸不对就改，改了尺寸签名作废）；这一帧标成用过 */
-function slotOf(pool: Map<string, Slot>, id: string, width: number, height: number): Slot | null {
+function slotOf(pool: Map<string, Slot>, id: string, width: number, height: number, textRaster = false): Slot | null {
   const w = Math.max(1, Math.min(MAX_SIDE, Math.round(width)))
   const h = Math.max(1, Math.min(MAX_SIDE, Math.round(height)))
   let slot = pool.get(id)
+  if (slot && slot.textRaster !== textRaster) {
+    slot.canvas.width = slot.canvas.height = 0
+    pool.delete(id)
+    slot = undefined
+  }
   if (!slot) {
     const canvas = document.createElement('canvas')
     canvas.width = w
     canvas.height = h
-    const ctx = canvas.getContext('2d', { alpha: true, desynchronized: false })
+    // Textures on slanted signs magnify glyph edge differences across GPU
+    // processes. Rasterize text once per signature and keep the 3D pass on GL.
+    const ctx = canvas.getContext('2d', { alpha: true, desynchronized: false, ...(textRaster ? { willReadFrequently: true } : {}) })
     if (!ctx) return null
-    slot = { canvas, ctx, sig: '', used: true }
+    slot = { canvas, ctx, sig: '', used: true, textRaster }
     pool.set(id, slot)
   } else if (slot.canvas.width !== w || slot.canvas.height !== h) {
     slot.canvas.width = w
@@ -867,7 +874,7 @@ export function composeScene3d(
         }
         const layout = layoutText(style)
         if (!layout) return null
-        const slot = slotOf(slots, op.nodeId, layout.width, layout.height)
+        const slot = slotOf(slots, op.nodeId, layout.width, layout.height, true)
         if (!slot) return null
         drawText(slot.ctx, style, layout)
         slot.sig = sig

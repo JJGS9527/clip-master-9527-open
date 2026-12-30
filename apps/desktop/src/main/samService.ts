@@ -1,18 +1,18 @@
 /**
- * 智能抠像（SAM 2.1 视频分割）在主进程这一侧：模型在不在 / 下载校验、推理线程的生命周期、
- * 渲染进程的请求转发（一帧分割 / 视频跟踪 / 取消）。推理本身在 sam/samWorker.ts（worker 线程）。
+ * 智能抠像（SAM 2.1 视频分割）在主进程这一侧：模型在不在 / 下载校验、推理进程的生命周期、
+ * 渲染进程的请求转发（一帧分割 / 视频跟踪 / 取消）。推理本身在 sam/samWorker.ts（独立进程）。
  *
  * - 模型放在抠像模型目录下的 sam2.1-tiny-video/（和 MODNet / BiRefNet 同一个设置项），
  *   清单（地址钉提交、字节数 + sha256）在 shared/samModel.ts。
- * - 推理线程懒启动、闲置 5 分钟退出（DirectML 会话占着一两百 MB 显存，不用就还回去）。
+ * - 推理进程懒启动、闲置 5 分钟退出（DirectML 会话占着一两百 MB 显存，不用就还回去）。
  * - 跟踪结果写进当前工程缓存的「抠像」目录（.kbroto），路径由这里定 —— 渲染进程不能指定写到哪。
  */
 import { createHash } from 'node:crypto'
 import { createReadStream, existsSync, mkdirSync, statSync, unlinkSync } from 'node:fs'
 import { join } from 'node:path'
-import type { Worker } from 'node:worker_threads'
-import createSamWorker from './sam/samWorker?nodeWorker'
-import type { ProposeJob, SamWorkerData, SegmentJob, TrackJob, WorkerOut } from './sam/samProtocol'
+import { utilityProcess, type UtilityProcess } from 'electron'
+import samEntry from './sam/samWorker?modulePath'
+import type { ProposeJob, SamWorkerData, SegmentJob, TrackJob, VideoJob, WorkerOut } from './sam/samProtocol'
 import { loadApiSettings } from './apiSettingsStore'
 import { resolveBinaries, runFfprobeJson } from './ffmpeg'
 import { mainCount, mainError, mainLog } from './fileLog'
@@ -155,14 +155,14 @@ export function samDownload(onProgress?: (progress: SamDownloadProgress) => void
   return downloading
 }
 
-// ── 推理线程 ─────────────────────────────────────────────────────────
+// ── 推理进程 ─────────────────────────────────────────────────────────
 
 type Pending = {
   resolve: (msg: WorkerOut) => void
   onProgress?: (msg: Extract<WorkerOut, { t: 'progress' }>) => void
 }
 
-let worker: Worker | null = null
+let worker: UtilityProcess | null = null
 let workerDir = ''
 let nextId = 1
 const pending = new Map<number, Pending>()
@@ -181,7 +181,7 @@ function onWorkerMessage(msg: WorkerOut): void {
   }
   if (msg.t === 'ready') {
     lastProvider = msg.provider
-    mainLog('sam', 'info', 'SAM 推理线程就绪', { 设备: msg.provider === 'dml' ? '显卡（DirectML）' : 'CPU', 加载毫秒: msg.ms })
+    mainLog('sam', 'info', 'SAM 推理进程就绪', { 设备: msg.provider === 'dml' ? '显卡（DirectML）' : 'CPU', 加载毫秒: msg.ms })
     return
   }
   const job = pending.get(msg.id)
@@ -195,34 +195,41 @@ function onWorkerMessage(msg: WorkerOut): void {
   scheduleIdle()
 }
 
-function ensureWorker(dir: string): Worker {
+function ensureWorker(dir: string): UtilityProcess {
   if (idleTimer) {
     clearTimeout(idleTimer)
     idleTimer = null
   }
   if (worker && workerDir === dir) return worker
   if (worker) {
-    // 模型目录改了：旧线程收掉重开
+    // 模型目录改了：旧进程收掉重开
     const old = worker
     worker = null
-    void old.terminate()
+    retireWorker(old)
+    failAll('抠像模型目录已更改，请重新运行')
   }
   const data: SamWorkerData = { dir, gpu: true }
-  const made = createSamWorker({ workerData: data })
-  made.on('message', onWorkerMessage)
-  made.on('error', (error) => {
+  // DirectML 的原生模块退出时可能影响整个宿主，和其他抠像模型一样将生命周期隔离。
+  const made = utilityProcess.fork(samEntry, [], { serviceName: 'SAM 2.1' })
+  made.on('message', (msg: WorkerOut) => { if (worker === made) onWorkerMessage(msg) })
+  made.on('error', (type) => {
+    const error = new Error('SAM 进程异常 ' + String(type))
     mainCount('sam.workerError')
-    mainError('sam', 'SAM 推理线程出错', error)
-    if (worker === made) worker = null
-    failAll(`智能抠像推理线程出错：${error.message}`)
+    mainError('sam', 'SAM 推理进程出错', error)
+    if (worker !== made) return
+    worker = null
+    failAll(`智能抠像推理进程出错：${error.message}`)
   })
   made.on('exit', (code) => {
-    if (worker === made) worker = null
+    mainLog('sam', code === 0 ? 'info' : 'warn', 'SAM 推理进程退出', { code })
+    if (worker !== made) return
+    worker = null
     if (pending.size) {
-      mainError('sam', 'SAM 推理线程意外退出', undefined, { code, 未完成: pending.size })
-      failAll(`智能抠像推理线程意外退出（${code}）`)
+      mainError('sam', 'SAM 推理进程意外退出', undefined, { code, 未完成: pending.size })
+      failAll(`智能抠像推理进程意外退出（${code}）`)
     }
   })
+  made.postMessage({ t: 'init', config: data })
   worker = made
   workerDir = dir
   return made
@@ -236,17 +243,20 @@ function scheduleIdle(): void {
     if (pending.size || !worker) return
     const old = worker
     worker = null
-    mainLog('sam', 'info', 'SAM 推理线程闲置 5 分钟，退出（释放显存）')
-    old.postMessage({ t: 'dispose' })
-    setTimeout(() => void old.terminate(), 3000)
+    mainLog('sam', 'info', 'SAM 推理进程闲置 5 分钟，退出（释放显存）')
+    retireWorker(old)
   }, IDLE_MS)
 }
 
-function runJob(dir: string, job: SegmentJob | TrackJob | ProposeJob, onProgress?: Pending['onProgress']): Promise<WorkerOut> {
+function runJob(dir: string, job: VideoJob | SegmentJob | TrackJob | ProposeJob, onProgress?: Pending['onProgress']): Promise<WorkerOut> {
   const w = ensureWorker(dir)
   return new Promise((resolve) => {
     pending.set(job.id, { resolve, onProgress })
-    w.postMessage(job)
+    try { w.postMessage(job) } catch (e) {
+      pending.delete(job.id)
+      scheduleIdle()
+      resolve({ t: 'error', id: job.id, message: e instanceof Error ? e.message : String(e) })
+    }
   })
 }
 
@@ -308,6 +318,33 @@ async function prepare(path: unknown): Promise<{ dir: string; ffmpeg: string; fi
   const { ffmpeg } = await resolveBinaries()
   if (!ffmpeg) return { error: '没有找到 ffmpeg，智能抠像解不了画面' }
   return { dir: status.dir, ffmpeg, file: path }
+}
+
+const videoJobs = new Map<string, number>()
+
+export function cancelSamVideo(jobId: string): void {
+  const id = videoJobs.get(jobId)
+  if (id !== undefined) worker?.postMessage({ t: 'cancel', id })
+}
+
+/** 参数已经过主进程校验。复用手动抠像的常驻 UtilityProcess，不嵌套取得推理队列锁。 */
+export async function runSamVideo(
+  dir: string,
+  jobId: string,
+  input: Omit<VideoJob, 'id' | 't'>,
+  progress: NonNullable<Pending['onProgress']>
+): Promise<Extract<WorkerOut, { t: 'videoDone' }>> {
+  const id = nextId++
+  if (jobId) videoJobs.set(jobId, id)
+  try {
+    const msg = await runJob(dir, { ...input, id, t: 'video', prompt: cleanPrompt(input.prompt) }, progress)
+    if (msg.t === 'videoDone') return msg
+    const error = new Error(msg.t === 'error' ? msg.message : '未生成自定义抠像结果')
+    if (msg.t === 'error' && msg.cancelled) error.name = 'AbortError'
+    throw error
+  } finally {
+    if (jobId) videoJobs.delete(jobId)
+  }
 }
 
 // ── 对外：一帧分割 / 视频跟踪 / 取消 ──────────────────────────────────
@@ -389,6 +426,7 @@ export async function samTrack(req: SamTrackRequest, onProgress?: (progress: Sam
     endSec,
     fps,
     step,
+    adaptive: req.quality !== 'precise' && (req.step == null || req.step === 'auto'),
     aspect: Math.min(8, Math.max(0.125, finite(req.aspect, 16 / 9))),
     prompt,
     maskLong: Math.round(Math.min(1024, Math.max(128, finite(req.maskLong, 1024)))),
@@ -429,7 +467,7 @@ export async function samTrack(req: SamTrackRequest, onProgress?: (progress: Sam
       try {
         unlinkSync(`${out}.tmp`)
       } catch {
-        // 线程还拿着文件：下次清缓存时一起清掉
+        // 进程还拿着文件：下次清缓存时一起清掉
       }
     }
   }
@@ -443,12 +481,38 @@ export function samCancel(jobId: string): boolean {
   return true
 }
 
-/** 退出前收掉推理线程 */
-export function disposeSam(): void {
+// DirectML 推理中直接销毁进程会打断模型释放和 FFmpeg 的收尾。先等任务取消和 release 完成。
+const retiring = new Set<Promise<void>>()
+function retireWorker(old: UtilityProcess): void {
+  const ids = [...pending.keys()]
+  const stopped = new Promise<void>(resolve => {
+    const deadline = setTimeout(() => {
+      mainLog('sam', 'warn', '释放 SAM 模型超时，收回推理进程')
+      old.kill()
+      resolve()
+    }, 5000)
+    old.once('exit', () => { clearTimeout(deadline); resolve() })
+    try {
+      for (const id of ids) old.postMessage({ t: 'cancel', id })
+      old.postMessage({ t: 'dispose' })
+    } catch {
+      clearTimeout(deadline)
+      old.kill()
+      resolve()
+    }
+  })
+  retiring.add(stopped)
+  void stopped.then(() => retiring.delete(stopped))
+}
+
+/** 资源调度器只回收空闲模型，程序退出时取消进行中的任务。 */
+export function disposeSam(onlyIdle = false): Promise<void> | undefined {
+  if (onlyIdle && pending.size) return
   if (idleTimer) clearTimeout(idleTimer)
   idleTimer = null
   const old = worker
   worker = null
+  if (old) retireWorker(old)
   failAll('应用正在退出')
-  if (old) void old.terminate()
+  if (retiring.size) return Promise.all([...retiring]).then(() => undefined)
 }

@@ -216,6 +216,12 @@ export async function beginCompositeJob(request: CompositeJobStart): Promise<Com
   const available = await ffmpegEncoderList()
   const availableNames = availableCodecNames(available)
   const settings = reconcileSettings(request.settings, availableNames)
+  if (request.settings.pixelFormat === 'yuv444p' && settings.pixelFormat !== 'yuv444p') {
+    throw new Error('可用编码器不支持所选的 4:4:4 色度，未导出。请改用 4:2:0 或切换编码器。')
+  }
+  if (request.settings.rateMode === 'constqp' && settings.rateMode !== 'constqp') {
+    throw new Error('当前编码器已不可用，不能按固定量化模式导出。请重新选择编码器或码率模式。')
+  }
   const encoderChoice = describeEncoderChoice(request.settings, settings, availableNames)
   mainLog(CAT, 'info', '导出编码器选型', encoderChoice)
   if (request.settings.videoCodec !== settings.videoCodec) {
@@ -255,8 +261,11 @@ export async function beginCompositeJob(request: CompositeJobStart): Promise<Com
 
   const workDir = tempStampDir('kb-composite')
   await mkdir(workDir, { recursive: true })
-  // 中间视频用 mkv 装：它对任何编码都不挑，而且边写边能容忍中途中断
-  const videoPath = join(workDir, 'video.mkv')
+  // Matroska rounds PTS to milliseconds. Copying that intermediate into
+  // MP4/MOV bakes a 33/34 ms pattern into 30 fps output, even though the
+  // raw input is CFR. Keep the ISO media time base through the final mux.
+  const isoMedia = settings.container === 'mp4' || settings.container === 'mov'
+  const videoPath = join(workDir, isoMedia ? 'video.mp4' : 'video.mkv')
 
   const videoArgs = buildVideoArgs(settings, {
     width: plan.outputWidth,
@@ -670,7 +679,9 @@ async function renderAudioTrack(job: Job, onLog?: (line: string) => void): Promi
     mainLog(CAT, 'info', '导出设置选了「不含音频」，跳过混音', {})
     return null
   }
-  const audioPath = join(job.workDir, 'audio.mka')
+  // AAC has a priming packet and an often partial final packet. Preserve
+  // both and their sample-rate time base through the stream-copy mux.
+  const audioPath = join(job.workDir, job.settings.audioCodec === 'aac' ? 'audio.m4a' : 'audio.mka')
   const target = job.settings.loudnessTarget ?? null
   /**
    * 要做响度标准化时，混音先落成一条 32 位浮点 WAV（不压缩、不削波），

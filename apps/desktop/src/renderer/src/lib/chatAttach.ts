@@ -83,21 +83,20 @@ export type ChatAttachSink = {
 }
 
 /** 剪辑对话（AI 对话窗口）的落点：不传 sink 时一律用它，行为和抽成落点之前完全一样。 */
-const agentSink: ChatAttachSink = {
-  where: '对话输入框',
-  maxImages: MAX_DRAFT_IMAGES,
-  maxTexts: MAX_DRAFT_TEXTS,
-  imageCount: () => useAgent.getState().draftImages.length,
-  textCount: () => useAgent.getState().draftTexts.length,
-  // 剪辑对话不用 sourcePath（它不把附图当素材用），存进 store 的形状保持原样
-  attachImage: ({ sourcePath: _sourcePath, ...image }) => useAgent.getState().attachDraftImage(image),
-  attachText: (text) => useAgent.getState().attachDraftText(text),
-  attachVideoPath: (file) => useAgent.getState().attachDraftFile(file),
-  gifAsVideo: () => {
-    const agent = useAgent.getState()
-    return agent.chats.find((chat) => chat.id === agent.activeChatId)?.mode === 'learn'
-  },
-  reveal
+export function agentAttachmentSink(id = useAgent.getState().activeChatId): ChatAttachSink {
+  const epoch = useEditor.getState().projectEpoch
+  const current = (): boolean => epoch === useEditor.getState().projectEpoch
+  const stale = { ok: false, message: '原工程已关闭，已取消添加附件' }
+  return {
+    where: '对话输入框', maxImages: MAX_DRAFT_IMAGES, maxTexts: MAX_DRAFT_TEXTS,
+    imageCount: () => useAgent.getState().draftFor(id)?.draftImages.length ?? 0,
+    textCount: () => useAgent.getState().draftFor(id)?.draftTexts.length ?? 0,
+    attachImage: ({ sourcePath: _sourcePath, ...image }) => current() ? useAgent.getState().attachDraftImage(image, id) : stale,
+    attachText: (text) => current() ? useAgent.getState().attachDraftText(text, id) : stale,
+    attachVideoPath: (file) => current() ? useAgent.getState().attachDraftFile(file, id) : stale,
+    gifAsVideo: () => useAgent.getState().chats.find((chat) => chat.id === id)?.mode === 'learn',
+    reveal: () => { if (current() && id === useAgent.getState().activeChatId) reveal() }
+  }
 }
 
 /**
@@ -106,7 +105,8 @@ const agentSink: ChatAttachSink = {
  * @returns 给状态栏的一句话
  */
 export async function sendCompositeFrameToChat(options: { timelineId?: string; frame?: number } = {}): Promise<string> {
-  if (useAgent.getState().draftImages.length >= MAX_DRAFT_IMAGES) {
+  const sink = agentAttachmentSink()
+  if (sink.imageCount() >= MAX_DRAFT_IMAGES) {
     return `对话输入框里已经有 ${MAX_DRAFT_IMAGES} 张图了，先删掉几张再加`
   }
   uiAction('chatAttach', '提取合成帧到对话输入框', { frame: options.frame ?? '(播放头)' })
@@ -123,7 +123,7 @@ export async function sendCompositeFrameToChat(options: { timelineId?: string; f
   }
   const fps = Math.max(1, useEditor.getState().project.fps)
   const label = `${compositeFrameLabel(shot, fps)}的合成画面`
-  const attached = useAgent.getState().attachDraftImage({
+  const attached = sink.attachImage({
     mime: shot.mime,
     data: shot.data,
     label,
@@ -131,7 +131,7 @@ export async function sendCompositeFrameToChat(options: { timelineId?: string; f
     height: shot.height
   })
   if (!attached.ok) return attached.message
-  reveal()
+  sink.reveal?.()
   return `已把 ${label} 放进对话输入框${shot.notes.length ? `（${shot.notes.join('；')}）` : ''}`
 }
 
@@ -147,15 +147,15 @@ export async function attachPathToChat(
   path: string,
   options: { reveal?: boolean; assetId?: string; name?: string; sink?: ChatAttachSink } = {}
 ): Promise<string> {
-  const sink = options.sink ?? agentSink
+  const sink = options.sink ?? agentAttachmentSink()
   const name = options.name || baseName(path)
   const kind = fileKindOf(path)
   if (kind === 'video' && /\.ts$/i.test(path)) {
-    const asText = await attachDocumentToChat(path, { ...options, name, quietBinary: true })
+    const asText = await attachDocumentToChat(path, { ...options, sink, name, quietBinary: true })
     if (asText !== null) return asText
   }
   if (!kind) {
-    const asText = await attachDocumentToChat(path, { ...options, name })
+    const asText = await attachDocumentToChat(path, { ...options, sink, name })
     return asText ?? `「${name}」读不出文字，没有附上`
   }
   // 用户亲手拖进来 / 挑的文件：先放行给 kb-media，否则不在白名单目录里的图读不出来
@@ -192,7 +192,7 @@ export async function attachPathToChat(
 }
 
 /** 剪贴板里的截图 → 对话输入框。 */
-export async function attachBlobToChat(blob: Blob, label = '粘贴的图片', sink: ChatAttachSink = agentSink): Promise<string> {
+export async function attachBlobToChat(blob: Blob, label = '粘贴的图片', sink: ChatAttachSink = agentAttachmentSink()): Promise<string> {
   const image = await loadImageBlob(blob, { maxSide: ATTACH_MAX_SIDE, mime: 'image/jpeg', quality: 0.88 })
   if (!image) return '这张图读不出来'
   if (!sink.keepImageFiles) return sink.attachImage({ ...image, label }).message
@@ -214,7 +214,7 @@ export async function attachDocumentToChat(
   path: string,
   options: { reveal?: boolean; name?: string; quietBinary?: boolean; sink?: ChatAttachSink } = {}
 ): Promise<string | null> {
-  const sink = options.sink ?? agentSink
+  const sink = options.sink ?? agentAttachmentSink()
   const name = options.name || baseName(path)
   if (sink.textCount() >= sink.maxTexts) {
     return `${sink.where}里已经有 ${sink.maxTexts} 份文档了，先删掉几份再加`
@@ -246,7 +246,7 @@ export async function attachDocumentToChat(
  * 粘贴的长文本 → 对话输入框（当附件，不塞进输入框里撑满屏幕）。
  * 附不上（附件额度满了）时 ok=false，调用方应把文字照常放进输入框，不能吞掉。
  */
-export function attachTextToChat(text: string, label = '粘贴的文本', sink: ChatAttachSink = agentSink): ChatAttachResult {
+export function attachTextToChat(text: string, label = '粘贴的文本', sink: ChatAttachSink = agentAttachmentSink()): ChatAttachResult {
   const content = text.replace(/\r\n/g, '\n')
   return sink.attachText({
     name: `${label}（${content.length} 字）`,

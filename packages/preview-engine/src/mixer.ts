@@ -228,6 +228,11 @@ export class PreviewMixer {
     }
   }
 
+  /** Optional post-fader tap. Never creates an audio device for a silent project. */
+  get programAudio(): AudioNode | null {
+    return this.master
+  }
+
   setMasterVolume(volume: number): void {
     if (!this.master) return
     this.master.gain.value = Math.min(1, Math.max(0, volume))

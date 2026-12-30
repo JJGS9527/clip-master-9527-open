@@ -1452,7 +1452,8 @@ export function paintMotionDoc(
   progress: number,
   w: number,
   h: number,
-  params?: MotionValues
+  params?: MotionValues,
+  sourceIndex?: number
 ): void {
   const values: MotionValues = {
     ...Object.fromEntries(doc.params.map((p) => [p.key, p.default])),
@@ -1480,7 +1481,7 @@ export function paintMotionDoc(
     ctx.translate(box.x, 0)
   }
   try {
-    doc.layers.forEach((layer, index) => paintLayer(env, layer, false, 0, index, layer.id ?? `L${index}`))
+    doc.layers.forEach((layer, index) => paintLayer(env, layer, false, 0, sourceIndex ?? index, layer.id ?? `L${sourceIndex ?? index}`))
   } catch (error) {
     // 单个自定义动效画崩不该让整帧变黑
     previewLog.warnOnce(`motionDoc-draw:${doc.id}`, 'motion', `自定义动效绘制出错：${doc.name}`, {
@@ -1516,6 +1517,11 @@ const HELPERS: LegacyHelpers = {
  * 返回的类型故意用结构化声明而不是 import `MotionAssetDef`，避免
  * `motion.ts ↔ motionDoc.ts` 互相 import 形成循环。
  */
+const sourceByDraw = new WeakMap<object, MotionDoc>()
+export function motionSourceOf(def: {draw: object}): MotionDoc | undefined {
+  return sourceByDraw.get(def.draw)
+}
+
 export function motionDocToAsset(
   source: MotionDoc,
   options: MotionDocWrapOptions = {}
@@ -1539,6 +1545,9 @@ export function motionDocToAsset(
   const { doc, elements } = wrapSource(source, options)
   const params = [...motionDocParams(doc), ...elements]
   const imagePaths = motionDocImagePaths(doc)
+  const draw = (ctx: CanvasRenderingContext2D, p: number, w: number, h: number, values?: MotionValues) =>
+    paintMotionDoc(ctx, doc, p, w, h, values, options.sourceIndex)
+  sourceByDraw.set(draw, source)
   return {
     id: doc.id,
     name: doc.name,
@@ -1550,7 +1559,7 @@ export function motionDocToAsset(
     note: doc.note,
     sounds: motionDocSounds(doc),
     ...(imagePaths.length ? { imagePaths } : {}),
-    draw: (ctx, p, w, h, values) => paintMotionDoc(ctx, doc, p, w, h, values)
+    draw
   }
 }
 
@@ -1562,11 +1571,11 @@ export function motionDocToAsset(
  * 内置文档（builtinDocs.ts）的参数是逐个调过的，AI 工具也按那份清单填参数，
  * 平白多出几十个元件参数只会让面板和工具清单变长，而且内置文档的图层 id 是给程序用的，不是给人看的。
  */
-export type MotionDocWrapOptions = { elements?: boolean }
+export type MotionDocWrapOptions = { elements?: boolean; sourceIndex?: number }
 
 function wrapSource(source: MotionDoc, options: MotionDocWrapOptions): { doc: MotionDoc; elements: MotionParamDef[] } {
   if (!options.elements) return { doc: source, elements: [] }
-  const processed = motionDocElements(source)
+  const processed = motionDocElements(source, options.sourceIndex !== undefined)
   return { doc: processed.doc, elements: processed.params }
 }
 
@@ -1710,6 +1719,8 @@ export function motionDocToSticker(
   const { doc, elements } = wrapSource(source, options)
   // 外层位置 / 大小 / 旋转排最前（属性面板「位置」组），然后是文档自己的参数，元件参数在最后
   const outer = stickerOuterOf(doc)
+  const draw = (ctx:CanvasRenderingContext2D,p:number,w:number,h:number,values?:MotionValues) => paintStickerDoc(ctx,doc,outer.own,p,w,h,values)
+  sourceByDraw.set(draw,source)
   const imagePaths = motionDocImagePaths(doc)
   return {
     id: doc.id,
@@ -1729,7 +1740,7 @@ export function motionDocToSticker(
     params: [...outer.params, ...motionDocParams(doc), ...elements],
     sounds: motionDocSounds(doc),
     ...(imagePaths.length ? { imagePaths } : {}),
-    draw: (ctx, p, w, h, values) => paintStickerDoc(ctx, doc, outer.own, p, w, h, values)
+    draw
   }
 }
 

@@ -7,6 +7,9 @@ import { defaultVoiceEntry } from '../voiceBank'
  */
 import { assetIdsInFolder, rootFolders } from '@kb/project-schema'
 import { BUILTIN_FLOWS, sanitizeFlow, sanitizeQfAction, type QfAction, type QfFlow, type QfFolderInfo, type QfVoiceInfo, type QfWindowState } from '../../../../shared/quickFlow'
+import { taskForVideo, MAX_FLOW_ROWS } from '../../../../shared/quickFlowRows'
+import type { QfMediaInfo, QfTaskInput } from '../../../../shared/quickFlow'
+import { completeAssets } from '../completeAsset'
 import { useEditor } from '../../store'
 import { useAgent } from '../../store/agentStore'
 import { useQuickFlow } from '../../store/quickFlowStore'
@@ -17,7 +20,7 @@ import { commandById } from '../shortcuts/commands'
 import { setCommandGate } from '../shortcuts/dispatcher'
 import { allVoiceEntries } from '../voiceBank'
 import { planTasks, estimateOf } from './plan'
-import { confirmStep, isLooping, pauseBatch, resumeBatch, retryFailed, startBatch, stopBatch } from './runner'
+import { confirmStep, isLooping, pauseBatch, projectKey, resumeBatch, retryFailed, startBatch, stopBatch } from './runner'
 import { taskTimeline } from './nodes'
 
 const BUILTIN_IDS = new Set(BUILTIN_FLOWS.map((f) => f.id))
@@ -50,11 +53,22 @@ function voiceInfos(): QfVoiceInfo[] {
     .map((v) => ({ code: v.code, name: v.name, engine: v.engine, tags: v.tags.slice(0, 6), ready: true }))
 }
 
+function videoLibrary(): QfMediaInfo[] {
+  const library: QfMediaInfo[] = []
+  for (const a of useEditor.getState().project.assets) {
+    if ((a.kind === 'video' && !a.alpha) || (a.kind === 'audio' && !a.synthesized)) {
+      library.push({ id:a.id, name:a.name, kind:a.kind, durationSec:a.durationSec, hasAudio:Boolean(a.hasAudio) })
+    }
+  }
+  return library
+}
+
 function buildState(): QfWindowState {
   const qf = useQuickFlow.getState()
   const agent = useAgent.getState()
   return {
     enabled: isExperimentalOn('quickFlow'),
+    projectEpoch: useEditor.getState().projectEpoch, media: videoLibrary(),
     flows: qf.allFlows(),
     folders: folderInfos(),
     voices: voiceInfos(),
@@ -84,6 +98,39 @@ function flowById(id: string): QfFlow | undefined {
   return useQuickFlow.getState().allFlows().find((f) => f.id === id)
 }
 
+function appendRows(flow: QfFlow, rows: QfTaskInput[], estimate: string[]): boolean {
+  const qf = useQuickFlow.getState()
+  const previous = qf.draft?.tasks ?? []
+  if (!rows.length) return false
+  if (previous.length + rows.length > MAX_FLOW_ROWS) {
+    say('每批最多 ' + MAX_FLOW_ROWS + ' 条任务，请减少选择或分批处理')
+    return false
+  }
+  qf.setDraft({ flowId: flow.id, requestId: crypto.randomUUID(), estimate,
+    tasks: [...previous, ...rows.map(t => ({ ...t, flow: t.flow ?? flow }))] })
+  return true
+}
+
+async function importVideos(flow: QfFlow): Promise<void> {
+  const before = useEditor.getState()
+  const raw = await window.desktop.importMedia(before.project.fps)
+  const videos = raw.assets.filter(a => a.kind === 'video' || a.kind === 'audio')
+  if (!videos.length) return say(raw.errors[0] || (raw.assets.length ? '请选视频或音频素材' : ''))
+  const assets = await completeAssets(videos, before.project.fps)
+  const live = useEditor.getState()
+  if (live.projectEpoch !== before.projectEpoch || live.project.fps !== before.project.fps || isLooping()) return say('工程状态已更换，请重新添加')
+  const known = new Set(live.project.assets.map(a => a.path))
+  const fresh = assets.filter(a => !known.has(a.path))
+  if (fresh.length) live.addAssets(fresh)
+  const lib = new Map(videoLibrary().map(a => [a.id,a]))
+  const byPath = new Map(useEditor.getState().project.assets.map(a => [a.path,a.id]))
+  const rows = assets.flatMap(a => {
+    const m = lib.get(byPath.get(a.path) ?? '')
+    return m ? [taskForVideo(flow,m)] : []
+  })
+  if (appendRows(flow, rows, [])) say('已添加 ' + rows.length + ' 条工作流')
+}
+
 function handle(raw: QfAction): void {
   const action = sanitizeQfAction(raw)
   if (!action) return
@@ -102,21 +149,33 @@ function handle(raw: QfAction): void {
       if (BUILTIN_IDS.has(action.flowId)) return say('内置工作流不能删')
       qf.deleteFlow(action.flowId)
       return say('删掉了')
+    case 'editRows':
+      if (action.projectEpoch !== undefined && action.projectEpoch !== useEditor.getState().projectEpoch) return
+      qf.setDraft({ flowId: action.flowId, tasks: action.tasks, estimate: [] })
+      return
+    case 'importVideos': {
+      if (isLooping() || !isExperimentalOn('quickFlow')) return
+      const flow = flowById(action.flowId)
+      if (!flow) return say('找不到这条工作流')
+      void importVideos(flow).catch(e => say('导入失败 ' + String(e)))
+      return
+    }
     case 'plan': {
       const flow = flowById(action.flowId)
       if (!flow) return say('找不到这条工作流')
       const r = planTasks(useEditor.getState().project, flow, action.source, action)
       if (!useEditor.getState().projectFilePath) r.estimate.push('工程还没保存过：中途关掉软件后做过的步骤接不上（建议先保存工程，跑的时候每做完一步自动存一次）')
-      qf.setDraft({ flowId: flow.id, tasks: r.tasks, estimate: r.estimate })
+      if (r.tasks.length && !appendRows(flow,r.tasks,r.estimate)) return
       return say(r.tasks.length ? `拆出 ${r.tasks.length} 条任务，看一下再点「开始」` : action.source === 'folders' ? '素材库里没有一级文件夹（先在素材页建文件夹、把素材放进去）' : '没拆出任务')
     }
     case 'start': {
-      const flow = flowById(action.flowId)
+      if (action.projectEpoch !== undefined && action.projectEpoch !== useEditor.getState().projectEpoch) return say('工程已更换，请重新核对任务')
+      const flow = flowById(action.flowId) ?? action.tasks[0]?.flow
       if (!flow) return say('找不到这条工作流')
       if (!isExperimentalOn('quickFlow')) return say('「快捷工作流」实验功能关着：到「设置 → 实验功能」里打开')
       const err = startBatch(flow, action.tasks)
       if (err) return say(err)
-      return say(`开始跑「${flow.name}」（${estimateOf(flow, action.tasks).at(-1) ?? ''}）`)
+      return say(`正在处理 ${action.tasks.filter(t=>t.enabled).length} 条工作流 · ${estimateOf(flow, action.tasks).at(-1) ?? ''}`)
     }
     case 'pause':
       pauseBatch()
@@ -127,7 +186,7 @@ function handle(raw: QfAction): void {
     }
     case 'stop':
       stopBatch()
-      return say('停下来了')
+      return say(isLooping() ? '正在停止本批' : '本批已停止，已完成的步骤会保留')
     case 'retryFailed': {
       const err = retryFailed()
       return say(err ?? '重跑失败的任务')
@@ -164,7 +223,17 @@ export function installQuickFlowBridge(): () => void {
   const unsubs = [
     useQuickFlow.subscribe(push),
     useEditor.subscribe((s, p) => {
-      if (s.project.folders !== p.project.folders || s.project.assets !== p.project.assets) push()
+      if (s.projectEpoch !== p.projectEpoch) {
+        if (isLooping()) stopBatch()
+        useQuickFlow.getState().setDraft(null)
+      } else if (s.projectFilePath !== p.projectFilePath && s.projectFilePath) {
+        const qf=useQuickFlow.getState()
+        if(qf.batch && qf.batch.projectKey === projectKey(p)){
+          qf.batch.projectKey = projectKey(s)
+          qf.touchBatch()
+        }
+      }
+      if (s.projectEpoch !== p.projectEpoch || s.project.folders !== p.project.folders || s.project.assets !== p.project.assets) push()
     }),
     useSettings.subscribe((s, p) => {
       if (s.experimental !== p.experimental) push()

@@ -1,3 +1,5 @@
+import { EffectMembers } from './effectMembers'
+import type { ObjectChange } from './objectLayers'
 import { numParam, strParam, type MotionValues } from './motionParams'
 import { previewLog } from './previewLog'
 import type { SplitBox, SplitPaintSource } from './split'
@@ -285,7 +287,7 @@ function prefetch(map: string | undefined, bands: number): void {
 
 // ── 画 ───────────────────────────────────────────────────────────────
 
-type Style = { contain: boolean; bands: number; order: GrowOrder; speed: number; blur: number; frameSec: number }
+type Style = { controls?: EffectMembers; clock: number; contain: boolean; bands: number; order: GrowOrder; speed: number; blur: number; frameSec: number }
 
 function clamp(v: number, a: number, b: number): number {
   return Math.min(b, Math.max(a, v))
@@ -327,7 +329,32 @@ function paintFull(dest: CanvasRenderingContext2D, src: SplitPaintSource, box: S
   dest.globalAlpha = 1
 }
 
-type Item = { src: SplitPaintSource; age: number; g: number; map?: string }
+type Item = { src: SplitPaintSource; age: number; g: number; map?: string; phase?: number }
+
+function regionPresent(st: Style, item: Item): boolean {
+  if (!st.controls || item.phase == null) return false
+  const prefix = 'grow-' + item.phase + '/'
+  return st.controls.keys.has(prefix + '0')
+}
+
+function regionTransform(dest: CanvasRenderingContext2D, e: ObjectChange, cx: number, cy: number,
+  width: number, height: number): void {
+  dest.translate(cx + width * (e.x ?? 0), cy + height * (e.y ?? 0))
+  if (e.angle) dest.rotate(e.angle * Math.PI / 180)
+  if (e.size != null) dest.scale(e.size,e.size)
+  dest.translate(-cx,-cy)
+  if (e.alpha != null) dest.globalAlpha *= clamp(e.alpha,0,1)
+}
+
+function fullPhoto(dest: CanvasRenderingContext2D, item: Item, box: SplitBox, st: Style, W:number, H:number) {
+  if (!regionPresent(st,item)) return paintFull(dest,item.src,box)
+  for (const edit of st.controls!.at('grow-'+item.phase+'/0')) {
+    dest.save()
+    regionTransform(dest,edit,W/2,H/2,W,H)
+    item.src.paint(dest,box)
+    dest.restore()
+  }
+}
 
 /**
  * 一张正在长的照片：远 → 近一块块画（还没开始的不画、落定的相邻几块一次画、动着的单画 + 动态模糊）。
@@ -336,7 +363,7 @@ type Item = { src: SplitPaintSource; age: number; g: number; map?: string }
 function paintGrowing(dest: CanvasRenderingContext2D, width: number, height: number, item: Item, st: Style): void {
   const box = boxOf(item.src, width, height, st.contain)
   if (item.g <= 0) {
-    paintFull(dest, item.src, box)
+    fullPhoto(dest,item,box,st,width,height)
     return
   }
   const prep = preparedFor(item.map, st.bands)
@@ -345,7 +372,7 @@ function paintGrowing(dest: CanvasRenderingContext2D, width: number, height: num
   const { w: mw, h: mh, elems } = prep.layers
   const n = elems.length
   if (!n) {
-    paintFull(dest, item.src, box)
+    fullPhoto(dest,item,box,st,width,height)
     return
   }
   const sx = box.w / mw
@@ -353,11 +380,12 @@ function paintGrowing(dest: CanvasRenderingContext2D, width: number, height: num
   const tops = elems.map((e) => box.y + e.y0 * sy)
   const timing: GrowTiming[] = growSchedule(tops, height, item.g, { order: st.order, speed: st.speed })
   const offsets = timing.map((t) => growOffsetAt(t, item.age))
-  if (offsets.every((o) => o === 0)) {
+  const custom = regionPresent(st,item)
+  if (!custom && offsets.every((o) => o === 0)) {
     paintFull(dest, item.src, box)
     return
   }
-  if (offsets.every((o) => o === null)) return
+  if (!custom && offsets.every((o) => o === null)) return
   const srcCtx = scratchCtx('src', width, height)
   const tmpCtx = scratchCtx('tmp', width, height)
   if (!srcCtx || !tmpCtx) return
@@ -389,43 +417,58 @@ function paintGrowing(dest: CanvasRenderingContext2D, width: number, height: num
   }
   const shutter = st.blur * (st.frameSec > 0 ? st.frameSec : 1 / 30)
   const pxStep = Math.max(2, height / 360)
-  // 远 → 近（elems 是近 → 远排的）
-  for (let k = n - 1; k >= 0; k -= 1) {
-    const off = offsets[k]
-    if (off === null) continue
-    if (off === 0) {
+  const drawRegion = (k: number, age: number, edit?: ObjectChange): void => {
+    const off = edit ? growOffsetAt(timing[k], age) : offsets[k]
+    if (off === null || edit?.alpha === 0) return
+    if (!edit && off === 0) {
       run.push(k)
-      continue
+      return
     }
     flush()
-    const m = maskOf(prep, k)
-    if (!m) continue
+    const m = maskOf(prep,k)
+    if (!m) return
     const layer = masked(m.canvas, m.x0, m.y0, m.w, m.h)
-    // 动态模糊：快门里取几个时刻的位置，等权加起来（lighter + 1/N：预乘颜色和透明度一起平均）
     const t = timing[k]
-    const a = growOffsetAt(t, item.age - shutter / 2) ?? t.travel
-    const b = growOffsetAt(t, item.age + shutter / 2) ?? t.travel
+    const a = growOffsetAt(t, age - shutter / 2) ?? t.travel
+    const b = growOffsetAt(t, age + shutter / 2) ?? t.travel
     const span = Math.abs(a - b)
     const samples = shutter > 0 ? Math.round(clamp(Math.ceil(span / pxStep), 1, 16)) : 1
-    if (samples <= 1) {
-      dest.drawImage(layer, 0, off)
-      continue
+    const accCtx = samples > 1 ? scratchCtx('acc', width, height) : null
+    if (edit) {
+      dest.save()
+      regionTransform(dest,edit,box.x+(m.x0+m.w/2)*sx,box.y+(m.y0+m.h/2)*sy+off,width,height)
     }
-    const accCtx = scratchCtx('acc', width, height)
-    if (!accCtx) {
-      dest.drawImage(layer, 0, off)
-      continue
+    try {
+      if (!accCtx) {
+        dest.drawImage(layer,0,off)
+        return
+      }
+      accCtx.clearRect(0, 0, width, height)
+      accCtx.globalCompositeOperation = 'lighter'
+      accCtx.globalAlpha = 1 / samples
+      for (let s = 0; s < samples; s++) {
+        const at = age - shutter / 2 + (shutter * (s + 0.5)) / samples
+        accCtx.drawImage(layer, 0, growOffsetAt(t, at) ?? t.travel)
+      }
+      accCtx.globalAlpha = 1
+      accCtx.globalCompositeOperation = 'source-over'
+      dest.drawImage(accCtx.canvas,0,0)
+    } finally {
+      if (edit) dest.restore()
     }
-    accCtx.clearRect(0, 0, width, height)
-    accCtx.globalCompositeOperation = 'lighter'
-    accCtx.globalAlpha = 1 / samples
-    for (let s = 0; s < samples; s += 1) {
-      const at = item.age - shutter / 2 + (shutter * (s + 0.5)) / samples
-      accCtx.drawImage(layer, 0, growOffsetAt(t, at) ?? t.travel)
+  }
+  if (custom) {
+    const prefix = 'grow-' + item.phase + '/'
+    for (const edit of st.controls!.state!.items) {
+      if (!edit.key.startsWith(prefix)) continue
+      const k = Number(edit.key.slice(prefix.length))
+      if (!elems[k]) continue
+      const age = item.age + (edit.time - st.clock)
+      const original = Math.abs(edit.time-st.clock)<1e-5 && Object.keys(edit).length === 2
+      drawRegion(k,age,original ? undefined : edit)
     }
-    accCtx.globalAlpha = 1
-    accCtx.globalCompositeOperation = 'source-over'
-    dest.drawImage(accCtx.canvas, 0, 0)
+  } else {
+    for (let k = n-1; k >= 0; k--) drawRegion(k,item.age)
   }
   flush()
 }
@@ -451,7 +494,16 @@ export function paintGrow(
   time: number,
   frameSec = 0
 ): void {
+  const parts = new EffectMembers(values)
+  // Preserve the native full-photo and merged-mask fast paths until an
+  // individual region is edited, trimmed, reordered or copied.
+  const edited = parts.state && (parts.state.reordered || [...parts.keys].some(key => {
+    if (!key.startsWith('grow-') || key === 'grow-bg') return false
+    const edits = parts.at(key)
+    return edits.length !== 1 || Object.keys(edits[0]).length !== 2 || Math.abs(edits[0].time-time)>1e-5
+  }))
   const st: Style = {
+    clock: time, controls: edited ? parts : undefined,
     contain: strParam(values, 'fit', 'cover') === 'contain',
     bands: Math.round(clamp(numParam(values, 'bands', 4), 2, 6)),
     order: strParam(values, 'order', 'near') === 'far' ? 'far' : 'near',
@@ -465,8 +517,12 @@ export function paintGrow(
   dest.globalCompositeOperation = 'source-over'
   dest.globalAlpha = 1
   dest.filter = 'none'
-  dest.fillStyle = bgColor
-  dest.fillRect(0, 0, width, height)
+  for (const edit of parts.at('grow-bg',time)) {
+    dest.globalAlpha = clamp(edit.alpha ?? 1,0,1)
+    dest.fillStyle = edit.tint ?? bgColor
+    dest.fillRect(0,0,width,height)
+  }
+  dest.globalAlpha = 1
   try {
     if (!sources.length) return
     /**
@@ -492,7 +548,7 @@ export function paintGrow(
         const age = src.localSec ?? time
         const i = findPhase(plan, time - age, frameSec)
         if (i < 0) continue
-        items.push({ src, age, g: plan.ph[i].g, map: plan.ph[i].m })
+        items.push({ src, age, g: plan.ph[i].g, map: plan.ph[i].m, phase:i })
         // 下一张的分层先在空闲里做好
         prefetch(plan.ph[i + 1]?.m, st.bands)
       }
@@ -505,7 +561,7 @@ export function paintGrow(
     // 最后一张已经长完的整幅画在底下，它之前的都被盖住了
     let base = -1
     for (let i = items.length - 1; i >= 0; i -= 1) {
-      if (items[i].age >= items[i].g - 1e-3) {
+      if (items[i].age >= items[i].g - 1e-3 && !regionPresent(st,items[i])) {
         base = i
         break
       }

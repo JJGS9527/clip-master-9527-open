@@ -17,7 +17,7 @@
  * 标题、片尾字、字体、颜色是效果条上的普通参数，落地后也能改。再调一次 = 整段重做（旧的先删掉），一步撤销。
  */
 import { VLOG_BOXES, VLOG_CUT_ID, previewLog, type WinBox } from '@kb/preview-engine'
-import { useEditor } from '../store'
+import { toolEditor as useEditor } from '../store'
 import type { AgentToolResult } from './agentTools'
 import {
   clamp,

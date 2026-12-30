@@ -4,6 +4,7 @@ import type { ApiProviderId } from './apiSettings'
 export type AsrPhase = 'queued' | 'extract' | 'transcribe' | 'done' | 'error'
 
 export type AsrProgress = {
+  requestId?: string
   assetId: string
   phase: AsrPhase
   percent: number
@@ -11,6 +12,7 @@ export type AsrProgress = {
 }
 
 export type AsrRequest = {
+  requestId?: string
   assetId: string
   filePath: string
   force?: boolean

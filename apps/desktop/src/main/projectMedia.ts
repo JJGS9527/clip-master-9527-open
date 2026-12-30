@@ -28,8 +28,9 @@
  * 这个模块只用 node:fs / node:path（目录由调用方传进来），方便脱离 Electron 单测。
  */
 
-import { existsSync } from 'node:fs'
-import { copyFile, mkdir, rename, rm, stat } from 'node:fs/promises'
+import { randomUUID } from 'node:crypto'
+import { constants, existsSync } from 'node:fs'
+import { copyFile, link, mkdir, open, rm, stat } from 'node:fs/promises'
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import type { Project } from '@kb/project-schema'
 import { projectFileRefs, rewriteMediaPaths } from '../shared/projectMediaPaths'
@@ -100,43 +101,90 @@ export function collectTarget(path: string, roots: ProjectMediaRoots): string | 
    */
   const parts = resolve(path).split(sep)
   for (let index = parts.length - 3; index >= 0; index -= 1) {
-    if (parts[index] === '缓存' && roots.cacheFolders.includes(parts[index + 1] ?? '')) {
-      return join(roots.targetCacheRoot, ...parts.slice(index + 1))
+    if (parts[index] !== '缓存') continue
+    // Older builds may have generated and referenced a cached map before
+    // the first save. Its original temporary root is not the current one.
+    const folder = index + (parts[index+1] === '未保存工程' ? 2 : 1)
+    if (folder < parts.length - 1 && roots.cacheFolders.includes(parts[folder] ?? '')) {
+      return join(roots.targetCacheRoot, ...parts.slice(folder))
     }
   }
   return null
 }
 
-/** 复制一个文件到 target（目标已有同一份就直接用，不一样就另起名字）。返回实际落在哪 */
+/** The size alone cannot distinguish two same-name renders or cached masks. */
+async function sameMedia(left: string, right: string, bytes: number): Promise<boolean> {
+  if ((await stat(right)).size !== bytes) return false
+  const a = await open(left, 'r')
+  try {
+    const b = await open(right, 'r')
+    try {
+      const x = Buffer.allocUnsafe(Math.min(bytes, 512 * 1024))
+      const y = Buffer.allocUnsafe(x.length)
+      for (let pos = 0; pos < bytes;) {
+        const length = Math.min(x.length, bytes - pos)
+        const [p,q] = await Promise.all([a.read(x,0,length,pos),b.read(y,0,length,pos)])
+        const read = Math.min(p.bytesRead, q.bytesRead)
+        if (!read || !x.subarray(0,read).equals(y.subarray(0,read))) return false
+        pos += read
+      }
+      return true
+    } finally {
+      await b.close()
+    }
+  } finally {
+    await a.close()
+  }
+}
+
+/** Publish only a complete copy. A competing save must never replace an
+ * existing project's file, even if it chose the same proposed filename. */
 async function copyInto(path: string, target: string): Promise<{ path: string; copied: boolean; bytes: number }> {
   const size = (await stat(path)).size
   const ext = extname(target)
   const stem = basename(target, ext)
   let candidate = target
   let reuse = false
-  for (let n = 2; existsSync(candidate); n += 1) {
-    if ((await stat(candidate)).size === size) {
-      reuse = true
-      break
+  let partial: string | undefined
+  try {
+    for (let n = 2; ; n++) {
+      if (existsSync(candidate)) {
+        if (await sameMedia(path, candidate, size)) {
+          reuse = true
+          break
+        }
+      } else {
+        if (!partial) {
+          await mkdir(dirname(target), { recursive: true })
+          partial = join(dirname(target), '.media-' + randomUUID() + '.part')
+          await copyFile(path, partial, constants.COPYFILE_EXCL)
+        }
+        try {
+          try {
+            await link(partial, candidate)
+          } catch (e) {
+            const code = (e as NodeJS.ErrnoException).code
+            if (!['ENOTSUP','ENOSYS','EINVAL','EPERM','EACCES','EXDEV'].includes(code ?? '')) throw e
+            await copyFile(partial, candidate, constants.COPYFILE_EXCL)
+          }
+          break
+        } catch (e) {
+          if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e
+          if (await sameMedia(path, candidate, size)) {
+            reuse = true
+            break
+          }
+        }
+      }
+      candidate = join(dirname(target), stem + '-' + n + ext)
     }
-    candidate = join(dirname(target), `${stem}-${n}${ext}`)
-  }
-  if (!reuse) {
-    await mkdir(dirname(candidate), { recursive: true })
-    // 先写临时名再改名：复制到一半软件被关，不会留下一个「同名但残缺」的文件被下次当成同一份
-    const partial = `${candidate}.part`
-    try {
-      await copyFile(path, partial)
-      await rename(partial, candidate)
-    } catch (error) {
-      await rm(partial, { force: true }).catch(() => undefined)
-      throw error
-    }
+  } finally {
+    if (partial) await rm(partial,{force:true}).catch(() => undefined)
   }
   // 联网素材的出处旁注（来源角标、片尾出处卡、「能不能商用」都按它）
   const sidecar = `${path}.source.json`
   if (existsSync(sidecar) && !existsSync(`${candidate}.source.json`)) {
-    await copyFile(sidecar, `${candidate}.source.json`).catch(() => undefined)
+    await copyFile(sidecar, `${candidate}.source.json`, constants.COPYFILE_EXCL).catch(() => undefined)
   }
   return { path: candidate, copied: !reuse, bytes: reuse ? 0 : size }
 }

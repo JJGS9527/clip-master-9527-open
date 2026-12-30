@@ -3,7 +3,8 @@ import { basename, dirname, join, resolve } from 'node:path'
 import type { Project } from '@kb/project-schema'
 import type { MissingAsset, RelinkResult } from '../shared/projectFile'
 import { mainCount, mainError, mainLog, registerDiagnosticsSection } from './fileLog'
-import { registerMediaRoot } from './paths'
+import { registerMediaFiles, registerMediaRoot } from './paths'
+import { looksLikeFilePath } from '../shared/projectMediaPaths'
 
 const CAT = 'project:relink'
 
@@ -128,8 +129,14 @@ export function registerProjectMediaRoots(project: Project, projectPath?: string
    * 另存为之后它还在旧工程的缓存目录，重开时那个目录不在白名单里 —— 不登记的话预览读不到（导出能读，于是「预览无声、成片有声」）。
    */
   let sounds = 0
+  // 对比卡图标属于效果参数，不一定出现在素材库里。只允许读取实际引用的文件。
+  const icons = new Set<string>()
   for (const timeline of project.timelines) {
     for (const clip of timeline.clips) {
+      for (const [key, value] of Object.entries(clip.effect?.params ?? {})) {
+        if (/^toolIcon\d+$/.test(key) && typeof value === 'string' && looksLikeFilePath(value) &&
+            /\.(png|jpg|jpeg|webp|avif)$/i.test(value)) icons.add(value)
+      }
       if (!clip.sound?.path) continue
       registerMediaRoot(clip.sound.path)
       sounds += 1
@@ -139,6 +146,7 @@ export function registerProjectMediaRoots(project: Project, projectPath?: string
    * 3D合成里的模型文件、纹理图片：路径存在节点参数里（模型 / 纹理节点的 file、modelFile），不在素材表里。
    * 重开工程时不登记的话模型、贴图全部 403，视口和成片里模型就不见了
    */
+  if (icons.size) registerMediaFiles([...icons])
   let models = 0
   for (const timeline of project.timelines) {
     for (const node of timeline.scene3d?.nodes ?? []) {

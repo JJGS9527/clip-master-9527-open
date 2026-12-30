@@ -21,6 +21,8 @@ import { previewLog } from './previewLog'
 
 type Pt = [number, number]
 
+import type { ObjectChange, ObjectState } from './objectLayers'
+
 export type HanziRaw = { strokes: string[]; medians: number[][][] }
 /** 一次取一批字（字符串里每个字一项）；查不到的字给 null */
 export type HandGlyphProvider = (chars: string) => Record<string, HanziRaw | null | undefined> | null | undefined
@@ -1455,7 +1457,7 @@ function writeTable(L: Layout, swoosh: boolean): { strokes: Array<[number, numbe
   }
 }
 
-function render(spec: HandTextSpec, frame: HandFrame, dev: number): Rendered | null {
+function render(spec: HandTextSpec, frame: HandFrame, dev: number, selected?: ReadonlySet<string>): Rendered | null {
   if (typeof document === 'undefined') return null
   const L = layoutOf(spec)
   if (!L.items.length) return null
@@ -1463,7 +1465,7 @@ function render(spec: HandTextSpec, frame: HandFrame, dev: number): Rendered | n
   if (!(em > 0.5)) return null
   const write = spec.reveal === 'none' ? 1 : Math.min(1, Math.max(0, frame.write))
   const boilFrame = spec.boil > 0 ? Math.floor(frame.time * spec.boil + 1e-6) : 0
-  const key = cacheKey(spec, write, boilFrame, dev)
+  const key = cacheKey(spec, write, boilFrame, dev) + (selected ? '|' + [...selected].join(',') : '')
   const hit = renderCache.get(key)
   if (hit) {
     renderCache.delete(key)
@@ -1500,7 +1502,7 @@ function render(spec: HandTextSpec, frame: HandFrame, dev: number): Rendered | n
   const chh = Math.ceil(y1 - y0)
   if (cw > MAX || chh > MAX) {
     // 太大就降分辨率重画（极端放大时）
-    return render(spec, frame, (dev * MAX) / Math.max(cw, chh) * 0.98)
+    return render(spec, frame, (dev * MAX) / Math.max(cw, chh) * 0.98, selected)
   }
   const canvas = pooledCanvas(Math.max(1, cw), Math.max(1, chh))
   const g = canvas.getContext('2d')
@@ -1558,17 +1560,17 @@ function render(spec: HandTextSpec, frame: HandFrame, dev: number): Rendered | n
       const [a, b] = table.strokes[tableIndex] ?? [0, 1]
       tableIndex += 1
       const f = spec.reveal === 'stroke' ? smooth01((write - a) / Math.max(1e-6, b - a)) : 1
-      if (f > 0) fallbacks.push({ ch: item.ch, m, color: gradOf(colorOf(gsi)), alpha: alpha * f })
+      if (f > 0 && (!selected || selected.has('letter-' + item.ci + '/0'))) fallbacks.push({ ch: item.ch, m, color: gradOf(colorOf(gsi)), alpha: alpha * f })
       gsi += 1
       return
     }
-    item.glyph.strokes.forEach((st) => {
+    item.glyph.strokes.forEach((st, stroke) => {
       const [a, b] = table.strokes[tableIndex] ?? [0, 1]
       tableIndex += 1
       const f = spec.reveal === 'stroke' ? smooth01((write - a) / Math.max(1e-6, b - a)) : 1
       const strokeIndex = gsi
       gsi += 1
-      if (f <= 0) return
+      if (f <= 0 || (selected && !selected.has('letter-' + item.ci + '/' + stroke))) return
       // 手抖：沿法线的低频 + 高频噪声（em）
       const nm = normals(st.pts)
       const jit = st.pts.map((p, i) => {
@@ -1633,6 +1635,7 @@ function render(spec: HandTextSpec, frame: HandFrame, dev: number): Rendered | n
     const f = spec.reveal === 'stroke' ? smooth01((write - a) / Math.max(1e-6, b - a)) : 1
     if (f > 0) {
       L.lines.forEach((line, li) => {
+        if (selected && !selected.has('letter-tail/' + li)) return
         const yb = line.y + 1.02
         const raw: Pt[] = []
         for (let k = 0; k <= 24; k += 1) {
@@ -1791,11 +1794,11 @@ function silhouetteCanvas(w: number, h: number): HTMLCanvasElement | null {
  * 画一段笔画艺术字：文字块**中心**在本地坐标原点（调用方先 translate 到位置）。
  * 分辨率跟着 ctx 当前变换走（放大不糊）。
  */
-export function paintHandText(ctx: CanvasRenderingContext2D, spec: HandTextSpec, frame: HandFrame): void {
+export function paintHandText(ctx: CanvasRenderingContext2D, spec: HandTextSpec, frame: HandFrame, selected?: ReadonlySet<string>): void {
   if (!spec.text.trim() && !spec.d.trim()) return
   const m = ctx.getTransform()
   const dev = Math.min(8, Math.max(0.05, Math.sqrt(Math.abs(m.a * m.d - m.b * m.c)) || 1))
-  const r = render(spec, frame, dev)
+  const r = render(spec, frame, dev, selected)
   if (!r) return
   ctx.save()
   if (spec.glow > 0) {
@@ -1815,4 +1818,137 @@ export function parsePalette(raw: string): string[] {
     .split(/[,，\s]+/)
     .map((item) => item.trim())
     .filter((item) => /^#|^rgb|^hsl|^[a-z]+$/i.test(item))
+}
+
+/** Identify the visible glyphs and the actual stroke order used by the painter. */
+export function handElements(spec: HandTextSpec, member?: string, override?: string) {
+  const layout = layoutOf(spec)
+  const entries: Array<{ key: string; name: string; text?: string; kind: string; children: string[] }> = []
+  for (const item of layout.items) {
+    if (item.ch && !item.ch.trim()) continue
+    const prefix = 'letter-' + item.ci + '/'
+    if (member && !member.startsWith(prefix)) continue
+    const ch = member && override !== undefined ? override : item.ch
+    const title = ch ? '手写字 · ' + ch : '手绘图案'
+    const count = member && ch !== item.ch
+      ? handStrokeCount(ch)
+      : item.glyph.fallback ? 1 : item.glyph.strokes.length
+    if (member) {
+      for (let i = 0; i < count; i++) {
+        entries.push({ key: prefix + i, kind: 'shape', name: (title + ' · 第 ' + (i + 1) + ' 笔').slice(0, 94), children: [] })
+      }
+    } else if (count) {
+      entries.push({ key: prefix + '*', kind: 'batch', name: (title + ' · ' + count + ' 笔').slice(0, 94),
+        text: ch || undefined, children: [] })
+    }
+  }
+  if (!member && spec.swoosh) {
+    layout.lines.forEach((_, i) => entries.push({ key: 'letter-tail/' + i, kind: 'shape', name: '拖尾 · ' + (i + 1), children: [] }))
+  }
+  return entries
+}
+
+function replaceHandGlyph(spec: HandTextSpec, index: number, text: string): HandTextSpec {
+  if (spec.d || !text) return spec
+  let ci = 0
+  const next = Array.from(spec.text, ch => ch === '\n' || ci++ !== index ? ch : text).join('')
+  return { ...spec, text: next }
+}
+
+/** Render intact runs together to preserve shared shadow, outline and grain.
+ * Exact stroke keys reserve their place after extraction, including when hidden. */
+export function paintLetterElements(ctx: CanvasRenderingContext2D, spec: HandTextSpec, frame: HandFrame,
+  state: ObjectState, at: (time: number) => HandFrame): void {
+  const { items, keys } = state
+  const original = layoutOf(spec)
+  // An inspector reset may keep an explicit copy of the original text.
+  // Rejoin its strokes into the same ink surface to preserve grain and outlines.
+  const current = (x: ObjectChange) => {
+    if (Math.abs(x.time - frame.time) >= 1e-5) return false
+    if (Object.keys(x).length === 2) return true
+    const index = /^letter-(\d+)\//.exec(x.key)
+    return Object.keys(x).length === 3 && x.text !== undefined && !!index && x.text === original.items[Number(index[1])]?.ch
+  }
+  const seen = new Set(items.map(e => e.key))
+  if (!state.reordered && items.length === keys.length && seen.size === keys.length && keys.every(k => seen.has(k)) && items.every(current)) {
+    return paintHandText(ctx, spec, frame)
+  }
+  const reserved = new Set(keys)
+  const pending = new Set<string>()
+  const flush = () => {
+    if (!pending.size) return
+    paintHandText(ctx, spec, frame, pending)
+    pending.clear()
+  }
+  const matrix = ctx.getTransform()
+  const inv = matrix.inverse()
+  const samePaint = (a: ObjectChange, b: ObjectChange) =>
+    a.time === b.time && a.text === b.text && a.alpha === b.alpha && a.tint === b.tint &&
+    a.x === b.x && a.y === b.y && a.size === b.size && a.angle === b.angle
+  for (let j = 0; j < items.length; j++) {
+    const edit = items[j]
+    if (edit.alpha === 0) continue
+    const match = /^letter-(tail|\d+)\/(\*|\d+)$/.exec(edit.key)
+    if (!match) continue
+    const index = Number(match[1])
+    const glyph = original.items[index]
+    const tail = match[1] === 'tail'
+    if (!tail && (!glyph || edit.text === '')) continue
+    const text = (edit.text ?? '').replace(/[\r\n]/g, '')
+    const changed = !tail && text && text !== glyph.ch
+    let local = changed ? replaceHandGlyph(spec, index, text) : spec
+    const active = changed ? layoutOf(local) : original
+    const selected: string[] = []
+    if (tail) selected.push(edit.key)
+    else {
+      // A hand-drawn glyph has a shared outline, paper grain and shadow.
+      // Painting each of its unchanged strokes separately double-composites
+      // anti-aliased edges after a per-character text replacement.
+      const prefix = 'letter-' + index + '/'
+      const pieces = new Set([edit.key])
+      while (!state.reordered && j + 1 < items.length) {
+        const next = items[j + 1]
+        if (!next.key.startsWith(prefix) || !samePaint(edit, next) || pieces.has(next.key)) break
+        pieces.add(next.key)
+        j++
+      }
+      const remaining = pieces.has(prefix + '*')
+      const count = changed ? Array.from(text).length : 1
+      let part = 0
+      for (let pos = index; pos < index + count; pos++) {
+        const item = active.items[pos]
+        if (!item) continue
+        const strokes = item.glyph.fallback ? 1 : item.glyph.strokes.length
+        for (let i = 0; i < strokes; i++, part++) {
+          const exact = 'letter-' + index + '/' + part
+          if (!pieces.has(exact) && (!remaining || reserved.has(exact))) continue
+          selected.push('letter-' + pos + '/' + i)
+        }
+      }
+    }
+    if (!selected.length) continue
+    if (!state.reordered && current(edit) && !selected.some(k => pending.has(k))) {
+      for (const key of selected) pending.add(key)
+      continue
+    }
+    flush()
+    if (edit.tint) local = { ...local, fill: edit.tint, fill2: '', palette: [], swooshColor: edit.tint }
+    const pivot = glyph ? apply(charMatrix(spec, glyph, spec.size, 0, 0).m, [glyph.glyph.adv / 2, 0.5]) : [0, 0]
+    const x = glyph ? pivot[0] - original.w * spec.size / 2 : 0
+    const y = glyph ? pivot[1] - original.h * spec.size / 2 : 0
+    const dx = (edit.x ?? 0) * ctx.canvas.width
+    const dy = (edit.y ?? 0) * ctx.canvas.height
+    ctx.save()
+    try {
+      ctx.translate(x + inv.a * dx + inv.c * dy, y + inv.b * dx + inv.d * dy)
+      ctx.rotate((edit.angle ?? 0) * Math.PI / 180)
+      ctx.scale(edit.size ?? 1, edit.size ?? 1)
+      ctx.translate(-x, -y)
+      ctx.globalAlpha *= edit.alpha ?? 1
+      paintHandText(ctx, local, at(edit.time), new Set(selected))
+    } finally {
+      ctx.restore()
+    }
+  }
+  flush()
 }

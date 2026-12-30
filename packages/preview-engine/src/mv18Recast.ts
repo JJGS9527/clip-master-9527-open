@@ -4,7 +4,7 @@ import { MV18_PRESETS, MV18_CUTS } from '@kb/project-schema'
 import { effectFont } from './effectFonts'
 import { numParam, strParam, type MotionValues } from './motionParams'
 import type { Pict } from './fxWgKit'
-import { artLayer, composite, type Plane, type Shot } from './mv18WebGL'
+import { artwork, composite, type Plane, type Shot } from './mv18WebGL'
 import { collageScenes } from './mv18RecastScenes'
 export const cap = (x: number) => Math.max(0, Math.min(1, x))
 export const ease = (x: number) => cap(x) ** 2 * (3 - 2 * cap(x))
@@ -499,8 +499,25 @@ export function paintRecast(
   values: MotionValues,
   time: number,
   duration: number,
-  pic?: Pict | null
+  pic?: Pict | null,
+  collect?: (shot:Shot)=>void
 ) {
+  const v = (key: string, d: number) => numParam(values, key, d)
+  const shot=artwork(width,height,values,time,(c,t)=>makeRecast(c,n,width,height,values,t,duration,pic))
+  if(!shot)return
+  if(collect)return collect(shot)
+  ctx.save()
+  try {
+    ctx.translate(width * v('x', 0.5), height * v('y', 0.5))
+    ctx.rotate((v('angle', 0) * Math.PI) / 180)
+    const size=v('size',1)
+    ctx.scale(size,size)
+    ctx.translate(-width / 2, -height / 2)
+    composite(ctx,shot,values,time,(at,send)=>paintRecast(ctx,n,width,height,values,at,duration,pic,send))
+  } finally {ctx.restore()}
+}
+
+function makeRecast(c:C,n:number,width:number,height:number,values:MotionValues,time:number,duration:number,pic?:Pict|null) {
   const v = (key: string, d: number) => numParam(values, key, d)
   const end = MV18_CUTS[n].at(-1)!,
     first = v('first', 0),
@@ -572,7 +589,6 @@ export function paintRecast(
     opacity: v('backgroundOpacity', 1),
     planes: []
   }
-  const c = artLayer(width, height)
   const o: Cue = {
     c,
     n,
@@ -601,12 +617,5 @@ export function paintRecast(
   else if (n === 14) pulse(o)
   else if (n === 16) velvet(o)
   else collageScenes(o)
-  c.restore()
-  ctx.save()
-  ctx.translate(width * v('x', 0.5), height * v('y', 0.5))
-  ctx.rotate((v('angle', 0) * Math.PI) / 180)
-  ctx.scale(size, size)
-  ctx.translate(-width / 2, -height / 2)
-  composite(ctx, shot)
-  ctx.restore()
+  return shot
 }

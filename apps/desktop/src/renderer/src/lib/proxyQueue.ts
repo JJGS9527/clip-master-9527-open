@@ -23,8 +23,27 @@ import { desktopCall, uiAction, uiFail, uiWarn } from './uiLog'
  */
 
 /** 已经派过任务的素材，避免同一个素材被重复排队。 */
-const dispatched = new Set<string>()
+type Dispatch = {
+  epoch: number
+  path: string
+  requestId: string
+  height: number
+  conformFps: number
+}
+const dispatched = new Map<string, Dispatch>()
+let sequence = 0
 let unsubscribe: (() => void) | null = null
+
+function currentAsset(id: string, requestId?: string): Asset | undefined {
+  const job = dispatched.get(id)
+  if (!job || job.requestId !== requestId) return
+  const { project, projectEpoch } = useEditor.getState()
+  if (projectEpoch !== job.epoch) return
+  const settings = useSettings.getState()
+  if (!settings.proxy.enabled || settings.proxy.height !== job.height ||
+    (settings.timeline.proxyConformFps ? project.fps : 0) !== job.conformFps) return
+  return project.assets.find((a) => a.id === id && a.path === job.path)
+}
 
 function isProxyCandidate(asset: Asset): boolean {
   if (asset.kind !== 'video') return false
@@ -40,6 +59,7 @@ function isProxyCandidate(asset: Asset): boolean {
 function ensureProgressBridge(): void {
   if (unsubscribe) return
   unsubscribe = window.desktop.onProxyProgress((progress: ProxyProgress) => {
+    if (!currentAsset(progress.assetId, progress.requestId)) return
     const { setStatus } = useEditor.getState()
     if (progress.phase === 'skipped' && progress.alpha) {
       /**
@@ -77,7 +97,13 @@ function ensureProgressBridge(): void {
  */
 export async function ensureProxiesFor(assets: Asset[], options?: { force?: boolean }): Promise<number> {
   const force = Boolean(options?.force)
-  const { proxy } = useSettings.getState()
+  const { proxy, timeline } = useSettings.getState()
+  const { project, projectEpoch } = useEditor.getState()
+  const sources = new Map(project.assets.map((a) => [a.id, a]))
+  assets = assets.flatMap((asset) => {
+    const current = sources.get(asset.id)
+    return current && current.path === asset.path ? [current] : []
+  })
   /**
    * 已经标了透明通道、却还挂着代理路径的素材（标记是后补的）：把路径清掉。
    * 引擎对 alpha 素材本来就只解原文件，这一步只是别让存档里留一条永远不会用、指向不透明代理的路径。
@@ -96,12 +122,19 @@ export async function ensureProxiesFor(assets: Asset[], options?: { force?: bool
     }
     return 0
   }
-  const pending = candidates.filter(
-    (asset) => force || (!asset.proxyPath && !dispatched.has(asset.id))
-  )
+  const conformFps = timeline.proxyConformFps ? project.fps : 0
+  const pending = candidates.filter((asset) => {
+    if (force) return true
+    if (asset.proxyPath) return false
+    const last = dispatched.get(asset.id)
+    return !last || last.epoch !== projectEpoch || last.path !== asset.path ||
+      last.height !== proxy.height || last.conformFps !== conformFps
+  })
   if (!pending.length) return 0
-  for (const asset of pending) dispatched.add(asset.id)
-
+  const requestId = String(++sequence)
+  for (const asset of pending) {
+    dispatched.set(asset.id, { epoch: projectEpoch, requestId, path: asset.path, height: proxy.height, conformFps })
+  }
   const items: ProxyRequestItem[] = pending
     .map((asset) => ({
       assetId: asset.id,
@@ -117,8 +150,6 @@ export async function ensureProxiesFor(assets: Asset[], options?: { force?: bool
      */
     .sort((a, b) => Number(/\.(mp4|m4v)$/i.test(a.path)) - Number(/\.(mp4|m4v)$/i.test(b.path)))
   // 帧率 conform 是可选的（设置 → 时间线 → 素材处理），开了就把代理也转成时间线帧率
-  const { timeline } = useSettings.getState()
-  const conformFps = timeline.proxyConformFps ? useEditor.getState().project.fps : 0
   uiAction('proxy', '开始生成预览代理', {
     素材数: items.length,
     目标高度: proxy.height,
@@ -130,18 +161,21 @@ export async function ensureProxiesFor(assets: Asset[], options?: { force?: bool
 
   try {
     const result = await desktopCall('proxy', 'ensureProxies', () =>
-      window.desktop.ensureProxies({ items, height: proxy.height, conformFps })
+      window.desktop.ensureProxies({ requestId, items, height: proxy.height, conformFps })
     )
     // 把结果整理成回写表。skipped/failed 也要回写空串，
     // 目的是清掉存档里指向已删缓存文件的死路径 —— 那种路径比没有代理更糟（预览直接 404 黑屏）。
     const map: Record<string, string> = {}
     const alphaIds: string[] = []
     for (const item of result.items) {
-      const current = pending.find((asset) => asset.id === item.assetId)
+      const current = currentAsset(item.assetId, requestId)
+      if (!current) continue
       if (item.alpha) alphaIds.push(item.assetId)
-      else if (item.proxyPath) map[item.assetId] = item.proxyPath
+      else if (item.proxyPath && !current.alpha) map[item.assetId] = item.proxyPath
       else if (current?.proxyPath) map[item.assetId] = ''
-      if (item.state === 'failed') dispatched.delete(item.assetId)
+      if (item.state === 'failed' || (item.state === 'skipped' && item.message === '已取消')) {
+        dispatched.delete(item.assetId)
+      }
     }
     // 进度回调里已经补过一次透明标记；这里再兜一次（进度消息丢了 / 窗口刚刷新时也能纠正过来）
     if (Object.keys(map).length || alphaIds.length) useEditor.getState().setAssetProxies(map, alphaIds)
@@ -158,8 +192,12 @@ export async function ensureProxiesFor(assets: Asset[], options?: { force?: bool
     return items.length
   } catch (error) {
     // 整批失败（主进程没起来 / 通道没注册）：把标记放出来，下次导入还能再试
-    for (const asset of pending) dispatched.delete(asset.id)
-    useEditor.getState().setStatus(uiFail('proxy', '预览代理生成失败', error, { 素材数: items.length }))
+    const active = pending.some((asset) => currentAsset(asset.id, requestId))
+    for (const asset of pending) {
+      if (dispatched.get(asset.id)?.requestId === requestId) dispatched.delete(asset.id)
+    }
+    const message = uiFail('proxy', '预览代理生成失败', error, { 素材数: items.length })
+    if (active) useEditor.getState().setStatus(message)
     return 0
   }
 }
@@ -185,7 +223,13 @@ export function installProxySettingsWatch(): () => void {
   settingsWatchInstalled = true
   const unsubscribe = useSettings.subscribe((state, prev) => {
     if (state.proxy === prev.proxy && state.timeline.proxyConformFps === prev.timeline.proxyConformFps) return
-    if (!state.proxy.enabled) return
+    if (!state.proxy.enabled) {
+      if (prev.proxy.enabled) {
+        resetProxyDispatch()
+        void window.desktop.cancelProxies().catch(() => false)
+      }
+      return
+    }
     const turnedOn = !prev.proxy.enabled
     const heightChanged = state.proxy.height !== prev.proxy.height
     const conformChanged = state.timeline.proxyConformFps !== prev.timeline.proxyConformFps

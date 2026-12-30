@@ -13,6 +13,17 @@ import type { AgentChatMessage } from '../../../shared/agentChat'
 export type ToolDialogLine = { role: 'user' | 'assistant'; text: string }
 
 export type ToolSession = {
+  sessionId?: string
+  timelineId?: string
+  /** 试剪中的切换只写临时工程，确认后再更新对话。 */
+  staging?: boolean
+  projectEpoch?: number
+  onTimelineChange?: (timelineId: string) => void
+  model?: { providerId: string; modelId: string }
+  signal?: AbortSignal
+  workflowId?: string
+  /** 工作流只允许在自己的时间线上落片，显式新建的结果除外。 */
+  restrictTimeline?: boolean
   /** 侧栏选中的技能 slug（没选是 null） */
   skillSlug?: string | null
   /** 这个会话的题材（genrePresets 的 id；没选是 null）：add_source_credits 按它带免责声明 */
@@ -30,6 +41,7 @@ export type ToolSession = {
    * 会弹框问用户的地方按默认的稳妥做法走（导出同名文件 → 自动改名，旧文件不动）。内置 AI 那一路不设。
    */
   autoRun?: boolean
+  approval?: () => boolean | undefined
   /** 外部 Agent（MCP）这一路的会话；内置 AI 那一路不设。内置那一路导出同名时看输入框上的「自动审批」 */
   external?: boolean
 }

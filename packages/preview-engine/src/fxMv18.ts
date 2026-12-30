@@ -4,7 +4,7 @@ import { P } from './motionLib/kit'
 import { numParam, strParam, type MotionValues } from './motionParams'
 import type { Ctx, Pict } from './fxWgKit'
 import type { EffectAssetDef } from './effects'
-import { artLayer, composite, type Shot, type Plane } from './mv18WebGL'
+import { artwork, composite, type Shot, type Plane } from './mv18WebGL'
 import { retroArt, ease, sat, pens, rand } from './mv18Art'
 import { collage, car } from './mv18Collage'
 const samples = [
@@ -85,9 +85,17 @@ export function paintMv18(
   values: MotionValues,
   time: number,
   duration: number,
-  pic: Pict | null = null
+  pic: Pict | null = null,
+  collect?: (shot:Shot)=>void
 ) {
   if (!width || !height) return
+  const f=artwork(width,height,values,time,(c,t)=>makeShot(c,n,width,height,values,t,duration,pic))
+  if(!f)return
+  if(collect)collect(f)
+  else composite(ctx,f,values,time,(at,send)=>paintMv18(ctx,n,width,height,values,at,duration,pic,send))
+}
+
+function makeShot(c:Ctx,n:number,width:number,height:number,values:MotionValues,time:number,duration:number,pic:Pict|null) {
   const [, , , bg, fg, accent, accent2, family] = MV18_PRESETS[n - 1]
   const num = (k: string, d: number) => numParam(values, k, d),
     str = (k: string, d: string) => strParam(values, k, d)
@@ -125,8 +133,7 @@ export function paintMv18(
     ink = str('ink', fg),
     hot = str('accent', accent),
     cold = str('accent2', accent2)
-  const c = artLayer(width, height),
-    { rect, circle, local } = pens(c, pic)
+  const { rect, circle, local } = pens(c, pic)
   const f: Shot = {
     n,
     width,
@@ -490,6 +497,5 @@ export function paintMv18(
       for (let i = 0; i < len; i++)
         draw(words[i], 0, (i - a + 1 - localT) * 145, W * 0.76, 125, ink, { spin: -0.16, alpha: i === a ? 1 : 0.4 })
   }
-  c.restore()
-  composite(ctx, f)
+  return f
 }

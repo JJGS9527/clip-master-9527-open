@@ -15,9 +15,10 @@ import type { AgentImagePart } from '../../../shared/agentChat'
 import type { MgAnimEvent, MgExampleEntry, MgFrameStat, MgFramesResult, MgRuntimeError, MgSceneInfo, MgSceneMeta, MgSoundDecl, MgStudioCatalog, MgStudioIssue } from '../../../shared/mgScene'
 import { MG_KIT_NAMES, MG_LIBRARY_NAMES, MG_STUDIO_HTML } from '../../../shared/mgScene'
 import { formatLintIssue, lintMgHtml, reviewMgFrames, type MgFrameReview } from '../../../shared/mgLint'
-import { playheadOf, useEditor } from '../store'
+import { playheadOf, toolEditor as useEditor } from '../store'
 import { completeAssets } from './completeAsset'
 import { historyGroup } from './history'
+import { prepareSceneReplacement,sceneGroups } from './sceneReplacement'
 import { mgReference } from './mgSceneGuide'
 import { checkSound, renderSceneSound, type SceneSoundReport } from './mgSound'
 import { describeDesigned, designSound, soundSync, summarizeEvents } from './mgEvents'
@@ -62,7 +63,7 @@ function errorLines(errors: MgRuntimeError[] | undefined): string[] {
 }
 
 /** 加载诊断里值得提醒模型的地方 */
-function diagnose(info: MgSceneInfo | undefined, meta: Pick<MgSceneMeta, 'duration' | 'width' | 'height'>): string[] {
+function diagnose(info: MgSceneInfo | undefined, meta: Pick<MgSceneMeta, 'duration' | 'width' | 'height' | 'designSize'>): string[] {
   if (!info) return []
   const notes: string[] = []
   const driven =
@@ -72,7 +73,8 @@ function diagnose(info: MgSceneInfo | undefined, meta: Pick<MgSceneMeta, 'durati
   if (info.gsapEnd !== null && info.gsapEnd > 0 && info.gsapEnd < meta.duration * 0.45 && info.onFrame === 0 && info.animations === 0) {
     notes.push(`动画在 ${info.gsapEnd}s 就全部结束，后面 ${Math.round((meta.duration - info.gsapEnd) * 10) / 10}s 是静止画面：加停留期的微动（呼吸 / 漂浮 / 光效）或缩短 duration`)
   }
-  if (info.viewport && (info.viewport[0] !== meta.width || info.viewport[1] !== meta.height)) notes.push(`页面视口 ${info.viewport[0]}×${info.viewport[1]} 和场景尺寸 ${meta.width}×${meta.height} 不一致（内部问题，请反馈）`)
+  const viewport = meta.designSize ?? meta
+  if (info.viewport && (info.viewport[0] !== viewport.width || info.viewport[1] !== viewport.height)) notes.push(`页面视口 ${info.viewport[0]}×${info.viewport[1]} 和排版尺寸 ${viewport.width}×${viewport.height} 不一致（内部问题，请反馈）`)
   if (info.elements <= 1 && !info.libs.three && info.onFrame === 0) notes.push('页面几乎是空的')
   for (const w of info.warnings ?? []) notes.push(w)
   return notes
@@ -111,6 +113,7 @@ function sceneSummary(meta: MgSceneMeta): Raw {
     名字: meta.name,
     版本: meta.version,
     尺寸: `${meta.width}×${meta.height}`,
+    排版尺寸: meta.designSize ? `${meta.designSize.width}×${meta.designSize.height}` : undefined,
     帧率: meta.fps,
     时长秒: meta.duration,
     透明: meta.transparent || undefined
@@ -276,12 +279,16 @@ async function writeScene(args: Raw): Promise<AgentToolResult> {
   const hasAssets = Boolean(args.assets && typeof args.assets === 'object')
   // 模板：示例自带的参数垫底，传了的覆盖（数组整体替换）
   const templateNotes: string[] = []
+  let width = num(args.width)
+  let height = num(args.height)
+  if (template && width && !height) height = Math.round(width * template.height / template.width)
+  if (template && height && !width) width = Math.round(height * template.width / template.height)
   if (template) {
     const known = new Set(Object.keys(template.params ?? {}))
     const unknown = hasParams ? Object.keys(args.params as Raw).filter((key) => !known.has(key)) : []
     if (unknown.length) templateNotes.push(`模板「${template.name}」不认识这些参数：${unknown.join('、')}（能改的：${[...known].join('、') || '没有'}），它们不会起作用`)
-    const wantW = num(args.width)
-    const wantH = num(args.height)
+    const wantW = width ?? previous?.width
+    const wantH = height ?? previous?.height
     if ((wantW && wantW !== template.width) || (wantH && wantH !== template.height)) {
       const same = wantW && wantH ? Math.abs(wantW / wantH - template.width / template.height) < 0.02 : true
       if (!same) templateNotes.push(`模板按 ${template.width}×${template.height} 排版，换成 ${wantW ?? template.width}×${wantH ?? template.height} 会错位：preview_mg_scene 看清楚，或换一个同方向的模板`)
@@ -334,8 +341,9 @@ async function writeScene(args: Raw): Promise<AgentToolResult> {
     name,
     html,
     duration,
-    width: num(args.width) ?? (sceneId ? undefined : template ? template.width : project.width),
-    height: num(args.height) ?? (sceneId ? undefined : template ? template.height : project.height),
+    width: width ?? (sceneId ? undefined : template ? template.width : project.width),
+    height: height ?? (sceneId ? undefined : template ? template.height : project.height),
+    designSize: template ? { width: template.width, height: template.height } : undefined,
     fps: num(args.fps) ?? (sceneId ? undefined : project.fps),
     transparent: typeof args.transparent === 'boolean' ? args.transparent : sceneId ? undefined : Boolean(template?.transparent),
     seed: num(args.seed),
@@ -672,6 +680,14 @@ async function renderScene(args: Raw, deps: MgToolDeps, targetId = useEditor.get
       const current = useEditor.getState().project
       const next = recordNative(before, current, 'render_mg_scene', args, reply.content)
       if (next !== current) useEditor.setState({ project: next })
+      if(meta.params?.intro||meta.params?.kinetic||meta.params?.reel||meta.params?.memoir){
+        const info=JSON.parse(reply.content)
+        if(info.ok&&info.clipId){
+          const {expandNewElements}=await import('./timelineElements')
+          const changes=await expandNewElements(before,new Set([info.clipId]))
+          if(changes.length)reply.content=JSON.stringify({...info,timelineElements:changes})
+        }
+      }
       return reply
     })
     return json({
@@ -804,11 +820,18 @@ async function renderScene(args: Raw, deps: MgToolDeps, targetId = useEditor.get
   // replace：时间线上用着这个场景旧版本的片段，换成新渲染的
   if (place === 'replace') {
     const usage = sceneUsage(id).clips.filter((u) => u.asset.id !== asset.id)
-    if (usage.length) {
+    let apply:Awaited<ReturnType<typeof prepareSceneReplacement>>
+    try {
+      apply=await prepareSceneReplacement(id,asset)
+    }catch(error){
+      return fail('已保留原始可编辑片段。'+String(error)+'。新版已加入素材库，可单独放到新轨道。',{assetId:asset.id})
+    }
+    if (usage.length || apply) {
       const replaced: Raw[] = []
       const removed: Raw[] = []
       // 整次替换算一步撤销（片段逐个改，不合并的话要按好几下 Ctrl+Z）
       historyGroup(`替换 MG 场景「${meta.name}」`, () => {
+        if(apply)replaced.push(...apply())
         for (const u of usage) {
           const tl = getTimeline(useEditor.getState().project, u.timelineId)
           const current = tl.clips.find((c) => c.id === u.clip.id)
@@ -925,6 +948,7 @@ async function listScenes(): Promise<AgentToolResult> {
         透明: s.transparent || undefined,
         说明: s.notes || undefined,
         渲染过: s.lastRender ? `v${s.lastRender.version}${s.lastRender.version < s.version ? '（代码改过，时间线上是旧版，render_mg_scene place=replace 更新）' : ''}` : '否',
+        已展开场景: sceneGroups(useEditor.getState().project,s.id).map(g=>({时间线:g.timelineId,对象数:g.clipIds.length,首个片段:g.clipIds[0]})),
         时间线片段: usage.clips.length
           ? usage.clips.map((u) => ({ clipId: u.clip.id, 起点秒: Number((u.clip.startFrame / fps).toFixed(2)), 版本: u.asset.mgScene?.version }))
           : undefined

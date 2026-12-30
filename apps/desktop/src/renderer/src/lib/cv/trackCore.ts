@@ -6,6 +6,7 @@
  *
  * 坐标：这一层全是**分析帧像素**（解码时缩到长边 640~960 的那张图），归一化留给调用方。
  */
+import { followFace } from '../../../../shared/faceDetect'
 import type { CvFaceDetector, CvLike, CvMat } from './cvTypes'
 import type { MaskData } from '../../../../../../../packages/preview-engine/src/tracking'
 
@@ -638,21 +639,7 @@ export function faceIou(a: { x: number; y: number; w: number; h: number }, b: { 
 
 /** 从候选里挑「还是上一帧那张脸」的：重叠最多 / 中心最近，尺寸不能突变 */
 export function pickSameFace(faces: FaceBox[], last: FaceBox): FaceBox | null {
-  let best: FaceBox | null = null
-  let bestScore = -Infinity
-  const size = Math.max(last.w, last.h)
-  for (const f of faces) {
-    const iou = faceIou(f, last)
-    const dc = Math.hypot(f.x + f.w / 2 - (last.x + last.w / 2), f.y + f.h / 2 - (last.y + last.h / 2)) / size
-    const ratio = (f.w * f.h) / Math.max(1, last.w * last.h)
-    if (iou < 0.1 && (dc > 0.8 || ratio < 0.45 || ratio > 2.2)) continue
-    const score = iou + (1 - Math.min(1, dc)) * 0.5 + f.score * 0.1
-    if (score > bestScore) {
-      bestScore = score
-      best = f
-    }
-  }
-  return best
+  return followFace(faces, last)
 }
 
 /**

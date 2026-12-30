@@ -24,7 +24,7 @@ import {
   type Track
 } from '@kb/project-schema'
 import { compactEffectParams, effectAssetById, previewLog } from '@kb/preview-engine'
-import { useEditor } from '../store'
+import { toolEditor as useEditor } from '../store'
 import type { AgentToolResult } from './agentTools'
 import { ensureEffectAsset, freeOn, laneAbove } from './colorSplitTools'
 import { assetAspect, facesAt, grabFrames, iou, locateByVision, samAt, sourceSecAt, type Box } from './frameKit'

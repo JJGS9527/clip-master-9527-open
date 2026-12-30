@@ -17,13 +17,14 @@ import {
   defaultExportSettings,
   reconcileSettings,
   videoCodecInfo,
+  supportsFullChroma,
   type ExportContainer,
   type ExportSettings
 } from '@kb/export-ffmpeg'
 import { useEffect, useMemo, useState } from 'react'
 import type { CoverFormat } from '../../../shared/coverFile'
 import { useEditor } from '../store'
-import { COVER_VARIANT_RATIOS, useCover } from '../store/coverStore'
+import { COVER_VARIANT_RATIOS, hasVisibleCoverContent, useCover } from '../store/coverStore'
 import { coverHasAnimation } from '../lib/coverDraw'
 import { requestExportCancel, useExportRender } from '../lib/exportRender'
 import { planTailTrim } from '../lib/audioTail'
@@ -191,7 +192,7 @@ export function ExportDialog({
   const coverHasBg = useCover((s) => Boolean(s.bgSrc || s.bgDataUrl))
   // 比例版本（自动封面做的 4:3 / 3:4…）：每个版本另写一张「视频名-4x3.png」
   const variantRatios = useCover((s) => s.variants)
-  const coverVariants = useMemo(() => COVER_VARIANT_RATIOS.filter((ratio) => variantRatios[ratio]), [variantRatios])
+  const coverVariants = useMemo(() => COVER_VARIANT_RATIOS.filter((ratio) => hasVisibleCoverContent(variantRatios[ratio])), [variantRatios])
   const coverDesigned = coverLayers.length > 0 || coverHasBg || coverVariants.length > 0
   const coverAnimated = useMemo(() => coverHasAnimation({ layers: coverLayers }), [coverLayers])
   const [withCover, setWithCover] = useState(true)
@@ -503,6 +504,22 @@ export function ExportDialog({
               </select>
             </label>
             <label className="export-dialog__field">
+              <span className="export-dialog__label">色度采样</span>
+              <select
+                aria-label="色度采样"
+                className="export-dialog__select"
+                disabled={busy || !supportsFullChroma(settings.videoCodec)}
+                value={settings.pixelFormat ?? 'yuv420p'}
+                onChange={event => patch({pixelFormat:event.target.value === 'yuv444p' ? 'yuv444p' : 'yuv420p'})}
+              >
+                <option value="yuv420p">4:2:0 · 兼容优先</option>
+                <option value="yuv444p">4:4:4 · 细字与彩色线条</option>
+              </select>
+            </label>
+            {settings.pixelFormat === 'yuv444p' && (
+              <p className="export-dialog__sub">保留完整色度，适合图形母版。部分播放器无法解码，上传前请确认平台支持。</p>
+            )}
+            <label className="export-dialog__field">
               <span className="export-dialog__label">码率控制</span>
               <select
                 className="export-dialog__select"
@@ -517,10 +534,10 @@ export function ExportDialog({
                 ))}
               </select>
             </label>
-            {settings.rateMode === 'quality' && vInfo.qualityRange ? (
+            {(settings.rateMode === 'quality' || settings.rateMode === 'constqp') && vInfo.qualityRange ? (
               <label className="export-dialog__field">
                 <span className="export-dialog__label">
-                  {vInfo.qualityRange.label} {settings.quality}
+                  {settings.rateMode === 'constqp' ? 'QP' : vInfo.qualityRange.label} {settings.quality}
                   <span className="export-dialog__sub">（越小越清晰）</span>
                 </span>
                 <input

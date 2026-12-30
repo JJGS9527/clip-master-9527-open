@@ -6,7 +6,7 @@
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#0b1016">
 <title>窗口与操作手册 · 剪辑高手9527 开源版</title>
-<meta name="description" content="按任务查找 132 条操作说明，包含窗口入口、操作方法、注意事项和对应源码。">
+<meta name="description" content="按任务查找 133 条操作说明，包含窗口入口、操作方法、注意事项和对应源码。">
 <meta property="og:image" content="https://jjgs9527.github.io/clip-master-9527-open/media/editor.webp">
 <link rel="icon" href="media/icon.png">
 <link rel="stylesheet" href="style.css?v=film2">
@@ -41,7 +41,7 @@
     </div>
     <div class="try"><span>试试看</span><button type="button">美颜</button><button type="button">变脸</button><button type="button">TTS</button><button type="button">剪气口</button><button type="button">AI 画布</button><button type="button">3D</button><button type="button">抠像</button><button type="button">录屏</button><button type="button">MIDI</button><button type="button">插件</button></div>
   </form>
-  <div class="resultHead"><strong id="summary" role="status">132 条操作说明</strong>
+  <div class="resultHead"><strong id="summary" role="status">133 条操作说明</strong>
     <button id="expand" type="button">展开匹配项</button>
   </div>
   <div id="worklist">
@@ -441,7 +441,7 @@
 </details>
 </section>
 <section class="workgroup" data-area="5">
-<h2>AI 对话、画布与工作流 <small>14</small></h2>
+<h2>AI 对话、画布与工作流 <small>15</small></h2>
 <details id="components-AgentPanel" class="workrow">
 <summary><strong>对话、附件和一键任务</strong><span>视图 → 对话窗口</span></summary>
 <div><p>选择模型并说明素材范围和目标时间线。可附图片、视频、音频或文档，先看建议与工具计划，再决定是否落到工程。需要时保留或导出剪辑记录。</p><p class="watch">重试一轮之前先看已完成的编辑。发送给外部服务的附件、文字和声音应先去除无关个人信息。</p>
@@ -493,9 +493,14 @@
 <div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/components/AiEvalProgressPanel.tsx">查看实现 ↗</a><a href="#components-AiEvalProgressPanel">定位到此项</a></div></div>
 </details>
 <details id="flow-QuickFlowApp" class="workrow">
-<summary><strong>快捷工作流编辑</strong><span>实验功能 → 快捷工作流</span></summary>
-<div><p>从内置工作流或个人工作流开始。复制后添加、移动和删除步骤，也可导入导出。调整内置工作流会保存到自己的副本。</p><p class="watch">导入后先核对每一步的输入、模型和输出去向。切勿把本机凭据放进可分享的工作流文件。</p>
+<summary><strong>按行安排工作流</strong><span>设置 → 实验功能 → 快捷工作流</span></summary>
+<div><p>批量添加视频，或点“新建一行”。每行安排一条视频，分别选择风格、原声或配音。导出后在行尾检查自己的成片，可进入全屏。</p><p class="watch">批量应用设置前核对选中的行和各自的输出位置。</p>
 <div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/flow/QuickFlowApp.tsx">查看实现 ↗</a><a href="#flow-QuickFlowApp">定位到此项</a></div></div>
+</details>
+<details id="flow-FlowEditor" class="workrow">
+<summary><strong>编辑这一行的步骤</strong><span>快捷工作流 → 本行设置</span></summary>
+<div><p>选中本行节点，调整参数、顺序和开关。需要配音时指定音色，使用原声时核对后续字幕步骤。</p><p class="watch">检查素材、字幕和音频的先后关系。完成后先跑一行再批量执行。</p>
+<div class="worklinks"><a href="https://github.com/JJGS9527/clip-master-9527-open/blob/main/apps/desktop/src/renderer/src/flow/FlowEditor.tsx">查看实现 ↗</a><a href="#flow-FlowEditor">定位到此项</a></div></div>
 </details>
 <details id="flow-QfSettings" class="workrow">
 <summary><strong>工作流节点设置</strong><span>快捷工作流 → 选中节点</span></summary>

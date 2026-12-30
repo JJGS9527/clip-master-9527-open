@@ -5,7 +5,7 @@
  *   位置、大小和 B 完全一致；到剪切点整幅切到 B，主体不跳。side:"out" 反过来：A 的主体在切到 B 之后多留几帧（默认纯白剪影）。
  *   做法：B 的同一个素材放到上层一条新轨，起点提前 lead 帧、入点也提前 lead 帧（B 提前开始播、只露主体）；
  *   素材前面余量不够时退成「时间错位」（主体是静物看不出来）或缩短提前量。
- *   人像走 MODNet / BiRefNet 烧透明视频（apply_matting），车 / 杯子 / 招牌 / 山脊这类物体走 SAM 2.1（fx-brush-matte + track_effect）。
+ *   人像通过全局抠像设置生成透明视频（apply_matting），车 / 杯子 / 招牌 / 山脊这类物体走 SAM 2.1（fx-brush-matte + track_effect）。
  * - matte_layer「抠出一层」：同一段画面原地复制一份到上层、只留主体（三明治），返回抠好的那层；
  *   上面可以再叠闪白（fx-silhouette-flash）、入场动画（fx-matte-enter）、白描边（fx-outline）——
  *   参考片里「米奇脸卡点爆白」「两个行人闪一帧白」「主体先变白再全屏白」都是它。
@@ -19,7 +19,7 @@
 
 import { clipEndFrame, getTimeline, type Asset, type Clip, type Project, type Timeline } from '@kb/project-schema'
 import { MATTE_CLONES_ID, MATTE_ENTER_ID, SILHOUETTE_FLASH_ID, effectAssetById, previewLog } from '@kb/preview-engine'
-import { useEditor } from '../store'
+import { toolEditor as useEditor } from '../store'
 import type { AgentToolResult, AutoFillOutcome } from './agentTools'
 import { musicBeats, pickMusic } from './colorSplitTools'
 
@@ -28,7 +28,7 @@ export const MATTE_PREROLL_TOOL_NAMES: ReadonlySet<string> = new Set(['matte_pre
 export type MattePrerollDeps = {
   runTool: (name: string, rawArgs: string) => Promise<AgentToolResult>
   /** 本机能用的人像抠像效果，一个都没装返回 null */
-  mattingEffect: () => Promise<'fx-modnet' | 'fx-birefnet' | null>
+  mattingEffect: () => Promise<import('../../../shared/matting').AiMattingEffectId | null>
   placeAssetOnTrack: (
     assetId: string,
     trackId: string,
@@ -95,7 +95,7 @@ export function anchorTrack(project: Project, timeline: Timeline, hostTrackId: s
 
 /** 宿主在这一帧吃着的「静态」效果：变换 / 裁切 / 调色 / 滤镜（抄到新层上，主体才和整幅画面对得齐、颜色一致） */
 const MIRROR_CATEGORIES = new Set(['crop', 'color', 'filter'])
-const MIRROR_SKIP = new Set(['fx-modnet', 'fx-birefnet', 'fx-brush-matte', 'fx-image-mask', 'fx-roto-mask', MATTE_ENTER_ID, SILHOUETTE_FLASH_ID, MATTE_CLONES_ID])
+const MIRROR_SKIP = new Set(['fx-auto-matte', 'fx-algorithm-matte', 'fx-modnet', 'fx-birefnet', 'fx-brush-matte', 'fx-image-mask', 'fx-roto-mask', MATTE_ENTER_ID, SILHOUETTE_FLASH_ID, MATTE_CLONES_ID])
 
 export function staticEffectsOf(project: Project, timeline: Timeline, host: Clip, frame: number): Clip[] {
   const tracks = timeline.tracks
@@ -303,7 +303,7 @@ function rollback(timelineId: string, clipsBefore: Set<string>, tracksBefore: Se
   }
 }
 
-async function buildMatteLayer(spec: LayerSpec, deps: MattePrerollDeps, mattingFx: 'fx-modnet' | 'fx-birefnet' | null): Promise<LayerResult> {
+async function buildMatteLayer(spec: LayerSpec, deps: MattePrerollDeps, mattingFx: import('../../../shared/matting').AiMattingEffectId | null): Promise<LayerResult> {
   const { timelineId } = spec
   const fps = Math.max(1, read(timelineId).project.fps)
   const notes: string[] = []
@@ -638,7 +638,7 @@ async function prerollTool(args: Raw, deps: MattePrerollDeps): Promise<AgentTool
       目标: p.n,
       主体:
         p.subject === 'person'
-          ? '人像（MODNet / BiRefNet）'
+          ? '人像（按 AI 剪辑抠像设置）'
           : p.subject === 'window'
             ? `几何窗（${p.prompt.shape ?? 'rect'}）`
             : `物体（SAM：${p.prompt.points ? `${p.prompt.points.length} 个点` : p.prompt.box ? '框选' : '人脸'}）`,

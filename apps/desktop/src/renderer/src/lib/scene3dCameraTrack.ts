@@ -43,7 +43,7 @@ import {
 import { clipEndFrame, type Asset, type Clip, type Project, type Scene3d, type Scene3dNode, type Timeline } from '@kb/project-schema'
 import { create } from 'zustand'
 import { COLMAP_GPU_PACK_ID, COLMAP_PACK_ID, COLMAP_QUALITY, type ColmapEngineStatus, type ColmapQuality } from '../../../shared/colmapTrack'
-import { useEditor } from '../store'
+import { toolEditor as useEditor } from '../store'
 import { useScene3d } from '../store/scene3dStore'
 import { CvCancelled, cvCameraSolve } from './cv/cvClient'
 import { editGraph, scene3dTimeline } from './scene3dActions'

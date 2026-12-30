@@ -9,7 +9,7 @@ out vec4 frag;
 uniform sampler2D img;
 uniform vec2 res;
 uniform vec3 base, hot, cold;
-uniform float t,beat,phase,amount,grain,lens,glow,opacity,density,rot;
+uniform float t,beat,phase,amount,grain,lens,glow,opacity,density,rot,baseAlpha;
 uniform int preset;
 float rand(vec2 p){vec3 r=fract(p.xyx*.1031); r+=dot(r,r.yzx+33.33);return fract((r.x+r.y)*r.z);}
 float grid(vec2 p){vec2 v=abs(fract(p-.5)-.5)/max(fwidth(p),vec2(.00001));return 1.-smoothstep(.18,1.25,min(v.x,v.y));}
@@ -53,7 +53,7 @@ void main(){
  else if(preset==14){c+=hot*(.18+beat*.11)*exp(-length(p*vec2(1.15,1.78))*4.3)+cold*exp(-7.*d)*.34;}
  else if(preset==16||preset==7){c+=hot*.049*exp(-d*4.);}
  else if(preset==19)c=mix(base,cold,smoothstep(.67,.77,phase))*(1.12-d*.54);
- vec4 a=texture(img,vec2(uv.x,1.-uv.y));frag=(a+vec4(c,1.)*(1.-a.a))*opacity;
+ vec4 a=texture(img,vec2(uv.x,1.-uv.y));frag=(a+vec4(c,1.)*((1.-a.a)*baseAlpha))*opacity;
 }`
 export const textVS = `#version 300 es
 layout(location=0) in vec2 pos;

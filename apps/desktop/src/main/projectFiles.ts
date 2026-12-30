@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { constants, existsSync, statSync } from 'node:fs'
 import { copyFile, link, mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises'
-import { basename, dirname, join } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 import { app } from 'electron'
 import {
   checkProjectLoadable,
@@ -29,9 +29,12 @@ import {
 import { mainCount, mainError, mainLog } from './fileLog'
 import { autosaveDir as pathsAutosaveDir, recentProjectsFile, registerMediaFiles } from './paths'
 import { collectProjectMedia } from './projectMedia'
+import { restoreBundledLogos } from './bundledLogos'
 import { carryProxies } from './proxyMedia'
 import { applyRelink, autoRelink, findMissingAssets, registerProjectMediaRoots } from './relinkMedia'
-import { carryCoverFiles, projectMediaRoots } from './storage'
+import { carryCoverFiles, projectCacheDir, projectMediaRoots } from './storage'
+import { carryBallSources,registerBallSources } from './ballSources'
+import { carryProjectScenes } from './projectMgSources'
 
 /** 封面配方（{@link PROJECT_COVER_KEY}）里用到的本地图片：底图 + 图片图层。data: / 网络地址不算 */
 function coverImageSources(cover: unknown): string[] {
@@ -99,6 +102,9 @@ const CAT = 'project:file'
 
 /** 最近项目最多留多少条。再多也没人翻，而且每条都要 stat 一次文件。 */
 const RECENT_MAX = 24
+// Isolated development runs do not write to the user's system-wide recent list.
+const isolatedTest = !app.isPackaged && process.argv.includes('--enable-automation') &&
+  process.argv.some(arg => arg.startsWith('--user-data-dir='))
 
 /** 同一个工程保留几份自动保存草稿。 */
 const AUTOSAVE_KEEP_PER_PROJECT = 3
@@ -189,40 +195,49 @@ export class ProjectNameConflict extends Error {
   }
 }
 
-/**
- * 原子写入：先写 `.tmp`，成功后再 rename 覆盖目标。
- *
- * 直接覆写有一个真实的坏结果：几十 MB 的存档（带词级转写的工程很容易到这个量级）
- * 写一半时断电 / 进程被杀，原文件已经被截断，**新旧都没了**。
- * rename 在同一分区上是原子的，所以最坏情况也只是留下一个 .tmp。
- */
+// 先按进入主进程的顺序排队。同一文件的素材收集、源码、工程和回执一起串行。
+const fileWriters = new Map<string, Promise<unknown>>()
+function orderedWrite<T>(key: string, job: () => Promise<T>): Promise<T> {
+  const last = fileWriters.get(key) ?? Promise.resolve()
+  const current = last.then(job, job)
+  fileWriters.set(key, current)
+  return current.finally(() => {
+    if (fileWriters.get(key) === current) fileWriters.delete(key)
+  })
+}
+
 async function writeFileAtomic(path: string, body: string, createOnly = false): Promise<void> {
-  // 旧工程另存时，另一窗口也可能正在生成同名新工程，不能共用临时文件或替换已存在的目标。
-  const tmp = createOnly ? `${path}.${process.pid}.${randomUUID()}.tmp` : `${path}.tmp`
-  await writeFile(tmp, body, 'utf8')
-  if (createOnly) {
-    try {
-      // 同目录建立硬链接可原子地发布完整文件。FAT、部分网络盘不支持时退回独占复制。
-      await link(tmp, path).catch((error: NodeJS.ErrnoException) => {
-        if (error.code === 'EEXIST') throw error
-        return copyFile(tmp, path, constants.COPYFILE_EXCL)
-      })
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'EEXIST') throw new ProjectNameConflict(path)
-      throw error
-    } finally {
-      await rm(tmp, { force: true })
-    }
-    return
-  }
+  const tmp = `${path}.${process.pid}.${randomUUID()}.tmp`
   try {
-    await rename(tmp, path)
-  } catch (error) {
-    // 跨分区或目标被占用时 rename 会失败，退回直接覆写，但要留痕
-    mainCount('project.save.renameFailed')
-    mainError(CAT, '原子替换失败，退回直接覆写', error, { path, tmp })
-    await writeFile(path, body, 'utf8')
-    await rm(tmp, { force: true })
+    await writeFile(tmp, body, { encoding: 'utf8', flag: 'wx' })
+    if (createOnly) {
+      try {
+        await link(tmp, path).catch((error: NodeJS.ErrnoException) => {
+          if (error.code === 'EEXIST') throw error
+          return copyFile(tmp, path, constants.COPYFILE_EXCL)
+        })
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === 'EEXIST') throw new ProjectNameConflict(path)
+        throw error
+      }
+      return
+    }
+    for (let i = 0; ; i++) {
+      try {
+        await rename(tmp, path)
+        return
+      } catch (error) {
+        if (i < 4 && ['EACCES','EPERM','EBUSY'].includes((error as NodeJS.ErrnoException).code ?? '')) {
+          await new Promise(resolve => setTimeout(resolve, 25 * (2 ** i)))
+          continue
+        }
+        mainCount('project.save.renameFailed')
+        mainError(CAT, '替换工程失败，保留原文件', error, { path, tmp })
+        throw error
+      }
+    }
+  } finally {
+    await rm(tmp, { force: true }).catch((error: unknown) => mainError(CAT, '临时文件未清理', error, { tmp }))
   }
 }
 
@@ -235,10 +250,18 @@ export type SavedMediaReport = {
   mediaBytes?: number
   /** 复制失败的（保持原路径） */
   mediaFailed?: number
+  /** 未能随工程保存的可编辑源文件，原渲染仍保留。 */
+  sourceWarnings?: string[]
 }
 
 /** 保存到指定路径（无对话框）。返回实际写入的字节数与元数据。 */
-export async function saveProjectToPath(
+export function saveProjectToPath(project: Project, requestedPath: string) {
+  const target = resolve(resolveProjectSaveTarget(requestedPath, () => false).path)
+  const key = process.platform === 'win32' ? target.toLowerCase() : target
+  return orderedWrite(key, () => saveProjectSnapshot(project, requestedPath))
+}
+
+async function saveProjectSnapshot(
   project: Project,
   requestedPath: string
 ): Promise<{ path: string; bytes: number; meta: ProjectFileMeta; coverPaths?: Record<string, string> } & SavedMediaReport> {
@@ -276,6 +299,19 @@ export async function saveProjectToPath(
       文件已不在: collected.missing.length || undefined
     })
   }
+  const sourceWarnings:string[]=[]
+  if(saving.assets.some(a=>a.mgScene)){
+    const current=projectCacheDir('mgScene')
+    const target=projectCacheDir('mgScene',dirname(path))
+    const failed=await carryProjectScenes(saving,[current,join(projectMediaRoots(path).unsavedCacheRoot,basename(current))],target)
+    for(const issue of failed)sourceWarnings.push('MG '+issue)
+    if(failed.length)mainLog(CAT,'warn','部分 MG 源码未带入工程，保留原渲染',{失败:failed.slice(0,8)})
+  }
+  if(saving.assets.some(a=>a.ballRig)){
+    const failed=await carryBallSources(saving,path)
+    for(const issue of failed)sourceWarnings.push('Blender '+String(issue))
+    if(failed.length)mainLog(CAT,'warn','部分眼镜球 Blender 源文件缺失，保留缓存视频',{failed})
+  }
   const { body, meta } = serializeProject(saving)
   await writeFileAtomic(path, body, createOnly)
   /**
@@ -302,6 +338,7 @@ export async function saveProjectToPath(
     ...(carried.moved ? { coverPaths: carried.moved } : {}),
     ...(Object.keys(moved).length ? { mediaPaths: moved } : {}),
     ...(collected?.copied ? { mediaCopied: collected.copied, mediaBytes: collected.bytes } : {}),
+    ...(sourceWarnings.length ? {sourceWarnings} : {}),
     ...(collected?.failed.length ? { mediaFailed: collected.failed.length } : {})
   }
 }
@@ -355,6 +392,7 @@ export async function readProjectFile(path: string): Promise<OpenProjectResult> 
   try {
     const report = parseProjectWithReport(parsedJson)
     let project = report.project
+    if(project.assets.some(a=>a.ballRig))await registerBallSources(project,path)
     /**
      * 打开时为了能打开去掉了不合规的字段（见 project-schema 的 dropInvalidLeaves）：
      * 原文件先原样备份一份（同目录 `.修复前备份`，不带工程后缀，不会混进打开对话框），用户保存后正式存档才会变。
@@ -392,6 +430,7 @@ export async function readProjectFile(path: string): Promise<OpenProjectResult> 
      * 对程序来说是陌生的，不登记就会被 403 挡掉 —— 表现是整条时间线黑屏，
      * 而素材其实好好地在原处。
      */
+    project = restoreBundledLogos(project)
     registerProjectMediaRoots(project, path)
     const missing = findMissingAssets(project)
     if (missing.length) {
@@ -503,7 +542,7 @@ async function loadRecentRaw(): Promise<RecentProject[]> {
 
 async function writeRecentRaw(list: RecentProject[]): Promise<void> {
   try {
-    await writeFile(recentFile(), JSON.stringify(list, null, 2), 'utf8')
+    await writeFileAtomic(recentFile(), JSON.stringify(list, null, 2))
   } catch (error) {
     // 写不进去只影响「下次还能不能看到这条历史」，不能让它把保存/打开整条链路带崩
     mainCount('project.recent.writeFailed')
@@ -512,7 +551,11 @@ async function writeRecentRaw(list: RecentProject[]): Promise<void> {
 }
 
 /** 保存/打开成功后把这个路径顶到最近列表最前面。 */
-async function rememberRecent(
+function rememberRecent(path: string, project: Project, meta: ProjectFileMeta | undefined, sizeBytes: number): Promise<void> {
+  return orderedWrite('recent', () => updateRecent(path, project, meta, sizeBytes))
+}
+
+async function updateRecent(
   path: string,
   project: Project,
   meta: ProjectFileMeta | undefined,
@@ -546,7 +589,7 @@ async function rememberRecent(
   await writeRecentRaw([entry, ...rest].slice(0, RECENT_MAX))
   // 系统层面的「最近使用」也顺手登记一下：Windows 任务栏跳转列表会用到
   try {
-    app.addRecentDocument(path)
+    if (!isolatedTest) app.addRecentDocument(path)
   } catch {
     // 某些 Linux 桌面环境没有这个能力，静默即可
   }
@@ -585,7 +628,11 @@ export async function isRecentProjectPath(path: string): Promise<boolean> {
 }
 
 /** 从最近列表里移掉一条（用户手动清理，或者点了一个已丢失的条目）。 */
-export async function forgetRecentProject(path: string): Promise<RecentProject[]> {
+export function forgetRecentProject(path: string): Promise<RecentProject[]> {
+  return orderedWrite('recent', () => forgetRecent(path))
+}
+
+async function forgetRecent(path: string): Promise<RecentProject[]> {
   const key = path.toLowerCase()
   const list = await loadRecentRaw()
   const next = list.filter((item) => item.path.toLowerCase() !== key && !isAutosaveDraft(item.path))
@@ -595,10 +642,14 @@ export async function forgetRecentProject(path: string): Promise<RecentProject[]
 }
 
 /** 清空最近列表。 */
-export async function clearRecentProjects(): Promise<void> {
+export function clearRecentProjects(): Promise<void> {
+  return orderedWrite('recent', clearRecent)
+}
+
+async function clearRecent(): Promise<void> {
   await writeRecentRaw([])
   try {
-    app.clearRecentDocuments()
+    if (!isolatedTest) app.clearRecentDocuments()
   } catch {
     // 同上，不是所有平台都支持
   }
@@ -621,7 +672,12 @@ function safeStem(text: string): string {
  * 好版本覆盖成了误操作后的样子」。所以草稿全部落在 userData/autosave 下，
  * 由用户在启动弹窗里显式选择恢复。
  */
-export async function writeAutosave(
+let lastDraftMs = 0
+export function writeAutosave(project: Project, originPath?: string): Promise<AutosaveEntry> {
+  return orderedWrite('drafts', () => writeDraft(project, originPath))
+}
+
+async function writeDraft(
   project: Project,
   originPath?: string
 ): Promise<AutosaveEntry> {
@@ -630,10 +686,19 @@ export async function writeAutosave(
   const { body, meta } = serializeProject(project)
   // 旧文件名的重复后缀也要去掉，草稿只保留工程名、时间和当前后缀。
   const stem = safeStem(originPath ? projectFileStem(originPath) : project.name)
-  const stamp = new Date().toISOString().replace(/[:.]/g, '-')
-  const path = join(dir, `${stem}__${stamp}${PROJECT_EXT}`)
-  await writeFileAtomic(path, body)
-  // 草稿要能找回「原本该存到哪」，否则恢复后用户又得重新选一次位置
+  let path: string
+  // 多个对话可能在同一毫秒请求保存。创建时独占目标，不覆盖另一个实例的草稿。
+  for (;;) {
+    lastDraftMs = Math.max(Date.now(), lastDraftMs + 1)
+    const stamp = new Date(lastDraftMs).toISOString().replace(/[:.]/g, '-')
+    path = join(dir, `${stem}__${stamp}${PROJECT_EXT}`)
+    try {
+      await writeFileAtomic(path, body, true)
+      break
+    } catch (error) {
+      if (!(error instanceof ProjectNameConflict)) throw error
+    }
+  }
   if (originPath) {
     try {
       await writeFile(`${path}.origin`, originPath, 'utf8')
@@ -646,7 +711,7 @@ export async function writeAutosave(
     }
   }
   mainLog(CAT, 'info', '已写入自动保存草稿', { path, 字节: body.length, origin: originPath })
-  await pruneAutosaves(stem)
+  await pruneAutosaves(stem, originPath)
   return {
     path,
     name: project.name,
@@ -658,7 +723,7 @@ export async function writeAutosave(
 }
 
 /** 清掉同一工程的老草稿，以及全局超量的部分。 */
-async function pruneAutosaves(stem: string): Promise<void> {
+async function pruneAutosaves(stem: string, originPath?: string): Promise<void> {
   const dir = autosaveDir()
   let names: string[]
   try {
@@ -676,11 +741,19 @@ async function pruneAutosaves(stem: string): Promise<void> {
     }
     return { name, mtime }
   })
-  withTime.sort((a, b) => b.mtime - a.mtime)
+  withTime.sort((a, b) => b.mtime - a.mtime || b.name.localeCompare(a.name))
 
   const remove = new Set<string>()
   // 1) 同一工程只留最近 N 份
-  const sameProject = withTime.filter((item) => item.name.startsWith(`${stem}__`))
+  const sameProject: typeof withTime = []
+  const identity = (file?: string): string => file ? (process.platform === 'win32' ? resolve(file).toLowerCase() : resolve(file)) : ''
+  for (const item of withTime) {
+    if (!item.name.startsWith(stem + '__')) continue
+    let source: string | undefined
+    try { source = (await readFile(join(dir, item.name + '.origin'), 'utf8')).trim() }
+    catch (err) { if ((err as NodeJS.ErrnoException).code !== 'ENOENT') continue }
+    if (identity(source) === identity(originPath)) sameProject.push(item)
+  }
   for (const item of sameProject.slice(AUTOSAVE_KEEP_PER_PROJECT)) remove.add(item.name)
   // 2) 总量兜底
   for (const item of withTime.slice(AUTOSAVE_KEEP_TOTAL)) remove.add(item.name)

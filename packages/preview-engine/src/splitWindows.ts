@@ -543,7 +543,8 @@ function blurLayer(w: number, h: number): CanvasRenderingContext2D | null {
     blurCanvas.width = w
     blurCanvas.height = h
   }
-  const ctx = blurCanvas.getContext('2d')
+  // 这张小画布只有成片宽高的 1/4。固定滤镜的栅格路径，避免连续抓帧中途切换后景深变化。
+  const ctx = blurCanvas.getContext('2d', { willReadFrequently: true })
   if (!ctx) return null
   ctx.setTransform(1, 0, 0, 1, 0, 0)
   ctx.globalCompositeOperation = 'source-over'

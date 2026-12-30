@@ -11,7 +11,7 @@
  */
 import { clipEndFrame, faceSpansCover, type Asset, type Clip, type FaceSpan, type Project } from '@kb/project-schema'
 import { handHostCuts } from '@kb/preview-engine'
-import { useEditor } from '../store'
+import { toolEditor as useEditor } from '../store'
 import { cvDetectFaces } from './cv/cvClient'
 
 const r4 = (v: number): number => Math.round(v * 10000) / 10000

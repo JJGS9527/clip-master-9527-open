@@ -159,8 +159,9 @@ async function encodeFrames(framesDir: string, fps: number, out: string): Promis
 export function generateLocalVideo(request: VideoGenRequest, emit: Emit, signal: AbortSignal): Promise<VideoGenResult> {
   return sdExclusive(
     () => (signal.aborted ? Promise.resolve(fail(request, '已取消', { cancelled: true })) : runLocalVideo(request, emit, signal)),
-    () => emit('queued', 0.02, '前面还有出图 / 生视频任务，排队中…')
-  )
+    (reason) => emit('queued', 0.02, reason), signal, request.modelId
+  ).catch((error: unknown) => fail(request, signal.aborted ? '已取消' : error instanceof Error ? error.message : String(error),
+    { cancelled: signal.aborted || (error instanceof Error && error.name === 'AbortError') }))
 }
 
 async function runLocalVideo(request: VideoGenRequest, emit: Emit, signal: AbortSignal): Promise<VideoGenResult> {

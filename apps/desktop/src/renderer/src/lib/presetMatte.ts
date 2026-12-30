@@ -9,8 +9,8 @@
  * 要的是从头开始的就直接给整条透明版；要的是中间一段就让主进程把那一段截出来（重新编码，几秒钟）。
  */
 import { getTimeline, type Asset } from '@kb/project-schema'
-import { useEditor } from '../store'
-import type { MattingApplyRequest, MattingApplyResult } from '../../../shared/matting'
+import { toolEditor as useEditor } from '../store'
+import { aiMattingPreferences, type MattingApplyRequest, type MattingApplyResult } from '../../../shared/matting'
 
 /** 这个文件（按路径找素材）的现成透明版 */
 export function presetMatteOf(sourcePath: string): { host: Asset; matte: Asset } | null {
@@ -39,14 +39,33 @@ export function timelineHasPresetMatte(): boolean {
 }
 
 /** 「本机能用的抠像效果」：没装模型、但时间线上有带透明版的素材时也给一个（真正抠的时候走透明版） */
-export function withPresetMatteEffect(found: 'fx-modnet' | 'fx-birefnet' | null): 'fx-modnet' | 'fx-birefnet' | null {
-  return found ?? (timelineHasPresetMatte() ? 'fx-modnet' : null)
+export function withPresetMatteEffect(found: import('../../../shared/matting').AiMattingEffectId | null): import('../../../shared/matting').AiMattingEffectId | null {
+  return found ?? (timelineHasPresetMatte() ? 'fx-auto-matte' : null)
 }
 
 /** 抠像：素材有现成透明版就用它（要的是中间一段就截出来），没有就照常跑模型 */
 export async function applyMattingPreferPreset(req: MattingApplyRequest): Promise<MattingApplyResult> {
-  const hit = req.output === 'roto' ? null : presetMatteOf(req.sourcePath)
-  if (!hit) return window.desktop.applyMatting(req)
+  const algorithm = req.effectId === 'fx-algorithm-matte' || (req.aiMethod ?? aiMattingPreferences().aiMethod) === 'algorithm'
+  const hit = req.output === 'roto' || req.hints || algorithm ? null : presetMatteOf(req.sourcePath)
+  if (!hit) {
+    // 手工窗口和 3D 节点已持有自己的任务号。批量风格的进度只回写发起本次任务的时间线。
+    if (req.jobId || !window.desktop.onMattingProgress) return window.desktop.applyMatting(req)
+    const jobId = 'ai-matte-' + crypto.randomUUID()
+    const owner = useEditor.getState()
+    const timeline = owner.project.activeTimelineId
+    const off = window.desktop.onMattingProgress(p => {
+      if (p.jobId !== jobId) return
+      const state = useEditor.getState()
+      if (state.projectEpoch !== owner.projectEpoch || state.project.activeTimelineId !== timeline) return
+      state.setStatus(p.message + '（' + Math.round(p.percent) + '%）')
+    })
+    try {
+      owner.setStatus('准备抠像 · ' + req.sourceName + '（' + (req.startSec || 0).toFixed(1) + ' 秒起）')
+      return await window.desktop.applyMatting({ ...req, jobId })
+    } finally {
+      off()
+    }
+  }
   const { matte } = hit
   const fps = Math.max(1, req.fps)
   const startFrame = Math.round(Math.max(0, req.startSec) * fps)

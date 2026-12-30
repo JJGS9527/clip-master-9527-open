@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "clip-master",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "用剪辑高手9527编辑 Windows 本机视频，支持开源版和专业版。Edit a local ClipMaster9527 timeline in Codex.",
   "author": {
     "name": "JJGS9527",
@@ -23,7 +23,7 @@
       "interface": {
         "displayName": "剪辑高手9527",
         "shortDescription": "在本机剪视频、做字幕、预览和导出",
-        "longDescription": "连接正在运行的剪辑高手9527 开源版或专业版，直接编辑 Windows 本机的多轨时间线。支持导入、剪切、字幕、动效、预览和导出。需要 Node.js 22 或更新版本，先在编辑器设置中开启 MCP 接口。",
+        "longDescription": "连接正在运行的剪辑高手9527 开源版或专业版，直接编辑 Windows 本机的多轨时间线。支持多时间线、字幕、气口、抠像、图形代码、3D 节点、关键帧、预览和导出。需要 Node.js 22 或更新版本，先在编辑器设置中开启 MCP 接口。",
         "developerName": "JJGS9527",
         "category": "Productivity",
         "capabilities": [

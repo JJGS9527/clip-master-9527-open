@@ -57,6 +57,8 @@ export type ProjectSaveResult = {
   mediaBytes?: number
   /** 复制失败、仍引用原位置的素材数 */
   mediaFailed?: number
+  /** 未能随工程保存的可编辑源文件，原渲染仍保留。 */
+  sourceWarnings?: string[]
 }
 
 /** 同名保护是可恢复的选择，按结构化结果返回，界面可直接提示另存。 */

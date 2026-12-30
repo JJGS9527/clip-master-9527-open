@@ -236,7 +236,7 @@ function drawPerson(g: Ctx, snap: HTMLCanvasElement, s: number, dx: number, dy: 
     edgeCv ??= document.createElement('canvas')
     if (edgeCv.width !== W) edgeCv.width = W
     if (edgeCv.height !== H) edgeCv.height = H
-    const e = edgeCv.getContext('2d')
+    const e = edgeCv.getContext('2d', { willReadFrequently: true })
     if (e) {
       e.setTransform(1, 0, 0, 1, 0, 0)
       e.globalCompositeOperation = 'source-over'
@@ -261,7 +261,7 @@ function drawPerson(g: Ctx, snap: HTMLCanvasElement, s: number, dx: number, dy: 
   personCv ??= document.createElement('canvas')
   if (personCv.width !== W) personCv.width = W
   if (personCv.height !== H) personCv.height = H
-  const p = personCv.getContext('2d')
+  const p = personCv.getContext('2d', { willReadFrequently: true })
   if (!p) return
   p.setTransform(1, 0, 0, 1, 0, 0)
   p.globalCompositeOperation = 'source-over'
@@ -273,7 +273,7 @@ function drawPerson(g: Ctx, snap: HTMLCanvasElement, s: number, dx: number, dy: 
   chokeCv ??= document.createElement('canvas')
   if (chokeCv.width !== W) chokeCv.width = W
   if (chokeCv.height !== H) chokeCv.height = H
-  const c = chokeCv.getContext('2d')
+  const c = chokeCv.getContext('2d', { willReadFrequently: true })
   if (c) {
     c.setTransform(1, 0, 0, 1, 0, 0)
     c.globalCompositeOperation = 'copy'
@@ -455,13 +455,12 @@ function paintCaution(work: HTMLCanvasElement, ctx: Ctx, box: Box, item: FxItem,
   /** 把一段画进 hero 画布（只画在 heroZ 里）；返回人形压在红块左下角那片的比例（白色小字要躲） */
   const paintSeg = (seg: Seg, tSeg: number): { kind: 'main' | 'mat'; ok: boolean } => {
     if (!hg) return { kind: 'main', ok: false }
-    hg.setTransform(1, 0, 0, 1, 0, 0)
-    hg.globalCompositeOperation = 'source-over'
-    hg.globalAlpha = 1
-    hg.clearRect(0, 0, W, H)
+    // Start from the same empty clip and path on a seek and on initial paint.
+    hg.reset()
     hg.save()
     hg.beginPath()
-    hg.rect(heroZ.x, heroZ.y, heroZ.w, heroZ.h)
+    const left=Math.round(heroZ.x),topEdge=Math.round(heroZ.y)
+    hg.rect(left,topEdge,Math.round(heroZ.x+heroZ.w)-left,Math.round(heroZ.y+heroZ.h)-topEdge)
     hg.clip()
     const pict = seg.kind === 'mat' ? pictAt(seg.k) : null
     if (pict) {

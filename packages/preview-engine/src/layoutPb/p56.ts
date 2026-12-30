@@ -11,6 +11,7 @@
  * 斜切 / 斜放的照片是多边形格（顶点各自落位），gy 只插在不跨斜边的高度上，斜边任何画幅里都不变形。
  * 第 0 格 = 最下层轨道（口播 / 主图）；其余素材格没放素材时露出底层画的占位（衬板 + 淡图标 / 人形 / 图标圆）。
  */
+import { numParam } from '../motionParams'
 import { roundedPolySub } from '../split'
 import { TAU, clamp, heart, rgba, shade as tone } from '../stickerPack/kit'
 import { type TS, dCurl, eb, eo, line, strokeIt, trimPath } from './els'
@@ -338,7 +339,7 @@ talk({
     slot(o, g, 2, false, 'pine')
   },
   over: (o, _t, g, B) => {
-    mod(o, 'notes', '左上色块', () => {
+    artMod(o, 'notes', '左上色块', () => {
       const k = ap(o, 0.1, 0.5)
       if (k <= 0) return
       const [x, y] = B.p(73, 87)
@@ -349,14 +350,14 @@ talk({
         )
       })
     })
-    mod(o, 'swatch', '色卡圆点', () => {
+    artMod(o, 'swatch', '色卡圆点', () => {
       const cols = [pcol(o, 'sw1', '第一颗颜色', '#B4D6FB'), pcol(o, 'sw2', '第二颗颜色', '#B4D5CA'), pcol(o, 'sw3', '第三颗颜色', '#F1E2D0')]
       SW02.forEach((x, i) => {
         const [cx, cy] = B.p(x, 723.5)
         pop(g, ap(o, 0.3 + i * 0.1, 0.4), cx, cy, () => disc(g, cx, cy, B.d(22.5), cols[i]))
       })
     })
-    mod(o, 'rule', '细线', () => hline(g, B.x(223), B.x(435), B.y(727.5), B.d(4), pcol(o, 'ruleCol', '细线颜色', '#B2BDCC'), ap(o, 0.5, 0.6)))
+    artMod(o, 'rule', '细线', () => hline(g, B.x(223), B.x(435), B.y(727.5), B.d(4), pcol(o, 'ruleCol', '细线颜色', '#B2BDCC'), ap(o, 0.5, 0.6)))
   }
 })
 
@@ -640,20 +641,20 @@ talk({
   },
   over: (o, _t, g, B) => {
     const slate = pcol(o, 'markCol', '引号圆 / 竖线颜色', '#788CA5')
-    mod(o, 'quote', '引号圆', () => {
+    artMod(o, 'quote', '引号圆', () => {
       const [x, y] = B.p(80, 80.5)
       pop(g, ap(o, 0.05, 0.45), x, y, () => {
         disc(g, x, y, B.d(32.5), slate, '', undefined, 'rgba(255,255,255,0.45)', Math.max(1, B.d(1.5)))
         quoteMk(g, x - B.d(1), y + B.d(1), B.d(12.5), '#FFFFFF', true)
       })
     })
-    mod(o, 'bar', '竖线', () => {
+    artMod(o, 'bar', '竖线', () => {
       const lw = B.d(4)
       vline(g, B.x(78.5), B.y(144), B.y(264), lw, rgba(slate, 0.82), ap(o, 0.2, 0.45))
       vline(g, B.x(78.5), B.y(294), B.y(578), lw, slate, ap(o, 0.35, 0.7))
     })
-    mod(o, 'dots', '页点', () => pageDots(o, g, B, [77.5, 106.5, 135.5], 636.5, 18, 16, pcol(o, 'dotCol', '页点颜色', '#556F8E'), '#DAE1EA', ap(o, 0.5, 0.4)))
-    mod(o, 'rule', '底部细线', () => hline(g, B.x(69), B.x(398), B.y(664), B.d(5), pcol(o, 'ruleCol', '细线颜色', '#A9B8CA'), ap(o, 0.6, 0.7)))
+    artMod(o, 'dots', '页点', () => pageDots(o, g, B, [77.5, 106.5, 135.5], 636.5, 18, 16, pcol(o, 'dotCol', '页点颜色', '#556F8E'), '#DAE1EA', ap(o, 0.5, 0.4)))
+    artMod(o, 'rule', '底部细线', () => hline(g, B.x(69), B.x(398), B.y(664), B.d(5), pcol(o, 'ruleCol', '细线颜色', '#A9B8CA'), ap(o, 0.6, 0.7)))
   }
 })
 
@@ -820,7 +821,7 @@ talk({
     icons.forEach((ic, j) => slot(o, g, j + 1, false, ic))
   },
   over: (o, _t, g, B) => {
-    mod(o, 'bar', '进度条', () => {
+    artMod(o, 'bar', '进度条', () => {
       const k = ap(o, 0.15, 0.5)
       if (k <= 0) return
       const x0 = B.x(41)
@@ -848,7 +849,7 @@ talk({
       c.restore()
       disc(g, xp, y, B.d(10), pcol(o, 'knobCol', '圆钮颜色', '#4A6A8E'), '', undefined, 'rgba(255,255,255,0.7)', Math.max(1, B.d(1.5)))
     })
-    mod(o, 'ctrl', '播放控件', () => {
+    artMod(o, 'ctrl', '播放控件', () => {
       const col = pcol(o, 'ctrlCol', '控件颜色', '#7186A0')
       const y = B.y(527)
       const c = o.c
@@ -1004,7 +1005,7 @@ talk({
     slot(o, g, 2, false, 'mountain')
   },
   over: (o, _t, g, B) => {
-    mod(o, 'wedge', '斜角色块', () => {
+    artMod(o, 'wedge', '斜角色块', () => {
       const k = ap(o, 0.2, 0.55)
       if (k <= 0) return
       const c = o.c
@@ -1120,7 +1121,7 @@ talk({
     icons.forEach((ic, j) => slot(o, g, j + 1, false, ic))
   },
   over: (o, _t, g, B) => {
-    mod(o, 'axis', '时间轴', () => {
+    artMod(o, 'axis', '时间轴', () => {
       const dotCol = pcol(o, 'dotCol', '圆点颜色', '#7389A5')
       const lineCol = pcol(o, 'lineCol', '竖线颜色', '#A5B2C3')
       const x = B.x(57)
@@ -1285,7 +1286,7 @@ talk({
     slot(o, g, 2, false, 'waves')
   },
   over: (o, _t, g, B) => {
-    mod(o, 'swatch', '叠色圆点', () => {
+    artMod(o, 'swatch', '叠色圆点', () => {
       const cols: Array<[number, number, string, number]> = [
         [75, 26, pcol(o, 'sw1', '第一颗颜色', '#D4E6FD'), 0.9],
         [118, 27, pcol(o, 'sw2', '第二颗颜色', '#AFCBEA'), 0.82],
@@ -1296,11 +1297,17 @@ talk({
         pop(g, ap(o, 0.2 + i * 0.1, 0.4), cx, cy, () => disc(g, cx, cy, B.d(r), rgba(col, a)))
       })
     })
-    mod(o, 'rule', '细线', () => hline(g, B.x(45), B.x(283), B.y(547), B.d(4.5), pcol(o, 'ruleCol', '细线颜色', '#C7D2DB'), ap(o, 0.45, 0.6)))
-    mod(o, 'sprig', '小枝叶', () => {
+    artMod(o, 'rule', '细线', () => hline(g, B.x(45), B.x(283), B.y(547), B.d(4.5), pcol(o, 'ruleCol', '细线颜色', '#C7D2DB'), ap(o, 0.45, 0.6)))
+    artMod(o, 'sprig', '小枝叶', () => {
       const sway = g.still ? 0 : Math.sin((o.t * TAU) / 3.2) * 2.2
       sprig(g, B, pcol(o, 'leafCol', '枝叶颜色', '#6F9C97'), ap(o, 0.4, 1), sway)
     })
   }
 })
 
+
+// These boards have vector decorations only. Scale around each decoration's
+// own bounds, keeping its position anchored to the corresponding photo.
+function artMod<T>(o: O, key: string, label: string, draw: () => T) {
+  return mod(o, key, label, draw, numParam(o.p, 'decoScale', 1))
+}

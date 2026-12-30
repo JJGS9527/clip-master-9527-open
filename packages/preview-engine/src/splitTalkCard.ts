@@ -13,6 +13,7 @@
  * 切换（占位变化）：旧内容淡出 → 人像格 / 字幕格移动变形 → 新内容依次进场（内容只在人像停稳后出现）。
  * 没有方案（效果面板缩略图、手动加的效果条）时按时间轮着演示几种版式。
  */
+import { paintSection } from './paintObjects'
 import { fontString } from './fontKit'
 import { boolParam, numParam, strParam, type MotionValues } from './motionParams'
 import type { SplitPaintSource } from './split'
@@ -22,6 +23,7 @@ import {
   cardFrame,
   cueAt,
   decodeTalkCardPlan,
+  phaseOf,
   stateGeom,
   talkCardFrameAt,
   talkCardImagePaths,
@@ -570,7 +572,7 @@ function paperTile(base: string, fibers: boolean, seed: number): HTMLCanvasEleme
   if (hit) return hit
   const N = 512
   const c = makeCanvas(N, N)
-  const ctx = c?.getContext('2d')
+  const ctx = c?.getContext('2d', { willReadFrequently: true })
   if (!c || !ctx) return null
   const rnd = mulberry(seed)
   const lattice = (cells: number): Float32Array => {
@@ -629,7 +631,7 @@ function paperTile(base: string, fibers: boolean, seed: number): HTMLCanvasEleme
       }
     }
   }
-  if (tileCache.size > 12) tileCache.clear()
+  if (tileCache.size > 12) releaseCards(tileCache)
   tileCache.set(key, c)
   return c
 }
@@ -640,7 +642,7 @@ function grainTile(): HTMLCanvasElement | null {
   if (hit) return hit
   const N = 256
   const c = makeCanvas(N, N)
-  const ctx = c?.getContext('2d')
+  const ctx = c?.getContext('2d', { willReadFrequently: true })
   if (!c || !ctx) return null
   const rnd = mulberry(7)
   const img = ctx.createImageData(N, N)
@@ -670,23 +672,31 @@ function fillPattern(ctx: Ctx, tile: CanvasImageSource, x: number, y: number, w:
 const bgCache = new Map<string, HTMLCanvasElement>()
 
 /** 纹理底 + 卡片（投影、底色、纸面颗粒、描边）画进一张缓存图；实拍纹理没好时用程序纸纹 */
-function backgroundOf(W: number, H: number, fr: CardFrame, st: Style): HTMLCanvasElement | null {
+function paintBack(dest: Ctx, W: number, H: number, fr: CardFrame, st: Style): void {
   const real = st.texPath ? REAL_TEX[st.texture] : undefined
   const img = real && st.texPath ? imageLookup(st.texPath) : null
   const ready = img && img !== 'pending' ? img : null
-  const pt = st.posterText
-  const key = `${W}x${H}|${st.themeKey}|${st.texture}|${ready ? st.texPath : '-'}|${st.shadow.toFixed(2)}|${st.bgPat}|${st.decor.key}${st.poster ? `|${pt.title}|${pt.badge}|${pt.foot}|${pt.tags.join(',')}` : ''}`
+  const draw = (ctx: Ctx): void => drawBackground(ctx, W, H, fr, st, ready)
+  paintSection(dest, { id: 'card-bg', name: st.poster ? '海报' : '卡片底图' }, draw, () => backgroundOf(W, H, st, !!ready, draw))
+}
+function backgroundOf(W: number, H: number, st: Style, ready: boolean, draw: (ctx: Ctx) => void): HTMLCanvasElement | null {
+  const key = JSON.stringify([W, H, st.themeKey, st.texture, ready && st.texPath, st.shadow, st.bgPat, st.decor.key, st.poster && st.posterText])
   const hit = bgCache.get(key)
   if (hit) return hit
   const c = makeCanvas(W, H)
-  const ctx = c?.getContext('2d')
+  const ctx = c?.getContext('2d', { willReadFrequently: true })
   if (!c || !ctx) return null
+  draw(ctx)
+  return keepCard(bgCache, key, c)
+}
+function drawBackground(ctx: Ctx, W: number, H: number, fr: CardFrame, st: Style, ready: CanvasImageSource | null): void {
+  const real = st.texPath ? REAL_TEX[st.texture] : undefined
   const th = st.theme
   if (st.poster) {
     // 海报版：头带 / 脚带的整张背景 + 卡片硬投影和底色（卡片描边每帧在 overlayOf 里贴）
-    paintPosterBackground(ctx, W, H, fr, th, pt)
+    paintPosterBackground(ctx, W, H, fr, th, st.posterText)
     paintPosterCard(ctx, fr, th.card)
-    return keepBg(key, c)
+    return
   }
   const S = fr.S
   // 底色 + 纹理
@@ -739,7 +749,8 @@ function backgroundOf(W: number, H: number, fr: CardFrame, st: Style): HTMLCanva
     }
   }
   // 装饰风格的背景花纹（卡片外；卡片边框带里那一圈在 overlayOf 里另画）
-  if (st.bgPat !== 'none') paintBgPattern(ctx, 0, 0, W, H, S, st.bgPat, th, st.decor.colors, 1)
+  if (st.bgPat !== 'none') paintSection(ctx, { id: 'card-bg-pattern', name: '背景花纹' }, surface =>
+    paintBgPattern(surface, 0, 0, W, H, S, st.bgPat, th, st.decor.colors, 1))
   // 暗角
   const vg = ctx.createRadialGradient(W / 2, H / 2, S * 0.2, W / 2, H / 2, Math.hypot(W, H) * 0.62)
   vg.addColorStop(0, 'rgba(0,0,0,0)')
@@ -756,22 +767,33 @@ function backgroundOf(W: number, H: number, fr: CardFrame, st: Style): HTMLCanva
   ctx.fillStyle = th.card
   ctx.fill()
   ctx.restore()
-  paintCardSurface(ctx, fr, th.card, 1, st)
-  return keepBg(key, c)
+  paintSection(ctx, { id: 'card-bg-panel', name: '卡片纸面' }, surface => paintCardSurface(surface, fr, th.card, 1, st))
 }
 
-function keepBg(key: string, c: HTMLCanvasElement): HTMLCanvasElement {
-  while (bgCache.size >= 3) {
-    const oldest = bgCache.keys().next().value as string
-    const old = bgCache.get(oldest)
-    if (old) old.width = 1
-    bgCache.delete(oldest)
+function releaseCards(cache: Map<string, HTMLCanvasElement>): void {
+  for (const layer of cache.values()) layer.width = layer.height = 0
+  cache.clear()
+}
+
+export function disposeTalkCards(): void {
+  for (const cache of [tileCache, bgCache, overlayCache]) releaseCards(cache)
+}
+
+function keepCard(cache: Map<string, HTMLCanvasElement>, key: string, layer: HTMLCanvasElement): HTMLCanvasElement {
+  // Keep at most two UHD surfaces per role, with a second count cap for previews.
+  let pixels = layer.width * layer.height
+  for (const item of cache.values()) pixels += item.width * item.height
+  for (const [id, old] of cache) {
+    if (cache.size < 4 && pixels <= 2 * 3840 * 2160) break
+    pixels -= old.width * old.height
+    old.width = old.height = 0
+    cache.delete(id)
   }
-  bgCache.set(key, c)
-  return c
+  cache.set(key, layer)
+  return layer
 }
 
-const overlayCache = new Map<string, HTMLCanvasElement | null>()
+const overlayCache = new Map<string, HTMLCanvasElement>()
 
 /**
  * 卡片边框带的装饰（每帧在换底色那层上面贴一次，缓存成一张透明图）：边框带里的背景花纹（卡片边到内框之间那一圈，淡一点）+ 卡片边框。
@@ -782,8 +804,12 @@ function overlayOf(W: number, H: number, fr: CardFrame, st: Style): HTMLCanvasEl
   const key = `${W}x${H}|${st.themeKey}|${st.bgPat}|${st.border}|${st.decor.key}`
   if (overlayCache.has(key)) return overlayCache.get(key) ?? null
   const c = makeCanvas(W, H)
-  const ctx = c?.getContext('2d')
+  const ctx = c?.getContext('2d', { willReadFrequently: true })
   if (!c || !ctx) return null
+  drawOverlay(ctx, fr, st)
+  return keepCard(overlayCache, key, c)
+}
+function drawOverlay(ctx: Ctx, fr: CardFrame, st: Style): void {
   const { card, radius, inner, S } = fr
   if (st.poster) {
     // 海报版：卡片黑描边 + 边框带里一圈白色细虚线（花边，天蓝 / 正红两种底上都看得见），不往边框带里铺花纹
@@ -800,18 +826,11 @@ function overlayOf(W: number, H: number, fr: CardFrame, st: Style): HTMLCanvasEl
     ctx.arcTo(inner.x + inner.w, inner.y, inner.x, inner.y, ir)
     ctx.closePath()
     ctx.clip('evenodd')
-    paintBgPattern(ctx, card.x, card.y, card.w, card.h, S, st.bgPat, st.theme, st.decor.colors, 0.7)
+    paintSection(ctx, { id: 'card-edge-pattern', name: '边框花纹' }, surface =>
+      paintBgPattern(surface, card.x, card.y, card.w, card.h, S, st.bgPat, st.theme, st.decor.colors, 0.7))
     ctx.restore()
   }
   if (!st.poster) paintCardBorder(ctx, fr, st.border, st.theme, st.decor.colors)
-  while (overlayCache.size >= 4) {
-    const oldest = overlayCache.keys().next().value as string
-    const old = overlayCache.get(oldest)
-    if (old) old.width = 1
-    overlayCache.delete(oldest)
-  }
-  overlayCache.set(key, c)
-  return c
 }
 
 /** 卡片面：底色 + 顶部高光 + 颗粒 + 描边（换底色时按 alpha 叠在上面） */
@@ -2685,6 +2704,10 @@ function demoPlan(topic: TalkTopicKey, mediaCount: number): TalkCardPlan {
   const states: TalkCardState[] = list.map((d, i) => {
     const use = (d.need ?? 0) > mediaCount && d.alt ? d.alt : d
     const { need: _need, alt: _alt, ...rest } = use as DemoState
+    // 未编排的三路预览也要展示人像以外的两路素材。正式方案仍按保存的素材 ID 绘制。
+    if (topic === 'talk' && mediaCount >= 2 && rest.k === 'media' && rest.m === M0 && !rest.x) {
+      return { ...rest, t: DEMO_STEP * i, tp: 'p-duo', x: { k: 'media', m: M1 } }
+    }
     return { ...rest, t: DEMO_STEP * i }
   })
   return { v: 1, s: states, c: [] }
@@ -2721,6 +2744,22 @@ function pickPerson(plan: TalkCardPlan, sources: SplitPaintSource[], demo: boole
   return rest[0] ?? null
 }
 
+// A card can change layout many times while the video stays on the same track.
+// Keep the fading copy of the previous state associated with its own clip.
+function cardSection(plan: TalkCardPlan, index: number, role: string, name: string, frameSec: number, trans: number) {
+  const state = plan.s[index]
+  const next = plan.s[index + 1]
+  const startFrame = frameSec > 0 && index ? Math.max(0, Math.floor((state.t - 0.001) / frameSec + 0.5)) : 0
+  let endFrame: number | undefined
+  if (next && frameSec > 0) {
+    const continuous = state.k === 'media' && next.k === 'media' && state.tp === next.tp &&
+      state.sh === next.sh && !!state.tx === !!next.tx
+    const fade = continuous ? Math.max(0.06, Math.min(trans * 0.3 + 0.063, 0.245)) : phaseOf(plan, index + 1, trans).outEnd
+    endFrame = Math.ceil((next.t + (role === 'host' ? -0.001 : fade)) / frameSec - 0.5)
+  }
+  return { id: 'card-' + role + index, name: '第' + (index + 1) + '段' + name, startFrame, endFrame }
+}
+
 export function paintTalkCard(
   dest: CanvasRenderingContext2D,
   width: number,
@@ -2744,26 +2783,28 @@ export function paintTalkCard(
     const ordered = [...sources].sort((a, b) => (a.lane ?? 1) - (b.lane ?? 1))
     const plan = demo ? demoPlan(st.topic.key, Math.max(0, ordered.length - 1)) : (stored as TalkCardPlan)
     const t = demo ? (time % (DEMO_STEP * plan.s.length)) + (frameSec || 0) / 2 : time + (frameSec || 0) / 2
-    const bg = backgroundOf(width, height, fr, st)
-    if (bg) dest.drawImage(bg, 0, 0)
-    else {
-      dest.fillStyle = st.theme.bg
-      dest.fillRect(0, 0, width, height)
-    }
+    paintBack(dest, width, height, fr, st)
     const f = talkCardFrameAt(width, height, plan, t, st.trans, fr)
     if (!f) return
-    if (st.tintShift && f.tint > 1e-3) paintCardSurface(dest, fr, st.theme.card2, f.tint, st)
+    const section = (index: number, role: string, name: string) => cardSection(plan, index, role, name, demo ? 0 : frameSec, st.trans)
+    if (st.tintShift && f.tint > 1e-3) paintSection(dest, section(f.cur.index, 'tint', '换色'),
+      surface => paintCardSurface(surface, fr, st.theme.card2, f.tint, st))
     // 卡片边框带的花纹和边框：换底色那层会盖住它，所以每帧在上面再贴一次（缓存图）
-    const overlay = overlayOf(width, height, fr, st)
-    if (overlay) dest.drawImage(overlay, 0, 0)
+    if (st.bgPat !== 'none' || st.border !== 'none') {
+      paintSection(dest, { id: 'card-edge', name: '卡片边框' }, surface => drawOverlay(surface, fr, st),
+        () => overlayOf(width, height, fr, st))
+    }
     // 间隙的线、空白处的小图形：跟着各自状态的内容淡入淡出
     if (f.prev) {
       dest.save()
       dest.globalAlpha = f.prev.alpha
-      drawDecor(dest, f.prev.state, f.prev.geom, Math.max(f.prev.age, 30), st, fr, width, height)
+      const prev = f.prev
+      paintSection(dest, section(prev.index, 'decor', '装饰'), surface =>
+        drawDecor(surface, prev.state, prev.geom, Math.max(prev.age, 30), st, fr, width, height))
       dest.restore()
     }
-    drawDecor(dest, f.cur.state, f.cur.geom, f.cur.age, st, fr, width, height)
+    paintSection(dest, section(f.cur.index, 'decor', '装饰'), surface =>
+      drawDecor(surface, f.cur.state, f.cur.geom, f.cur.age, st, fr, width, height))
     const person = pickPerson(plan, ordered, demo)
     const mediaSources = demo ? ordered.slice(1).map((s, i) => ({ ...s, clipId: `__demo_media_${i}__` })) : sources
     // 每段自己的取景（工具在这一段中间量的人脸框）；换版式时跟着窗口一起从上一段的取景挪过去
@@ -2778,29 +2819,38 @@ export function paintTalkCard(
     const bodyOf = (s: TalkCardState | undefined): number => (s && stateGeom(width, height, s, fr).tpl.face.body ? 1 : 0)
     const curBody = f.cur.geom.tpl.face.body ? 1 : 0
     const body = f.move < 1 && f.cur.index > 0 ? lerp(bodyOf(plan.s[f.cur.index - 1]), curBody, f.move) : curBody
-    drawFace(dest, f.face, f.faceSlot, person, !demo && plan.pm === 'cutout', st, numParam(values, 'zoom', 1), demo ? undefined : faceBox, body)
+    paintSection(dest, section(f.cur.index, 'host', '人物窗'), surface =>
+      drawFace(surface, f.face, f.faceSlot, person, !demo && plan.pm === 'cutout', st, numParam(values, 'zoom', 1), demo ? undefined : faceBox, body))
+    const drawPanel = (part: typeof f.cur, age: number) =>
+      paintSection(dest, section(part.index, 'body', '内容'), surface => drawState(surface, part.state, part.geom, age, mediaSources, st))
     if (f.prev) {
       dest.save()
       dest.globalAlpha = f.mediaMix === undefined ? f.prev.alpha : 1
       if (f.mediaMix === undefined) dest.translate(0, -(1 - f.prev.alpha) * st.S * 0.012)
-      drawState(dest, f.prev.state, f.prev.geom, Math.max(f.prev.age, 30), mediaSources, st)
+      drawPanel(f.prev, Math.max(f.prev.age, 30))
       dest.restore()
     }
     if (f.mediaMix !== undefined) {
       dest.save()
       dest.globalAlpha *= f.mediaMix
-      drawState(dest, f.cur.state, f.cur.geom, Math.max(1, f.cur.age), mediaSources, st)
+      drawPanel(f.cur, Math.max(1, f.cur.age))
       dest.restore()
-    } else drawState(dest, f.cur.state, f.cur.geom, f.cur.age, mediaSources, st)
+    } else drawPanel(f.cur, f.cur.age)
     if (st.subtitles) {
       // 海报版：字幕格是一张黑色小卡（一直在，跟着版式挪），白字、亮红强调
       // 换版式挪位置的中段字幕卡先隐掉（挪到一半会和正在挪的人像窗叠在一起），到了新位置再出来
       const subA = st.poster && f.move < 1 ? clamp01((Math.abs(f.move * 2 - 1) - 0.5) / 0.4) : 1
-      if (st.poster) paintPosterCell(dest, f.sub, st.S, 'ink', subA)
+      if (st.poster) paintSection(dest, { id: 'card-strip', name: '字幕底板' }, surface => paintPosterCell(surface, f.sub, st.S, 'ink', subA))
       const cue = demo ? null : cueAt(plan, t)
       if (cue && subA > 0) {
-        if (st.poster) drawSub(dest, posterInset(f.sub, st.S), cue.text, cue.alpha * subA, st, '#ffffff', '#ff5c7a')
-        else drawSub(dest, f.sub, cue.text, cue.alpha, st)
+        paintSection(dest, {
+          id: 'card-sub' + cue.index, name: '字幕 ' + (cue.index + 1),
+          startFrame: frameSec > 0 ? Math.max(0, Math.ceil((cue.start - 0.001) / frameSec - 0.5)) : undefined,
+          endFrame: frameSec > 0 ? Math.floor((cue.end + 0.001) / frameSec + 0.5) : undefined
+        }, surface => {
+          if (st.poster) drawSub(surface, posterInset(f.sub, st.S), cue.text, cue.alpha * subA, st, '#ffffff', '#ff5c7a')
+          else drawSub(surface, f.sub, cue.text, cue.alpha, st)
+        })
       }
     }
   } finally {

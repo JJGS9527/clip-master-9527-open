@@ -17,11 +17,15 @@ import {
   handSpec,
   handWriteSeconds,
   paintHandText,
+  paintLetterElements,
+  handElements,
   parsePalette,
   type HandDot,
   type HandReveal,
   type HandStyle
 } from '../handLetter'
+import { inspectingObjects, registerPaintNode } from '../paintObjects'
+import type { ObjectState } from '../objectLayers'
 import type { StickerAssetDef } from '../stickers'
 import { pColor, pRange, pSelect, pText, pToggle, pack, type PackSpec, type S } from './kit'
 
@@ -135,7 +139,20 @@ function drawArt(s: S, o: ArtPreset): void {
   })
   const sec = s.num('writeSec', 0) || handWriteSeconds(spec.text, spec.d)
   const write = s.still ? 1 : (s.t - 0.06) / Math.max(0.1, sec)
-  paintHandText(s.c, spec, { write, time: s.rt })
+  if (inspectingObjects()) {
+    const member = typeof s.v.__letterMember === 'string' ? s.v.__letterMember : undefined
+    const text = typeof s.v.objText === 'string' ? s.v.objText : undefined
+    for (const entry of handElements(spec, member, text)) registerPaintNode(entry)
+    return
+  }
+  const frame = { write, time: s.rt }
+  const state = s.v.__objectState
+  if (typeof state === 'string' && state.includes('"letter-')) {
+    const speed = Math.max(.05, Math.min(8, s.num('speed', 1)))
+    paintLetterElements(s.c, spec, frame, JSON.parse(state) as ObjectState, time => ({
+      time, write: s.still ? 1 : (time * speed - .06) / Math.max(.1, sec)
+    }))
+  } else paintHandText(s.c, spec, frame)
 }
 
 function art(id: string, name: string, kw: string, note: string, o: ArtPreset, box: [number, number] = [260, 130], at: [number, number] = [0.5, 0.3]): void {

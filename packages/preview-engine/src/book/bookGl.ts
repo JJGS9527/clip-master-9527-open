@@ -29,6 +29,10 @@ import {
   type FrameFit
 } from './bookTimeline'
 
+import { EffectMembers, rgbOf } from '../effectMembers'
+import type { ObjectChange } from '../objectLayers'
+import { bookTimes, editBookCamera } from './bookParts'
+
 type GL = WebGL2RenderingContext
 type V3 = [number, number, number]
 type Mat4 = Float32Array
@@ -82,6 +86,14 @@ function hingeMatrix(theta: number, hx: number, hz: number): Mat4 {
   const s = Math.sin(theta)
   // R_y(-θ)：x̂ → (cosθ, 0, sinθ)，ẑ → (-sinθ, 0, cosθ)
   return new Float32Array([c, 0, s, 0, 0, 1, 0, 0, -s, 0, c, 0, hx, 0, hz, 1])
+}
+
+function partMatrix(base:Mat4, e:ObjectChange):Mat4 {
+  if (!e.x&&!e.y&&!e.z&&!e.tilt&&!e.turn&&!e.angle&&e.size==null) return base
+  const s=e.size??1
+  const tx = new DOMMatrix().translate(e.x??0,-(e.y??0),e.z??0)
+    .rotate(e.tilt??0,e.turn??0,-(e.angle??0)).scale(s,s,s)
+  return mul(tx.toFloat32Array(),base)
 }
 
 function normalMat(m: Mat4): Float32Array {
@@ -277,6 +289,9 @@ uniform sampler2D uVideo;
 uniform int uHasVideo;
 uniform vec4 uVideoRect;
 uniform vec4 uVideoUv;
+uniform vec4 uPart;
+uniform vec2 uVideoPose;
+uniform bool uTintedInk;
 uniform float uClarity;
 uniform vec2 uSize;
 uniform int uGutter;
@@ -640,7 +655,9 @@ void main() {
     float hW = m.h * amp * (1.0 - a * 0.9) + inL * 0.00045 - mix(a, aSoft, 0.7) * (uFoilMode == 2 ? 0.0009 : 0.00034);
     vec3 Nb = bumpN(N, hW);
     vec3 c0 = lightIt(m.alb, Nb, m.spec, m.shin, vec3(1.0), m.sheen, 1.0);
-    vec3 foil = toLinear(uFoil);
+    vec3 stamp = texture(uTex, uv).rgb;
+    bool customStamp = uTintedInk && min(stamp.r,min(stamp.g,stamp.b)) < 0.998;
+    vec3 foil = toLinear(customStamp ? stamp : uFoil);
     vec3 cf;
     if (uFoilMode <= 1) {
       vec3 R = reflect(-V, Nb);
@@ -698,19 +715,27 @@ void main() {
       Np = normalize(N + toward * 0.9 * exp(-g * 9.0));
     }
     Np = bumpN(Np, (fib * 0.3 + vnoise(p * 420.0) * 0.12 * aaK(420.0)) * 0.00008);
-    float inkF = texture(uTex, uv).a;
-    float inkB = texture(uTexBack, uv).a;
-    float ink = back ? inkB : inkF;
-    alb = mix(alb, toLinear(uInk) * (0.95 + 0.1 * vnoise(p * 800.0) * aaK(800.0)), ink * 0.93);
+    vec4 inkF = texture(uTex, uv);
+    vec4 inkB = texture(uTexBack, uv);
+    vec4 mark = back ? inkB : inkF;
+    float ink = mark.a;
+    vec3 inkColor = uTintedInk && max(mark.r,max(mark.g,mark.b)) > 0.002 ? mark.rgb : uInk;
+    alb = mix(alb, toLinear(inkColor) * (0.95 + 0.1 * vnoise(p * 800.0) * aaK(800.0)), ink * 0.93);
     vec3 lit = lightIt(alb, Np, 0.035, 9.0, vec3(1.0), 0.0, ao);
     // 视频：按透明度盖在纸上（片段被缩小 / 抠像 / 遮罩时，空出来的地方露纸）；框边按像素宽度抗锯齿
     vec2 lo = uVideoRect.xy;
     vec2 hi = uVideoRect.zw;
-    vec2 l = (uv - lo) / (hi - lo);
+    vec2 local = uv - lo;
+    if(uVideoPose.x != 0.0) {
+      float s = sin(uVideoPose.x), c = cos(uVideoPose.x);
+      vec2 center = (hi-lo)*0.5;
+      local = (mat2(c,-s,s,c)*((local-center)*uSize))/uSize+center;
+    }
+    vec2 l = local / (hi - lo);
     vec4 tv = texture(uVideo, uVideoUv.xy + clamp(l, 0.0, 1.0) * uVideoUv.zw, -0.7);
     vec2 fl = max(fwidth(l), vec2(1e-5));
     vec2 e0 = clamp(l / fl + 0.5, 0.0, 1.0) * clamp((1.0 - l) / fl + 0.5, 0.0, 1.0);
-    float cov = e0.x * e0.y * tv.a * float(uHasVideo) * (back ? 0.0 : 1.0);
+    float cov = e0.x * e0.y * tv.a * uVideoPose.y * float(uHasVideo) * (back ? 0.0 : 1.0);
     vec3 vid = toLinear(tv.rgb);
     vec3 litVid = lightIt(vid * (0.965 + 0.05 * fib), Np, 0.02, 9.0, vec3(1.0), 0.0, ao);
     col = mix(lit, mix(litVid, vid, uClarity), cov);
@@ -723,7 +748,8 @@ void main() {
     vec3 alb = toLinear(uPaper) * (0.74 + 0.16 * lines) * (0.95 + 0.06 * vnoise(vWorld.xy * 300.0));
     col = lightIt(alb, N, 0.03, 8.0, vec3(1.0), 0.0, 1.0 - 0.75 * spineSide);
   }
-  outColor = vec4(pow(max(col, vec3(0.0)), vec3(1.0 / 2.2)), 1.0);
+  if (uPart.r>=0.0) col = toLinear(uPart.rgb)*clamp(0.45+dot(col,vec3(0.21,0.72,0.07)),0.15,1.6);
+  outColor = vec4(pow(max(col, vec3(0.0)), vec3(1.0 / 2.2)), uPart.a);
 }`
 
 function fragSource(mat: number, desk: number): string {
@@ -742,7 +768,7 @@ const UNIFORMS = [
   'uDeskA', 'uDeskB', 'uFoil', 'uFoilMode', 'uPaper', 'uInk', 'uAged', 'uTex', 'uTexBack',
   'uTwoSided', 'uVideo', 'uHasVideo', 'uVideoRect', 'uVideoUv', 'uClarity', 'uSize', 'uGutter', 'uSpineU',
   'uLabel', 'uLabelColor', 'uLightDir', 'uLightPos', 'uLightColor', 'uSky', 'uGround', 'uCamPos', 'uShadow', 'uShadowTexel',
-  'uFoot', 'uFoot2', 'uNoise'
+  'uFoot', 'uFoot2', 'uNoise', 'uPart', 'uVideoPose', 'uTintedInk'
 ] as const
 type UName = (typeof UNIFORMS)[number]
 
@@ -1031,6 +1057,8 @@ function createHost(width: number, height: number): Host | null {
     label: null
   }
   canvas.addEventListener('webglcontextlost', (event) => {
+    // Intentional teardown also dispatches a loss event, often after the next host was created.
+    if (host !== made) return
     event.preventDefault()
     made.lost = true
     previewLog.log('book', 'error', '书本开场：WebGL 上下文丢失，暂时用平面兜底画法')
@@ -1225,15 +1253,31 @@ export function renderBookGl(
     if (h.anisoExt && h.aniso > 1) gl.texParameterf(gl.TEXTURE_2D, h.anisoExt.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, h.aniso))
 
     const frame: FrameFit = { fw: box.w / W, fh: box.h / H, aspect: W / H }
-    const scene = bookSceneAt(L, values, tl, t, frame)
+    const parts = new EffectMembers(values)
+    const clocks = bookTimes(parts,t,tl)
+    const snapshot = (at:number) => bookSceneAt(L,values,tl,at,frame)
+    const scene = snapshot(clocks.cameraAt)
     const cam = scene.camera
+    editBookCamera(cam,clocks.camera)
+    if(clocks.coverAt!==clocks.cameraAt)scene.cover=snapshot(clocks.coverAt).cover
+    scene.sheets=scene.sheets.map((sheet,i)=>{
+      const edit=clocks.leaves[i]
+      return edit.time===clocks.cameraAt ? sheet : snapshot(edit.time).sheets[i]
+    })
     const eye: V3 = [cam.target[0], cam.target[1] - cam.dist * Math.sin(cam.pitch), cam.target[2] + cam.dist * Math.cos(cam.pitch)]
+    if(clocks.camera.turn){
+      const turn=clocks.camera.turn*Math.PI/180, dz=eye[2]-cam.target[2]
+      eye[0]+=dz*Math.sin(turn)
+      eye[2]=cam.target[2]+dz*Math.cos(turn)
+    }
     const up: V3 = [Math.sin(cam.roll), Math.cos(cam.roll), 0]
     const near = Math.max(0.01, cam.dist * 0.08)
     const proj = perspective(BOOK_FOV, W / H, near, cam.dist * 6 + 8)
     const view = lookAt(eye, cam.target, up)
     const viewProj = mul(proj, view)
-    const lightEye = scale(LIGHT_DIR, 6)
+    const light = parts.first('bk-light',t)
+    const lightDir = light.x||light.y||light.z ? norm(add(LIGHT_DIR,[light.x??0,-(light.y??0),light.z??0])) : LIGHT_DIR
+    const lightEye = scale(lightDir, 6)
     const lightVP = mul(ortho(-1.6, 1.6, -1.35, 1.35, 1, 12), lookAt(lightEye, [0, 0, 0], [0, 1, 0]))
 
     // 场景里的书：封面角度、每页
@@ -1244,26 +1288,33 @@ export function renderBookGl(
     const zClosed = zR + eps * (flips + 1)
     const coverHz = zClosed + (zL - zClosed) * smooth((scene.cover - Math.PI / 2) / (Math.PI / 2))
     const frontM = hingeMatrix(scene.cover, 0, coverHz)
-    const landedCount = scene.sheets.filter((s) => s.p >= 1 && s.rigid === undefined).length
+    const visibleSheet = (k:number)=>clocks.leaves[k]?.alpha!==0
+    let lastLanded=-1, lastVisible=-1
+    scene.sheets.forEach((s,k)=>{
+      if(!visibleSheet(k))return
+      lastVisible=k
+      if(s.p>=1 && s.rigid===undefined)lastLanded=k
+    })
     type SheetDraw = { k: number; hz: number; angle: (s: number) => number; model: Mat4 }
     const sheetDraws: SheetDraw[] = []
     const S = L.gutter + L.pageW
     const curl = 1.1
     scene.sheets.forEach((s, k) => {
+      if (!visibleSheet(k))return
       if (s.rigid !== undefined) {
-        if (k !== flips - 1) return
+        if (k !== lastVisible) return
         // 局部坐标里按「封面平躺在左边」摆（贴在衬纸上方 eps），再和封面同一根轴刚体转
         sheetDraws.push({ k, hz: eps * (k + 1), angle: () => Math.PI, model: hingeMatrix(s.rigid - Math.PI, 0, coverHz) })
         return
       }
       if (s.p >= 1) {
-        if (k !== landedCount - 1) return
+        if (k !== lastLanded) return
         sheetDraws.push({ k, hz: zL + eps * (k + 1), angle: () => Math.PI, model: IDENTITY })
         return
       }
       if (s.p <= 0) {
         // 还没翻的：只画最上面那张（下面的被它挡着）
-        const firstWaiting = scene.sheets.findIndex((o) => o.p <= 0 && o.rigid === undefined)
+        const firstWaiting = scene.sheets.findIndex((o,i) => visibleSheet(i) && o.p <= 0 && o.rigid === undefined)
         if (k !== firstWaiting) return
         sheetDraws.push({ k, hz: zR + eps * (flips - k), angle: () => 0, model: IDENTITY })
         return
@@ -1295,10 +1346,21 @@ export function renderBookGl(
     gl.polygonOffset(2, 4)
     gl.useProgram(h.depthProg)
     gl.uniformMatrix4fv(h.du.uLightVP, false, lightVP)
-    const depthDraw = (mesh: Mesh, model: Mat4): void => {
-      gl.uniformMatrix4fv(h.du.uModel, false, model)
+    const pieceKey = (mesh:Mesh,k?:number):string => {
+      if(mesh===h.sheet)return 'bk-leaf-'+k
+      if(mesh===meshes.desk)return 'bk-desk'
+      if(mesh===meshes.backTop||mesh===meshes.backEdges)return 'bk-back'
+      if(mesh===meshes.blockTop)return 'bk-page'
+      if(mesh===meshes.blockEdges)return 'bk-edges'
+      return 'bk-front'
+    }
+    const depthDraw = (mesh: Mesh, model: Mat4, k?:number): void => {
       gl.bindVertexArray(mesh.vao)
-      gl.drawElements(gl.TRIANGLES, mesh.count, gl.UNSIGNED_SHORT, 0)
+      for(const edit of parts.at(pieceKey(mesh,k),t)){
+        if(edit.alpha===0)continue
+        gl.uniformMatrix4fv(h.du.uModel,false,partMatrix(model,edit))
+        gl.drawElements(gl.TRIANGLES, mesh.count, gl.UNSIGNED_SHORT, 0)
+      }
     }
     const drawSheetMesh = (d: SheetDraw): void => {
       sheetVertices(L, d.hz, d.angle, h.sheetVerts)
@@ -1312,7 +1374,7 @@ export function renderBookGl(
     depthDraw(meshes.frontInner, frontM)
     for (const d of sheetDraws) {
       drawSheetMesh(d)
-      depthDraw(h.sheet, d.model)
+      depthDraw(h.sheet, d.model, d.k)
     }
     gl.disable(gl.POLYGON_OFFSET_FILL)
 
@@ -1324,9 +1386,9 @@ export function renderBookGl(
     gl.useProgram(program.prog)
     gl.uniformMatrix4fv(u.uViewProj, false, viewProj)
     gl.uniformMatrix4fv(u.uLightVP, false, lightVP)
-    gl.uniform3fv(u.uLightDir, LIGHT_DIR)
-    gl.uniform3fv(u.uLightPos, scale(LIGHT_DIR, 3.4))
-    gl.uniform3fv(u.uLightColor, [0.76, 0.71, 0.64])
+    gl.uniform3fv(u.uLightDir, lightDir)
+    gl.uniform3fv(u.uLightPos, scale(lightDir, 3.4))
+    gl.uniform3fv(u.uLightColor, scale(rgbOf(light.tint,[0.76,0.71,0.64]),(light.alpha??1)*(light.size??1)))
     gl.uniform3fv(u.uSky, [0.5, 0.51, 0.54])
     gl.uniform3fv(u.uGround, [0.27, 0.24, 0.21])
     gl.uniform3fv(u.uCamPos, eye)
@@ -1343,7 +1405,13 @@ export function renderBookGl(
     gl.uniform3fv(u.uInk, INK)
     gl.uniform1i(u.uAged, strParam(values, 'paper', 'cream') === 'aged' ? 1 : 0)
     gl.uniform1f(u.uClarity, scene.clarity)
-    gl.uniform4f(u.uVideoRect, L.rect.u0, L.rect.v0, L.rect.u1, L.rect.v1)
+    const video = parts.first('bk-video',t)
+    const dw=(L.rect.u1-L.rect.u0)*((video.size??1)-1)/2
+    const dh=(L.rect.v1-L.rect.v0)*((video.size??1)-1)/2
+    gl.uniform4f(u.uVideoRect,L.rect.u0+(video.x??0)-dw,L.rect.v0+(video.y??0)-dh,
+      L.rect.u1+(video.x??0)+dw,L.rect.v1+(video.y??0)+dh)
+    gl.uniform2f(u.uVideoPose,(video.angle??0)*Math.PI/180,video.alpha??1)
+    gl.uniform1i(u.uTintedInk,parts.state?.items.some(e=>e.key.startsWith('bk-art-')&&e.tint)?1:0)
     gl.uniform4f(u.uVideoUv, box.x / W, box.y / H, box.w / W, box.h / H)
     const lb = h.label
     gl.uniform4f(u.uLabel, lb ? lb[0] : 0, lb ? lb[1] : 0, lb ? lb[2] : 0, lb ? lb[3] : 0)
@@ -1375,8 +1443,8 @@ export function renderBookGl(
       surf: number,
       o: { size?: [number, number]; tex?: string; back?: string; video?: boolean; gutter?: number; twoSided?: boolean; spineU?: number } = {}
     ): void => {
-      gl.uniformMatrix4fv(u.uModel, false, model)
-      gl.uniformMatrix3fv(u.uNormalMat, false, normalMat(model))
+      const instances=parts.at(pieceKey(mesh,mesh===h.sheet?Number(o.tex?.slice(5)):undefined),t)
+      if(!instances.length)return
       gl.uniform1i(u.uSurf, surf)
       gl.uniform2fv(u.uSize, o.size ?? [1, 1])
       bindArt(0, o.tex ? h.art[o.tex] : null)
@@ -1386,7 +1454,21 @@ export function renderBookGl(
       gl.uniform1i(u.uTwoSided, o.twoSided ? 1 : 0)
       gl.uniform1f(u.uSpineU, o.spineU ?? 0)
       gl.bindVertexArray(mesh.vao)
-      gl.drawElements(gl.TRIANGLES, mesh.count, gl.UNSIGNED_SHORT, 0)
+      for(const edit of instances) {
+        const alpha=Math.max(0,Math.min(1,edit.alpha??1))
+        if(!alpha)continue
+        const pose=partMatrix(model,edit)
+        gl.uniformMatrix4fv(u.uModel,false,pose)
+        gl.uniformMatrix3fv(u.uNormalMat,false,normalMat(pose))
+        const tint=rgbOf(edit.tint,[-1,-1,-1])
+        gl.uniform4f(u.uPart,tint[0],tint[1],tint[2],alpha)
+        if(alpha<1) {
+          gl.enable(gl.BLEND)
+          gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ONE,gl.ONE_MINUS_SRC_ALPHA)
+        }
+        gl.drawElements(gl.TRIANGLES, mesh.count, gl.UNSIGNED_SHORT, 0)
+        if(alpha<1)gl.disable(gl.BLEND)
+      }
     }
     const coverSize: [number, number] = [L.boardW, L.boardH]
     const pageSize: [number, number] = [L.pageW, L.pageH]
@@ -1420,10 +1502,13 @@ export function renderBookGl(
     workCtx.globalCompositeOperation = 'copy'
     workCtx.drawImage(h.canvas, 0, 0, W, H)
     workCtx.globalCompositeOperation = 'source-over'
-    if (scene.vignette > 0.001) {
+    const vignette=parts.first('bk-vignette',t)
+    const darkness=scene.vignette*(vignette.alpha??1)
+    if (darkness > 0.001) {
       const v = workCtx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.32, W / 2, H / 2, Math.hypot(W, H) * 0.62)
       v.addColorStop(0, 'rgba(0,0,0,0)')
-      v.addColorStop(1, `rgba(0,0,0,${0.32 * scene.vignette})`)
+      const rgb=rgbOf(vignette.tint,[0,0,0]).map(c=>Math.round(c*255))
+      v.addColorStop(1, `rgba(${rgb.join(',')},${0.32 * darkness})`)
       workCtx.fillStyle = v
       workCtx.fillRect(0, 0, W, H)
     }
@@ -1447,4 +1532,31 @@ export function prewarmBookGl(values: MotionValues, width: number, height: numbe
   const desk = deskOf(values)
   startProgram(h, MAT_KIND[mat.kind] ?? 0, DESK_KIND[desk.id] ?? 0)
   return true
+}
+
+/** Dispose even unfinished shader variants when the last project user leaves. */
+export function disposeBookGl(): void {
+  const h = host
+  host = null
+  if (!h) return
+  const { gl } = h
+  if (!gl.isContextLost()) {
+    freeMeshes(gl, h.meshes)
+    freeMeshes(gl, { sheet: h.sheet })
+    for (const m of h.programs.values()) {
+      if (!m) continue
+      if (!m.u) {
+        gl.deleteShader(m.vs)
+        gl.deleteShader(m.fs)
+      }
+      gl.deleteProgram(m.prog)
+    }
+    gl.deleteProgram(h.depthProg)
+    gl.deleteFramebuffer(h.shadowFbo)
+    const textures = new Set([h.videoTex, h.shadowTex, h.noiseTex, h.dummyTex])
+    for (const art of Object.values(h.art)) if (art) textures.add(art.tex)
+    for (const texture of textures) gl.deleteTexture(texture)
+    gl.getExtension('WEBGL_lose_context')?.loseContext()
+  }
+  h.canvas.width = h.canvas.height = 0
 }

@@ -395,16 +395,7 @@ function layoutOf(W: number, H: number, S: number, land: boolean, sm: Glyph | nu
 
 const lerp = (a: number, b: number, k: number): number => a + (b - a) * k
 const lerpBox = (a: Box, b: Box, k: number): Box => ({ x: lerp(a.x, b.x, k), y: lerp(a.y, b.y, k), w: lerp(a.w, b.w, k), h: lerp(a.h, b.h, k) })
-const norm = (b: Box, W: number, H: number): Box => ({ x: b.x / W, y: b.y / H, w: b.w / W, h: b.h / H })
-const denorm = (b: Box, W: number, H: number): Box => ({ x: b.x * W, y: b.y * H, w: b.w * W, h: b.h * H })
-
-/**
- * 每个效果实例记住上一帧画的版面（按画幅归一化，预览窗口变大小也接得上）和正在显示的那句：
- * 换句时从上一帧的版面变形过去；两句字幕之间的空当（< 6 秒）继续显示上一句，不闪回标题（标题只在第一句之前 / 长停顿里出现）。
- * 拖时间线跳着看时记忆对不上就直接画终态（导出是一帧接一帧，连续）。
- */
-type Memo = { key: string; start: number; held: string; lastT: number; from: { main: Box; other: Box } | null; shown: { main: Box; other: Box } | null }
-const memos = new Map<string, Memo>()
+// 上一句、停顿与进入时刻都来自当前时间线。跳帧、倒放和恢复工程不用预热。
 
 // ── 小块：画面裁切 / 字块 / 闪星 / 排线 ───────────────────────────────
 
@@ -548,60 +539,37 @@ function paintInlay(work: HTMLCanvasElement, ctx: Ctx, box: Box, item: FxItem, v
     .sort((a, b) => b.length - a.length)
 
   // ── 这一帧显示哪句 ──
-  const mk = `${item.clipId ?? '?'}|${item.id}`
-  let m = memos.get(mk)
-  if (!m) {
-    if (memos.size > 32) memos.clear()
-    m = { key: '', start: 0, held: '', lastT: -1, from: null, shown: null }
-    memos.set(mk, m)
+  const subs = boolParam(v, 'subs', true)
+  const line = subs ? wstr(v, '__inlayText', wstr(v, '__sub', '')).trim() : ''
+  const since = Math.max(0, subs ? wnum(v, '__inlayElapsed', line ? wnum(v, '__subT', 0) : t) : t)
+  const blend = subs && boolParam(v, '__inlayBlend', false)
+  const compose = (line: string) => {
+    const key = line || '\u0000title'
+    const sp = splitLine(line || wstr(v, 'title', 'two years of/DESIGN'), keys)
+    const flip = wstr(v, 'flip', 'auto')
+    const hk = strHash(key)
+    let bigFirst = sp.bigFirst
+    if (sp.first) {
+      if (flip === 'top') bigFirst = true
+      else if (flip === 'bottom') bigFirst = false
+      else if (flip === 'alt') bigFirst = (hk & 1) === 1
+    }
+    const bigText = sp.first ? (bigFirst ? sp.first : sp.second) : sp.second
+    const smallText = sp.first ? (bigFirst ? sp.second : sp.first) : ''
+    const smallTop = sp.first ? !bigFirst : ((hk >> 3) & 1) === 1
+    const sideP = wstr(v, 'side', 'auto')
+    const side = sideP === 'left' ? 0 : sideP === 'right' ? 1 : (hk >> 1) & 1
+    const isLatin = (s: string): boolean => !cjk(s)
+    const bigG = glyphOf(isLatin(bigText) ? bigText.toUpperCase() : bigText, bigFont, th.text, 240)
+    const smallG = smallText ? glyphOf(smallText, smallFont, th.text, 140) : null
+    const lay = layoutOf(W, H, S, land, smallG, bigG, smallTop, side, size, skew)
+    return { lay, bigG, smallG }
   }
-  const sub = boolParam(v, 'subs', true) ? wstr(v, '__sub', '').trim() : ''
-  const subT = Math.max(0, wnum(v, '__subT', 0))
-  let line = ''
-  if (sub) {
-    line = sub
-    m.held = sub
-    m.lastT = t
-  } else if (m.held && t >= m.lastT && t - m.lastT < 6) line = m.held
-  const key = line || '\u0000title'
-  if (key !== m.key) {
-    m.from = m.shown
-    m.key = key
-    m.start = sub ? t - subT : key === '\u0000title' && t < 0.6 ? 0 : t
-  } else if (sub) m.start = t - subT
-  if (t < m.start) {
-    m.start = t
-    m.from = null
-  }
-  const since = t - m.start
-
-  const sp = splitLine(line || wstr(v, 'title', 'two years of/DESIGN'), keys)
-  const flip = wstr(v, 'flip', 'auto')
-  const hk = strHash(key)
-  let bigFirst = sp.bigFirst
-  if (sp.first) {
-    if (flip === 'top') bigFirst = true
-    else if (flip === 'bottom') bigFirst = false
-    else if (flip === 'alt') bigFirst = (hk & 1) === 1
-  }
-  const bigText = sp.first ? (bigFirst ? sp.first : sp.second) : sp.second
-  const smallText = sp.first ? (bigFirst ? sp.second : sp.first) : ''
-  const smallTop = sp.first ? !bigFirst : ((hk >> 3) & 1) === 1
-  const sideP = wstr(v, 'side', 'auto')
-  const side = sideP === 'left' ? 0 : sideP === 'right' ? 1 : (hk >> 1) & 1
-
-  const isLatin = (s: string): boolean => !cjk(s)
-  const bigG = glyphOf(isLatin(bigText) ? bigText.toUpperCase() : bigText, bigFont, th.text, 240)
-  const smallG = smallText ? glyphOf(smallText, smallFont, th.text, 140) : null
-  const lay = layoutOf(W, H, S, land, smallG, bigG, smallTop, side, size, skew)
-
-  // 主画面框 / 外侧块从上一帧的位置变形过去
-  const p = m.from ? easeInOut(clamp01(since / morph)) : 1
-  const fromMain = m.from ? denorm(m.from.main, W, H) : lay.main
-  const fromOther = m.from ? denorm(m.from.other, W, H) : lay.other
-  const main = lerpBox(fromMain, lay.main, p)
-  const other = lerpBox(fromOther, lay.other, p)
-  m.shown = { main: norm(main, W, H), other: norm(other, W, H) }
+  const { lay, bigG, smallG } = compose(line)
+  const from = blend && since < morph ? compose(wstr(v, '__inlayPrev', '')).lay : null
+  const p = from ? easeInOut(clamp01(since / morph)) : 1
+  const main = from ? lerpBox(from.main, lay.main, p) : lay.main
+  const other = from ? lerpBox(from.other, lay.other, p) : lay.other
 
   ctx.save()
   ctx.setTransform(1, 0, 0, 1, 0, 0)
@@ -643,7 +611,7 @@ function paintInlay(work: HTMLCanvasElement, ctx: Ctx, box: Box, item: FxItem, v
   const cw = other.w
   let anchor: Box | null = null
   // 换句时外侧的素材框 / 眼睛裁切 / 关键词先收起来，等整版快变形完再从贴着大字的那条边重新展开（不在变形途中压到字）
-  const gate = m.from ? easeOut(clamp01((since - morph * 0.6) / 0.35)) : 1
+  const gate = blend ? easeOut(clamp01((since - morph * 0.6) / 0.35)) : 1
   if (other.h > S * 0.08) {
     const room = Math.max(0, other.h - tagRow)
     const place = (w: number, h: number): Box => ({

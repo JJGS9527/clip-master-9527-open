@@ -4,16 +4,15 @@
 // 本地 MCP 仅绑定回环地址，在独立配置里临时开启，测试结束时关闭。
 const fs=require('node:fs'),cp=require('node:child_process'),path=require('node:path')
 const S=path.resolve(__dirname,'..'),O=path.dirname(S),A=path.join(S,'apps','desktop')
-const root=path.join(O,'临时文件','开源版回归')
+const root=path.resolve(process.env.KB_OPEN_TEST_TMP||path.join(O,'临时文件'),'开源版回归')
 if(!process.versions.electron){
   const exe=require('electron')
   if(!fs.existsSync(path.join(A,'out/main/index.js')))throw Error('需要先运行 npm run build')
   fs.mkdirSync(root,{recursive:true})
   const scratch=fs.mkdtempSync(path.join(root,'run-'))
   const full=process.argv.includes('--full-workspace')
-  const env={...process.env,KB_OPEN_TEST_DIR:scratch,KB_OPEN_SMOKE_FULL:full?'1':'0',
+  const env={...process.env,KB_OPEN_CURRENT_ONLY:process.argv.includes('--current-only')?'1':'0',KB_OPEN_TEST_DIR:scratch,KB_OPEN_SMOKE_FULL:full?'1':'0',
     KB_OPEN_LIB_ROOT:path.resolve(process.env.KB_OPEN_LIB_ROOT||path.join(O,'库'))}
-  if(!full)cp.execFileSync(process.execPath,[path.join(S,'scripts/stage-open-previews.mjs')],{cwd:S,windowsHide:true,stdio:'inherit'})
   for(const key of ['APPDATA','LOCALAPPDATA','USERPROFILE','TEMP']){
     env[key]=path.join(scratch,key)
     fs.mkdirSync(env[key],{recursive:true})
@@ -22,6 +21,10 @@ if(!process.versions.electron){
   env.TMPDIR=env.TMP=env.TEMP
   for(const k of ['ELECTRON_RUN_AS_NODE','NODE_OPTIONS','ELECTRON_RENDERER_URL','FFMPEG_PATH','FFPROBE_PATH','FFMPEG_BINARY',
     'KB_OPEN_SKILL_PREVIEW_DIR','KB_OPEN_FREE_MUSIC_DIR','KB_OPEN_FREE_SFX_DIR']) delete env[k]
+  if(!full) {
+    cp.execFileSync(process.execPath,[path.join(S,'scripts/stage-open-previews.mjs'),'--check'],{cwd:S,env,windowsHide:true,stdio:'inherit'})
+    require('./ensure-open-previews.cjs')(env)
+  }
   const fd=fs.openSync(path.join(scratch,'electron.log'),'w')
   console.log('回归测试目录',scratch)
   const run=cp.spawnSync(exe,[__filename,'--user-data-dir='+path.join(scratch,'profile')],{
@@ -126,13 +129,27 @@ app.once('browser-window-created',(_e,win)=>{
     }
     const previews=JSON.parse(fs.readFileSync(path.join(dir,'previews.json'),'utf8'))
     assert(JSON.stringify(previews).includes('bluepaper'),'missing Bluepaper preview')
+    const samples=previews.items.flatMap(item=>item.styles||[]).filter(style=>style.video?.endsWith('.mp4'))
+    assert(samples.length===659 && new Set(samples.map(s=>s.video)).size===659,'incomplete public previews')
+    assert(samples.every(s=>s.bytes>0 && s.poster && fs.statSync(s.poster).size>0),'missing public preview cover')
+    if(process.env.KB_OPEN_SMOKE_FULL!=='1')assert(path.resolve(previews.dir)===path.join(A,'out','open-previews'),'unexpected preview fallback')
+    log('public previews',samples.length)
     for(const field of ['assetRoot','cacheRoot','projectCacheRoot'])assert(resources.storageInfo[field].startsWith(dir),'outside temp '+field)
     status=await api('mcpStatus')
     assert(!status.running && !status.settings.enabled,'MCP should be off in clean profile')
     assert(status.settings.port===39528,'unexpected default port')
-    status=await api('mcpSave',{enabled:true,port:39528,toolMode:'all',longCallSec:0,autoRun:true,autoSpend:false})
+    // Keep this isolated instance separate from the user's editor, even if both are running.
+    const port=await new Promise((resolve,reject)=>{
+      const socket=require('node:net').createServer()
+      socket.once('error',reject)
+      socket.listen(0,'127.0.0.1',()=>{
+        const free=socket.address().port
+        socket.close(error=>error?reject(error):resolve(free))
+      })
+    })
+    status=await api('mcpSave',{enabled:true,port,toolMode:'all',longCallSec:0,autoRun:true,autoSpend:false})
     log('MCP',status.running,status.url,status.bridgeReady,status.error||'')
-    assert(status.running&&status.token&&status.url.startsWith('http://127.0.0.1:39528/'),'MCP not ready')
+    assert(status.running&&status.token&&status.url.startsWith('http://127.0.0.1:'+port+'/'),'MCP not ready')
     const http=await rpc('tools/list',{},false)
     log('no bearer',http);assert(http===401,'MCP token enforcement')
     const init=await rpc('initialize',{protocolVersion:'2025-06-18',capabilities:{},clientInfo:{name:'open-local-qa',version:'1.0'}})
@@ -205,58 +222,63 @@ app.once('browser-window-created',(_e,win)=>{
     await wait(1200)
     await shot('reopened')
 
-    // 用独立副本验证向前兼容，避免触碰已有工程或系统文件关联。
-    const oldFile=path.join(dir,'旧工程.kbproj.json'),current=path.join(dir,'旧工程.jjgs9527')
-    const original=fs.readFileSync(project,'utf8')
-    fs.writeFileSync(oldFile,original)
-    await call('open_project',{path:oldFile})
-    const migrated=await call('save_project')
-    assert(migrated.msg.includes('旧工程.jjgs9527') && fs.existsSync(current),'保存没有切换到新路径')
-    const migratedBytes=fs.readFileSync(current,'utf8')
-    assert(fs.readFileSync(oldFile,'utf8')===original,'旧工程被更改')
-    assert(JSON.parse(migratedBytes).timelines[0].clips.length===JSON.parse(original).timelines[0].clips.length,'丢失片段')
-    await call('open_project',{path:oldFile})
-    const conflict=await call('save_project',{},false)
-    assert(conflict.failed && conflict.msg.includes('未覆盖') && !conflict.msg.includes('Error invoking'),'同名覆盖提示异常')
-    assert(fs.readFileSync(current,'utf8')===migratedBytes,'同名新工程被更改')
-    const result=await call('save_project',{path:path.join(dir,'另存.第2版.kbproj.kbproj.json')})
-    assert(result.msg.includes('另存.第2版.jjgs9527') && fs.existsSync(path.join(dir,'另存.第2版.jjgs9527')),'MCP 叠加了旧后缀')
-    const raw=JSON.parse(original)
-    const auto=await api('autosaveProject',raw,oldFile)
-    assert(auto.path.endsWith('.jjgs9527')&&auto.originPath===oldFile,'草稿后缀或目标错误')
-    const oldDraft=auto.path.replace(/\.jjgs9527$/,'.kbproj.json')
-    fs.copyFileSync(auto.path,oldDraft)
-    fs.writeFileSync(oldDraft+'.origin',oldFile)
-    const drafts=await api('listAutosaves')
-    assert([oldDraft,auto.path].every(f=>drafts.some(d=>d.path===f&&d.originPath===oldFile)),'恢复列表丢失草稿')
-    assert((await api('openProjectPath',oldDraft)).originPath===oldFile,'旧草稿丢失原工程路径')
-    const recent=await api('listRecentProjects')
-    assert([oldFile,current].every(f=>recent.some(i=>i.path===f))&&!recent.some(i=>[oldDraft,auto.path].includes(i.path)),'最近工程列表错误')
+    const currentOnly=process.env.KB_OPEN_CURRENT_ONLY==='1'
+    if (currentOnly) {
+      await call('save_project')
+    } else {
+      // 用独立副本验证向前兼容，避免触碰已有工程或系统文件关联。
+      const oldFile=path.join(dir,'旧工程.kbproj.json'),current=path.join(dir,'旧工程.jjgs9527')
+      const original=fs.readFileSync(project,'utf8')
+      fs.writeFileSync(oldFile,original)
+      await call('open_project',{path:oldFile})
+      const migrated=await call('save_project')
+      assert(migrated.msg.includes('旧工程.jjgs9527') && fs.existsSync(current),'保存没有切换到新路径')
+      const migratedBytes=fs.readFileSync(current,'utf8')
+      assert(fs.readFileSync(oldFile,'utf8')===original,'旧工程被更改')
+      assert(JSON.parse(migratedBytes).timelines[0].clips.length===JSON.parse(original).timelines[0].clips.length,'丢失片段')
+      await call('open_project',{path:oldFile})
+      const conflict=await call('save_project',{},false)
+      assert(conflict.failed && conflict.msg.includes('未覆盖') && !conflict.msg.includes('Error invoking'),'同名覆盖提示异常')
+      assert(fs.readFileSync(current,'utf8')===migratedBytes,'同名新工程被更改')
+      const result=await call('save_project',{path:path.join(dir,'另存.第2版.kbproj.kbproj.json')})
+      assert(result.msg.includes('另存.第2版.jjgs9527') && fs.existsSync(path.join(dir,'另存.第2版.jjgs9527')),'MCP 叠加了旧后缀')
+      const raw=JSON.parse(original)
+      const auto=await api('autosaveProject',raw,oldFile)
+      assert(auto.path.endsWith('.jjgs9527')&&auto.originPath===oldFile,'草稿后缀或目标错误')
+      const oldDraft=auto.path.replace(/\.jjgs9527$/,'.kbproj.json')
+      fs.copyFileSync(auto.path,oldDraft)
+      fs.writeFileSync(oldDraft+'.origin',oldFile)
+      const drafts=await api('listAutosaves')
+      assert([oldDraft,auto.path].every(f=>drafts.some(d=>d.path===f&&d.originPath===oldFile)),'恢复列表丢失草稿')
+      assert((await api('openProjectPath',oldDraft)).originPath===oldFile,'旧草稿丢失原工程路径')
+      const recent=await api('listRecentProjects')
+      assert([oldFile,current].every(f=>recent.some(i=>i.path===f))&&!recent.some(i=>[oldDraft,auto.path].includes(i.path)),'最近工程列表错误')
 
-    // 实际调用打开与另存为 IPC，只代替需要人在原生窗口内做的文件选择和取消动作。
-    const savedDialogs={showOpenDialog:dialog.showOpenDialog,showSaveDialog:dialog.showSaveDialog,showMessageBox:dialog.showMessageBox}
-    try {
-      let openOpts,saveOpts,confirmed=false
-      dialog.showOpenDialog=async(...args)=>{openOpts=args.at(-1);return {canceled:false,filePaths:[project]}}
-      dialog.showSaveDialog=async(...args)=>{saveOpts=args.at(-1);return {canceled:false,filePath:path.join(dir,'对话框.jjgs9527.jjgs9527')}}
-      const fromPicker=await api('openProject')
-      assert(fromPicker.path===project && ['jjgs9527','kbproj.json'].every(ext=>openOpts.filters[0].extensions.includes(ext)),'打开工程过滤器不完整')
-      const fromSave=await api('saveProjectAs',raw,oldFile)
-      assert(saveOpts.defaultPath===current && saveOpts.filters[0].name==='剪辑高手9527 工程' && saveOpts.filters[0].extensions.join()==='jjgs9527','另存为默认后缀不正确')
-      assert(fromSave.path===path.join(dir,'对话框.jjgs9527') && fs.existsSync(fromSave.path),'另存为叠加了后缀')
-      dialog.showSaveDialog=async()=>({canceled:false,filePath:oldFile})
-      dialog.showMessageBox=async(...args)=>{confirmed=args.at(-1).message.includes('旧工程.jjgs9527');return {response:1}}
-      const canceled=await api('saveProjectAs',raw,oldFile)
-      assert(canceled===null&&confirmed&&fs.readFileSync(current,'utf8')===migratedBytes,'取消另存为后改变了文件')
-    } finally { Object.assign(dialog,savedDialogs) }
+      // 实际调用打开与另存为 IPC，只代替需要人在原生窗口内做的文件选择和取消动作。
+      const savedDialogs={showOpenDialog:dialog.showOpenDialog,showSaveDialog:dialog.showSaveDialog,showMessageBox:dialog.showMessageBox}
+      try {
+        let openOpts,saveOpts,confirmed=false
+        dialog.showOpenDialog=async(...args)=>{openOpts=args.at(-1);return {canceled:false,filePaths:[project]}}
+        dialog.showSaveDialog=async(...args)=>{saveOpts=args.at(-1);return {canceled:false,filePath:path.join(dir,'对话框.jjgs9527.jjgs9527')}}
+        const fromPicker=await api('openProject')
+        assert(fromPicker.path===project && ['jjgs9527','kbproj.json'].every(ext=>openOpts.filters[0].extensions.includes(ext)),'打开工程过滤器不完整')
+        const fromSave=await api('saveProjectAs',raw,oldFile)
+        assert(saveOpts.defaultPath===current && saveOpts.filters[0].name==='剪辑高手9527 工程' && saveOpts.filters[0].extensions.join()==='jjgs9527','另存为默认后缀不正确')
+        assert(fromSave.path===path.join(dir,'对话框.jjgs9527') && fs.existsSync(fromSave.path),'另存为叠加了后缀')
+        dialog.showSaveDialog=async()=>({canceled:false,filePath:oldFile})
+        dialog.showMessageBox=async(...args)=>{confirmed=args.at(-1).message.includes('旧工程.jjgs9527');return {response:1}}
+        const canceled=await api('saveProjectAs',raw,oldFile)
+        assert(canceled===null&&confirmed&&fs.readFileSync(current,'utf8')===migratedBytes,'取消另存为后改变了文件')
+      } finally { Object.assign(dialog,savedDialogs) }
+    }
     const projects=path.join(dir,'默认工程目录')
     await call('set_storage_settings',{projectDir:projects})
     await call('new_project',{name:'未指定路径',width:640,height:360,fps:24})
     const first=await call('save_project')
     assert(first.msg.includes('未指定路径.jjgs9527')&&fs.existsSync(path.join(projects,'未指定路径','未指定路径.jjgs9527')),'默认工程名错误')
-    log('project extension OK','旧工程、同名保护、另存为、打开、自动保存、恢复和最近工程')
+    log('project extension OK',currentOnly?'新建、保存、重开与默认目录':'旧工程、同名保护、另存为、打开、自动保存、恢复和最近工程')
 
-    for(const name of ['横屏字幕','竖屏动效']){
+    for(const name of currentOnly?[]:['横屏字幕','竖屏动效']){
       const example=path.join(O,'验收','示例工程',name+'.jjgs9527')
       if(!fs.existsSync(example))continue
       const temp=path.join(dir,name+'.jjgs9527')

@@ -19,9 +19,10 @@ async function live(link=p.link) {
     if (error.code!=='ENOENT' && error.cause?.code!=='ECONNREFUSED' && !(error instanceof SyntaxError))throw error
   }
 }
+const sameBuild = state => state?.protocol === p.protocol && state?.version === p.version
 async function build() {
   // 自检和正式工作台使用同一份引擎。运行中不能覆盖还会按需加载的模块。
-  if(p.test && (await live(p.regularLink))?.protocol===p.protocol)throw Error('工作台正在使用这份构建，请保存并退出后再重建。')
+  if(p.test && sameBuild(await live(p.regularLink)))throw Error('工作台正在使用这份构建，请保存并退出后再重建。')
   const bin = path.join(p.repo,'node_modules/electron-vite/bin/electron-vite.js')
   const r = spawnSync(process.execPath, ['--max-old-space-size=8192',bin,'build','--mode','codex-panel','--outDir',p.out],
     {cwd:p.desktop, windowsHide:true, env:{...process.env, KB_OPEN_CODEX_PANEL:'1'}, stdio:['ignore',2,2]})
@@ -29,6 +30,7 @@ async function build() {
 }
 async function launch() {
   if (!['main/index.js','preload/index.js','renderer/index.html'].every(f=>fs.existsSync(path.join(p.out,f)))) await build()
+  require('../ensure-open-previews.cjs')()
   const fd = fs.openSync(p.log,'a')
   const args = [path.join(__dirname,'host.cjs'),'--kb-codex-panel','--user-data-dir='+p.profile, '--force-device-scale-factor=1']
   if (p.test) args.push('--check','--enable-automation')
@@ -77,7 +79,7 @@ async function call(tool, args, state) {
 }
 async function main() {
   const current = await live()
-  if (action==='status') return {running:!!current, pid:current?.pid,updatePending:!!current&&current.protocol!==p.protocol}
+  if (action==='status') return {running:!!current, pid:current?.pid,updatePending:!!current&&!sameBuild(current)}
   if (action==='build') {
     if (current) throw new Error('请先保存并退出工作台。')
     p.prepare()
@@ -107,7 +109,7 @@ async function main() {
     }
     throw Error('自检超时，请检查 '+file)
   }
-  return {panel_url:state.panel_url,pid:state.pid,reused:!!current,updatePending:state.protocol!==p.protocol}
+  return {panel_url:state.panel_url,pid:state.pid,reused:!!current,updatePending:!sameBuild(state)}
 }
 if (require.main===module) main().then(v=>console.log(JSON.stringify(v))).catch(err=>{console.error(err.message);process.exitCode=1})
 module.exports={live,call}

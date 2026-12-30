@@ -1,5 +1,5 @@
 import { Activity, EditorCapture, WindowStream, crop, picture, type Picture } from './capture'
-import { Director, defaults, fit, type Box, type Feed, type LiveSettings, type Shot } from './director'
+import { Director, defaults, fit, type Box, type Feed, type LiveAudio, type LiveSettings, type Shot } from './director'
 import { Mixer } from './mixer'
 
 export class Producer {
@@ -20,6 +20,14 @@ export class Producer {
   private closed = false
   private version = 0
   private lastStatus = ''
+  private pipe = false
+  private pipeAudio = false
+  private sending = false
+  private lastDelivery?: Promise<void>
+  private pixels = new Uint8Array()
+  private asyncRead = typeof VideoFrame !== 'undefined'
+  private pipeError = ''
+  private size = 540
   constructor(
     key: string,
     private canvas: HTMLCanvasElement,
@@ -29,7 +37,17 @@ export class Producer {
     this.mixer = new Mixer(canvas)
     this.edit = new BroadcastChannel('edit-' + key)
     this.out = new BroadcastChannel('program-' + key)
-    this.edit.onmessage = ({ data }: MessageEvent<Feed>) => {
+    this.edit.onmessage = ({ data }: MessageEvent<Feed | LiveAudio>) => {
+      if (data.kind === 'pcm') {
+        if (
+          this.pipeAudio &&
+          !this.cfg.privacy &&
+          Date.now() - data.at < 180 &&
+          performance.now() - this.received < 1000
+        )
+          void window.desktop.aiLiveMedia('audio', data.rate, data.bytes).catch(() => {})
+        return
+      }
       if (data.kind !== 'feed') return
       this.frame?.image?.close()
       this.frame = data
@@ -52,6 +70,7 @@ export class Producer {
     if (value.privacy !== this.cfg.privacy || value.source !== this.cfg.source) {
       this.version++
       this.out.postMessage('clear')
+      if (this.pipe) void window.desktop.aiLiveMedia('clear', 0, new Uint8Array()).catch(() => {})
       if (value.privacy) this.director.cancel()
     }
     if (value.source !== 'window') this.release()
@@ -78,10 +97,66 @@ export class Producer {
     this.director.cancel()
     this.edit.postMessage({ kind: 'stopReview' })
   }
+  pipeState(connected: boolean, audio: boolean, size: number) {
+    if (connected !== this.pipe || this.size !== size) this.version++
+    this.pipe = connected
+    const enabled = connected && audio
+    if (this.pipeAudio !== enabled) {
+      this.pipeAudio = enabled
+      this.edit.postMessage({ kind: 'pipeAudio', enabled })
+    }
+    if (!connected) this.pipeError = ''
+    this.size = size
+    const width = connected || this.active ? size : 540
+    if (width !== this.canvas.width) this.mixer.resize(width)
+  }
+  private async sendProgram() {
+    if (this.sending || !this.pipe) return
+    this.sending = true
+    try {
+      const canvas = this.canvas
+      const { width, height } = canvas
+      const generation = this.version
+      const captured = performance.now()
+      // Avoid forcing the compositor to synchronously read back every frame.
+      // A source change, mask or disconnect invalidates a pending GPU copy.
+      if (this.asyncRead) {
+        let frame: VideoFrame | undefined
+        try {
+          frame = new VideoFrame(canvas, { timestamp: Math.round(performance.now() * 1000) })
+          if (this.pixels.length !== width * height * 4) this.pixels = new Uint8Array(width * height * 4)
+          await frame.copyTo(this.pixels, { format: 'RGBA' })
+        } catch {
+          this.asyncRead = false
+        } finally {
+          frame?.close()
+        }
+      }
+      // Overlap one GPU copy with delivery of the previous frame. No frame FIFO.
+      await this.lastDelivery
+      if (this.closed || !this.pipe || generation !== this.version || performance.now() - captured > 450) return
+      if (!this.asyncRead) {
+        const { data } = canvas.getContext('2d')!.getImageData(0, 0, width, height)
+        this.pixels = new Uint8Array(data.buffer)
+      }
+      this.lastDelivery = window.desktop
+        .aiLiveMedia('video', width, this.pixels)
+        .then((accepted) => {
+          if (this.version === generation) this.pipeError = accepted ? '' : '伴侣暂未接收此帧'
+        })
+        .catch(() => {
+          if (this.version === generation) this.pipeError = '发送画面失败，请重新连接伴侣。'
+        })
+    } catch {
+      this.pipeError = '无法读取节目画面，请检查素材并重新连接伴侣。'
+    } finally {
+      this.sending = false
+    }
+  }
   async output(width: number) {
     this.active = await window.desktop.aiLiveOutput(width)
     this.version++
-    this.mixer.resize(width || 540)
+    this.mixer.resize(width || (this.pipe ? this.size : 540))
     this.lastAck = performance.now()
     this.outgoing = 0
   }
@@ -132,6 +207,7 @@ export class Producer {
     if (this.activity.update(chat, now)) this.director.change(now)
     const shot = data ? this.director.tick(now, data, cfg, !!chat, () => this.replay()) : 'edit'
     this.mixer.draw(now, cfg, shot, data, screen, chat)
+    if (this.pipe) void this.sendProgram()
     const status: Status = {
       shot,
       active: this.active,
@@ -139,7 +215,7 @@ export class Producer {
       chat: !!chat,
       serial: data?.serial ?? 0,
       fallback: this.editor.fallback,
-      error: data?.error ?? '',
+      error: this.pipeError || data?.error || '',
       reviewing: !!data?.reviewing,
       playing: !!data?.playing
     }
@@ -165,6 +241,8 @@ export class Producer {
   }
   close() {
     this.closed = true
+    this.pipe = false
+    this.pipeAudio = false
     clearInterval(this.timer)
     this.frame?.image?.close()
     this.editor.close()

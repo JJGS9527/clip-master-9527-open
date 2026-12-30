@@ -57,7 +57,11 @@ export type Feed = {
   error: string
   image?: ImageBitmap
 }
-export type Command = { kind: 'settings'; value: LiveSettings } | { kind: 'review' | 'stopReview' | 'ack' }
+export type LiveAudio = { kind: 'pcm'; bytes: Uint8Array; rate: number; at: number }
+export type Command =
+  | { kind: 'pipeAudio'; enabled: boolean }
+  | { kind: 'settings'; value: LiveSettings }
+  | { kind: 'review' | 'stopReview' | 'ack' }
 export const clamp = (x: number, min: number, max: number) => Math.max(min, Math.min(max, x))
 export function intersect(a: Box, b: Box): Box | undefined {
   const x = Math.max(a.x, b.x),

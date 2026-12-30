@@ -8,7 +8,8 @@ const dump=(key,items)=>{reg[key]=items}
 function data(file,mode='full'){
  const absolute=path.join(source,file)
  let text=fs.readFileSync(absolute,'utf8')
- const base={define:{'import.meta.url':JSON.stringify(require('node:url').pathToFileURL(absolute).href)},write:false,bundle:true,platform:'node',target:'node22',format:'cjs',tsconfig:path.join(desktop,'tsconfig.web.json'),logLevel:'silent'}
+ // Several registries import the same media helpers. Reuse Node's single package instance.
+ const base={external:['mediabunny'],define:{'import.meta.url':JSON.stringify(require('node:url').pathToFileURL(absolute).href)},write:false,bundle:true,platform:'node',target:'node22',format:'cjs',tsconfig:path.join(desktop,'tsconfig.web.json'),logLevel:'silent'}
  if(mode==='trim')text=text.replace(/^import [^\n]+\n/,'').split('export function experimentalDefault')[0]
  if(mode==='panels')text=text.slice(text.indexOf('export const PANELS'),text.indexOf('export const DOCK'))
  let result=buildSync({...base,...(mode==='full'?{entryPoints:[absolute]}:{stdin:{contents:text,loader:'ts',resolveDir:path.dirname(absolute)}})})

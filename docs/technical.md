@@ -88,6 +88,6 @@
 
 ## 验证
 
-从 Git 取得的源码使用 `npm test` 和 `npm run typecheck`。构建后执行 `node scripts/verify-open.mjs --built`。文档入口可用 `npm run docs:check` 核对。完整目录先运行 `npm run verify:local`，再运行 `npm run smoke:open`。回归程序使用自己生成的测试视频和示例数据，在新的本地配置中临时打开回环 MCP 服务。运行测试前请确保默认端口未被占用。结果写入 `临时文件/开源版回归/run-*`，结束后不改变日常配置。
+从 Git 取得的源码使用 `npm test` 和 `npm run typecheck`。构建后执行 `node scripts/verify-open.mjs --built`。文档入口可用 `npm run docs:check` 核对。准备好 FFmpeg 后，源码版运行 `npm run smoke:open -- --current-only` 可用新建工程验证导入、分层、预览与导出。具备全套本地引擎和素材的独立开发目录可再传 `--full-workspace`。回归程序使用自己生成的测试视频和示例数据，在新的本地配置中临时打开回环 MCP 服务。接口使用临时端口，日常编辑器可以继续运行。结果写入 `临时文件/开源版回归/run-*`，结束后不改变日常配置。
 
 目录里的 `*.publish.json` 是和视频一起保存的文案文件。自检不连接运营后台，不发布内容，不使用云模型。

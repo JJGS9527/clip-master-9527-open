@@ -81,6 +81,9 @@ npmRebuild: false
 afterPack: ./packaging/verify-lip-resources.cjs
 
 extraResources:
+  - from: resources/ball-visuals
+    to: ball-visuals
+    filter: ['*.py', '*.bvl', '*.json', '*.frag']
   - from: resources/interior
     to: interior
     filter: ["**/*.py", "**/*.toml", "**/*.json", "**/*.dxf", "**/*.jpg", "**/*.png", "**/*.hdr", "**/*.json.gz"]

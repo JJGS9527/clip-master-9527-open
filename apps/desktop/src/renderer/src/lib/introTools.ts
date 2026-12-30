@@ -37,7 +37,7 @@ import {
   type IntroStyle
 } from '../../../shared/introType'
 import { MG_MUSIC_STYLES, matchMusicStyle } from '../../../shared/mgMusicStyles'
-import { useEditor } from '../store'
+import { toolEditor as useEditor } from '../store'
 import { scenePlacementResult } from './craft/insert'
 import type { AgentToolResult } from './agentTools'
 import { placeInsert, placeOverlay } from './mahjongTools'

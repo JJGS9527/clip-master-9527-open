@@ -4,6 +4,7 @@ import { existsSync, mkdirSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
 import { dirname, join, resolve } from 'node:path'
 import { createRequire } from 'node:module'
+import ensureOpenPreviews from './ensure-open-previews.cjs'
 import { fileURLToPath } from 'node:url'
 
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), '..')
@@ -29,9 +30,11 @@ const action = process.argv[2]
 switch (action) {
   case 'start':
     if (!existsSync(join(app,'out/main/index.js'))) throw Error('请先在源码目录运行 npm run build')
+    ensureOpenPreviews(env)
     run(createRequire(import.meta.url)('electron'),[app,'--user-data-dir='+profile],app,true)
     break
   case 'dev':
+    ensureOpenPreviews(env)
     run(process.execPath,['--max-old-space-size=12288',vite,'dev'],app,true)
     break
   case 'local':

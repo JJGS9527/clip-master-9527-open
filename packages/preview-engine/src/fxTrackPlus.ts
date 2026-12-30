@@ -596,8 +596,8 @@ function drawGlow(work: HTMLCanvasElement, ctx: Ctx, item: TrackPlusItem, v: Mot
       const w = (h2 - Math.floor(h2)) * 2 - 1
       const ex = u * size.w * 0.65
       const ey = w * size.h * 0.65
-      const x = f.cx + ex * Math.cos(f.angle) - ey * Math.sin(f.angle)
-      const y = f.cy + ex * Math.sin(f.angle) + ey * Math.cos(f.angle)
+      const x = ax + ex * Math.cos(f.angle) - ey * Math.sin(f.angle)
+      const y = ay + ex * Math.sin(f.angle) + ey * Math.cos(f.angle)
       const phase = (t * tw * 0.9 + (h1 - Math.floor(h1)) * 3) % 1
       const k = Math.max(0, Math.sin(phase * Math.PI)) ** 2
       const r = R * (0.35 + 0.65 * ((h2 - Math.floor(h2)) * 0.6 + 0.4)) * k * power
@@ -631,7 +631,7 @@ function drawGlow(work: HTMLCanvasElement, ctx: Ctx, item: TrackPlusItem, v: Mot
     glowDisc(ctx, ax, ay, r * 0.18, '#FFFFFF', 1)
   } else if (style === 'halo') {
     ctx.save()
-    ctx.translate(f.cx, f.cy)
+    ctx.translate(ax, ay)
     ctx.rotate(f.angle)
     ctx.shadowColor = rgba(color, 0.9)
     ctx.shadowBlur = R * 0.3
@@ -644,8 +644,8 @@ function drawGlow(work: HTMLCanvasElement, ctx: Ctx, item: TrackPlusItem, v: Mot
     const a = t * Math.PI * 2 * 0.5 * Math.max(0.2, tw)
     const ex = Math.cos(a) * size.w * 0.62
     const ey = Math.sin(a) * size.h * 0.62
-    const ox = f.cx + ex * Math.cos(f.angle) - ey * Math.sin(f.angle)
-    const oy = f.cy + ex * Math.sin(f.angle) + ey * Math.cos(f.angle)
+    const ox = ax + ex * Math.cos(f.angle) - ey * Math.sin(f.angle)
+    const oy = ay + ex * Math.sin(f.angle) + ey * Math.cos(f.angle)
     glowDisc(ctx, ox, oy, R * 0.35, color, 0.9 * power)
     star4(ctx, ox, oy, R * 0.3, a, '#FFFFFF')
   } else {
@@ -717,10 +717,12 @@ type XfFrame = { box: Box; width: number; height: number }
 
 type Correction = { ct: [number, number]; cc: [number, number]; s: number; th: number }
 
-function correctionAt(data: TrackData, offset: number, mode: string, strength: number, rot: boolean, scl: boolean, box: Box): Correction | null {
+function correctionAt(data: TrackData, offset: number, mode: string, strength: number, rot: boolean, scl: boolean, box: Box, smooth:number): Correction | null {
   const toPx = (q: Quad): number[] => q.map((value, i) => (i % 2 === 0 ? box.x + value * box.w : box.y + value * box.h))
   const time = (data.first + offset) / data.fps
-  const cur = similOf(toPx(trackSampleAt(data, time, 0).quad))
+  // Denoise the measured registration independently from the desired
+  // camera path. A zero radius retains the exact per-frame measurement.
+  const cur = similOf(toPx(trackSampleAt(data, time, smooth).quad))
   const tq = mode === 'lock' ? trackQuadOf(data, data.ref - data.first) : trackSampleAt(data, time, strength).quad
   const tgt = similOf(toPx(tq))
   if (!(cur.size > 1e-6) || !(tgt.size > 1e-6)) return null
@@ -764,8 +766,8 @@ function coverZoom(c: Correction, box: Box): number {
 const zoomCache = new WeakMap<TrackData, Map<string, number>>()
 
 /** 整段素材里需要的最大放大倍数（逐帧放大会忽大忽小，看着像在呼吸）：按跟踪数据 + 设置缓存 */
-function autoZoom(data: TrackData, mode: string, strength: number, rot: boolean, scl: boolean, box: Box): number {
-  const key = `${mode}|${strength}|${rot}|${scl}|${box.w.toFixed(0)}x${box.h.toFixed(0)}`
+function autoZoom(data: TrackData, mode: string, strength: number, rot: boolean, scl: boolean, box: Box, smooth:number): number {
+  const key = `${mode}|${strength}|${smooth}|${rot}|${scl}|${box.w.toFixed(0)}x${box.h.toFixed(0)}`
   let byKey = zoomCache.get(data)
   if (!byKey) {
     byKey = new Map()
@@ -777,10 +779,11 @@ function autoZoom(data: TrackData, mode: string, strength: number, rot: boolean,
   // 长素材隔几帧量一次（每帧量没必要：修正量帧间连续）
   const step = Math.max(1, Math.floor(data.count / 900))
   for (let f = 0; f < data.count; f += step) {
-    const c = correctionAt(data, f, mode, strength, rot, scl, box)
+    const c = correctionAt(data, f, mode, strength, rot, scl, box, smooth)
     if (c) z = Math.max(z, coverZoom(c, box))
   }
   z = Math.min(1.6, z * 1.01)
+  if (byKey.size>=128) byKey.delete(byKey.keys().next().value!)
   byKey.set(key, z)
   return z
 }
@@ -801,10 +804,11 @@ export function stabilizeTransform(item: TrackPlusItem, values: MotionValues, fr
   const rot = boolParam(values, 'rotate', true)
   const scl = boolParam(values, 'scale', false)
   const offset = clamp(Math.round(item.srcTime * data.fps) - data.first, 0, data.count - 1)
-  const c = correctionAt(data, offset, mode, strength, rot, scl, box)
+  const smooth = Math.round(clamp(numParam(values, 'smooth', 0), 0, 12))
+  const c = correctionAt(data, offset, mode, strength, rot, scl, box, smooth)
   if (!c) return null
   const manual = numParam(values, 'zoom', 0)
-  const z = manual >= 1 ? clamp(manual, 1, 1.6) : autoZoom(data, mode, strength, rot, scl, box)
+  const z = manual >= 1 ? clamp(manual, 1, 1.6) : autoZoom(data, mode, strength, rot, scl, box, smooth)
   // A(p) = ct + s·R(θ)(p − cc)；合成时是 boxC + t + s·R(θ)(p − boxC)，于是 t = ct − boxC + s·R(θ)(boxC − cc)；
   // 再绕 boxC 放大 z：t' = z·t，缩放 z·s
   const bcx = box.x + box.w / 2

@@ -275,7 +275,7 @@ export const MATTE_PREROLL_SKILL: Omit<AgentSkill, 'source'> = {
   ],
   checkpoints: [
     '哪几个剪切点做抠像入场、每个抠谁（人 / 哪个物件 / 几何窗）、用哪种出现方式，先列给用户看（用户说全交给你就按正文的组合规则自己挑，做完再汇报）',
-    '人像抠像要 MODNet / BiRefNet，物体抠像和人物显隐（逐个跟踪要去掉的人）要智能抠像模型（SAM 2.1，约 190 MB）：没装先说清楚要下多大，等用户同意',
+    '人像抠像按 AI 剪辑设置，默认自定义抠像（SAM 2.1），也支持 MODNet / BiRefNet，物体抠像和人物显隐（逐个跟踪要去掉的人）要智能抠像模型（SAM 2.1，约 190 MB）：没装先说清楚要下多大，等用户同意',
     '每做完一个剪切点按返回的「抓帧」capture_preview：提前出现的主体和切过去那一帧位置是不是一模一样、边缘干不干净、出现是不是卡在拍上'
   ],
   refs: [MATTE_REFS, MATTE_RECIPES, MASK_CATALOG_REF],

@@ -4,7 +4,7 @@
  * shot 的截图作为图片交给模型看，结果文字里不放图片数据。
  */
 import { DESKTOP_CONTROL_TOOL, type DesktopControlAction, type DesktopControlRequest } from '../../../shared/desktopControl'
-import { useEditor } from '../store'
+import { toolEditor as useEditor } from '../store'
 import type { AgentToolResult } from './agentTools'
 
 export { DESKTOP_CONTROL_TOOL }

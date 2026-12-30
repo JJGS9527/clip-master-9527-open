@@ -86,7 +86,7 @@ import { subtitleBand } from '@kb/preview-engine'
 import type { StickerCutoutResult } from '../../../shared/stickerCutout'
 import { renameItemAssets, v7BgAssets, v7BgErrors, v7ItemAssets, v7ItemErrors, v7OverlayErrors } from './reelVox7'
 import { applyReelMattes } from './reelMatte'
-import { useEditor } from '../store'
+import { toolEditor as useEditor } from '../store'
 import type { AgentToolResult } from './agentTools'
 
 export const REEL_SCENE_TOOL_NAMES: ReadonlySet<string> = new Set(['reel_scene_reference', 'make_reel_scene'])

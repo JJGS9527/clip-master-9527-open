@@ -12,7 +12,9 @@
  * 每个工具只是把 store 里现成的 action 接出来，校验参数、回报真实结果（没改动就 ok:false 说清原因）。
  */
 import { clipDurationFrames, clipEndFrame, getTimeline, type Clip, type Timeline, type TrackRole } from '@kb/project-schema'
-import { useEditor } from '../store'
+import { toolEditor as useEditor } from '../store'
+import { listAttachedTransitions, resolveJunctionPlan } from '@kb/preview-engine'
+import { stripAt } from './transitionStrips'
 import type { AgentToolResult } from './agentTools'
 import { redo as redoHistory, undo as undoHistory, useHistory } from './history'
 
@@ -193,7 +195,6 @@ function editSubtitleText(args: Raw): AgentToolResult {
     : [{ clipId: String(args.clipId ?? ''), text: String(args.text ?? '') }]
   if (!items.length || items.every((item) => !item.clipId)) return fail('要给 clipId + text，或者 items: [{clipId, text}]')
   if (items.length > 200) return fail('一次最多改 200 条')
-  const project = useEditor.getState().project
   const done: string[] = []
   const problems: string[] = []
   const long: string[] = []
@@ -208,13 +209,23 @@ function editSubtitleText(args: Raw): AgentToolResult {
       problems.push(`${item.clipId}：找不到`)
       continue
     }
-    const asset = project.assets.find((entry) => entry.id === found.clip.assetId)
+    const asset = useEditor.getState().project.assets.find((entry) => entry.id === found.clip.assetId)
     if (asset?.kind !== 'subtitle') {
       problems.push(`${item.clipId}：不是字幕片段`)
       continue
     }
-    if (asset.name === text) continue
-    useEditor.getState().setSubtitleText(found.clip.id, text)
+    if (found.timeline.tracks.find(t => t.id === found.clip.trackId)?.locked) {
+      problems.push(`${item.clipId}：字幕轨已锁定`)
+      continue
+    }
+    const st = useEditor.getState()
+    if (st.project.assets.find(a => a.id === found.clip.assetId)?.name === text) continue
+    st.setSubtitleText(found.clip.id, text)
+    const edited = findClip(item.clipId)?.clip
+    if (useEditor.getState().project.assets.find(a => a.id === edited?.assetId)?.name !== text) {
+      problems.push(`${item.clipId}：字幕文字未修改`)
+      continue
+    }
     done.push(item.clipId)
     if ([...text].length > 11) long.push(item.clipId)
   }
@@ -283,13 +294,53 @@ function setVolumeKeyframes(args: Raw): AgentToolResult {
 
 // ── 转场 ───────────────────────────────────────────────────────────
 
+function editStrip(clip:Clip,timeline:Timeline,args:Raw):AgentToolResult {
+  const strip=clip.transitionStrip!
+  const st=useEditor.getState()
+  if(timeline.tracks.find(t=>t.id===clip.trackId)?.locked)return fail('转场轨道已锁定')
+  if(args.action==='remove'){
+    st.deleteClip(clip.id)
+    return findClip(clip.id) ? fail('未删除转场') : json({ok:true,clipId:clip.id,message:'已删除转场片段'})
+  }
+  const sec=num(args.durationSec)
+  const alignment=args.align==='center'||args.align==='start'||args.align==='end'?args.align:null
+  if(!alignment&&sec===undefined)return fail('请传 durationSec 或 align，删除时用 action=remove')
+  if(sec!==undefined&&sec<=0)return fail('转场时长必须大于零')
+  const {fps,assets}=st.project
+  const junction=listAttachedTransitions(timeline.clips,assets,fps).find(x=>x.strip?.id===clip.id)?.junction
+  if(!junction)return fail('转场已隐藏或已移出目标交接点，请先显示并将片段移回交接处')
+  const oldLength=clipDurationFrames(clip)
+  const cut=junction.cutFrame
+  const align=alignment??(clip.startFrame>=cut?'start':clipEndFrame(clip)<=cut?'end':'center')
+  const durationFrames=sec===undefined?oldLength:Math.max(1,Math.round(sec*fps))
+  const plan=resolveJunctionPlan(junction,{id:strip.id,align,durationFrames,paired:strip.paired},fps)
+  if(!plan)return fail('交接点两侧没有足够的画面')
+  const {startFrame,endFrame}=plan.window
+  if(timeline.clips.some(c=>c.id!==clip.id&&c.trackId===clip.trackId&&c.startFrame<endFrame&&clipEndFrame(c)>startFrame))
+    return fail('变更后的转场会与同轨片段重叠，请先调整时长或轨道')
+  const length=endFrame-startFrame
+  st.patchClip(clip.id,{startFrame,outFrame:clip.inFrame+length,
+    transitionStrip:{...strip,anchorId:junction.clipId,offset:cut-startFrame+clip.inFrame},
+    effect:clip.effect?{...clip.effect,durationFrames:length}:undefined,
+    element:clip.element?{...clip.element,totalFrames:Math.max(clip.element.totalFrames??0,clip.inFrame+length)}:undefined
+  },timeline.id)
+  const now=findClip(clip.id)?.clip
+  if(!now||now.startFrame!==startFrame||clipEndFrame(now)!==endFrame)return fail('变更未生效')
+  return json({ok:true,clipId:clip.id,message:'已调整独立转场',现在:{时长秒:r2(length/fps),开始帧:startFrame,结束帧:endFrame,
+    对齐:startFrame>=cut?'start':endFrame<=cut?'end':'center'},实际偏移帧:plan.shift,请求帧数:durationFrames})
+}
+
 function editTransition(args: Raw): AgentToolResult {
   const clipId = String(args.clipId ?? '')
   const found = findClip(clipId)
   if (!found) return missingClip(clipId)
   const { clip, timeline } = found
+  if(clip.transitionStrip)return editStrip(clip,timeline,args)
+  const target=(edge:'in'|'out')=>stripAt(useEditor.getState().project,timeline,{clipId:clip.id,edge})
   const edge: 'in' | 'out' =
-    args.edge === 'in' ? 'in' : args.edge === 'out' ? 'out' : clip.transitionOut ? 'out' : 'in'
+    args.edge === 'in' ? 'in' : args.edge === 'out' ? 'out' : clip.transitionOut || target('out') ? 'out' : 'in'
+  const strip=target(edge)
+  if(strip)return editStrip(strip,timeline,args)
   const current = edge === 'out' ? clip.transitionOut : clip.transitionIn
   if (!current) {
     return fail(`片段 ${clipId} 的${edge === 'out' ? '出' : '入'}点没有挂转场${clip.transitionIn || clip.transitionOut ? `（${clip.transitionIn ? '入' : '出'}点有一个，传 edge="${clip.transitionIn ? 'in' : 'out'}"）` : ''}`)

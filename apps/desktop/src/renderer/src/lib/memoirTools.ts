@@ -23,7 +23,7 @@ import {
   resolveMemoirTheme
 } from '../../../shared/memoirType'
 import { MG_MUSIC_STYLES, matchMusicStyle } from '../../../shared/mgMusicStyles'
-import { useEditor } from '../store'
+import { toolEditor as useEditor } from '../store'
 import type { AgentToolResult } from './agentTools'
 import { memoirEngine, type MemoirEngine, type MemoirIssue, type MemoirSheet } from './memoirEngine'
 import { contactSheets, type SampleSet } from './reelSceneTools'

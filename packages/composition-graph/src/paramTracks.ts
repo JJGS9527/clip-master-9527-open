@@ -15,6 +15,8 @@ export type ParamKeyframe = {
    * ease（默认，平滑）/ linear（线性）/ hold（阶跃）/ easeIn（缓入）/ easeOut（缓出）
    */
   ease?: string
+  /** Normalized portion of the original easing curve retained after a cut. */
+  easeRange?: [number, number]
 }
 
 export type ParamTracks = Record<string, ParamKeyframe[]>
@@ -48,6 +50,8 @@ function applyEase(ease: string | undefined, t: number): number {
 export function paramTrackAt(track: ParamKeyframe[] | undefined, localFrame: number): number | null {
   if (!track || track.length === 0) return null
   const sorted = [...track].sort((a, b) => a.frame - b.frame)
+  // In imported projects the last key at a duplicate timestamp wins.
+  for (let i = sorted.length - 1; i > 0; i--) if (sorted[i].frame === sorted[i-1].frame) sorted.splice(i-1, 1)
   const first = sorted[0] as ParamKeyframe
   const last = sorted[sorted.length - 1] as ParamKeyframe
   if (localFrame <= first.frame) return first.value
@@ -68,7 +72,11 @@ export function paramTrackAt(track: ParamKeyframe[] | undefined, localFrame: num
         return b.value
       }
       // 插值类型记在**前一个**关键帧上，控制它到下一个关键帧之间的过渡
-      const k = applyEase(a.ease, (localFrame - a.frame) / span)
+      if (localFrame === b.frame) return b.value
+      const [lo, hi] = a.easeRange ?? [0, 1]
+      const from = applyEase(a.ease, lo)
+      const delta = applyEase(a.ease, hi) - from
+      const k = !delta ? 0 : (applyEase(a.ease, lo + (hi-lo)*(localFrame-a.frame)/span) - from) / delta
       return a.value + (b.value - a.value) * k
     }
   }
@@ -124,29 +132,31 @@ export function shiftParamTracks(
 ): ParamTracks | undefined {
   if (!tracks) return undefined
   const out: ParamTracks = {}
-  let kept = 0
-  let dropped = 0
+  const end = shiftFrames + newLength
   for (const [key, track] of Object.entries(tracks)) {
-    const moved = track
-      .map((point) => ({ ...point, frame: point.frame - shiftFrames }))
-      /**
-       * 边界用 `<= newLength` 而不是 `< newLength`：落在末尾那一帧上的关键帧是有意义的
-       * （「到片段结束时缩放到 1.2」），用开区间会把它丢掉，动画就没有终点了。
-       */
-      .filter((point) => point.frame >= 0 && point.frame <= newLength)
-    if (moved.length) {
-      out[key] = moved
-      kept += moved.length
+    if (!track.length) continue
+    const sorted = [...track].sort((a,b) => a.frame - b.frame)
+    const kept = sorted.filter(point => point.frame >= shiftFrames && point.frame <= end).map(point => ({...point}))
+    // Cropping away all keys must keep the interpolated value, including a constant tail.
+    if (sorted[0].frame < shiftFrames && kept[0]?.frame !== shiftFrames) {
+      const a = [...sorted].reverse().find(point => point.frame < shiftFrames)!
+      kept.unshift({frame:shiftFrames, value:paramTrackAt(sorted, shiftFrames)!, ease:a.ease})
     }
-    dropped += track.length - moved.length
-  }
-  if (dropped) {
-    schemaWarnOnce(`trimdrop:${shiftFrames}:${newLength}`, CAT, '裁剪把片段外的关键帧丢掉了', {
-      平移帧: shiftFrames,
-      新长度帧: newLength,
-      保留: kept,
-      丢弃: dropped
-    })
+    if (sorted[sorted.length-1].frame > end && kept.at(-1)?.frame !== end) {
+      kept.push({frame:end, value:paramTrackAt(sorted, end)!})
+    }
+    for (let i = 0; i < kept.length; i++) {
+      const k = kept[i]
+      const next = kept[i+1]
+      if (!next || (i > 0 && i < kept.length-2)) continue
+      const a = [...sorted].reverse().find(p => p.frame <= k.frame)
+      const b = sorted.find(p => p.frame > k.frame)
+      if (!a || !b || next.frame > b.frame || (a.frame === k.frame && b.frame === next.frame)) continue
+      const [lo,hi] = a.easeRange ?? [0,1]
+      const at = (frame:number) => lo+(hi-lo)*((frame-a.frame)/(b.frame-a.frame))
+      k.easeRange = [at(k.frame), at(next.frame)]
+    }
+    out[key] = kept.map(point => ({...point, frame:point.frame-shiftFrames}))
   }
   return Object.keys(out).length ? out : undefined
 }
@@ -166,42 +176,9 @@ export function splitParamTracks(
   rightLength: number
 ): { left: ParamTracks | undefined; right: ParamTracks | undefined } {
   if (!tracks) return { left: undefined, right: undefined }
-  const left: ParamTracks = {}
-  const right: ParamTracks = {}
-  for (const [key, track] of Object.entries(tracks)) {
-    if (!track.length) continue
-    // 切点处的插值结果：两边都要用它当边界点，接缝才连续
-    const atCut = paramTrackAt(track, cutLocalFrame)
-    const leftPoints = track
-      .filter((point) => point.frame < cutLocalFrame)
-      .map((point) => ({ ...point }))
-    const rightPoints = track
-      .filter((point) => point.frame > cutLocalFrame)
-      .map((point) => ({ ...point, frame: point.frame - cutLocalFrame }))
-    const exact = track.find((point) => point.frame === cutLocalFrame)
-    if (exact) {
-      // 切点上本来就有关键帧：左段用它收尾（ease 不再有下一个点，去掉更干净），右段用它起头
-      leftPoints.push({ frame: cutLocalFrame, value: exact.value })
-      rightPoints.unshift({ ...exact, frame: 0 })
-    } else if (atCut !== null) {
-      if (leftPoints.length) leftPoints.push({ frame: cutLocalFrame, value: atCut })
-      if (rightPoints.length) {
-        /**
-         * 右段起点要继承**切点所在那一段**的插值类型，否则接缝处的曲线形状会变。
-         * 找的是切点之前最后一个关键帧（它的 ease 管到下一个点）。
-         */
-        const before = [...track].filter((point) => point.frame < cutLocalFrame).pop()
-        rightPoints.unshift({ frame: 0, value: atCut, ...(before?.ease ? { ease: before.ease } : {}) })
-      }
-    }
-    const leftClean = leftPoints.filter((point) => point.frame >= 0 && point.frame <= leftLength)
-    const rightClean = rightPoints.filter((point) => point.frame >= 0 && point.frame <= rightLength)
-    if (leftClean.length) left[key] = leftClean.sort((a, b) => a.frame - b.frame)
-    if (rightClean.length) right[key] = rightClean.sort((a, b) => a.frame - b.frame)
-  }
   return {
-    left: Object.keys(left).length ? left : undefined,
-    right: Object.keys(right).length ? right : undefined
+    left: shiftParamTracks(tracks, 0, leftLength),
+    right: shiftParamTracks(tracks, cutLocalFrame, rightLength)
   }
 }
 

@@ -35,8 +35,10 @@ export const boxOf = (r: [number, number, number, number], W: number, H: number)
 export const onCard = (th: KitTheme): string => (th.dark ? th.ink : th.ink)
 
 /** 圆角矩形路径，hand > 0 时四角带一点手绘抖动（确定性，按 seed） */
-export function roundPath(g: Ctx, b: Box, r: number, hand = 0, seed = 0): void {
-  const rad = Math.max(0, Math.min(r, b.w / 2, b.h / 2))
+type BubbleTail = { base: number; tip: number; drop: number }
+
+export function roundPath(g: Ctx, b: Box, r: number, hand = 0, seed = 0, tail?: BubbleTail): void {
+  const rad = Math.max(0, Math.min(r, tail ? b.w * 0.22 : b.w / 2, b.h / 2))
   const j = (k: number): number => (hash(seed * 7 + k) - 0.5) * hand * Math.min(b.w, b.h) * 0.035
   const x0 = b.x + j(1), y0 = b.y + j(2), x1 = b.x + b.w + j(3), y1 = b.y + j(4)
   const x2 = b.x + b.w + j(5), y2 = b.y + b.h + j(6), x3 = b.x + j(7), y3 = b.y + b.h + j(8)
@@ -46,6 +48,18 @@ export function roundPath(g: Ctx, b: Box, r: number, hand = 0, seed = 0): void {
   g.quadraticCurveTo(x1, y1, x1, y1 + rad)
   g.lineTo(x2, y2 - rad)
   g.quadraticCurveTo(x2, y2, x2 - rad, y2)
+  if (tail) {
+    // Trace the pointer as part of the same silhouette. A second subpath
+    // leaves the rectangle's bottom stroke across the mouth of the tail.
+    const left = x3 + rad
+    const right = x2 - rad
+    const heightAt = (x: number) => y3 + (y2 - y3) * (x - left) / Math.max(0.001, right - left)
+    const start = Math.max(left, b.x + b.w * tail.base)
+    const end = Math.min(right, Math.max(b.x + b.w * 0.3, start + b.w * 0.1))
+    g.lineTo(end, heightAt(end))
+    g.lineTo(b.x + b.w * tail.tip, b.y + b.h + tail.drop)
+    g.lineTo(start, heightAt(start))
+  }
   g.lineTo(x3 + rad, y3)
   g.quadraticCurveTo(x3, y3, x3, y3 - rad)
   g.lineTo(x0, y0 + rad)

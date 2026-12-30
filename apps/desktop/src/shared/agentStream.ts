@@ -1,3 +1,4 @@
+import type { AGENT_PROVIDER } from './localAgents'
 import type { AgentChatRequest, AgentToolCall } from './agentChat'
 
 /**
@@ -42,7 +43,8 @@ export type AgentStreamPacket = {
   event: AgentStreamEvent
 }
 
-export type AgentStreamRequest = AgentChatRequest & {
+export type AgentStreamRequest = Omit<AgentChatRequest, 'providerId'> & {
+  providerId: AgentChatRequest['providerId'] | typeof AGENT_PROVIDER
   streamId: string
   /** 期望的最大输出 token，不传按厂商默认（见 main/llmChat.ts 的 openaiOutputLimit） */
   maxOutputTokens?: number

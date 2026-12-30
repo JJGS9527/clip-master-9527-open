@@ -54,6 +54,8 @@ const io2 = (x: number): number => {
   return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2
 }
 const back = (x: number, s = 1.7): number => {
+  // 起点必须精确为 0，负的舍入余量会让 arc() 抛异常并中断整层绘制。
+  if (x <= 0) return 0
   const t = c01(x) - 1
   return 1 + (s + 1) * t * t * t + s * t * t
 }

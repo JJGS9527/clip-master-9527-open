@@ -71,7 +71,7 @@ export type StyleMod = {
   anims: Record<string, AnimFn>
   kws: Record<string, KwFn>
   cards: Record<string, CardFn>
-  material: (g: G, box: Box, pict: Pict | null, caption: string) => void
+  material: (g: G, box: Box, pict: Pict | null, caption: string, model?: string) => void
   chapter: (g: G, d: string[]) => void
   /** 换版式时画在最上面的过渡（翻页、揭纸…），k 0–1 */
   morphFx?: (e: Env, seg: Seg, k: number) => void

@@ -47,9 +47,10 @@ import {
   previewLog,
   type PanelBeatPhase
 } from '@kb/preview-engine'
-import { useEditor } from '../store'
+import { toolEditor as useEditor } from '../store'
 import { resolveVideoMusicArg } from './audioSplit'
-import { installedModels } from '../../../shared/apiSettings'
+import { aiMattingPreferences } from '../../../shared/matting'
+import { availableMattingTarget } from './mattingPolicy'
 import { applyMattingPreferPreset, withPresetMatteEffect } from './presetMatte'
 import type { AgentToolResult } from './agentTools'
 import { projectDirFromFile } from './aiMatting'
@@ -249,16 +250,9 @@ function previousRun(timeline: Timeline): Previous | null {
 
 // ── 人物剪影：找人、抠像 ─────────────────────────────────────────────
 
-/** 本机能用的视频抠像：MODNet 优先（剪影只要轮廓，快得多），没有再用 BiRefNet；现扫一遍模型目录 */
-async function mattingEffect(): Promise<'fx-modnet' | 'fx-birefnet' | null> {
-  const listed = await window.desktop.listApiModels('matting').catch(() => null)
-  const settings = listed?.models?.length ? null : await window.desktop.getApiSettings().catch(() => null)
-  const models = listed?.models?.length ? listed.models : settings?.providers.matting?.models ?? []
-  const ids = installedModels(models).map((m) => m.id.toLowerCase())
-  if (ids.some((id) => id.includes('modnet'))) return 'fx-modnet'
-  if (ids.some((id) => id.includes('birefnet'))) return 'fx-birefnet'
-  // 没装模型：时间线上的角色主播自带透明版，照样能「抠」（见 presetMatte.ts）
-  return withPresetMatteEffect(null)
+/** 效果条标明范围，统一执行当前的 AI 抠像偏好。 */
+async function mattingEffect(): Promise<import('../../../shared/matting').AiMattingEffectId | null> {
+  return withPresetMatteEffect(await availableMattingTarget())
 }
 
 /** 这一刻（素材时间）画面里最大那张脸的宽（占画面宽），没有人脸 0 */
@@ -282,8 +276,8 @@ const matteCache = new Map<string, Asset>()
 type MatteResult = { asset: Asset; ms: number; cached: boolean } | { error: string }
 
 /** 抠一段：视频用 AI 抠像出带透明通道的 WebM（只抠 inFrame 起 frames 帧）；图片用人像抠图出透明 PNG */
-async function cutPerson(effectId: 'fx-modnet' | 'fx-birefnet', asset: Asset, inFrame: number, frames: number, fps: number): Promise<MatteResult> {
-  const key = `${effectId}|${asset.path}|${asset.kind === 'image' ? 0 : inFrame}|${asset.kind === 'image' ? 0 : frames}|${fps}`
+async function cutPerson(effectId: import('../../../shared/matting').AiMattingEffectId, asset: Asset, inFrame: number, frames: number, fps: number): Promise<MatteResult> {
+  const key = `${useEditor.getState().projectEpoch}|${JSON.stringify(aiMattingPreferences())}|${effectId}|${asset.path}|${asset.kind === 'image' ? 0 : inFrame}|${asset.kind === 'image' ? 0 : frames}|${fps}`
   const hit = matteCache.get(key)
   if (hit) return { asset: hit, ms: 0, cached: true }
   const t0 = performance.now()
@@ -303,6 +297,7 @@ async function cutPerson(effectId: 'fx-modnet' | 'fx-birefnet', asset: Asset, in
       alpha: true
     }
     matteCache.set(key, out)
+    while (matteCache.size > 24) matteCache.delete(matteCache.keys().next().value!)
     return { asset: out, ms: performance.now() - t0, cached: false }
   }
   // 角色主播自带透明版的直接用透明版（人像模型认不出水果 / 方块人），其余照常跑模型（见 presetMatte.ts）
@@ -654,7 +649,7 @@ async function makeTool(args: Raw): Promise<AgentToolResult> {
   const persons = new Set<number>()
   const personNotes: string[] = []
   if (personMax > 0 && !effect && draft.personSlots.length) {
-    notes.push('本机没装 AI 抠像模型，人物剪影那几段换成了竖条（install_model provider:"matting" modelId:"modnet-preview"，约 25 MB）')
+    notes.push('没有可用的 AI 抠像模型，人物剪影改为竖条。请在设置 → API 配置 → AI 抠像检查 SAM 2.1 或人像模型。')
   }
   if (effect) {
     for (const k of draft.personSlots) {
@@ -664,10 +659,6 @@ async function makeTool(args: Raw): Promise<AgentToolResult> {
       // 后面还要有「人后面换背景 + 两组把人盖住」的位置
       if (k > seq.length - 4) {
         if (seq[k].pattern === 'person') personNotes.push(`第 ${k + 1} 段离片尾太近（后面要留三段：换背景、再把人盖住），人物剪影换成竖条`)
-        continue
-      }
-      if (a.kind === 'image' && effect !== 'fx-birefnet') {
-        personNotes.push(`第 ${k + 1} 段是图片：图片的人像抠图要 BiRefNet Portrait 模型，没装，换成竖条`)
         continue
       }
       const mid = a.kind === 'image' ? 0 : (s.inFrame + Math.min(s.outFrame - s.inFrame, Math.round(0.6 * fps)) / 2) / fps
@@ -728,7 +719,7 @@ async function makeTool(args: Raw): Promise<AgentToolResult> {
       `第一段整屏 ${r2(introSlots / slotsPerBeat)} 拍，之后一组块（多半 4 块）一段${H ? `，揭完停 ${H} 拍` : ''}`,
     总长: `${r2(totalSec)} 秒（${r2(F0 / fps)}–${r2(Fend / fps)}），${shots.length} 段，同时在场最多 ${final.tracks} 段`,
     块的轮换: cycleArg.length ? `按 patterns 给的 ${cycleArg.length} 组轮` : LOOK_ZH[look],
-    人物剪影: personCount ? `${personCount} 段（${effect === 'fx-modnet' ? 'MODNet' : 'BiRefNet'} 抠像${mattingMs ? `，用时 ${r2(mattingMs / 1000)} 秒` : ''}）` : '没有'
+    人物剪影: personCount ? `${personCount} 段（自动抠像${mattingMs ? `，用时 ${r2(mattingMs / 1000)} 秒` : ''}）` : '没有'
   }
   // 抓帧：前几段正在闪（第一块刚出来、第三块淡白、最后一块纯白）+ 人物剪影纯白那一帧 + 人后面换背景的中间
   const captures = (() => {

@@ -45,7 +45,7 @@
  */
 
 import { clipDurationFrames, getTimeline, type Clip, type Project } from '@kb/project-schema'
-import { useEditor } from '../store'
+import { toolEditor as useEditor } from '../store'
 import type { AgentToolResult } from './agentTools'
 import { anchorContext } from './agentPlanTools'
 import {
@@ -74,7 +74,7 @@ export type ReelStyleToolDeps = {
   /** 递归调别的工具（落地全靠它） */
   runTool: (name: string, rawArgs: string) => Promise<AgentToolResult>
   /** 本机能用的抠像效果，一个都没装返回 null */
-  mattingEffect: () => Promise<'fx-modnet' | 'fx-birefnet' | null>
+  mattingEffect: () => Promise<import('../../../shared/matting').AiMattingEffectId | null>
   /** inspect_assets 看过的素材画面描述 */
   inspectedDescriptions: () => Map<string, string>
 }

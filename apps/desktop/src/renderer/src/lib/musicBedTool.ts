@@ -10,7 +10,7 @@
 import { getTimeline, pictureEndFrame } from '@kb/project-schema'
 import type { MgMusicSpec } from '../../../shared/mgScene'
 import { matchMusicStyle } from '../../../shared/mgMusicStyles'
-import { useEditor } from '../store'
+import { toolEditor as useEditor } from '../store'
 import { useMusic } from '../store/musicStore'
 import { usePianoRoll } from '../store/pianoRollStore'
 import { useSettings } from '../store/settingsStore'

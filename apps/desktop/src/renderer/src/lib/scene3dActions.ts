@@ -28,7 +28,7 @@ import {
   type Scene3d,
   type Timeline
 } from '@kb/project-schema'
-import { playheadOf, useEditor } from '../store'
+import { playheadOf, toolEditor as useEditor } from '../store'
 import { useScene3d, type NodeView } from '../store/scene3dStore'
 import { historyGroup, historyStep, markHistory, skipNextHistory } from './history'
 import { livePlayhead } from './playheadBus'
@@ -37,6 +37,7 @@ import { useProjectFile } from './projectFile'
 import { uiAction, uiFail, uiWarn } from './uiLog'
 import { experimentalOffMessage, isExperimentalOn } from './experimental'
 import { ASSET_DND, EXTERNAL_DND, MOTION_DND, readExternalDrag, readLibraryDrag, S3D_TEXT_DND, STICKER_DND } from './dnd'
+import { captureImportTarget } from './ingestMedia'
 import { ensureExternalAssets } from './externalAssets'
 import { addNode, attachToScene, connect } from './scene3dGraph'
 import { textPresetById, type TextPreset } from './scene3dText'
@@ -527,7 +528,9 @@ const DROP_TYPES = [S3D_TEXT_DND, MOTION_DND, STICKER_DND, ASSET_DND, EXTERNAL_D
  */
 async function dropExternalIntoScene3d(timelineId: string, paths: string[], place: LayerPlacement): Promise<void> {
   try {
-    const assets = await ensureExternalAssets(paths)
+    const current = captureImportTarget(timelineId)
+    const assets = await ensureExternalAssets(paths, current)
+    if (!current()) return
     // 导入失败的原因 ensureExternalAssets 已经写到状态栏
     if (!assets.length) return
     const results = assets.map((asset, index) =>

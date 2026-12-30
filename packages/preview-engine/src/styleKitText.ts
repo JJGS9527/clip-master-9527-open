@@ -194,8 +194,7 @@ export function drawKitText(g: Ctx, style: KitTextStyle, b0: Box, text: string, 
       const s = 0.6 + 0.4 * easeBack(p, 2.2)
       const tx = b.x + b.w * 0.2, ty = b.y + b.h
       g.translate(tx, ty); g.scale(s, s); g.translate(-tx, -ty)
-      roundPath(g, b, Math.min(b.h / 2, unit * 0.04), th.hand, seed)
-      g.moveTo(b.x + b.w * 0.16, b.y + b.h - 1); g.lineTo(b.x + b.w * 0.1, b.y + b.h + unit * 0.035); g.lineTo(b.x + b.w * 0.3, b.y + b.h - 1)
+      roundPath(g, b, Math.min(b.h / 2, unit * 0.04), th.hand, seed, { base: 0.16, tip: 0.1, drop: unit * 0.035 })
       fill(th.card)
       g.strokeStyle = th.ink; g.lineWidth = Math.max(1.5, unit * 0.0035); g.stroke()
       g.fillStyle = ink; g.font = font(th, 'title', f.size); lines(g, f.lines, b.x + b.w / 2, b.y + b.h / 2, f.size)

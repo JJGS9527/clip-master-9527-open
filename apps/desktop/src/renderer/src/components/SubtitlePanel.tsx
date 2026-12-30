@@ -257,7 +257,8 @@ export function SubtitlePanel(): ReactElement {
   const onFxFavorites = fxCat === FAVORITES_CATEGORY
   const styleCards = onFxFavorites ? favoriteStyles : fxCat === 'all' || fxCat === 'style' ? STYLE_PRESETS : []
   const animCards = onFxFavorites ? favoriteAnims : fxCat === 'all' || fxCat === 'anim' ? ANIM_PRESETS : []
-  const targetTrack = trackId || subtitleTracks[0]?.id || null
+  const targetTrack = (subtitleTracks.some(t => t.id === trackId) ? trackId : null) ??
+    subtitleTracks.find(t => !t.locked && !t.muted)?.id ?? subtitleTracks[0]?.id ?? null
 
   // ── AI 转录字幕：引擎 / 模型 / 音频轨道 ──────────────────────────────
   // API 配置存盘后会自动重读（见 useApiSettings）：在 API 配置里刚启用的转写厂商不用重启就能选
@@ -265,7 +266,10 @@ export function SubtitlePanel(): ReactElement {
   const [asrEngine, setAsrEngine] = useState<ApiProviderId>('whisper')
   const [asrModel, setAsrModel] = useState('')
   const [asrTrackId, setAsrTrackId] = useState('')
-  const [asrBusy, setAsrBusy] = useState(false)
+  const epoch = useEditor(s => s.projectEpoch)
+  const runKey = epoch + '/' + timeline.id
+  const [transcribing, setTranscribing] = useState<string[]>([])
+  const asrBusy = transcribing.includes(runKey)
 
   // 转写模型只在第一次读到配置时取默认值；之后配置刷新（任何窗口存盘都会触发）不能把用户刚选的冲掉
   const asrModelSeeded = useRef(false)
@@ -316,15 +320,21 @@ export function SubtitlePanel(): ReactElement {
 
   /** 能转写的轨道：音频轨，以及含音频的素材所在的视频轨 */
   const asrTracks = useMemo(() => {
-    const audioIds = new Set(project.assets.filter((item) => item.hasAudio).map((item) => item.id))
+    // A detached picture still points at the original asset. Only the audio
+    // copy should be counted, transcribed and used to position new captions.
+    const audioIds = new Set(project.assets
+      .filter(asset => asset.hasAudio && (asset.kind === 'audio' || asset.kind === 'video'))
+      .map(asset => asset.id))
+    const sources = new Map<string, Clip[]>()
+    for (const clip of timeline.clips) {
+      if (!clip.hasAudio || !audioIds.has(clip.assetId) || clipDurationFrames(clip) < 1) continue
+      const list = sources.get(clip.trackId) ?? []
+      list.push(clip)
+      sources.set(clip.trackId, list)
+    }
     return timeline.tracks
-      .filter((track) => track.kind === 'audio' || track.kind === 'video')
-      .map((track) => {
-        const clips = timeline.clips.filter((clip) => clip.trackId === track.id)
-        const withAudio = clips.filter((clip) => audioIds.has(clip.assetId))
-        return { track, count: withAudio.length, isAudio: track.kind === 'audio' }
-      })
-      .filter((item) => item.count > 0)
+      .filter(track => track.kind !== 'subtitle' && sources.has(track.id))
+      .map(track => ({ track, clips: sources.get(track.id)! }))
   }, [project.assets, timeline.clips, timeline.tracks])
 
   useEffect(() => {
@@ -333,18 +343,19 @@ export function SubtitlePanel(): ReactElement {
   }, [asrTrackId, asrTracks])
 
   /** 转写完成后：把这条轨道上相关片段的转写**落成字幕片段**（与智能体同一套断句逻辑） */
-  const createSubtitlesFromAsset = (assetId: string): number => {
+  const cuesFromAsset = (assetId: string, placed: Set<string>) => {
+    const cues: Array<{ text: string; sourceClipId: string; startFrame: number; durationFrames: number }> = []
     const editor = useEditor.getState()
     const fps = Math.max(1, editor.project.fps)
     const asset = editor.project.assets.find((item) => item.id === assetId)
     const words = asset?.transcript?.words ?? []
-    if (!words.length) return 0
-    const timeline = getTimeline(editor.project)
-    const clips = timeline.clips.filter(
-      (clip) => clip.assetId === assetId && (!asrTrackId || clip.trackId === asrTrackId)
-    )
-    let count = 0
+    const owner = editor.project.timelines.find(t => t.id === timeline.id)
+    if (!words.length || !owner) return cues
+    const clips = owner.clips.filter(clip =>
+      clip.hasAudio && clip.assetId === assetId && clip.trackId === asrTrackId)
+    const requested = new Set(asrTracks.find(item => item.track.id === asrTrackId)?.clips.map(c => c.id))
     for (const clip of clips) {
+      if (!requested.has(clip.id)) continue
       const inRange = words.filter((word) => {
         const start = (word.startMs / 1000) * fps
         return start >= clip.inFrame && start < clip.outFrame
@@ -360,37 +371,29 @@ export function SubtitlePanel(): ReactElement {
       for (const [index, cue] of framed.entries()) {
         // 最短 0.6 秒但不压到下一条：字幕轨重叠会触发避让，后面整串错位
         const next = framed[index + 1]
-        const room = next ? Math.max(1, next.startFrame - cue.startFrame) : Number.POSITIVE_INFINITY
-        const durationFrames = Math.min(room, Math.max(Math.round(fps * 0.6), cue.endFrame - cue.startFrame, 1))
-        const result = useEditor
-          .getState()
-          .addSubtitleClip({ text: cue.text, startFrame: cue.startFrame, durationFrames })
-        if (result.ok) count += 1
+        const startFrame = Math.max(clip.startFrame, cue.startFrame)
+        const key = startFrame + '/' + cue.text.trim()
+        const end = clip.startFrame + clipDurationFrames(clip)
+        const room = Math.min(end, next?.startFrame ?? end) - startFrame
+        if (room <= 0 || placed.has(key)) continue
+        const durationFrames = Math.min(room, Math.max(Math.round(fps * 0.6), cue.endFrame - startFrame, 1))
+        cues.push({ text: cue.text, startFrame, durationFrames, sourceClipId: clip.id })
+        placed.add(key)
       }
     }
-    return count
+    return cues
   }
 
   const startTranscribe = async (): Promise<void> => {
     if (asrBusy) return
-    const audioIds = new Set(
-      project.assets.filter((item) => item.hasAudio).map((item) => item.id)
-    )
-    const ids = new Set(
-      timeline.clips.filter((clip) => clip.trackId === asrTrackId).map((clip) => clip.assetId)
-    )
-    const targets = project.assets.filter(
-      (item) =>
-        ids.has(item.id) &&
-        item.hasAudio &&
-        audioIds.has(item.id) &&
-        (item.kind === 'video' || item.kind === 'audio')
-    )
+    const input = asrTracks.find(item => item.track.id === asrTrackId)
+    const ids = new Set(input?.clips.map(clip => clip.assetId))
+    const targets = project.assets.filter(asset => ids.has(asset.id))
     if (!targets.length) {
       useEditor.getState().setStatus('这条轨道上没有可转写的音频素材')
       return
     }
-    setAsrBusy(true)
+    setTranscribing(keys => [...keys,runKey])
     try {
       // 把选中的引擎/模型写回设置，主进程转写就按它跑
       if (asrSettings && asrModel) {
@@ -416,23 +419,34 @@ export function SubtitlePanel(): ReactElement {
         })
       }
       let done = 0
-      let subtitleCount = 0
       for (const asset of targets) {
+        if (useEditor.getState().projectEpoch !== epoch) return
         const message = await transcribeOne(asset, false, { providerId: asrEngine, modelId: asrModel })
         useEditor.getState().setStatus(message)
         if (!message.includes('已经转写过')) done += 1
-        // 关键：转写成功后直接把转写落成字幕片段（否则只有转写、界面上看不到字幕）
-        subtitleCount += createSubtitlesFromAsset(asset.id)
       }
-      useEditor.getState().setStatus(
-        subtitleCount > 0
-          ? `AI 转录完成：${done} 个素材，生成 ${subtitleCount} 条字幕`
-          : done > 0
-            ? 'AI 转录完成：转写好了，但没有可落字幕的片段（检查素材是否在所选轨道上）'
-            : '这些素材都已经转写过了'
-      )
+      const editor = useEditor.getState()
+      if (editor.projectEpoch !== epoch) return
+      const latest = editor.project
+      const owner = latest.timelines.find(t => t.id === timeline.id)
+      if (!owner?.tracks.some(t => t.id === asrTrackId) || latest.fps !== fps ||
+        targets.some(asset => latest.assets.find(a => a.id === asset.id)?.path !== asset.path)) {
+        editor.setStatus('目标时间线、源轨、帧率或素材已更换，未插入字幕')
+        return
+      }
+      const texts = new Map(latest.assets.filter(a => a.kind === 'subtitle').map(a => [a.id,a.name]))
+      const placed = new Set(owner.clips.filter(c => texts.has(c.assetId)).map(c => c.startFrame + '/' + texts.get(c.assetId)))
+      const cues = targets.flatMap(asset => cuesFromAsset(asset.id, placed))
+      if (cues.length) {
+        const added = editor.addSubtitleClips(cues, {
+          timelineId: owner.id, trackId: targetTrack ?? undefined, newTrackIfBusy: true, label: '转录字幕'
+        })
+        editor.setStatus(added.message)
+      } else {
+        editor.setStatus(done > 0 ? '转录结束，所选轨道没有可新增的字幕' : '这些素材都已经转写过了')
+      }
     } finally {
-      setAsrBusy(false)
+      setTranscribing(keys => keys.filter(k => k !== runKey))
     }
   }
   const textRows = useMemo(
@@ -443,8 +457,8 @@ export function SubtitlePanel(): ReactElement {
   const createSubtitle = (): void => {
     const state = useEditor.getState()
     const result = addSubtitleClip({
-      text: '新字幕',
-      startFrame: playheadOf(state),
+      text: '新字幕', timelineId: timeline.id, trackId: targetTrack ?? undefined,
+      startFrame: playheadOf(state, timeline.id),
       durationFrames: Math.round(fps * 2)
     })
     state.setStatus(result.message)
@@ -595,7 +609,7 @@ export function SubtitlePanel(): ReactElement {
               {asrTracks.length === 0 ? <option value="">（没有带音频的轨道）</option> : null}
               {asrTracks.map((item) => (
                 <option key={item.track.id} value={item.track.id}>
-                  {item.track.name}（{item.isAudio ? '音频轨' : '视频轨'} · {item.count} 段）
+                  {item.track.name}（{item.track.kind === 'mixed' ? '混合轨' : item.track.kind === 'audio' ? '音频轨' : '视频轨'} · {item.clips.length} 段）
                 </option>
               ))}
             </select>

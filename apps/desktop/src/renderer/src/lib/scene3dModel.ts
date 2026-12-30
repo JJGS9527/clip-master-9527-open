@@ -13,7 +13,7 @@
  */
 import { XIAOJU_FILE, loadModelAsset, modelError, modelFormatOf, type MaterialInfo, type ModelAsset, type TextureSlot } from '@kb/preview-engine'
 import type { Scene3d } from '@kb/project-schema'
-import { useEditor } from '../store'
+import { toolEditor as useEditor } from '../store'
 import { useScene3d } from '../store/scene3dStore'
 import { editGraph, scene3dTimeline, type Scene3dResult } from './scene3dActions'
 import { addNode, attachToScene, connect, mainChain, setParam } from './scene3dGraph'

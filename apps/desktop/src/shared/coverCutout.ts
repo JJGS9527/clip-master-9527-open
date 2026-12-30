@@ -10,6 +10,9 @@
 export type CoverCutoutMode = 'person' | 'object'
 
 export type CoverCutoutRequest = {
+  aiMethod?: import('./matting').AiMattingMethod
+  algorithm?: import('./matting').MattingApplyRequest['algorithm']
+  hints?: import('./matting').MattingHints
   path: string
   mode?: CoverCutoutMode
   /** true = 透明度只用模型的遮罩、不乘原图自带的透明度（AI 自定义抠像拿它当底稿：重抠一张抠过的图，抠掉的部分也能找回来） */

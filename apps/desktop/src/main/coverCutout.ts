@@ -11,8 +11,16 @@
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { mkdir, rm } from 'node:fs/promises'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { PNG } from 'pngjs'
+import { detectFaces } from './faceDetect'
+import { probeAsset } from './media'
+import { coverMaskApply } from './coverMatte'
+import { samStatus, samSegment } from './samService'
+import { SAM_MODEL_FILES, personPrompt, type SamPrompt } from '../shared/samModel'
+import { algorithmImage } from './algorithmMatting'
+import { normalizeMattingMethod } from '../shared/matting'
+import { withModel } from './modelResources'
 import { loadApiSettings } from './apiSettingsStore'
 import { runFfmpeg } from './ffmpeg'
 import { mainCount, mainError, mainLog } from './fileLog'
@@ -52,11 +60,73 @@ async function findModel(mode: CoverCutoutMode): Promise<SegModelInfo | null> {
   return null
 }
 
+/** 图片和贴纸的缓存共用模型文件签名。同一目录更新权重后重新推理。 */
+export async function imageSamKey(): Promise<string> {
+  try {
+    const status = await samStatus()
+    if (!status.installed) return ''
+    const files = SAM_MODEL_FILES.map(({ name }) => {
+      const s = statSync(join(status.dir, name))
+      return [name, s.size, s.mtimeMs]
+    })
+    return createHash('sha256').update(JSON.stringify([status.dir, files])).digest('hex').slice(0, 24)
+  } catch {
+    return ''
+  }
+}
+
+/** AI 配图、贴纸和封面共用自定义抠像。手工窗口的原始底稿不覆盖，保留手动补画能力。 */
+export async function tryCustomImage(path: string, mode: CoverCutoutMode, knownKey?: string): Promise<CoverCutoutResult | null> {
+  try {
+    const modelKey = knownKey ?? await imageSamKey()
+    if (!modelKey) return null
+    return await withModel('sam', { detail: basename(path) }, () => customImage(path, mode, modelKey))
+  } catch (error) {
+    mainLog('coverCutout', 'warn', '图片自定义抠像未完成，将尝试本机抠图模型', { detail: String(error) })
+    return null
+  }
+}
+
+async function customImage(path: string, mode: CoverCutoutMode, modelKey: string): Promise<CoverCutoutResult | null> {
+  const s = statSync(path)
+  const key = createHash('sha256').update(JSON.stringify(['image-sam-v3', path, s.size, s.mtimeMs, mode, modelKey])).digest('hex').slice(0, 24)
+  const dir = projectCacheDir('cover')
+  const meta = join(dir, 'sam-image-' + key + '.json')
+  if (existsSync(meta)) {
+    try {
+      const last = JSON.parse(readFileSync(meta, 'utf8')) as CoverCutoutResult
+      if (last.ok && last.model === 'sam2.1-tiny-video' && join(dir, basename(last.path)) === last.path &&
+        /^cutout-[a-f0-9]{16}\.png$/.test(basename(last.path)) && statSync(last.path).size > 0) {
+        registerMediaRoot(last.path)
+        return { ...last, cached: true }
+      }
+    } catch { /* 缓存已被清理，按原图重新抠 */ }
+  }
+  const faces = mode === 'person' ? await detectFaces(path) : null
+  const image = faces?.ok ? faces : await probeAsset(path, 30)
+  if (!image.width || !image.height) return null
+  const prompt: SamPrompt = mode === 'person' ? personPrompt(faces?.ok ? faces.faces : []) :
+    { points: [{ x: 0.5, y: 0.5, label: 1 }], box: [0.04, 0.04, 0.96, 0.96] }
+  const mask = await samSegment({ path, prompt, aspect: image.width / image.height, time: 0, fps: 30, maskLong: 1024 })
+  if (!mask.ok || mask.score <= 0 || mask.coverage < 0.005 || mask.coverage > 0.985) return null
+  if (mode === 'person' && prompt.points.some(pt => mask.alpha[Math.floor(pt.y * (mask.h - 1)) * mask.w + Math.floor(pt.x * (mask.w - 1))] < 90)) return null
+  const cut = await coverMaskApply({ path, mask: mask.alpha, w: mask.w, h: mask.h, snap: true })
+  if (!cut.ok) return null
+  const result: CoverCutoutResult = { ...cut, model: 'sam2.1-tiny-video', modelName: '自定义抠像（SAM 2.1）' }
+  writeFileSync(meta, JSON.stringify(result), 'utf8')
+  return result
+}
+
 export async function cutoutCoverImage(request: CoverCutoutRequest): Promise<CoverCutoutResult> {
   const path = typeof request?.path === 'string' ? request.path : ''
   const mode: CoverCutoutMode = request?.mode === 'object' ? 'object' : 'person'
   const raw = request?.raw === true
   if (!path || !existsSync(path)) return { ok: false, reason: 'error', message: `找不到图片：${path || '（没给路径）'}` }
+  if (request.aiMethod === 'algorithm') return algorithmImage(request)
+  if (!raw && normalizeMattingMethod(request.aiMethod) === 'custom') {
+    const custom = await tryCustomImage(path, mode)
+    if (custom) return custom
+  }
   const model = await findModel(mode)
   if (!model) {
     mainCount('coverCutout.noModel')
@@ -110,7 +180,7 @@ export async function cutoutCoverImage(request: CoverCutoutRequest): Promise<Cov
       { 阶段: '封面抠图解码', 源: path }
     )
     const png = PNG.sync.read(readFileSync(decoded))
-    const alpha = await segmentObject(png.data, png.width, png.height, model)
+    const alpha = await withModel('matting', { detail: basename(path) }, () => segmentObject(png.data, png.width, png.height, model))
     // 离主体很远的碎渣（背景里的反光、远处路人的一角）清掉
     const cleaned = segCleanup(alpha, png.width, png.height)
     const px = png.data

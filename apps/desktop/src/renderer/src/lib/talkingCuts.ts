@@ -28,7 +28,7 @@ export function msToFrame(ms: number, fps: number): number {
  * 往后一帧 = 少剪开头一帧 = 上一句的尾音多留一帧。宁可这样，也不要切进尾音。
  */
 export function cutStartFrame(ms: number, fps: number): number {
-  return Math.max(0, Math.ceil((ms / 1000) * fps))
+  return Math.max(0, Math.ceil((ms / 1000) * fps - 1e-7))
 }
 
 /**
@@ -36,10 +36,10 @@ export function cutStartFrame(ms: number, fps: number): number {
  * 往前一帧 = 少剪结尾一帧 = 下一句的起音多留一帧。
  */
 export function cutEndFrame(ms: number, fps: number): number {
-  return Math.max(0, Math.floor((ms / 1000) * fps))
+  return Math.max(0, Math.floor((ms / 1000) * fps + 1e-7))
 }
 
-export function mergeRanges(ranges: MsRange[]): MsRange[] {
+export function mergeRanges(ranges: MsRange[], bridgeMs = 20): MsRange[] {
   const sorted = ranges
     .map((item) => ({
       startMs: Math.min(item.startMs, item.endMs),
@@ -50,7 +50,7 @@ export function mergeRanges(ranges: MsRange[]): MsRange[] {
   const merged: MsRange[] = []
   for (const item of sorted) {
     const last = merged.at(-1)
-    if (!last || item.startMs > last.endMs + 20) {
+    if (!last || item.startMs > last.endMs + bridgeMs) {
       merged.push({ ...item })
     } else {
       last.endMs = Math.max(last.endMs, item.endMs)
@@ -69,6 +69,7 @@ export function mergeRanges(ranges: MsRange[]): MsRange[] {
 const DEFAULT_MIN_CLIP_FRAMES = 5
 
 export type KeepRangeOptions = {
+  bridgeMs?: number
   /** 保留段的最短帧数。短于它的段会被**丢弃这一刀**（与相邻段合并）而不是留成碎片 */
   minClipFrames?: number
 }
@@ -96,7 +97,7 @@ export function keepRangesFromRemoves(
   const minClip = Math.max(1, Math.round(options.minClipFrames ?? DEFAULT_MIN_CLIP_FRAMES))
   const clipStartMs = (inFrame / fps) * 1000
   const clipEndMs = (outFrame / fps) * 1000
-  const cuts = mergeRanges(removes)
+  const cuts = mergeRanges(removes,options.bridgeMs)
     .map((item) => ({
       startMs: Math.max(clipStartMs, item.startMs),
       endMs: Math.min(clipEndMs, item.endMs)

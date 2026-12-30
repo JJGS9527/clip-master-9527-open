@@ -33,7 +33,7 @@ export type StickerCutoutResult =
     path: string
     width: number
     height: number
-    method: StickerCutoutMethod
+    method: StickerCutoutMethod | 'algorithm'
     /** 给模型 / 用户看的一句话：怎么处理的 */
     note: string
     /** 用的哪个物体分割模型（method=model 时；id:字节数，模型换了缓存就作废） */

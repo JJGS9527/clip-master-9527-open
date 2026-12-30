@@ -132,10 +132,21 @@ function cancelJob(id: number): void {
   worker.postMessage(message)
 }
 
+// Repeated layouts evaluate the same source frame several times. Keep only the
+// small detection result, never decoded pixels. Failed requests remain retryable.
+const faceResults=new Map<string,{expires:number;value:Promise<CvFace[]>}>()
 /** 这一帧（素材时间）上的人脸，按面积从大到小 */
 export async function cvDetectFaces(url: string, time: number): Promise<CvFace[]> {
-  await ensureFaceModel()
-  return submit<CvFace[]>({ type: 'faces', url, time }).promise
+  const key=JSON.stringify([url,time])
+  let entry=faceResults.get(key)
+  if(!entry||performance.now()>entry.expires){
+    const value=ensureFaceModel().then(()=>submit<CvFace[]>({type:'faces',url,time}).promise)
+    entry={expires:performance.now()+90000,value}
+    faceResults.set(key,entry)
+    if(faceResults.size>256)faceResults.delete(faceResults.keys().next().value!)
+    value.catch(()=>{if(faceResults.get(key)?.value===value)faceResults.delete(key)})
+  }
+  return (await entry.value).map(face=>({...face}))
 }
 
 /**

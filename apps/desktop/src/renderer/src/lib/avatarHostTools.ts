@@ -9,8 +9,10 @@
  * 4. 落轨：放在配音同一时间、最上面的画面轨上方新开一条；embed 给下面的内容挂「变换」缩进槽里。
  */
 import { clipEndFrame, getTimeline, type Asset, type AssetTranscript, type Clip } from '@kb/project-schema'
-import { useEditor, playheadOf } from '../store'
+import { toolEditor as useEditor, playheadOf } from '../store'
 import type { AgentToolResult } from './agentTools'
+import { registerGsDesigns } from '@kb/preview-engine'
+import { avatarAsset } from './avatarLayers'
 import { completeAssets } from './completeAsset'
 import { toolSignal } from './toolSignal'
 import { analyzeVoice, decodeVoice, planHost, type HostWord } from './hostPerformance'
@@ -243,7 +245,9 @@ async function makeAvatarHost(args: Raw, deps: AvatarHostDeps): Promise<AgentToo
   const asset0 = imported[0]
   if (!asset0) return fail(`成片出好了但导入失败：${raw.errors[0] ?? done.path}`, { 成片: done.path })
   const asset: Asset = { ...asset0, synthesized: 'video', ...(opaque ? {} : { alpha: true }) }
-  useEditor.getState().addAssets([asset])
+  const stage=avatarAsset(name,{id:def.id,look,layout,shape,position:{corner,side,size:num(args.size)},fps,offset:f0},perf,f1)
+  useEditor.getState().addAssets(stage?[asset,stage]:[asset])
+  if(stage)registerGsDesigns(useEditor.getState().project)
   const st = useEditor.getState()
   const tl = getTimeline(st.project)
   const voiceClip = voiceClipId ? tl.clips.find((c) => c.id === voiceClipId) : tl.clips.find((c) => c.assetId === audio.id)
@@ -273,7 +277,7 @@ async function makeAvatarHost(args: Raw, deps: AvatarHostDeps): Promise<AgentToo
   const trackId = newTopVideoTrack()
   if (!trackId) return fail('没有画面轨可以放小窗', { 素材: asset.id })
   const before = new Set(getTimeline(useEditor.getState().project).clips.map((c) => c.id))
-  useEditor.getState().addAssetToTrack(asset.id, trackId, startFrame, undefined, { durationFrames: endFrame - startFrame })
+  useEditor.getState().addAssetToTrack(stage?.id??asset.id, trackId, startFrame, undefined, { durationFrames: endFrame - startFrame })
   const clip = getTimeline(useEditor.getState().project).clips.find((c) => !before.has(c.id))
   if (!clip) return fail('小窗视频放不上时间线', { 素材: asset.id })
   useEditor.getState().setStatus(`头像小窗出好了：${def.label}，${(sent / fps).toFixed(1)} 秒`)
@@ -283,7 +287,9 @@ async function makeAvatarHost(args: Raw, deps: AvatarHostDeps): Promise<AgentToo
     ok: true,
     message: `${def.label}的${shape === 'circle' ? '圆形' : '矩形'}小窗出好了（${dur.toFixed(1)} 秒，${layout === 'overlay' ? '叠在内容上' : layout === 'embed' ? '嵌进内容' : '全屏中间'}，渲染 + 编码 ${Math.round(renderMs / 1000)} 秒），已放上时间线`,
     片段: clip.id,
-    素材: asset.id,
+    素材: stage?.id??asset.id,
+    预渲染素材: asset.id,
+    独立图层: stage?.nativeScene?.nodes.map(n=>n.name)??[],
     角色: def.label,
     小窗: { 形状: shape === 'circle' ? '圆形' : '矩形', 呈现: layout, 位置: { x: Math.round(place.win.cx - place.win.w / 2), y: Math.round(place.win.cy - place.win.h / 2), w: Math.round(place.win.w), h: Math.round(place.win.h) } },
     ...(layout === 'embed'

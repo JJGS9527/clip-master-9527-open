@@ -24,7 +24,7 @@ import {
   type KineticUnit
 } from '../../../shared/kineticType'
 import { getTimeline } from '@kb/project-schema'
-import { useEditor } from '../store'
+import { toolEditor as useEditor } from '../store'
 import type { AgentToolResult } from './agentTools'
 import { transcriptWords } from './agentPlanTools'
 import { joinSpeech } from './speechWords'

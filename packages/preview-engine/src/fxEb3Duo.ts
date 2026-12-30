@@ -1,3 +1,4 @@
+import { withPaintObjects } from './paintObjects'
 /**
  * 视频效果「多层版式」：第三十种剪辑风格「双色海报」（fx-eb3-duotone）。
  *
@@ -375,7 +376,7 @@ function grainTile(): HTMLCanvasElement | null {
   const cv = document.createElement('canvas')
   cv.width = N
   cv.height = N
-  const g = cv.getContext('2d')
+  const g = cv.getContext('2d', { willReadFrequently: true })
   if (!g) return null
   const img = g.createImageData(N, N)
   for (let i = 0; i < N * N; i += 1) {
@@ -546,8 +547,8 @@ function paintDuo(work: HTMLCanvasElement, ctx: Ctx, box: Box, item: FxItem, v: 
     personCv = canvasOf(personCv, W, H)
     const pg = personCv.getContext('2d', { willReadFrequently: true })
     if (!pg) return
-    pg.setTransform(1, 0, 0, 1, 0, 0)
-    pg.clearRect(0, 0, W, H)
+    pg.reset()
+    let windowBox: Box | undefined
     pg.save()
     if (cutout) {
       // 头顶可以高出区域上沿一点，下面被区域底边裁平
@@ -559,8 +560,14 @@ function paintDuo(work: HTMLCanvasElement, ctx: Ctx, box: Box, item: FxItem, v: 
       const ww = Math.min(clip.w, f.w * 3.1)
       const wh = Math.min(clip.h, f.h * 3.2)
       const wb: Box = { x: clamp(f.x + f.w / 2 - ww / 2, clip.x, clip.x + clip.w - ww), y: clamp(f.y - f.h * 0.75, clip.y, clip.y + clip.h - wh), w: ww, h: wh }
-      shapePath(pg, wb, win, 7)
-      pg.clip()
+      // Quantization can turn a subpixel edge into a full ink/paper change.
+      // Align the clip and the colored backing to the same pixel boundaries.
+      const x=Math.round(wb.x),y=Math.round(wb.y)
+      wb.w=Math.round(wb.x+wb.w)-x
+      wb.h=Math.round(wb.y+wb.h)-y
+      wb.x=x
+      wb.y=y
+      windowBox = wb
       pg.fillStyle = ink
       pg.fillRect(wb.x, wb.y, wb.w, wb.h)
     }
@@ -570,6 +577,15 @@ function paintDuo(work: HTMLCanvasElement, ctx: Ctx, box: Box, item: FxItem, v: 
     pg.restore()
     const zone = grow(clip, S * 0.12)
     duoInPlace(pg, zone, tone, ink, page, levels)
+    // 先量化整张人像，最后只应用一次轮廓。半透明边缘不能参与亮度分段。
+    if (windowBox) {
+      pg.save()
+      pg.globalCompositeOperation = 'destination-in'
+      shapePath(pg, windowBox, win, 7)
+      pg.fillStyle = '#fff'
+      pg.fill()
+      pg.restore()
+    }
     // 出场：从中心弹一下
     const k = 0.9 + 0.1 * easeBack(pop)
     const cx = pl.face.x + pl.face.w / 2
@@ -598,7 +614,7 @@ function paintDuo(work: HTMLCanvasElement, ctx: Ctx, box: Box, item: FxItem, v: 
       const cw = Math.max(2, Math.round(pict.iw * sc))
       const ch = Math.max(2, Math.round(pict.ih * sc))
       const keep = canvasOf(lastPict.get(mkey) ?? null, cw, ch)
-      const kg = keep.getContext('2d')
+      const kg = keep.getContext('2d', { willReadFrequently: true })
       if (kg) {
         kg.setTransform(1, 0, 0, 1, 0, 0)
         kg.clearRect(0, 0, cw, ch)
@@ -891,7 +907,7 @@ function paintDuo(work: HTMLCanvasElement, ctx: Ctx, box: Box, item: FxItem, v: 
   shotB = canvasOf(shotB, W, H)
   const gb = shotB.getContext('2d', { willReadFrequently: true })
   if (!gb) return
-  drawShot(gb, si)
+  withPaintObjects(gb,v,surface=>drawShot(surface,si),item.time??0)
   const k = clamp01((t - shots[si].t) / wipe)
   ctx.save()
   ctx.setTransform(1, 0, 0, 1, 0, 0)

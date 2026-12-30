@@ -4,7 +4,7 @@
  */
 import { animDurationSec, animTotalTicks, animUid, type AnimCameraKey, type AnimDoc, type AnimPart } from '@kb/preview-engine'
 import { clipEndFrame, getTimeline } from '@kb/project-schema'
-import { playheadOf, useEditor } from '../store'
+import { playheadOf, toolEditor as useEditor } from '../store'
 import { useAnimStudio } from '../store/animStudioStore'
 import { anchorContext, sentencesOf, subtitleItems } from './agentPlanTools'
 import { planBlinks, planLipsync, timelineEnvelope, timelineSyllables, timelineVoiceAt } from './animLipsync'

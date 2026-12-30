@@ -1,5 +1,7 @@
 import {
   clipEndFrame,
+  clipVolumeAt,
+  sliceAudioFades,
   compoundChildIdOfAsset,
   getTimeline,
   schemaLog,
@@ -13,6 +15,9 @@ import {
   SPEED_V_MAX,
   SPEED_V_MIN,
   clipAudioSettings,
+  speedExtraFrames,
+  speedSpansForTimeline,
+  type ClipSpeedSpan,
   getLayersAtFrame,
   hasClipAudioFx,
   type ClipAudioFx
@@ -35,11 +40,8 @@ import type { ExportSettings } from './settings'
  * 预览听到的和导出写出的走的是同一份代码，不会出现「两边各对一半」的漂移。
  * 代价是每个片段要多跑几十次图层解析 —— 一次性开销，完全值得。
  *
- * ## 已知的近似
- *
- * 变速跟随（audioMode = 'follow'）在 ffmpeg 侧只能用固定 `atempo`：`atempo` 不支持
- * 逐帧表达式，没法跟着速度曲线连续变化。所以这里取该片段的**平均倍率**，
- * 并把这件事写进 notes 让调用方能提示用户。曲线起伏大的段落会和预览有可听出的差别。
+ * 变速跟随按画面使用的源帧积分自适应分段。每段单独定位源时间，
+ * 交界处用短交叠缓解声级断层。原速、静音区间继续用实际轨道边界。
  */
 
 /** 音量包络最多留几个采样点。表达式太长会被 ffmpeg 的解析器拖慢，也不好排查。 */
@@ -116,6 +118,7 @@ export type AudioMixClip = {
   origin?: 'clipSound'
   /** false = 首尾不加接缝斜坡（分组混音的一组：里面每一路已经各自加过了，再加一层会把接缝处压低一点） */
   seamRamp?: false
+  overlap?: { fadeInSec: number; fadeOutSec: number }
 }
 
 export type AudioMixPlan = {
@@ -212,37 +215,109 @@ function clampTempo(rate: number): number {
   return Math.min(SPEED_V_MAX, Math.max(SPEED_V_MIN, rate))
 }
 
-/** 片段的平均音频倍率（变速跟随时曲线是时变的，ffmpeg 只能给一个固定值）。 */
-function averageTempo(
-  project: Project,
-  timelineId: string,
-  clip: Clip,
-  startFrame: number,
-  endFrame: number
-): { tempo: number; varying: boolean } {
-  const samples = 12
-  const spanFrames = Math.max(1, endFrame - startFrame)
-  let sum = 0
-  let min = Number.POSITIVE_INFINITY
-  let max = 0
-  let count = 0
-  for (let i = 0; i < samples; i += 1) {
-    const frame = startFrame + Math.min(spanFrames - 1, Math.round((i * (spanFrames - 1)) / (samples - 1)))
-    const hit = getLayersAtFrame(project, frame, timelineId).find((layer) => layer.clip.id === clip.id)
-    if (!hit) continue
-    /**
-     * 夹紧范围和变速曲线同一份（SPEED_V_MIN~SPEED_V_MAX，0.05~100）。
-     * 原来夹在 0.25~4：曲线 6× 的段落画面按 6× 取帧、音频只按 4× 读源，越往后音画差得越多。
-     * 音速属性本身是 0.25~4（composition-graph 的 clipAudioSettings 已经夹过），落在这个范围里不受影响。
-     */
-    const rate = clampTempo(hit.audio.rate)
-    sum += rate
-    min = Math.min(min, rate)
-    max = Math.max(max, rate)
-    count += 1
+type AudioPiece = {
+  from: number
+  to: number
+  source: number
+  tempo: number
+  rampIn: number
+  rampOut: number
+}
+
+/**
+ * Approximate the same cumulative source position used by the picture, not
+ * the arithmetic mean of a few instantaneous rates. Each segment starts at
+ * its own source position, so rounding or atempo latency cannot accumulate.
+ */
+function timePieces(
+  clip: Clip, start: number, end: number, spans: ClipSpeedSpan[],
+  fps: number, assetFrames: number
+): AudioPiece[] {
+  const pieces: AudioPiece[] = []
+  const normalSpeed = clipAudioSettings(clip).speed
+  const ordinary = (from: number, to: number) => {
+    if (from >= to) return
+    pieces.push({ from, to, source: clip.inFrame + (from - clip.startFrame) * normalSpeed,
+      tempo: normalSpeed, rampIn: 0, rampOut: 0 })
   }
-  if (!count) return { tempo: 1, varying: false }
-  return { tempo: sum / count, varying: max - min > 0.02 }
+  let cursor = start
+  for (const speed of spans) {
+    if (speed.audioMode === 'keep' || speed.to <= start || speed.from >= end) continue
+    const from = Math.max(start, speed.from), to = Math.min(end, speed.to)
+    ordinary(cursor, from)
+    cursor = to
+    if (speed.audioMode !== 'follow' || speed.mode !== 'speed') continue
+    const pos = (f: number): number => clip.inFrame + f - clip.startFrame +
+      (speed.mapping?.extra(f - speed.startFrame)
+        ?? speedExtraFrames(speed.points, f - speed.startFrame, speed.frames, speed.smooth))
+    const divide = (a: number, b: number, x: number, y: number): void => {
+      if (a >= b || assetFrames > 0 && x >= assetFrames) return
+      const length = b - a
+      const rate = (y - x) / length
+      // Test every integer frame, including speed ramps shorter than 1/4
+      // of the interval. Averages at the midpoint can miss symmetric waves.
+      if (length >= 2) {
+        const tolerance = Math.max(0.12, 0.008 * fps * Math.min(1, rate))
+        for (let step = 1; step < length; step++) {
+          const drift = Math.abs(pos(a + step) - (x + step * rate))
+          if (drift > tolerance) {
+            const mid = a + Math.floor(length / 2)
+            const z = pos(mid)
+            divide(a, mid, x, z)
+            divide(mid, b, z, y)
+            return
+          }
+        }
+      }
+      const tail = assetFrames > 0 && y > assetFrames ? a + (assetFrames - x) / rate : b
+      if (tail > a) pieces.push({ from: a, to: tail, source: x,
+        tempo: clampTempo(rate), rampIn: 0, rampOut: 0 })
+    }
+    divide(from, to, pos(from), pos(to))
+  }
+  ordinary(cursor, end)
+  // Short overlapping handles prevent gaps at time-stretch boundaries.
+  // A mute or a jump in source time is a hard boundary, never bleed across it.
+  for (let i = 1; i < pieces.length; i++) {
+    const a = pieces[i - 1], b = pieces[i]
+    if (a.to !== b.from || Math.abs(a.source + (a.to - a.from) * a.tempo - b.source) > 0.001) continue
+    const frames = Math.min(0.012 * fps, (a.to - a.from) / 4, (b.to - b.from) / 4, b.source / b.tempo)
+    if (frames > 0) a.rampOut = b.rampIn = frames
+  }
+  return pieces
+}
+
+function emitTimedMix(
+  ctx: CollectContext, timelineId: string, clip: Clip, label: string, path: string,
+  from: number, to: number, frameOffset: number, outerGainAt: (time: number) => number,
+  spans: ClipSpeedSpan[], assetFrames: number
+): void {
+  const { project } = ctx
+  const fps = Math.max(1, project.fps)
+  const settings = clipAudioSettings(clip)
+  const pieces = timePieces(clip, from, to, spans, fps, assetFrames)
+  for (const segment of pieces) {
+    const { tempo, rampIn, rampOut } = segment
+    const envelope = sampleEnvelope(project, timelineId, clip, segment.from, Math.ceil(segment.to), frameOffset, outerGainAt)
+    if (envelope.every(p => p.gain <= GAIN_EPSILON)) continue
+    const duration = (segment.to - segment.from + rampIn + rampOut) / fps
+    const source = Math.max(0, (segment.source - rampIn * tempo) / fps)
+    const left = rampIn / fps
+    // atempo operates on overlapping windows. Feed a short trailing handle,
+    // then trim exactly to the timeline sample count before mixing.
+    const tail = Math.abs(tempo - 1) > 0.0001 ? Math.max(0.06, tempo * 0.06) : 0
+    ctx.out.push({
+      label, inputPath: path, sourceStartSec: source,
+      sourceDurationSec: duration * tempo + tail,
+      timelineStartSec: (segment.from + frameOffset - rampIn) / fps,
+      timelineDurationSec: duration,
+      tempo, pitch: settings.pitch, pan: settings.pan, fx: settings.fx,
+      envelope: left && envelope.length > 1
+        ? [{ atSec: 0, gain: envelope[0].gain }, ...envelope.map(p => ({ ...p, atSec: p.atSec + left }))]
+        : envelope,
+      overlap: { fadeInSec: 2 * left, fadeOutSec: 2 * rampOut / fps }
+    })
+  }
 }
 
 type CollectContext = {
@@ -266,6 +341,7 @@ function collectFromTimeline(
   const { project } = ctx
   const timeline = getTimeline(project, timelineId)
   const fps = Math.max(1, project.fps)
+  const speedSpans = speedSpansForTimeline(project, timelineId)
 
   for (const clip of timeline.clips) {
     // 动效 / 贴纸自带的声音（clip.sound）：它不是素材文件，是挂在片段上的一段 wav，单独收一路
@@ -327,6 +403,12 @@ function collectFromTimeline(
     }
 
     if (!isPlayableAudioAsset(asset.path)) continue
+    const spans = speedSpans.get(clip.id)
+    if (spans?.some(s => s.audioMode !== 'keep' && s.from < localEnd && s.to > localStart)) {
+      emitTimedMix(ctx, timelineId, clip, asset.name, asset.path, localStart, localEnd, frameOffset, outerGainAt,
+        spans, asset.durationFrames)
+      continue
+    }
 
     const envelope = sampleEnvelope(project, timelineId, clip, localStart, localEnd, frameOffset, outerGainAt)
     // 整段都是静音（轨道被静音、变速设了静音、音量关键帧压到 0）就别往命令行里塞一路输入
@@ -352,13 +434,8 @@ function collectFromTimeline(
       continue
     }
 
-    const { tempo, varying } = averageTempo(project, timelineId, clip, localStart, localEnd)
-    if (varying) {
-      ctx.notes.push(
-        `「${asset.name}」的音频跟随变速曲线，导出用平均倍率 ${tempo.toFixed(2)}× 近似（ffmpeg 无法逐帧变速）`
-      )
-    }
-    const audio = clip.audio
+    const audio = clipAudioSettings(clip)
+    const tempo = audio.speed
     const headFrames = localStart - clip.startFrame
     /**
      * 源读取范围。
@@ -373,14 +450,14 @@ function collectFromTimeline(
     ctx.out.push({
       label: asset.name,
       inputPath: asset.path,
-      sourceStartSec: Number(Math.max(0, sourceStartSec).toFixed(4)),
-      sourceDurationSec: Number(Math.max(0.01, sourceDurationSec).toFixed(4)),
-      timelineStartSec: Number((absStart / fps).toFixed(4)),
-      timelineDurationSec: Number(timelineDurationSec.toFixed(4)),
+      sourceStartSec: Math.max(0, sourceStartSec),
+      sourceDurationSec: Math.max(0.01, sourceDurationSec),
+      timelineStartSec: absStart / fps,
+      timelineDurationSec: timelineDurationSec,
       envelope,
       pan: Math.min(1, Math.max(-1, audio?.pan ?? 0)),
       pitch: Math.min(12, Math.max(-12, audio?.pitch ?? 0)),
-      // 和 averageTempo 同一个夹紧口径；sourceDurationSec 已经按同一个 tempo 算过，两者必须一致
+      // 源时长和时间伸缩沿用预览中同一条音速。
       tempo: Number(clampTempo(tempo).toFixed(4)),
       // 钳制口径只有一份（composition-graph），预览和导出都读它
       fx: clipAudioSettings(clip).fx
@@ -424,10 +501,10 @@ function collectClipSound(
   ctx.out.push({
     label: name,
     inputPath: sound.path,
-    sourceStartSec: Number(Math.max(0, (localStart - clip.startFrame) / fps).toFixed(4)),
-    sourceDurationSec: Number(Math.max(0.01, timelineDurationSec).toFixed(4)),
-    timelineStartSec: Number((absStart / fps).toFixed(4)),
-    timelineDurationSec: Number(timelineDurationSec.toFixed(4)),
+    sourceStartSec: Math.max(0, (localStart - clip.startFrame) / fps),
+    sourceDurationSec: Math.max(0.01, timelineDurationSec),
+    timelineStartSec: absStart / fps,
+    timelineDurationSec: timelineDurationSec,
     envelope,
     pan: Math.min(1, Math.max(-1, clip.audio?.pan ?? 0)),
     pitch: 0,
@@ -456,12 +533,84 @@ function gainAtFromEnvelope(envelope: AudioEnvelopePoint[], atSec: number): numb
   return last.gain
 }
 
+/**
+ * Audio-only planning view. Connecting unchanged, adjacent slices of one
+ * recording lets FFmpeg keep one decoder, gain sampler and filter history.
+ * Starting a new decoder on a transparent picture cut would insert two
+ * anti-click ramps and re-quantize the local gain curve.
+ */
+function joinedRecording(left:Clip,right:Clip):Clip|undefined {
+  if(left.assetId!==right.assetId||left.trackId!==right.trackId||
+    clipEndFrame(left)!==right.startFrame||left.outFrame!==right.inFrame||
+    left.volume!==right.volume||left.hasVideo!==right.hasVideo||
+    left.transitionOut||right.transitionIn||left.transition||right.transition||
+    left.audio?.speed&&left.audio.speed!==1||right.audio?.speed&&right.audio.speed!==1)return
+  const a=clipAudioSettings(left),b=clipAudioSettings(right)
+  if(a.pan!==b.pan||a.pitch!==b.pitch||JSON.stringify(a.fx)!==JSON.stringify(b.fx))return
+  const at=clipEndFrame(left)
+  if(Math.abs(clipVolumeAt(left,at)-clipVolumeAt(right,at))>1e-8)return
+  if(!!left.volumeKeyframes?.length!==!!right.volumeKeyframes?.length)return
+  const audio=left.audio||right.audio?{
+    ...(left.audio??right.audio!),fadeInFrames:a.fadeInFrames,fadeOutFrames:b.fadeOutFrames,
+    fadeInOffsetFrames:left.audio?.fadeInOffsetFrames,fadeOutOffsetFrames:right.audio?.fadeOutOffsetFrames
+  }:undefined
+  const merged={...left,outFrame:right.outFrame,transitionOut:right.transitionOut,audio}
+  const len=at-left.startFrame
+  // Reject a manually added ramp or fade on either side of the seam.
+  for(const clip of [left,right]){
+    const expected=sliceAudioFades(merged,clip.startFrame-left.startFrame,clipEndFrame(clip)-clip.startFrame)
+    for(const k of ['fadeInFrames','fadeOutFrames','fadeInOffsetFrames','fadeOutOffsetFrames'] as const)
+      if((clip.audio?.[k]??0)!==(expected?.[k]??0))return
+  }
+  if(left.volumeKeyframes?.length&&right.volumeKeyframes?.length){
+    merged.volumeKeyframes=[
+      ...left.volumeKeyframes.filter(k=>k.frame<len),
+      {frame:len,value:clipVolumeAt(right,at)},
+      ...right.volumeKeyframes.filter(k=>k.frame>0).map(k=>({...k,frame:k.frame+len}))
+    ]
+  }
+  return merged
+}
+
+function continuousRecordings(project:Project):Project {
+  const eligible=new Set(project.assets.filter(asset=>asset.kind==='video'||asset.kind==='audio').map(asset=>asset.id))
+  const timing=new Set(project.assets.filter(a=>a.path==='kb-effect:fx-speed'||a.path==='kb-effect:fx-reverse').map(a=>a.id))
+  const timelines=project.timelines.map(tl=>{
+    if(tl.clips.some(c=>timing.has(c.assetId)))return tl
+    const runs=new Map<string,Clip[]>()
+    for(const c of tl.clips){
+      if(!c.splitOrigin||!c.hasAudio||c.hidden||!eligible.has(c.assetId)||c.sound?.path)continue
+      const k=c.trackId+'|'+c.splitOrigin
+      const group=runs.get(k)??[]
+      group.push(c)
+      runs.set(k,group)
+    }
+    const map=new Map<string,Clip|null>()
+    for(const run of runs.values()){
+      if(run.length<2)continue
+      run.sort((a,b)=>a.startFrame-b.startFrame)
+      let previous=run[0]
+      for(const current of run.slice(1)){
+        const merged=joinedRecording(previous,current)
+        if(!merged){previous=current;continue}
+        map.set(merged.id,merged)
+        map.set(current.id,null)
+        previous=merged
+      }
+    }
+    if(!map.size)return tl
+    return {...tl,clips:tl.clips.flatMap(c=>map.has(c.id)?map.get(c.id)??[]:c)}
+  })
+  return timelines.some((tl,i)=>tl!==project.timelines[i])?{...project,timelines}:project
+}
+
 export function planAudioMix(
   project: Project,
   settings: ExportSettings,
   timelineId: string | undefined,
   totalFrames: number
 ): AudioMixPlan {
+  project=continuousRecordings(project)
   const timeline = getTimeline(project, timelineId)
   const fps = Math.max(1, project.fps)
   const ctx: CollectContext = { project, settings, notes: [], out: [] }
@@ -472,7 +621,7 @@ export function planAudioMix(
     clips: ctx.out,
     sampleRate: settings.audioSampleRate,
     channels: settings.audioChannels,
-    totalSec: Number((totalFrames / fps).toFixed(4)),
+    totalSec: totalFrames / fps,
     notes: [...new Set(ctx.notes)]
   }
   schemaLog('info', 'export:audio', '音频混音计划已生成', {
@@ -736,9 +885,9 @@ export function buildAudioMixArgs(plan: AudioMixPlan, opts: { master?: boolean }
   plan.clips.forEach((clip, index) => {
     inputs.push(
       '-ss',
-      num(clip.sourceStartSec, 3),
+      num(clip.sourceStartSec, 7),
       '-t',
-      num(clip.sourceDurationSec, 3),
+      num(clip.sourceDurationSec, 7),
       '-i',
       clip.inputPath
     )
@@ -800,7 +949,13 @@ export function buildAudioMixArgs(plan: AudioMixPlan, opts: { master?: boolean }
       clip.envelope.length > 1 &&
       (Math.abs((clip.envelope[0]?.gain ?? 1) - (clip.envelope[1]?.gain ?? 1)) > GAIN_EPSILON ||
         Math.abs((clip.envelope.at(-1)?.gain ?? 1) - (clip.envelope.at(-2)?.gain ?? 1)) > GAIN_EPSILON)
-    if (rampable && !envelopeHasRamp && clip.seamRamp !== false) {
+    if (clip.overlap) {
+      const { fadeInSec, fadeOutSec } = clip.overlap
+      const into = fadeInSec || (rampable && !envelopeHasRamp ? SEAM_RAMP_SEC : 0)
+      const out = fadeOutSec || (rampable && !envelopeHasRamp ? SEAM_RAMP_SEC : 0)
+      if (into > 0) steps.push(`afade=t=in:st=0:d=${num(into,7)}:curve=qsin`)
+      if (out > 0) steps.push(`afade=t=out:st=${num(clip.timelineDurationSec - out,7)}:d=${num(out,7)}:curve=qsin`)
+    } else if (rampable && !envelopeHasRamp && clip.seamRamp !== false) {
       const ramp = num(SEAM_RAMP_SEC, 4)
       steps.push(`afade=t=in:st=0:d=${ramp}:curve=qsin`)
       steps.push(`afade=t=out:st=${num(clip.timelineDurationSec - SEAM_RAMP_SEC, 4)}:d=${ramp}:curve=qsin`)
@@ -818,7 +973,7 @@ export function buildAudioMixArgs(plan: AudioMixPlan, opts: { master?: boolean }
      * `all=1` 表示这一个值作用到所有声道 —— 比按声道数拼 `|` 更不容易漏
      * （声道数变了就得改拼接逻辑）。
      */
-    if (clip.timelineStartSec > 0.0005) {
+    if (clip.timelineStartSec > 0) {
       const delaySamples = Math.round(clip.timelineStartSec * plan.sampleRate)
       if (delaySamples > 0) steps.push(`adelay=${delaySamples}S:all=1`)
     }
@@ -855,8 +1010,12 @@ export function buildAudioMixArgs(plan: AudioMixPlan, opts: { master?: boolean }
   // 末尾整体淡出（导出截在画面结束处时）：放在限幅之后、补静音之前，淡到 0 之后的部分由 apad 补成静音
   const endFade = master ? Math.min(plan.totalSec, Math.max(0, plan.endFadeSec ?? 0)) : 0
   const fadeStep = endFade >= 0.05 ? `afade=t=out:st=${num(plan.totalSec - endFade, 4)}:d=${num(endFade, 4)}:curve=qsin,` : ''
-  const limitStep = master ? 'alimiter=limit=0.98:level=0,' : ''
-  const tail = `[mix]${limitStep}${fadeStep}apad,atrim=end_sample=${totalSamples},asetpts=PTS-STARTPTS[aout]`
+  // Account for limiter look-ahead. Otherwise every mix starts ~5 ms late and loses its tail.
+  const limitStep = master ? 'alimiter=limit=0.98:level=0:latency=1,' : ''
+  // adelay and limiter frames can retain overlapping source timestamps.
+  // The mixed samples are contiguous after trim/pad, including the planned
+  // silence. Derive presentation time from the exact output sample count.
+  const tail = `[mix]${limitStep}${fadeStep}apad,atrim=end_sample=${totalSamples},asettb=1/${plan.sampleRate},asetpts=N[aout]`
 
   return {
     inputs,

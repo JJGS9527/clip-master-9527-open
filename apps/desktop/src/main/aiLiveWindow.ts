@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, type IpcMainInvokeEvent, type WebContents } from 'electron'
+import { app, BrowserWindow, ipcMain, shell, type IpcMainInvokeEvent, type WebContents } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
@@ -8,8 +8,11 @@ import { IS_HARDENED_BUILD } from './security/buildFlags'
 import { hardenedWebPreferences } from './security/hardening'
 import { RENDERER_ORIGIN, rendererEntryUrl } from './rendererOrigin'
 
+import { LivePipe } from './livePipe'
+import { liveSizes, type LivePipeMedia } from '../shared/livePipe'
+
 const editors = new WeakSet<WebContents>()
-type Studio = { owner: WebContents; desk: BrowserWindow; output?: BrowserWindow; key: string }
+type Studio = { owner: WebContents; desk: BrowserWindow; output?: BrowserWindow; key: string; pipe: LivePipe }
 let studio: Studio | undefined
 
 export function bindAiLiveEditor(wc: WebContents): void {
@@ -24,6 +27,7 @@ export function closeAiLive(owner: WebContents): void {
   const s = studio
   if (!s || s.owner !== owner) return
   studio = undefined
+  s.pipe.stop()
   if (s.output && !s.output.isDestroyed()) s.output.destroy()
   if (!s.desk.isDestroyed()) s.desk.destroy()
   if (!owner.isDestroyed()) owner.send('aiLive:closed')
@@ -84,7 +88,12 @@ export function registerAiLiveIpc(): void {
     if (studio && studio.owner !== e.sender) throw new Error('另一个剪辑窗口正在导播')
     if (!studio) {
       const w = createWindow()
-      studio = { owner: e.sender, desk: w, key: randomUUID() }
+      const base = app.isPackaged ? process.resourcesPath : join(app.getAppPath(), 'out')
+      const pipe = new LivePipe(join(base, 'pipe-sdk', 'ClipMasterLive.exe'))
+      studio = { owner: e.sender, desk: w, key: randomUUID(), pipe }
+      w.webContents.on('did-start-navigation', (_event, _url, inPlace, main) => {
+        if (main && !inPlace) pipe.stop()
+      })
       w.on('closed', () => {
         if (studio?.desk === w) closeAiLive(e.sender)
       })
@@ -110,13 +119,23 @@ export function registerAiLiveIpc(): void {
     if (image.isEmpty()) throw new Error('请恢复剪辑窗口')
     return (image.getSize().width > 2160 ? image.resize({ width: 2160 }) : image).toJPEG(90)
   })
+  ipcMain.handle('aiLive:pipe', (event, action: string) => {
+    const { pipe } = desk(event)
+    if (action === 'start') return pipe.start()
+    if (action === 'stop') return pipe.stop()
+    if (action === 'locate' && existsSync(pipe.executable)) shell.showItemInFolder(pipe.executable)
+    return pipe.state()
+  })
+  ipcMain.handle('aiLive:media', (event, kind: LivePipeMedia, n: number, bytes: Uint8Array) =>
+    desk(event).pipe.send(kind, n, bytes)
+  )
   ipcMain.handle('aiLive:output', (event, width: number) => {
     const s = desk(event)
     if (!width) {
       s.output?.destroy()
       return false
     }
-    if (![360, 540, 720, 1080].includes(width)) throw new Error('不支持的画面尺寸')
+    if (!liveSizes.includes(width)) throw new Error('不支持的画面尺寸')
     if (!s.output) {
       const out = createWindow(width)
       s.output = out

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react'
 import type { FreeMusicFile, FreeMusicListing } from '../../../shared/freeMusic'
 import type { SfxTagWriteResult } from '../../../shared/sfxTags'
 import { musicStyleLabel } from '../../../shared/musicChannel'
+import { captureImportTarget } from '../lib/ingestMedia'
 import { appendAssetToTimeline } from '../lib/appendAsset'
 import { setTimelineDragGhost } from '../lib/assetThumb'
 import { writeExternalDrag } from '../lib/dnd'
@@ -142,8 +143,11 @@ export function FreeMusicPage() {
     if (busyId) return
     setBusyId(file.id)
     try {
-      const [asset] = await ensureExternalAssets([file.path])
-      if (asset && appendAssetToTimeline(asset.id, { audioRole: 'music' })) setStatus(`已把「${freeMusicName(file)}」接到配乐轨末尾`)
+      const timelineId = useEditor.getState().project.activeTimelineId
+      const current = captureImportTarget(timelineId)
+      const [asset] = await ensureExternalAssets([file.path], current)
+      if (!current()) return
+      if (asset && appendAssetToTimeline(asset.id, { timelineId, audioRole: 'music' })) setStatus(`已把「${freeMusicName(file)}」接到配乐轨末尾`)
     } catch (error) {
       setStatus(uiFail('sfx', `「${freeMusicName(file)}」放到时间线失败`, error, { path: file.path }))
     } finally {
@@ -157,9 +161,11 @@ export function FreeMusicPage() {
     setBusyId(file.id)
     try {
       // 和 AI 配乐同一条落轨规则：进配乐轨、从 0 帧起、按小节适配到画面结束
+      const { activeTimelineId: timelineId, fps } = useEditor.getState().project
+      const current = captureImportTarget(timelineId)
       const { importAndPlaceAudio } = await import('../lib/agentTools')
-      const fps = Math.max(1, useEditor.getState().project.fps)
-      const placed = await importAndPlaceAudio(file.path, fps, { startFrame: 0, volume: 0.25 }, '配乐', 'music', { fit: 'full' })
+      if (!current()) return
+      const placed = await importAndPlaceAudio(file.path, fps, { timelineId, startFrame: 0, volume: 0.25 }, '配乐', 'music', { fit: 'full' })
       setStatus(placed.ok === false ? String(placed.message ?? '放上时间线失败') : `已用「${freeMusicName(file)}」铺满整片（按小节适配到画面长度），音量 25%`)
     } catch (error) {
       setStatus(uiFail('sfx', `「${freeMusicName(file)}」铺满整片失败`, error, { path: file.path }))

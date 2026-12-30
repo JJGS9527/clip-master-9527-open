@@ -59,6 +59,8 @@ export class FrameCache {
    * 按使用方记之后，各自只放自己的。
    */
   private readonly leased = new Map<string, Set<string>>()
+  // 替换或删除缓存键时，旧帧可能还在另一个合成器手里。按位图保留当时的持有人。
+  private readonly retired = new Map<CachedFrame, Set<string>>()
   private bytes = 0
   private hits = 0
   private misses = 0
@@ -129,33 +131,42 @@ export class FrameCache {
    * 调用方在开始下一次合成时调（上一帧的图已经画完了）。
    */
   releaseLeases(owner?: string): void {
-    if (owner === undefined) {
-      this.leased.clear()
-      return
+    if (owner === undefined) this.leased.clear()
+    else for (const [key, holders] of this.leased) {
+      if (holders.delete(owner) && !holders.size) this.leased.delete(key)
     }
-    for (const [key, holders] of this.leased) {
-      if (!holders.delete(owner)) continue
-      if (!holders.size) this.leased.delete(key)
+    for (const [frame, holders] of this.retired) {
+      if (owner !== undefined) holders.delete(owner)
+      if (owner === undefined || !holders.size) {
+        this.retired.delete(frame)
+        release(frame)
+      }
     }
+    this.trim()
+  }
+
+  private retire(key: string, frame: CachedFrame): void {
+    const owners = this.leased.get(key)
+    this.leased.delete(key)
+    if (owners?.size) this.retired.set(frame, owners)
+    else release(frame)
   }
 
   private isLeased(key: string): boolean {
     return this.leased.has(key)
   }
 
-  set(key: string, frame: CachedFrame): void {
+  set(key: string, frame: CachedFrame, owner?: string | null): void {
     const prev = this.entries.get(key)
     if (prev) {
       this.bytes -= prev.bytes
       this.entries.delete(key)
-      /**
-       * 同一个 key 被重新解出来时，**租约期内的旧图不能关** —— 调用方手里握的是它。
-       * 交给 GC 回收（慢一点，但不会画出空图）。键相同，所以租约自动覆盖新的这张。
-       */
-      if (!this.isLeased(key) && prev.image !== frame.image) release(prev)
+      if (prev.image !== frame.image) this.retire(key, prev)
     }
     this.entries.set(key, frame)
     this.bytes += frame.bytes
+    // 缓存里已有的帧可能全被占用。先保护本次要交付的帧，避免刚插入就被淘汰。
+    if (owner != null) this.lease(key, owner)
     this.trim()
   }
 
@@ -187,14 +198,10 @@ export class FrameCache {
     for (const key of [...this.entries.keys()]) {
       if (!key.startsWith(prefix)) continue
       const victim = this.entries.get(key)
-      // 先取租约状态再删，否则判断永远是「没租约」
-      const wasLeased = this.isLeased(key)
       this.entries.delete(key)
-      this.leased.delete(key)
       if (victim) {
         this.bytes -= victim.bytes
-        // 同 set()：租约期内的图交给 GC，不主动关，避免调用方画到空图
-        if (!wasLeased) release(victim)
+        this.retire(key, victim)
       }
       dropped += 1
     }
@@ -205,6 +212,8 @@ export class FrameCache {
     // 整体销毁：这时候调用方也在拆，可以放心关掉全部资源
     for (const frame of this.entries.values()) release(frame)
     this.entries.clear()
+    for (const frame of this.retired.keys()) release(frame)
+    this.retired.clear()
     this.leased.clear()
     this.bytes = 0
   }
@@ -228,7 +237,7 @@ export class FrameCache {
  * 高分辨率素材下很容易先 OOM。`OffscreenCanvas` / `HTMLCanvasElement` 没有 close，
  * 只能交给 GC，所以缓存条目优先用 ImageBitmap。
  */
-function release(frame: CachedFrame): void {
+export function release(frame: CachedFrame): void {
   const image = frame.image as { close?: () => void }
   if (typeof image.close === 'function') {
     try {

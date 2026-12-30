@@ -91,11 +91,23 @@ export function planTasks(
 
 /** 跑之前的估算：几条、大概多久、哪些设置花钱 / 要下载 */
 export function estimateOf(flow: QfFlow, tasks: QfTaskInput[]): string[] {
-  const n = tasks.filter((t) => t.enabled).length
-  const on = flow.nodes.filter((nd) => nd.enabled)
-  const ai = on.filter((nd) => NODE_SPECS[nd.kind].mode === 'ai').length
-  const lines: string[] = [`一共 ${n} 条，每条 ${on.length} 步，其中 ${ai} 步交给 AI（用 AI 对话里选的模型，按 token 计费）`]
-  let perTask = ai * 3
+  const rows=tasks.filter(t=>t.enabled)
+  const estimates=rows.map(t=>estimateFlow(t.flow??flow))
+  const ai=estimates.reduce((n,v)=>n+v.ai,0)
+  const steps=estimates.reduce((n,v)=>n+v.steps,0)
+  const total=estimates.reduce((n,v)=>n+v.minutes,0)
+  return [
+    `本批 ${rows.length} 条，共 ${steps} 步${ai?'，其中 '+ai+' 步使用 AI 对话模型':''}`,
+    ...new Set(estimates.flatMap(v=>v.lines)),
+    rows.length?`预计约 ${Math.max(1,Math.round(total))} 分钟，实际时间取决于片长和模型`:'未选中工作流'
+  ]
+}
+
+function estimateFlow(flow: QfFlow) {
+  const on=flow.nodes.filter(node=>node.enabled)
+  const ai=on.filter(n=>NODE_SPECS[n.kind].mode==='ai' && !(n.kind==='cleanup' && n.settings.judge==='rules')).length
+  const lines:string[]=[]
+  let perTask=ai*3
   if (on.some((nd) => nd.kind === 'lipsync')) {
     const engine = String(on.find((nd) => nd.kind === 'lipsync')?.settings.engine ?? 'musetalk')
     perTask += engine === 'musetalk' ? 3 : 30
@@ -117,6 +129,5 @@ export function estimateOf(flow: QfFlow, tasks: QfTaskInput[]): string[] {
   if (broll?.settings.source === 'gen') lines.push('补素材允许 AI 生成画面：用云端出图会花钱')
   const voice = on.find((nd) => nd.kind === 'voice' || nd.kind === 'character')
   if (voice && /^c-/.test(String(voice.settings.voice ?? ''))) lines.push('选的是云端音色：按字数计费')
-  lines.push(`大概要 ${Math.max(1, Math.round(n * (perTask + 2)))} 分钟（按每条 ${perTask + 2} 分钟估，长片子会更久）`)
-  return lines
+  return {ai,steps:on.length,lines,minutes:perTask+2}
 }

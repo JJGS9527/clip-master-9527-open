@@ -17,10 +17,11 @@
  */
 
 import type { Asset, Project } from '@kb/project-schema'
-import { installedModels } from '../../../shared/apiSettings'
+import { aiMattingPreferences, MATTING_NAMES, type AlgorithmMatting } from '../../../shared/matting'
+import { availableMattingTarget } from './mattingPolicy'
 import { matteSpecOf, type MatteSpec } from './reelVox7'
 import { applyMattingPreferPreset, presetMatteOf, withPresetMatteEffect } from './presetMatte'
-import { useEditor } from '../store'
+import { toolEditor as useEditor } from '../store'
 
 type Raw = Record<string, unknown>
 type MatteShot = { d: number; bg: Raw; items: Raw[] }
@@ -48,14 +49,24 @@ const projectDir = (): string | undefined => {
   return cut > 0 ? file.slice(0, cut) : undefined
 }
 
-const usesSam = (spec: MatteSpec): boolean => Boolean(spec.box || spec.points?.length || spec.bgPoints?.length)
+const hasSelection = (spec: MatteSpec): boolean => Boolean(spec.box || spec.points?.length || spec.bgPoints?.length)
 
-/** 一张图抠成同样大小的透明 PNG：点 / 框走 SAM 自定义抠像，其余按 person / object 一键抠 */
-export async function matteImage(path: string, spec: MatteSpec, aspect: number): Promise<MatteResult | MatteFail> {
-  const sig = `img|${path}|${JSON.stringify(spec)}`
+const matteHints = (spec: MatteSpec) => hasSelection(spec)
+    ? {
+      ...(spec.box ? { box: { x: spec.box[0], y: spec.box[1], w: spec.box[2] - spec.box[0], h: spec.box[3] - spec.box[1] } } : {}),
+      ...(spec.points?.length ? { fg: spec.points.map((p) => ({ points: [p] })) } : {}),
+      ...(spec.bgPoints?.length ? { bg: spec.bgPoints.map((p) => ({ points: [p] })) } : {})
+    }
+    : undefined
+
+/** 输出原尺寸透明 PNG。纯算法选区直接进入本地分割，其他点选进入 SAM。 */
+export async function matteImage(path: string, spec: MatteSpec, aspect: number, forceAlgorithm = false, options?: AlgorithmMatting): Promise<MatteResult | MatteFail> {
+  const algorithm = forceAlgorithm || aiMattingPreferences().aiMethod === 'algorithm'
+  const sig = `img|${algorithm}|${JSON.stringify(options)}|${projectDir()}|${JSON.stringify(aiMattingPreferences())}|${path}|${JSON.stringify(spec)}`
   const hit = cache.get(sig)
   if (hit) return hit
-  if (usesSam(spec) && typeof window.desktop.samSegment === 'function') {
+  if (!algorithm && hasSelection(spec)) {
+    if (typeof window.desktop.samSegment !== 'function') return { error: '此窗口不能按指定的点或框抠像，请检查自定义抠像组件。', nomodel: true }
     const points = [...(spec.points ?? []).map(([x, y]) => ({ x, y, label: 1 as const })), ...(spec.bgPoints ?? []).map(([x, y]) => ({ x, y, label: 0 as const }))]
     const seg = await window.desktop
       .samSegment({ path, time: 0, fps: 30, aspect, prompt: { box: spec.box ?? null, points }, maskLong: 1024 })
@@ -67,43 +78,36 @@ export async function matteImage(path: string, spec: MatteSpec, aspect: number):
       if (applied.ok) return remember(sig, { path: applied.path, width: applied.width, height: applied.height, kind: 'image', how: `SAM 自定义抠像（${points.length ? `${points.length} 个点` : ''}${spec.box ? `${points.length ? ' + ' : ''}一个框` : ''}，边缘按原图贴合）` })
       return { error: `自定义抠像合成没做成：${applied.message}` }
     }
-    // 没装 SAM：退回一键抠（框 / 点就用不上了，说清楚）
-    if (!seg.ok && !('missingModel' in seg && seg.missingModel)) return { error: `自定义抠像没做成：${seg.message}` }
-    if (seg.ok) return { error: '点 / 框的那个地方没认出主体（换个点、框大一点，或者不写点让程序按人像 / 物体抠）' }
+    if (!seg.ok) return { error: '按指定选区抠像失败。' + seg.message, nomodel: 'missingModel' in seg && !!seg.missingModel }
+    return { error: '没有认出选区内的主体，可以换个点或放大选框。' }
   }
   const res = await window.desktop
-    .cutoutCoverImage({ path, mode: spec.mode })
+    .cutoutCoverImage({ path, mode: spec.mode, ...(algorithm ? { aiMethod: 'algorithm', hints: matteHints(spec), algorithm: options } : {}) })
     .catch((e: unknown) => ({ ok: false as const, reason: 'error' as const, message: e instanceof Error ? e.message : String(e) }))
   if (!res.ok) return { error: res.message, nomodel: res.reason === 'nomodel' }
-  const fallback = usesSam(spec) ? '（SAM 模型没装，点 / 框没用上，按' : '（'
   return remember(sig, {
     path: res.path,
     width: res.width,
     height: res.height,
     kind: 'image',
-    how: `AI 抠${spec.mode === 'object' ? '物体' : '人像'}${fallback}${res.modelName}${usesSam(spec) ? ' 一键抠' : ''}，抠出 ${Math.round(res.share * 100)}%）`
+    how: `AI 抠${spec.mode === 'object' ? '物体' : '人像'}（${res.modelName}，抠出 ${Math.round(res.share * 100)}%）`
   })
 }
 
-/** 本机能用的视频抠像：MODNet 优先（快），没有再用 BiRefNet（和讲解卡片同一个口径） */
-async function mattingEffect(): Promise<'fx-modnet' | 'fx-birefnet' | null> {
-  const listed = await window.desktop.listApiModels('matting').catch(() => null)
-  const settings = listed?.models?.length ? null : await window.desktop.getApiSettings().catch(() => null)
-  const models = listed?.models?.length ? listed.models : settings?.providers.matting?.models ?? []
-  const ids = installedModels(models).map((m) => m.id.toLowerCase())
-  if (ids.some((id) => id.includes('modnet'))) return 'fx-modnet'
-  if (ids.some((id) => id.includes('birefnet'))) return 'fx-birefnet'
-  return withPresetMatteEffect(null)
+/** 底层统一选模型，角色主播仍可复用已有的透明素材。 */
+async function mattingEffect(): Promise<import('../../../shared/matting').AiMattingEffectId | null> {
+  return withPresetMatteEffect(await availableMattingTarget())
 }
 
 /** 一段视频抠成带透明通道的视频（从 startSec 抠 durationSec 秒）；点 / 框交给自定义抠像的 hints */
-export async function matteVideo(asset: Asset, spec: MatteSpec, startSec: number, durationSec: number, fps: number): Promise<MatteResult | MatteFail> {
-  const sig = `vid|${asset.path}|${JSON.stringify(spec)}|${r3(startSec)}|${r3(durationSec)}|${fps}`
+export async function matteVideo(asset: Asset, spec: MatteSpec, startSec: number, durationSec: number, fps: number, forceAlgorithm = false, options?: AlgorithmMatting): Promise<MatteResult | MatteFail> {
+  const algorithm = forceAlgorithm || aiMattingPreferences().aiMethod === 'algorithm'
+  const sig = `vid|${algorithm}|${JSON.stringify(options)}|${projectDir()}|${JSON.stringify(aiMattingPreferences())}|${asset.path}|${JSON.stringify(spec)}|${r3(startSec)}|${r3(durationSec)}|${fps}`
   const hit = cache.get(sig)
   if (hit) return hit
   // 角色主播自带透明版（逐帧对齐、边缘干净）：直接截那一段，不跑人像模型（见 presetMatte.ts）
-  if (presetMatteOf(asset.path)) {
-    const res = await applyMattingPreferPreset({ effectId: 'fx-modnet', sourcePath: asset.path, startSec, durationSec, fps, sourceName: asset.name, hasAudio: false })
+  if (!algorithm && !hasSelection(spec) && presetMatteOf(asset.path)) {
+    const res = await applyMattingPreferPreset({ effectId: 'fx-auto-matte', sourcePath: asset.path, startSec, durationSec, fps, sourceName: asset.name, hasAudio: false })
     if (res.ok && res.asset) {
       return remember(sig, {
         path: res.asset.path,
@@ -115,17 +119,14 @@ export async function matteVideo(asset: Asset, spec: MatteSpec, startSec: number
       })
     }
   }
-  const effectId = await mattingEffect()
-  if (!effectId) return { error: '没装视频抠像模型（设置 → AI 抠像里下载 MODNet 或 BiRefNet）', nomodel: true }
-  const hints = usesSam(spec)
-    ? {
-      ...(spec.box ? { box: { x: spec.box[0], y: spec.box[1], w: spec.box[2] - spec.box[0], h: spec.box[3] - spec.box[1] } } : {}),
-      ...(spec.points?.length ? { fg: spec.points.map((p) => ({ points: [p] })) } : {}),
-      ...(spec.bgPoints?.length ? { bg: spec.bgPoints.map((p) => ({ points: [p] })) } : {})
-    }
-    : undefined
+  const effectId = algorithm ? 'fx-algorithm-matte' : await mattingEffect()
+  if (!effectId) return { error: '没装视频抠像模型（设置 → API 配置 → AI 抠像里下载 SAM 2.1、MODNet 或 BiRefNet）', nomodel: true }
+  const hints = matteHints(spec)
   const res = await window.desktop
-    .applyMatting({ effectId, sourcePath: asset.path, startSec, durationSec, fps, projectDir: projectDir(), sourceName: asset.name, hasAudio: false, ...(hints ? { hints } : {}) })
+    .applyMatting({
+      effectId, sourcePath: asset.path, startSec, durationSec, fps, projectDir: projectDir(), sourceName: asset.name, hasAudio: false,
+      ...(algorithm ? { algorithm: options, algorithmTarget: spec.mode } : {}), ...(hints ? { hints } : {})
+    })
     .catch((e: unknown) => ({ ok: false, message: e instanceof Error ? e.message : String(e), asset: undefined }))
   if (!res.ok || !res.asset) return { error: res.message || '视频抠像没做成' }
   return remember(sig, {
@@ -134,7 +135,7 @@ export async function matteVideo(asset: Asset, spec: MatteSpec, startSec: number
     height: res.asset.height ?? asset.height ?? 0,
     kind: 'video',
     durationSec: res.asset.durationSec,
-    how: `AI 视频抠像（${effectId === 'fx-modnet' ? 'MODNet' : 'BiRefNet'}${hints ? '，按点 / 框' : ''}，第 ${r3(startSec)} 秒起 ${r3(durationSec)} 秒）`
+    how: `AI 视频抠像（${res.method ? MATTING_NAMES[res.method] : '自动抠像'}${hints ? '，按点 / 框' : ''}，第 ${r3(startSec)} 秒起 ${r3(durationSec)} 秒）`
   })
 }
 

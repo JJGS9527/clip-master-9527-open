@@ -1,3 +1,4 @@
+import { withPaintObjects } from './paintObjects'
 /**
  * 视频效果「多层版式」分类（fx-eb3-*）：第一种剪辑风格的版式 —— 浅色方格纸底 + 顶部标题 + 中间素材 + 底部人物。
  * 都在 work 阶段改写本层画面（预览与导出同一条管线）。人像按人脸框（AppliedEffect.face，没有就从抠像 alpha 找头）取景。
@@ -1064,7 +1065,10 @@ export function applyEb3Work(work: HTMLCanvasElement, ctx: Ctx, box: Box, effect
     const v = tools.values(item)
     ctx.save()
     try {
-      paint(work, ctx, box, item, v, tools)
+      if((item.id==='fx-eb5-frenzy'&&String(v.__objectState).includes('fz-back'))||item.id.startsWith('fx-e18-')||item.id==='fx-eb3-duotone'||item.id==='fx-eb5-filterbeat'||item.id==='fx-eb5-paintframe')paint(work,ctx,box,item,v,tools)
+      else withPaintObjects(ctx,v,(surface,at)=>paint(at==null?work:surface.canvas,surface,box,at==null?item:{
+        ...item,time:at,progress:at/Math.max(.0001,item.duration??1)
+      },v,tools),item.time??0)
     } catch (error) {
       previewLog.error('effects', `「${item.id}」绘制失败`, error)
     } finally {

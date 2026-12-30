@@ -22,7 +22,7 @@ const registry = new Map(mod.exports.buildMcpToolList('all', false).map(t => [t.
 const read = [
   'app_status', 'read_timeline', 'list_assets', 'get_transcript', 'find_retakes',
   'check_timeline_health', 'capture_preview', 'list_packaging', 'describe_effect',
-  'get_cover', 'render_cover', 'wait_job'
+  'get_cover', 'render_cover', 'wait_job', 'list_param_keyframes', 'describe_clip_timing'
 ]
 const add = ['import_media', 'add_subtitle', 'add_effect', 'add_motion', 'add_transition']
 const change = [
@@ -30,9 +30,15 @@ const change = [
   'place_asset', 'transcribe_media', 'apply_cut_ranges', 'auto_rough_cut', 'split_clip',
   'trim_clip', 'move_clip', 'delete_clip', 'set_clip_props', 'rename_timeline',
   'edit_subtitle_text', 'add_subtitles_from_transcript', 'style_subtitles', 'emphasize_keywords',
-  'auto_cover', 'edit_cover', 'export_video'
+  'auto_cover', 'edit_cover', 'place_cover_layers', 'export_video', 'ensure_timeline', 'edit_track', 'smart_pause_cut',
+  'apply_matting', 'timeline_elements', 'scene_elements', 'graphic_element', 'set_packaging_params',
+  'set_param_keyframes', 'set_volume_keyframes'
 ]
 const descriptions = {
+  smart_pause_cut: '分析口播停顿和重复。先返回分析清单，核对后再用相同的 timelineId、clipId、analysisId 和 apply:true 执行。可撤销。',
+  apply_matting: '处理指定时间线内已添加的 fx-auto-matte 抠像范围，默认遵循 AI 剪辑设置。先核对范围和算法。',
+  ensure_timeline: '按名称查找或新建时间线，取回 timelineId。后续素材和字幕沿用该 ID。',
+  set_clip_props: '修改指定片段的显隐、声音、缩放、位移和旋转。已启用关键帧时按播放头位置写入，修改前先核对目标帧。',
   app_status: '读取已连接版本的当前工程、活动时间线、帧率和未保存状态。编辑前先核对目标。多版本同时运行时请用 connect_editor 选定版本。',
   wait_job: '等待已启动的长任务并读取结果。返回 running 和 jobId 时继续等待，不要重发编辑或导出。',
   import_media: '将用户指定的本机视频、音频或图片导入素材库，返回 assetId。不会直接添加到时间线。',

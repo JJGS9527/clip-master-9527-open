@@ -10,6 +10,9 @@
  * 效果条放在画面上方一条轨，作用在它下面那层画面上，剪切点前后都照常吃。
  */
 import { boolParam, numParam as wnum, strParam as wstr, type MotionValues } from './motionParams'
+import { EffectMembers } from './effectMembers'
+import { beatIndex, beatTime, DEFAULT_BEAT_FILTERS, filterAtIndex } from './filterCues'
+import type { ObjectChange } from './objectLayers'
 import type { Eb3EffectDef, Eb3Painter } from './fxEb3'
 import { B, R, Sel, T, clamp, clamp01, frameOf, hash, sec, timeOf, type Box, type Ctx } from './fxWgKit'
 import { layer } from './fxEb3h'
@@ -18,7 +21,6 @@ import { FILTERS, FILTER_IDS, clampFilter, filterSwatch, runFilter } from './fxE
 const FRAME_ID = 'fx-eb5-paintframe'
 const BEAT_ID = 'fx-eb5-filterbeat'
 const FILTER_OPTS: Array<[string, string]> = FILTERS.map(([id, name, from]) => [id, `${name}（${from === '新' ? '新' : from}）`])
-const DEFAULT_BEAT_FILTERS = 'paint,pixel,thermal,dots,riso,led,cmyk,stencil,scan,glitch'
 
 /** 两个效果共用的框 / 刷边参数 */
 const frameParams = () => [
@@ -196,7 +198,7 @@ function brushMask(iw: number, ih: number, m: number, S: number, seed: number, r
 
 // ── 画一帧框 ─────────────────────────────────────────────────────────
 
-type Look = { filter: string; box: Box; seed: number; paint: number; scale: number; alpha: number; flash: number }
+type Look = { filter: string; box: Box; seed: number; paint: number; scale: number; alpha: number; flash: number; flashColor?: string }
 
 function drawFrame(ctx: Ctx, snap: HTMLCanvasElement, W: number, H: number, S: number, t: number, key: string, v: MotionValues, L: Look, slot: string): void {
   const rough = clamp(wnum(v, 'rough', 1), 0, 2)
@@ -223,7 +225,7 @@ function drawFrame(ctx: Ctx, snap: HTMLCanvasElement, W: number, H: number, S: n
   if (L.flash > 0.01) {
     g.globalAlpha = clamp01(L.flash)
     g.globalCompositeOperation = 'source-atop'
-    g.fillStyle = '#fff'
+    g.fillStyle = L.flashColor ?? '#fff'
     g.fillRect(0, 0, comp.c.width, comp.c.height)
     g.globalCompositeOperation = 'source-over'
     g.globalAlpha = 1
@@ -272,104 +274,106 @@ function enterExit(v: MotionValues, t: number, dur: number): { paint: number; sc
   return { paint, scale, alpha }
 }
 
-// ── 风格 2：一条只用一种滤镜 ─────────────────────────────────────────
-
-const paintFrame: Eb3Painter = (work, ctx, _box, item, v, tools) => {
-  const { W, H, S, land } = frameOf(work)
-  const t = timeOf(item)
-  const dur = Math.max(0.2, item.duration ?? 5)
-  const snap = tools.snapshot('eb5-paintframe', work)
-  if (!snap) return
-  const box = frameBox(v, W, H, land, S, null)
-  const ee = enterExit(v, t, dur)
-  const boil = clamp(Math.round(wnum(v, 'boil', 0)), 0, 12)
-  const seed = Math.round(wnum(v, 'seed', 7)) + (boil > 0 ? (Math.floor(t * boil) % 3) * 17 : 0)
-  drawFrame(ctx, snap, W, H, S, t, item.clipId ?? 'eb5', v, { filter: clampFilter(wstr(v, 'filter', 'paint')), box, seed, paint: ee.paint, scale: ee.scale, alpha: ee.alpha, flash: 0 }, 'frame')
-}
-
-// ── 风格 3：踩拍点换滤镜 ─────────────────────────────────────────────
-
-function parseTimes(raw: string): number[] {
-  return raw
-    .split(/[,\s|]+/)
-    .map((s) => parseFloat(s))
-    .filter((x) => Number.isFinite(x) && x >= 0)
-    .sort((a, b) => a - b)
-}
-const beatCache = new Map<string, number[]>()
-const paintBeat: Eb3Painter = (work, ctx, _box, item, v, tools) => {
-  const { W, H, S, land } = frameOf(work)
-  const t = timeOf(item)
-  const dur = Math.max(0.2, item.duration ?? 5)
-  const snap = tools.snapshot('eb5-filterbeat', work)
-  if (!snap) return
-  const list = wstr(v, 'filters', DEFAULT_BEAT_FILTERS)
-    .split(/[,\s/|]+/)
-    .map((s) => s.trim())
-    .filter((s) => FILTER_IDS.includes(s))
-  const filters = list.length ? list : DEFAULT_BEAT_FILTERS.split(',')
-  // 换滤镜的时刻：cuts 优先；没有就每 rate 秒
-  const rawCuts = wstr(v, 'cuts', '').trim()
-  let cuts = beatCache.get(rawCuts)
-  if (!cuts) {
-    cuts = parseTimes(rawCuts)
-    beatCache.set(rawCuts, cuts)
-    if (beatCache.size > 32) beatCache.delete(beatCache.keys().next().value as string)
-  }
-  let ci: number
-  let since: number
-  if (cuts.length) {
-    ci = 0
-    while (ci < cuts.length && cuts[ci] <= t + 1e-6) ci += 1
-    since = ci > 0 ? t - cuts[ci - 1] : t
-  } else {
-    const rate = clamp(wnum(v, 'rate', 0.5), 0.1, 4)
-    ci = Math.floor(t / rate)
-    since = t - ci * rate
-  }
-  const filter = filters[ci % filters.length]
-  const baseSeed = Math.round(wnum(v, 'seed', 7))
-  const boil = clamp(Math.round(wnum(v, 'boil', 0)), 0, 12)
-  const seed = baseSeed + (boolParam(v, 'reseed', true) ? ci * 29 : 0) + (boil > 0 ? (Math.floor(t * boil) % 3) * 17 : 0)
-  // 换的那一下：弹、闪白（第一下是入场，不弹不闪）
-  const hit = ci > 0 ? clamp01(1 - since / 0.2) : 0
-  const punch = clamp01(wnum(v, 'punch', 0.5)) * hit * hit
-  const flash = clamp01(wnum(v, 'flash', 0.3)) * (ci > 0 ? clamp01(1 - since / 0.12) : 0)
-  const area = wstr(v, 'area', 'frame')
-  if (area === 'full') {
-    const f0 = runFilter(filter, snap, 0, 0, W, H, W, H, { t, S, key: item.clipId ?? 'eb5' })
-    const keep = f0 ? layer('eb5-full', W, H) : null
-    if (!f0 || !keep) return
-    keep.g.drawImage(f0, 0, 0, W, H)
-    keep.g.globalCompositeOperation = 'destination-in'
-    keep.g.drawImage(snap, 0, 0)
-    keep.g.globalCompositeOperation = 'source-over'
-    const f = keep.c
-    ctx.save()
-    ctx.setTransform(1, 0, 0, 1, 0, 0)
-    const s = 1 + punch * 0.05
-    ctx.translate(W / 2, H / 2)
-    ctx.scale(s, s)
-    ctx.drawImage(f, -W / 2, -H / 2, W, H)
-    if (flash > 0.01) {
-      ctx.globalAlpha = flash
-      ctx.fillStyle = '#fff'
-      ctx.fillRect(-W / 2, -H / 2, W, H)
+// The source image is captured once. Each pass has its own source clock.
+// Moving a filter to another beat preserves its filter, seed and entrance.
+function filterPainter(beat: boolean): Eb3Painter {
+  return (work, ctx, _box, item, values, tools) => {
+    const { W, H, S, land } = frameOf(work)
+    const now = timeOf(item)
+    const dur = Math.max(.2, item.duration ?? 5)
+    const snap = tools.snapshot(beat ? 'eb5-filterbeat' : 'eb5-paintframe', work)
+    if (!snap) return
+    const parts = new EffectMembers({...values, __sampleCenter:(item.frameSec ?? 0) / 2})
+    const current = beat ? beatIndex(values, now) : 0
+    const controls = (family: string) => {
+      const prefix = 'fb-' + family + '/'
+      if (parts.state) return parts.state.items.filter(edit => edit.key.startsWith(prefix))
+      return [{ key:prefix+current, time:now }] as ObjectChange[]
     }
-    ctx.restore()
-    return
+    const indexOf = (edit: ObjectChange) => Number(edit.key.slice(edit.key.lastIndexOf('/')+1))
+    const edge = parts.first('fb-edge', now)
+    const shadow = parts.first('fb-shadow', now)
+    let flash = 0, flashColor = '#fff', punch = 0
+    if (beat) {
+      for (const edit of controls('pulse')) {
+        const k = indexOf(edit)
+        if (!k) continue
+        const hit = clamp01(1 - (edit.time - beatTime(values,k)) / .2)
+        punch += clamp01(wnum(values,'punch',.5)) * hit * hit * (edit.size ?? 1) * (edit.alpha ?? 1)
+      }
+      for (const edit of controls('flash')) {
+        const k = indexOf(edit)
+        if (!k) continue
+        const hit = clamp01(1 - (edit.time - beatTime(values,k)) / .12)
+        flash += clamp01(wnum(values,'flash',.3)) * hit * (edit.alpha ?? 1)
+        flashColor = edit.tint ?? flashColor
+      }
+      flash = clamp01(flash)
+    }
+    for (const edit of controls('look')) {
+      if (edit.alpha === 0) continue
+      const ci = indexOf(edit)
+      const t = edit.time
+      const since = t - beatTime(values,ci)
+      const filter = edit.filter ? clampFilter(edit.filter) : filterAtIndex(values,ci,beat)
+      const baseSeed = Math.round(wnum(values,'seed',7))
+      const boil = clamp(Math.round(wnum(values,'boil',0)),0,12)
+      const seed = baseSeed + (boolParam(values,'reseed',true) ? ci * 29 : 0) +
+        (boil > 0 ? (Math.floor(edge.time * boil) % 3) * 17 : 0)
+      const key = item.clipId ?? 'eb5'
+      const alpha = clamp01(edit.alpha ?? 1)
+      const full = (beat && wstr(values,'area','frame') === 'full') || edge.alpha === 0
+      if (full) {
+        const f0 = runFilter(filter,snap,0,0,W,H,W,H,{t,S,key})
+        const keep = f0 ? layer('eb5-full',W,H) : null
+        if (!f0 || !keep) continue
+        keep.g.drawImage(f0,0,0,W,H)
+        keep.g.globalCompositeOperation = 'destination-in'
+        keep.g.drawImage(snap,0,0)
+        keep.g.globalCompositeOperation = 'source-over'
+        ctx.save()
+        ctx.setTransform(1,0,0,1,0,0)
+        ctx.globalAlpha *= alpha
+        const s = (1 + punch * .05) * (edit.size ?? 1)
+        ctx.translate(W / 2 + (edit.x ?? 0) * W, H / 2 + (edit.y ?? 0) * H)
+        if (edit.angle) ctx.rotate(edit.angle * Math.PI / 180)
+        ctx.scale(s,s)
+        ctx.drawImage(keep.c,-W/2,-H/2,W,H)
+        if (flash > .01) {
+          ctx.globalAlpha = flash * alpha
+          ctx.fillStyle = flashColor
+          ctx.fillRect(-W/2,-H/2,W,H)
+        }
+        ctx.restore()
+        continue
+      }
+      const jumpK = clamp01(wnum(values,'jump',0))
+      const jump: Box | null = jumpK > 0 && ci > 0
+        ? {x:(hash(ci*3.7+baseSeed)-.5)*W*.22*jumpK, y:(hash(ci*5.1+baseSeed)-.5)*H*.16*jumpK,
+          w:1+(hash(ci*7.3)-.5)*.3*jumpK, h:1+(hash(ci*9.9)-.5)*.25*jumpK}
+        : null
+      const v: MotionValues = {
+        ...values,
+        rough: edge.roughness ?? wnum(values,'rough',1),
+        shadow: wnum(values,'shadow',0) * (shadow.alpha ?? 1),
+        tilt: wnum(values,'tilt',0) + (edit.angle ?? 0) + (edge.angle ?? 0)
+      }
+      const box = frameBox(v,W,H,land,S,jump)
+      box.x += ((edit.x ?? 0) + (edge.x ?? 0)) * W
+      box.y += ((edit.y ?? 0) + (edge.y ?? 0)) * H
+      const ee = enterExit(v, edge.time, dur)
+      const repaint = boolParam(v,'reseed',true) && ci > 0 ? clamp01(.55 + since/.12) : 1
+      drawFrame(ctx,snap,W,H,S,t,key,v,{
+        filter,box,seed,flash,flashColor,paint:Math.min(ee.paint,repaint),
+        scale:ee.scale * (1+punch*.07) * (edit.size ?? 1) * (edge.size ?? 1),
+        alpha:ee.alpha * alpha * (edge.alpha ?? 1)
+      },beat ? 'beat' : 'frame')
+    }
   }
-  const jumpK = clamp01(wnum(v, 'jump', 0))
-  const jump: Box | null =
-    jumpK > 0 && ci > 0
-      ? { x: (hash(ci * 3.7 + baseSeed) - 0.5) * W * 0.22 * jumpK, y: (hash(ci * 5.1 + baseSeed) - 0.5) * H * 0.16 * jumpK, w: 1 + (hash(ci * 7.3) - 0.5) * 0.3 * jumpK, h: 1 + (hash(ci * 9.9) - 0.5) * 0.25 * jumpK }
-      : null
-  const box = frameBox(v, W, H, land, S, jump)
-  const ee = enterExit(v, t, dur)
-  // 重刷：换完的那一瞬刷边从左往右飞快刷一遍（0.12 秒）
-  const repaint = boolParam(v, 'reseed', true) && ci > 0 ? clamp01(0.55 + since / 0.12) : 1
-  drawFrame(ctx, snap, W, H, S, t, item.clipId ?? 'eb5', v, { filter, box, seed, paint: Math.min(ee.paint, repaint), scale: ee.scale * (1 + punch * 0.07), alpha: ee.alpha, flash }, 'beat')
 }
+
+const paintFrame = filterPainter(false)
+const paintBeat = filterPainter(true)
 
 export const EB5FILTER_PAINTERS: Record<string, Eb3Painter> = { [FRAME_ID]: paintFrame, [BEAT_ID]: paintBeat }
 

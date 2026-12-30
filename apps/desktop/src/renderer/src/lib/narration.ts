@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import { clipEndFrame, getTimeline } from '@kb/project-schema'
-import { playheadOf, useEditor } from '../store'
+import { playheadOf, toolEditor as useEditor } from '../store'
 import { queueImportedTranscripts } from './asrQueue'
 import { completeAssets } from './completeAsset'
 import { historyGroup } from './history'

@@ -22,7 +22,7 @@
  *   模型说「我没抄」和程序量出来「有一段 23 个字和参考完全一样」是两件事。
  */
 import type { AgentToolResult } from './agentTools'
-import { useEditor } from '../store'
+import { toolEditor as useEditor } from '../store'
 import { previewLog } from '@kb/preview-engine'
 import type { AssetTranscript } from '@kb/project-schema'
 import {

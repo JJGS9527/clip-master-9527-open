@@ -1,4 +1,6 @@
 import { OPEN_APP_VERSION } from '../../../shared/versionLabel'
+import { revealTimeline } from '../layout/flexLayout'
+import './AgentTargets.css'
 import {
   useEffect,
   useId,
@@ -20,6 +22,8 @@ import {
   providerReadiness,
   type ApiProviderId
 } from '../../../shared/apiSettings'
+import { AGENT_PROVIDER } from '../../../shared/localAgents'
+import { AgentConnections, useAgentConnections } from './AgentConnections'
 import { useApiSettings } from '../lib/useApiSettings'
 import { MAX_DRAFT_TEXTS, useAgent, type AgentHubTab } from '../store/agentStore'
 import { useAiEvalProgress } from '../lib/aiEvalProgress'
@@ -30,7 +34,7 @@ import { agentPlanSnapshot, subscribeAgentPlan, type AgentPlanStep } from '../li
 import { findSkill } from '../lib/agentSkills'
 import { usePluginAi } from '../lib/pluginTools'
 import { DOC_PICKER_EXTENSIONS } from '../../../shared/documentText'
-import { attachBlobToChat, attachPathToChat, attachTextToChat, sendCompositeFrameToChat } from '../lib/chatAttach'
+import { agentAttachmentSink, attachBlobToChat, attachPathToChat, attachTextToChat, sendCompositeFrameToChat } from '../lib/chatAttach'
 import { ASSET_DND, droppedFilePaths, readAssetId } from '../lib/dnd'
 import { uiFail } from '../lib/uiLog'
 import { buildChatReport } from '../lib/chatReport'
@@ -426,6 +430,11 @@ export function AgentPanel({
   const draft = useAgent((state) => state.draft)
   const run = useAgent((state) => state.run)
   const running = run.running
+  const runs = useAgent((state) => state.runs)
+  const pendingCount = Object.keys(runs).length
+  const bindTimeline = useAgent((state) => state.bindTimeline)
+  const timelines = useEditor((state) => state.project.timelines)
+  const visibleTimeline = useEditor((state) => state.project.activeTimelineId)
   const selectedSkillId = useAgent((state) => state.selectedSkillId)
   const setSideTab = useAgent((state) => state.setSideTab)
   const setDraft = useAgent((state) => state.setDraft)
@@ -454,6 +463,13 @@ export function AgentPanel({
   const [renamingId, setRenamingId] = useState<string | null>(null)
   // API 配置存盘后会自动重读（见 useApiSettings）：刚启用的厂商不用重启就能选
   const settings = useApiSettings('agent')
+  const connection = useAgentConnections()
+  const [showAgents, setShowAgents] = useState(false)
+  const isAgent = providerId === AGENT_PROVIDER
+  const installed = connection.catalog?.items.filter(m => m.available) ?? []
+  const currentAgent = installed.find(m => m.id === modelId)
+  const defaultChat = (id: string) => id === AGENT_PROVIDER ? installed[0]?.id ?? '' :
+    settings?.providers[id as ApiProviderId]?.fields.defaultModel?.trim() ?? ''
   const [attachBusy, setAttachBusy] = useState(false)
   const [dropOver, setDropOver] = useState(false)
   const scroller = useRef<HTMLDivElement>(null)
@@ -592,6 +608,7 @@ export function AgentPanel({
     if (!files.length) return
     event.preventDefault()
     void runAttach(async () => {
+      const sink = agentAttachmentSink(activeChatId)
       const messages: string[] = []
       for (const file of files.slice(0, 6)) {
         // 从资源管理器复制来的文件有真实路径：按文件附（文档也能读）；截图没有路径，按图片附
@@ -601,8 +618,8 @@ export function AgentPanel({
         } catch {
           path = ''
         }
-        if (path) messages.push(await attachPathToChat(path, { reveal: false }))
-        else if (file.type.startsWith('image/')) messages.push(await attachBlobToChat(file, '粘贴的截图'))
+        if (path) messages.push(await attachPathToChat(path, { sink, reveal: false }))
+        else if (file.type.startsWith('image/')) messages.push(await attachBlobToChat(file, '粘贴的截图', sink))
         else messages.push(`「${file.name || '粘贴的内容'}」没有附上：拿不到文件路径`)
       }
       return messages.join('；')
@@ -632,9 +649,10 @@ export function AgentPanel({
     }
     if (!items.length) return
     void runAttach(async () => {
+      const sink = agentAttachmentSink(activeChatId)
       const messages: string[] = []
       for (const item of items.slice(0, 6)) {
-        messages.push(await attachPathToChat(item.path, { reveal: false, assetId: item.assetId, name: item.name }))
+        messages.push(await attachPathToChat(item.path, { sink, reveal: false, assetId: item.assetId, name: item.name }))
       }
       return messages.join('；')
     })
@@ -642,24 +660,27 @@ export function AgentPanel({
 
   const pickAttachment = (): void => {
     void runAttach(async () => {
+      const sink = agentAttachmentSink(activeChatId)
       const paths = await window.desktop.pickPaths({
         title: '选择要给 AI 的文件（图片、视频、Word / Excel / PDF、文本、代码、字幕…，可多选）',
         filters: ATTACH_FILTERS
       })
       if (!paths.length) return ''
       const messages: string[] = []
-      for (const path of paths.slice(0, 8)) messages.push(await attachPathToChat(path, { reveal: false }))
+      for (const path of paths.slice(0, 8)) messages.push(await attachPathToChat(path, { sink, reveal: false }))
       return messages.join('；')
     })
   }
 
-  const plan = useSyncExternalStore(subscribeAgentPlan, agentPlanSnapshot)
+  const plan = useSyncExternalStore(subscribeAgentPlan, () => agentPlanSnapshot(activeChatId))
 
   const chat = chats.find((item) => item.id === activeChatId) ?? chats[0]
   const learnMode = chat?.mode === 'learn'
-  // 输入框上的「自动审批」开关（存在设置里，所有剪辑会话共用；agentRun 每轮读一次）
-  const autoApprove = useSettings((state) => state.ai.agentAutoApprove)
-  const setAi = useSettings((state) => state.setAi)
+  const targetId = chat?.timelineId ?? visibleTimeline
+  const target = timelines.find((t) => t.id === targetId)
+  const defaultApproval = useSettings((state) => state.ai.agentAutoApprove)
+  const autoApprove = useAgent((state) => state.approvals[activeChatId] ?? defaultApproval)
+  const setChatApproval = useAgent((state) => state.setChatApproval)
   /**
    * 厂商下拉：**已配置好的排在前面，没配好的标出原因**。
    *
@@ -683,6 +704,11 @@ export function AgentPanel({
    * 三者缺哪个都发不出去，所以这里逐个点名，而不是笼统说一句「未配置」。
    */
   const { modelReady, modelHint } = useMemo(() => {
+    if (isAgent) return {
+      modelReady: !!currentAgent,
+      modelHint: currentAgent ? '' : connection.busy ? '正在扫描本机 Agent' :
+        connection.notice || (modelId ? '上次选用的 Agent 已不可用，请重新扫描或切换模型' : '请选择已安装的 Agent 或添加连接')
+    }
     const id = (providerId || '') as ApiProviderId
     const config = id ? settings?.providers[id] : undefined
     if (!config) return { modelReady: false, modelHint: '还没选厂商' }
@@ -704,7 +730,7 @@ export function AgentPanel({
       return { modelReady: false, modelHint: '还没选具体的对话模型' }
     }
     return { modelReady: true, modelHint: '' }
-  }, [providerId, modelId, settings])
+  }, [providerId, modelId, settings, currentAgent, isAgent, connection.busy, connection.notice])
   /**
    * 技能注册表是模块级变量：自定义技能变了会刷新 skills（agentStore 的 subscribeCustomSkills），
    * 插件技能变了只更新 usePluginAi —— 订阅它，插件装载完 / 启用 / 停用之后输入框上的「技能：xxx」才跟着变。
@@ -733,9 +759,17 @@ export function AgentPanel({
 
   const providerModels = useMemo(() => {
     const id = (providerId || 'qwen') as ApiProviderId
-    const models = settings?.providers[id]?.models ?? FALLBACK_MODELS[id] ?? []
-    return modelsOfKind(models, 'chat')
-  }, [providerId, settings])
+    if (providerId === AGENT_PROVIDER) return connection.catalog?.items.filter(m => m.available) ?? []
+    const config = settings?.providers[id]
+    const models = config?.models?.length ? config.models : FALLBACK_MODELS[id] ?? []
+    const options: { id: string; name: string }[] = [...modelsOfKind(models, 'chat')]
+    // An explicitly configured deployment (e.g. an Ark endpoint ID) may
+    // not be listed by the vendor, but is still a valid chat target.
+    for (const custom of [config?.fields.defaultModel?.trim(), modelId]) {
+      if (custom && !options.some(v => v.id === custom)) options.unshift({ id: custom, name: custom })
+    }
+    return options
+  }, [providerId, settings, modelId, connection.catalog])
   /** 上下文额度圈的分母：当前选的模型的窗口（换了模型就按新模型算「下一条还装不装得下」） */
   const contextWindow = useMemo(() => contextWindowOf(settings, providerId, modelId), [settings, providerId, modelId])
 
@@ -907,10 +941,10 @@ export function AgentPanel({
                 <p className="agent-side__hint">点一下直接开跑：自动选好技能、发布步骤清单、发起任务，并切回对话页看进度。</p>
                 {!modelReady ? (
                   <p className="agent-note is-error">
-                    ⚠ 还不能开跑：{modelHint}。先去「菜单栏 → API 配置」开一个厂商、填好密钥，再在对话页输入框下面选好模型。
+                    ⚠ 还不能开跑：{modelHint}。请在对话页选择可用模型，或打开「连接」添加 Agent。
                   </p>
                 ) : null}
-                {running ? <p className="agent-side__hint">AI 正在跑上一轮，跑完才能再开一个任务。</p> : null}
+                {running ? <p className="agent-side__hint">当前对话正在运行。新建对话可以同时处理其他任务。</p> : null}
                 <ul className="agent-list agent-hub__grid">
                   {workflows.map((item) => (
                     <li key={item.id}>
@@ -955,7 +989,7 @@ export function AgentPanel({
             {...drawer.railProps}
           >
             <span className="agent-rail__grip" aria-hidden="true" />
-            <span className="agent-rail__label">会话</span>
+            <span className="agent-rail__label">会话{pendingCount > 0 ? ' · ' + pendingCount : ''}</span>
           </button>
           <aside id={drawerId} className="agent-drawer" aria-label="会话列表" inert={!drawer.open}>
             <div className="agent-drawer__head">
@@ -993,11 +1027,16 @@ export function AgentPanel({
                         }}
                       />
                     </strong>
-                    <em>{new Date(item.updatedAt).toLocaleString()}</em>
+                    <em className="agent-dialog-info">
+                      {runs[item.id] && <span className="agent-job-active">运行中</span>}
+                      {item.timelineId ? timelines.find((t) => t.id === item.timelineId)?.name ?? '时间线已删除' : new Date(item.updatedAt).toLocaleString()}
+                    </em>
                   </button>
-                  <button type="button" className="agent-list__del" title="删除这个会话" onClick={() => deleteChat(item.id)}>
-                    删
-                  </button>
+                  {runs[item.id] ? (
+                    <button type="button" className="agent-dialog-stop" title="仅停止这个对话" onClick={() => stop(item.id)}>停止</button>
+                  ) : (
+                    <button type="button" className="agent-list__del" title="删除这个会话" onClick={() => deleteChat(item.id)}>删</button>
+                  )}
                 </li>
               ))}
             </ul>
@@ -1022,7 +1061,7 @@ export function AgentPanel({
             {!modelReady ? (
               <div className="agent-note is-error">
                 ⚠ 还没有可用的对话模型：{modelHint}
-                。AI 剪辑的全部能力都要靠对话模型驱动，先去「菜单栏 → API 配置」开一个厂商、填好密钥并选模型。
+                。{isAgent ? '使用输入框下方的「连接」管理本机 Agent。' : '选择已配置的 API 模型，或通过「连接」选用本机 Agent。'}
               </div>
             ) : null}
             {!chat?.messages.length ? (
@@ -1131,7 +1170,7 @@ export function AgentPanel({
               </div>
             ) : null}
             <PlanList steps={plan.steps} />
-            <RunStatusBar run={run} onStop={stop} />
+            <RunStatusBar run={run} onStop={() => stop(activeChatId)} />
           </div>
           <footer
             className={`agent-composer${dropOver ? ' is-drop' : ''}`}
@@ -1155,6 +1194,26 @@ export function AgentPanel({
                 </button>
               </div>
             ) : null}
+            <div className="agent-target-row">
+              <label className={target ? '' : 'is-missing'}>
+                <span>时间线</span>
+                <select aria-label="当前对话的剪辑时间线" value={targetId} disabled={running}
+                  title={running ? '本轮操作绑定这条时间线，结束后可切换' : '选择此对话的剪辑目标，切换编辑器标签不会改变绑定'}
+                  onChange={(event) => bindTimeline(event.target.value)}>
+                  {!target && <option disabled value={targetId}>已删除，请重新选择</option>}
+                  {timelines.map((t) => (
+                    <option key={t.id} value={t.id}>{t.isCompound ? '子时间线 · ' : ''}{t.name}{t.id === visibleTimeline ? '（当前）' : ''}</option>
+                  ))}
+                </select>
+              </label>
+              {target && targetId !== visibleTimeline && (
+                <button type="button" className="btn" onClick={() => {
+                  useEditor.getState().setActiveTimeline(target.id)
+                  revealTimeline({ id: target.id, name: target.name })
+                }}>定位</button>
+              )}
+              <button type="button" className="btn agent-target-new" title="当前任务继续运行" onClick={newChat}>＋ 新对话</button>
+            </div>
             <DraftAttachmentStrip />
             <div className="agent-composer__tools">
               {!learnMode ? (
@@ -1184,7 +1243,7 @@ export function AgentPanel({
                 <label
                   className={`agent-approve${autoApprove ? ' is-on' : ''}`}
                   title={
-                    '自动审批：打开后，删减 / 重排 / 整片调色 / 改画幅这类结构改动，以及付费生成、下载模型、覆盖导出，' +
+                    '仅此对话自动审批，打开后删减 / 重排 / 整片调色 / 改画幅这类结构改动，以及付费生成、下载模型、覆盖导出，' +
                     'AI 都不再停下来问，直接按它的判断做完再统一汇报（都能撤销的照样能撤销）。\n' +
                     '删除磁盘上的文件仍然会问。运行中拨开关，下一步就生效。'
                   }
@@ -1195,7 +1254,7 @@ export function AgentPanel({
                     aria-label="自动审批"
                     aria-checked={autoApprove}
                     checked={autoApprove}
-                    onChange={(event) => setAi({ agentAutoApprove: event.target.checked })}
+                    onChange={(event) => setChatApproval(event.target.checked)}
                   />
                   {/* 输入区窄了这行字会藏掉，只留开关本体（见 styles.css 的 @container agent-tools） */}
                   <span className="agent-tools__text">自动审批</span>
@@ -1218,7 +1277,7 @@ export function AgentPanel({
                 type="button"
                 className="btn btn--mini"
                 disabled={attachBusy}
-                onClick={() => void runAttach(() => sendCompositeFrameToChat())}
+                onClick={() => void runAttach(() => sendCompositeFrameToChat({ timelineId: targetId }))}
                 title="把当前时间线播放头那一帧的合成画面（字幕、包装、分屏都在）附进来"
               >
                 {attachBusy ? (
@@ -1247,16 +1306,16 @@ export function AgentPanel({
                 onChange={(event) => setDraft(event.target.value)}
                 onPaste={onPaste}
                 onKeyDown={(event) => {
-                  if (event.key === 'Enter' && !event.shiftKey) {
+                  if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
                     event.preventDefault()
-                    if (!running && modelReady) sendDraft()
+                    if (!running && modelReady && target) sendDraft()
                   }
                 }}
               />
               {/* 右侧一列：上面按钮、下面上下文额度圈（原来按钮占满整个输入框高度，太大） */}
               <div className="agent-composer__side">
                 {running ? (
-                  <button type="button" className="btn agent-composer__stop agent-composer__send" onClick={stop}>
+                  <button type="button" className="btn agent-composer__stop agent-composer__send" onClick={() => stop(activeChatId)}>
                     停止
                   </button>
                 ) : (
@@ -1268,7 +1327,7 @@ export function AgentPanel({
                   <button
                     type="button"
                     className="btn btn--primary agent-composer__send"
-                    disabled={(!draft.trim() && !attachCount) || !modelReady}
+                    disabled={(!draft.trim() && !attachCount) || !modelReady || !target}
                     title={modelReady ? '发送（Enter）' : `还不能发送：${modelHint}`}
                     onClick={sendDraft}
                   >
@@ -1283,7 +1342,7 @@ export function AgentPanel({
                     estimated={contextWindow.estimated}
                     live={running}
                   />
-                  <ThinkingPicker providerId={providerId} />
+                  {isAgent ? <span title="使用所选工具自己的思考设置">跟随工具</span> : <ThinkingPicker providerId={providerId} />}
                 </div>
               </div>
             </div>
@@ -1294,9 +1353,15 @@ export function AgentPanel({
                 <select
                   value={providerId}
                   aria-label="模型厂商"
-                  onChange={(event) => setModel(event.target.value, '')}
+                  disabled={running}
+                  onChange={(event) => {
+                    const id = event.target.value
+                    setModel(id, defaultChat(id))
+                    if (id === AGENT_PROVIDER && !installed.length) setShowAgents(true)
+                  }}
                   title="模型厂商：没配好的会标出原因，去「菜单栏 → API 配置」补齐"
                 >
+                  <option value={AGENT_PROVIDER}>{connection.busy ? '扫描 Agent…' : '本机 Agent / CLI ('+installed.length+')'}</option>
                   {chatProviders.map((item) => (
                     <option key={item.id} value={item.id}>
                       {item.ready ? item.name : `${item.name}（${item.note}）`}
@@ -1304,12 +1369,14 @@ export function AgentPanel({
                   ))}
                 </select>
                 <select
-                  value={modelId}
+                  value={modelId || defaultChat(providerId)}
+                  disabled={running}
                   aria-label="对话模型"
-                  title="对话模型：这个厂商下用哪个模型驱动 AI 剪辑"
+                  title={currentAgent ? currentAgent.name + ' · ' + currentAgent.path : '选择驱动 AI 剪辑的模型'}
                   onChange={(event) => setModel(providerId, event.target.value)}
                 >
-                  <option value="">选择对话模型</option>
+                  <option value="">{isAgent ? '选择 Agent' : '选择对话模型'}</option>
+                  {isAgent && modelId && !currentAgent && <option value={modelId} disabled>原连接不可用</option>}
                   {providerModels.map((model) => (
                     <option key={model.id} value={model.id}>
                       {model.name}
@@ -1317,6 +1384,9 @@ export function AgentPanel({
                   ))}
                 </select>
               </label>
+              <button type="button" className="btn agent-links-open" title="扫描本机 CLI、连接 WorkBuddy 和其他 Agent"
+                disabled={running} onClick={()=>setShowAgents(true)}>连接</button>
+              {showAgents && <AgentConnections connection={connection} settings={settings} choose={setModel} close={()=>setShowAgents(false)} />}
             </div>
           </footer>
         </section>

@@ -7,8 +7,8 @@
  */
 
 import { COVER_FORMAT_LABEL, type CoverFormat, type CoverWriteRequest } from '../../../shared/coverFile'
-import { useEditor } from '../store'
-import { COVER_VARIANT_RATIOS, useCover, type CoverVariantRatio } from '../store/coverStore'
+import { toolEditor as useEditor } from '../store'
+import { COVER_VARIANT_RATIOS, hasVisibleCoverContent, useCover, type CoverVariantRatio } from '../store/coverStore'
 import { completeAssets } from './completeAsset'
 import { coverHasAnimation, coverSize, renderCoverFrames, renderCoverSpec, type CoverSpec } from './coverDraw'
 import { desktopCall, uiAction, uiFail } from './uiLog'
@@ -33,6 +33,7 @@ export async function exportCoverImage(scope: 'cache' | 'asset', name?: string):
   const project = editor.project
   const fps = Math.max(1, project.fps)
   const spec = useCover.getState().spec()
+  if (!coverIsDesigned(spec)) return { ok:false, message:'当前封面没有可见内容，请添加底图或显示图层后再导出' }
   const { W, H } = coverSize(spec.aspect, project.width, project.height)
   uiAction('cover', scope === 'asset' ? '封面存为资产' : '导出封面 PNG', { 尺寸: `${W}x${H}`, 图层: spec.layers.length })
   const rendered = await renderCoverSpec(spec, W, H, { mime: 'image/png' })
@@ -76,7 +77,7 @@ export async function exportCoverImage(scope: 'cache' | 'asset', name?: string):
  * 只改了底色不算 —— 一张纯色图当封面没有意义，导出视频时也不该凭空多出一张纯色 PNG。
  */
 export function coverIsDesigned(spec: Pick<CoverSpec, 'layers' | 'bgSrc' | 'bgDataUrl'> = useCover.getState()): boolean {
-  return spec.layers.length > 0 || Boolean(spec.bgSrc) || Boolean(spec.bgDataUrl)
+  return hasVisibleCoverContent(spec)
 }
 
 /** 封面里有会动的图层：可以导出 GIF 动图 */
@@ -161,7 +162,7 @@ export async function exportCoverSidecars(videoPaths: string[], format: CoverFor
 
 /** 封面有没有比例版本（自动封面做的 4:3 / 3:4…） */
 export function coverHasVariants(): boolean {
-  return Object.keys(useCover.getState().variants).length > 0
+  return Object.values(useCover.getState().variants).some(hasVisibleCoverContent)
 }
 
 /** 比例版本的出图尺寸：短边 1080（3:4 → 1080×1440，4:3 → 1440×1080，9:16 → 1080×1920），平台要的封面一般就是这个档 */
@@ -177,7 +178,7 @@ export function variantSize(ratio: CoverVariantRatio): { W: number; H: number } 
  */
 export async function exportVariantSidecars(outputs: string[], format: 'png' | 'jpg'): Promise<string> {
   const variants = useCover.getState().variants
-  const ratios = COVER_VARIANT_RATIOS.filter((ratio) => variants[ratio])
+  const ratios = COVER_VARIANT_RATIOS.filter((ratio) => hasVisibleCoverContent(variants[ratio]))
   if (!ratios.length) return ''
   uiAction('cover', '随视频导出比例版本封面', { 视频数: outputs.length, 比例: ratios, 格式: format })
   const written: string[] = []

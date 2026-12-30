@@ -3,6 +3,7 @@ import { stat } from 'node:fs/promises'
 import { basename, extname } from 'node:path'
 import { Readable } from 'node:stream'
 import { protocol } from 'electron'
+import { resolveMovPlayback } from './movPlayback'
 import {
   mainCount,
   mainError,
@@ -216,7 +217,7 @@ export function registerMediaProtocol(): void {
       stats.options += 1
       return new Response(null, { status: 204, headers: headers() })
     }
-    const filePath = filePathFromRequest(request.url)
+    let filePath = filePathFromRequest(request.url)
     if (!filePath) {
       stats.badUrl += 1
       mainCount('media.protocol.badUrl')
@@ -280,6 +281,18 @@ export function registerMediaProtocol(): void {
       mainError('media:protocol', '路径不是文件', undefined, { path: filePath })
       return new Response('Not found', { status: 404, headers: headers() })
     }
+    if (/\.mov$/i.test(filePath)) {
+      try {
+        const playable = await resolveMovPlayback(filePath)
+        if (playable !== filePath) {
+          info = await stat(playable)
+          filePath = playable
+        }
+      } catch (error) {
+        mainError('media:protocol', 'MOV 播放文件准备失败', error, { file: basename(filePath) })
+        return new Response('Media unavailable', { status: 500, headers: headers() })
+      }
+    }
     const ext = extname(filePath).toLowerCase()
     const mime = MIME[ext] || 'application/octet-stream'
     if (!MIME[ext]) {
@@ -330,29 +343,18 @@ export function registerMediaProtocol(): void {
       })
     }
     const range = request.headers.get('range')
-    if (range) {
-      const match = /bytes=(\d*)-(\d*)/.exec(range)
-      if (!match) {
-        // Range 头存在但格式不认识：会退化成从 0 开始，可能表现为「拖动后回到开头」
-        mainLog('media:protocol', 'warn', 'Range 头无法解析，按整段返回', {
-          range,
-          file: basename(filePath)
+    // 只处理单段 bytes。无法解析的范围（含多段请求）可忽略并返回完整文件。
+    const match = range?.trim().match(/^bytes=(\d*)-(\d*)$/i)
+    if (match && (match[1] || match[2])) {
+      const suffix = !match[1]
+      const start = suffix ? Math.max(0, size - Number(match[2])) : Number(match[1])
+      const end = suffix || !match[2] ? size - 1 : Math.min(Number(match[2]), size - 1)
+      if (start >= size || start > end) {
+        mainCount('media.protocol.unsatisfiable')
+        return new Response(null, {
+          status: 416,
+          headers: headers({ 'Content-Range': 'bytes */' + size, 'Content-Length': '0' })
         })
-        mainCount('media.protocol.badRange')
-      }
-      let start = match?.[1] ? Number(match[1]) : 0
-      let end = match?.[2] ? Number(match[2]) : size - 1
-      const rawStart = start
-      start = Math.min(Math.max(0, start), Math.max(0, size - 1))
-      end = Math.min(Math.max(start, end), size - 1)
-      if (rawStart !== start) {
-        mainLog('media:protocol', 'warn', 'Range 起点越界，已夹到文件范围内', {
-          请求起点: rawStart,
-          实际起点: start,
-          size,
-          file: basename(filePath)
-        })
-        mainCount('media.protocol.rangeClamped')
       }
       const chunk = end - start + 1
       stats.partial += 1

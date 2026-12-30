@@ -14,16 +14,19 @@ import {
   isPerformancePause,
   PACE_NATURAL_MAX,
   scanSilenceSpans,
-  splitResidual,
+  noiseFloorDb,
+  silenceGates,
   type BreathKind,
   type CutDoctrine,
   type Pace,
   type SilenceSpan
 } from './cutDoctrine'
-import { isSynthesizedAsset, probeWaveform, synthesizedSkipMessage } from './machineCut'
+import { isSynthesizedAsset, synthesizedSkipMessage } from './machineCut'
 import { pickModel } from './modelPick'
 import { detectRetakes, type RetakeCandidate, type RetakeToken } from './retakeDetect'
 import { keepRangesFromRemoves } from './talkingCuts'
+import { planPauseWindow, fitSpokenCut, assessSpeech, changePauseLength } from './pauseWindows'
+import type { PauseWave } from '../../../shared/pauseAudio'
 import { desktopCall, uiAction, uiFail, uiWarn } from './uiLog'
 
 /**
@@ -61,6 +64,9 @@ export type SmartPauseOptions = {
   retakes: boolean
   /** 没转写时先转写（判断、语气词、重来都靠逐字时间） */
   autoTranscribe: boolean
+  guardMs: number
+  trimEdges: boolean
+  keepExpression: boolean
 }
 
 export const DEFAULT_SMART_PAUSE_OPTIONS: SmartPauseOptions = {
@@ -73,7 +79,10 @@ export const DEFAULT_SMART_PAUSE_OPTIONS: SmartPauseOptions = {
   pace: 'natural',
   fillers: true,
   retakes: true,
-  autoTranscribe: true
+  autoTranscribe: true,
+  guardMs: 65,
+  trimEdges: true,
+  keepExpression: true
 }
 
 // v2（2026-12-07）：判定改成「只剪拖长的停顿」，留白默认从 4 帧改到 10 帧；旧键里存的 4 帧不再沿用
@@ -115,7 +124,10 @@ export function normalizeSmartPauseOptions(raw: Partial<Record<keyof SmartPauseO
     pace: raw.pace === 'tight' || raw.pace === 'relaxed' ? raw.pace : 'natural',
     fillers: typeof raw.fillers === 'boolean' ? raw.fillers : d.fillers,
     retakes: typeof raw.retakes === 'boolean' ? raw.retakes : d.retakes,
-    autoTranscribe: typeof raw.autoTranscribe === 'boolean' ? raw.autoTranscribe : d.autoTranscribe
+    autoTranscribe: typeof raw.autoTranscribe === 'boolean' ? raw.autoTranscribe : d.autoTranscribe,
+    guardMs: Math.round(clamp(raw.guardMs, 20, 250, d.guardMs)),
+    trimEdges: typeof raw.trimEdges === 'boolean' ? raw.trimEdges : d.trimEdges,
+    keepExpression: typeof raw.keepExpression === 'boolean' ? raw.keepExpression : d.keepExpression
   }
 }
 
@@ -140,9 +152,19 @@ export type SmartPauseItem = {
   /** 判断来源 */
   by: 'ai' | 'rules'
   risk?: 'low' | 'high'
+  safeStartFrame?: number
+  safeEndFrame?: number
+  edge?: 'start' | 'end'
+  originalFrames?: number
+  keepFrames?: number
+  waveform?: number[]
 }
 
+export type PauseTarget = { timelineId: string; clipId: string; epoch: number; signature: string; transcript: string }
+
 export type SmartPauseAnalysis = {
+  target?: PauseTarget
+  analysisId?: string
   ok: boolean
   message: string
   clipId: string
@@ -211,48 +233,61 @@ async function vocalsPathFor(asset: Asset, progress: SmartPauseProgress): Promis
   const paths = (result.outputs?.length ? result.outputs : result.path ? [result.path] : []).filter(Boolean)
   if (!result.ok || !paths.length) return { ok: false, message: `人声分离失败：${result.message || '没有产出文件'}` }
   const vocal = paths.find((p) => /vocal|voice|人声/i.test(p.split(/[\\/]/).pop() ?? '')) ?? paths[0]
+  if (vocalCache.size >= 12) vocalCache.delete(vocalCache.keys().next().value!)
   vocalCache.set(asset.path, vocal)
   uiAction('smartPause', '已分离人声用来找停顿', { asset: asset.name, vocal })
   return { ok: true, path: vocal }
 }
 
-async function readWaveform(path: string, durationSec: number, doctrine: CutDoctrine): Promise<{ peaks: number[]; rms: number[]; durationSec: number } | string> {
-  const perSec = Math.max(8, Math.round(1 / Math.max(0.004, doctrine.windowSec)))
-  const buckets = Math.max(400, Math.min(24_000, Math.round(Math.max(1, durationSec) * perSec)))
+export function pauseTarget(clipId: string, timelineId?: string): PauseTarget | undefined {
+  const { project, projectEpoch } = useEditor.getState()
+  const timeline = project.timelines.find(t=>t.id===(timelineId??project.activeTimelineId))
+  const clip = timeline?.clips.find(c=>c.id===clipId)
+  const asset = clip && project.assets.find(a=>a.id===clip.assetId)
+  if (!timeline || !clip || !asset) return
+  const signature = JSON.stringify([project.fps, asset.id, asset.path, asset.durationFrames, clip.trackId,
+    clip.startFrame, clip.inFrame, clip.outFrame, clip.hasAudio, clip.audio?.speed, clip.retimeSource])
+  const t = asset.transcript
+  return { timelineId:timeline.id, clipId, epoch:projectEpoch, signature,
+    // Text or time corrections need not change the word count or creation time.
+    transcript: t ? JSON.stringify([t.provider,t.modelId,t.createdAt,
+      t.words.map(w=>[w.word,w.startMs,w.endMs])]) : '' }
+}
+
+export function samePauseTarget(target: PauseTarget, allowTranscription = false): boolean {
+  const current = pauseTarget(target.clipId, target.timelineId)
+  return !!current && current.epoch === target.epoch && current.signature === target.signature &&
+    (allowTranscription || current.transcript === target.transcript)
+}
+
+async function readWaveform(path: string, from:number, to:number):Promise<PauseWave | string> {
   try {
-    const detail = await desktopCall('smartPause', 'getWaveformDetail', () => window.desktop.getWaveformDetail(path, buckets))
-    if (!detail.peaks.length) return '读不到波形（这段可能是纯画面）'
-    return detail
+    const data = await desktopCall('smartPause', 'pauseWave', () => window.desktop.pauseWave(path, from, to))
+    if (!data.peaks.length) return '没有可用的声音'
+    return data
   } catch (error) {
-    return `读音频波形失败：${uiFail('smartPause', '读音频波形失败', error, { path, buckets })}`
+    return '读取原声失败，' + uiFail('smartPause','读取原声失败',error,{path,from,to})
   }
 }
 
-/** 停顿剪完的范围：trim 按级别留几帧，compress 统一压到 targetSec。剪不出 minCutFrames 帧返回 null */
-function cutRangeOf(
-  span: SilenceSpan,
-  kind: BreathKind,
-  options: SmartPauseOptions,
-  doctrine: CutDoctrine,
-  fps: number,
-  loose: boolean
-): { startMs: number; endMs: number } | null {
-  const frameSec = 1 / fps
-  let keepSec: number
-  if (kind === 'edge') keepSec = splitResidual('edge', doctrine).totalFrames * frameSec
-  else if (options.mode === 'compress') keepSec = options.compressSec * (loose ? 2 : 1)
-  else keepSec = (splitResidual(kind, doctrine).totalFrames + (loose ? 8 : 0)) * frameSec
-  // 剪完留下的不超过这一级的自然上限：再分析一次就不会再剪（不会重复剪）
-  if (kind !== 'edge') keepSec = Math.min(keepSec, doctrine.naturalMaxSec[kind] * 0.9)
-  const len = span.toSec - span.fromSec
-  if (len - keepSec < doctrine.minCutFrames * frameSec) return null
-  const tail = keepSec * doctrine.residualTailRatio
-  const start = span.fromSec + tail
-  const end = span.toSec - (keepSec - tail)
-  return { startMs: Math.round(start * 1000), endMs: Math.round(end * 1000) }
+function waveBars(detail:PauseWave, startMs: number, endMs: number):number[] {
+  const left = startMs/1000-.36, right = endMs/1000+.36
+  const bars:number[]=[]
+  for (let b=0;b<96;b++) {
+    const from = Math.floor((left+(right-left)*b/96-detail.startSec)/detail.bucketSec)
+    const to = Math.ceil((left+(right-left)*(b+1)/96-detail.startSec)/detail.bucketSec)
+    let peak=0
+    for(let i=Math.max(0,from);i<Math.min(to,detail.peaks.length);i++) peak=Math.max(peak,detail.peaks[i])
+    bars.push(Math.round(Math.sqrt(peak)*100))
+  }
+  return bars
 }
 
-// ── AI 判断 ─────────────────────────────────────────────────────────────
+export function adjustPause(item:SmartPauseItem, frames:number, fps:number):SmartPauseItem {
+  if (item.kind!=='pause' || !item.originalFrames) return item
+  const next = changePauseLength(item, frames, fps)
+  return { ...next, checked:next.endMs-next.startMs>=40, action:next.endMs-next.startMs>=40?'cut':'keep' }
+}
 
 const JUDGE_PROMPT = [
   '你是口播短视频的剪辑师，现在逐个判断口播里的停顿（气口）怎么处理。剪气口是为了让说话流畅（不卡顿、不拖沓），不是为了把视频剪短。',
@@ -301,7 +336,8 @@ function parseVerdicts(content: string): Map<number, Verdict> {
 /** 分批问模型（一批 60 个），返回每个编号的判断；拿不到的编号由调用方按规则兜底 */
 async function judgeWithAi(
   candidates: Candidate[],
-  progress: SmartPauseProgress
+  progress: SmartPauseProgress,
+  signal?: AbortSignal
 ): Promise<{ ok: true; verdicts: Map<number, Verdict>; model: string } | { ok: false; message: string }> {
   let settings: ApiSettings | null = null
   try {
@@ -314,6 +350,7 @@ async function judgeWithAi(
   const verdicts = new Map<number, Verdict>()
   const BATCH = 60
   for (let i = 0; i < candidates.length; i += BATCH) {
+    if (signal?.aborted) return { ok: false, message: '已停止分析' }
     const batch = candidates.slice(i, i + BATCH)
     progress(`AI 判断停顿 ${Math.min(candidates.length, i + BATCH)}/${candidates.length}…`)
     const lines = batch.map((c) => ({
@@ -335,8 +372,9 @@ async function judgeWithAi(
     }
     const got = parseVerdicts(reply.content ?? '')
     if (!got.size) uiWarn('smartPause', 'AI 回复解析不出判断', { 回复前200字: (reply.content ?? '').slice(0, 200) })
-    for (const [id, v] of got) verdicts.set(id, v)
+    for (const [id, v] of got) if (batch.some(c => c.id === id)) verdicts.set(id, v)
   }
+  if (!verdicts.size) return { ok: false, message: '模型没有返回有效判断，已按本地规则复核' }
   return { ok: true, verdicts, model: `${pick.providerId}/${pick.modelId}` }
 }
 
@@ -369,16 +407,21 @@ export async function analyzeSmartPauses(
   clipId: string,
   rawOptions: SmartPauseOptions,
   progress: SmartPauseProgress = () => undefined,
-  timelineId?: string
+  timelineId?: string,
+  signal?: AbortSignal
 ): Promise<SmartPauseAnalysis> {
   const options = normalizeSmartPauseOptions(rawOptions)
   const notes: string[] = []
   const fail = (message: string): SmartPauseAnalysis => ({ ok: false, message, clipId, items: [], used: { detect: options.detect, judge: options.judge, transcript: false }, notes })
   const state = useEditor.getState()
   const fps = Math.max(1, state.project.fps)
-  const timeline = state.project.timelines.find((t) => t.id === (timelineId ?? state.project.activeTimelineId)) ?? state.project.timelines[0]
-  const clip: Clip | undefined = timeline.clips.find((c) => c.id === clipId) ?? state.project.timelines.flatMap((t) => t.clips).find((c) => c.id === clipId)
-  if (!clip) return fail('找不到这个片段')
+  const target = pauseTarget(clipId, timelineId)
+  if (!target) return fail('在指定时间线中找不到这个片段或素材')
+  const timeline = state.project.timelines.find(t => t.id === target.timelineId)!
+  const clip: Clip = timeline.clips.find(c => c.id === clipId)!
+  const stale = () => signal?.aborted ? '已停止分析' : !samePauseTarget(target) ? '工程、转写或片段范围已改变，请重新分析' : ''
+  if (timeline.tracks.find(t=>t.id===clip.trackId)?.locked) return fail('此轨道已锁定，请先解锁')
+  if (clip.retimeSource || (clip.audio?.speed ?? 1) !== 1) return fail('这段已变速，须先在原速片段上剪气口，以免按错误的时间切掉人声')
   let asset = state.project.assets.find((a) => a.id === clip.assetId)
   if (!asset) return fail('找不到这段的素材')
   if (!asset.hasAudio || !clip.hasAudio) return fail('这段没有声音，剪不了气口')
@@ -388,6 +431,8 @@ export async function analyzeSmartPauses(
   if (!asset.transcript?.words.length && options.autoTranscribe) {
     progress('先转写（拿逐字时间）…')
     const msg = await transcribeOne(asset)
+    if (signal?.aborted || !samePauseTarget(target,true)) return fail(stale() || '片段已改变')
+    target.transcript = pauseTarget(clipId,target.timelineId)!.transcript
     asset = useEditor.getState().project.assets.find((a) => a.id === clip.assetId) ?? asset
     if (!asset.transcript?.words.length) notes.push(`转写没成功（${msg}），只按波形和停顿长度判断，语气词和说错重来这次查不了`)
   }
@@ -396,9 +441,10 @@ export async function analyzeSmartPauses(
     .filter((w) => Number.isFinite(w.startMs) && Number.isFinite(w.endMs))
     .sort((a, b) => a.startMs - b.startMs)
   const hasWords = words.length > 0
+  if (stale()) return fail(stale())
 
   // 2. 波形（原声或人声）
-  let wavePath = asset.proxyPath ?? asset.path
+  let wavePath = asset.path
   let detect = options.detect
   if (options.detect === 'vocals') {
     const vocals = await vocalsPathFor(asset, progress)
@@ -409,45 +455,57 @@ export async function analyzeSmartPauses(
     }
   }
   progress('读波形、找停顿…')
-  const doctrine = doctrineOf(options)
-  const detail = await readWaveform(wavePath, asset.durationSec, doctrine)
-  if (typeof detail === 'string') return fail(detail)
-  const probe = probeWaveform(detail, clip, fps, doctrine)
-  if (!probe) return fail('波形点数不够，判断不了停顿')
-  if (probe.floorDb <= -119) return fail('整段是静音，没有可判断的停顿')
+  if (stale()) return fail(stale())
   const inSec = clip.inFrame / fps
   const outSec = clip.outFrame / fps
   const frameSec = 1 / fps
-
-  // 3. 候选停顿
+  const doctrine = doctrineOf(options)
+  let detail = await readWaveform(wavePath,inSec,outSec)
+  if (typeof detail === 'string' && detect==='vocals') {
+    notes.push('分离音轨不可用，改读原声')
+    vocalCache.delete(asset.path)
+    detect='waveform'
+    detail=await readWaveform(asset.path,inSec,outSec)
+  }
+  if (typeof detail === 'string') return fail(detail)
+  if (stale()) return fail(stale())
+  const {rms,peaks,bucketSec,durationSec}=detail
+  if (rms.length<4 || !peaks.some(p=>p>.0001)) return fail('这段是静音或太短，没有可分析的人声')
+  const measured=noiseFloorDb(rms)
+  // Ignore quantization residue in digital silence. The speech peak ceiling
+  // also prevents a quiet recording from being classified as entirely silent.
+  const floorDb = Math.max(-68,measured)
+  const gates=silenceGates(floorDb,doctrine)
+  const top=rms.reduce((a,b)=>Math.max(a,b),0)
+  if (top < gates.enterAmp*4) {
+    gates.enterAmp=top*.12
+    gates.exitAmp=top*.08
+  }
   const candidates: Candidate[] = []
   let natural = 0
   const punctuated = words.some((w) => breathKindFromPunctuation(w.text) !== undefined)
-  const protectedSpans: Array<{ span: SilenceSpan; before: string; after: string }> = []
-  for (const raw of scanSilenceSpans(probe.levels, probe.bucketSec, probe.gates)) {
-    const span = { fromSec: Math.max(inSec, raw.fromSec), toSec: Math.min(outSec, raw.toSec) }
-    if (span.toSec - span.fromSec < options.minPauseSec) continue
+  const protectedSpans = new Set<number>()
+  for (const raw of scanSilenceSpans(rms,bucketSec,gates)) {
+    const span = { fromSec: inSec+raw.fromSec, toSec: Math.min(outSec,inSec+durationSec,inSec+raw.toSec) }
+    const lenSec = span.toSec-span.fromSec
+    if (lenSec+1e-8<options.minPauseSec) continue
+    const head = span.fromSec-inSec<frameSec
+    const tail = outSec-span.toSec<frameSec
+    if (head && tail) return fail('片段内没有明确的人声，已保留整段')
+    if (!options.trimEdges && (head || tail)) continue
+    if (head) span.fromSec=inSec
+    if (tail) span.toSec=outSec
     const prev = textBefore(words, span.fromSec * 1000)
     const after = textAfter(words, span.toSec * 1000)
-    // 查笑声 / 叹气时两头各让出 40ms：停顿起止那一格里常常还带着上一个字的尾巴 / 下一个字的起音，不算停顿里的声音
-    const inner = { fromSec: span.fromSec + 0.04, toSec: span.toSec - 0.04 }
-    if (inner.toSec > inner.fromSec && hasAudibleContent(probe.peaks, probe.bucketSec, inner, probe.floorDb)) {
-      protectedSpans.push({ span, before: prev.text, after })
-      continue
-    }
-    const edge = span.fromSec - inSec < frameSec || outSec - span.toSec < frameSec
-    const lenSec = span.toSec - span.fromSec
-    // 转写带标点时，上一个词没标点 = 停在句子中间（卡顿）；整段没标点才按时长猜
-    const kind: BreathKind = edge ? 'edge' : (breathKindFromPunctuation(prev.last?.text) ?? (punctuated && prev.last ? 'withinPhrase' : breathKindFromDuration(lenSec, doctrine)))
-    // 正常换气不进清单：剪它不会更流畅，只会更赶、多一处跳切
-    if (isNaturalPause(lenSec, kind, doctrine)) {
-      natural += 1
-      continue
-    }
-    candidates.push({ id: candidates.length + 1, span, kind, before: prev.text, after, performance: isPerformancePause(span, prev.last?.text) })
+    const kind: BreathKind = head || tail ? 'edge' :
+      (breathKindFromPunctuation(prev.last?.text) ?? (punctuated && prev.last ? 'withinPhrase' : breathKindFromDuration(lenSec,doctrine)))
+    if (options.mode!=='compress' && isNaturalPause(lenSec,kind,doctrine)) { natural++; continue }
+    const id=candidates.length+1
+    const pad = Math.max(.055,options.guardMs/1000)
+    const inner = { fromSec:raw.fromSec+pad, toSec:raw.toSec-pad }
+    if (inner.toSec>inner.fromSec && hasAudibleContent(peaks,bucketSec,inner,floorDb)) protectedSpans.add(id)
+    candidates.push({id,span,kind,before:prev.text,after,performance:isPerformancePause(span,prev.last?.text)})
   }
-
-  // 4. 判断
   let judge: 'ai' | 'rules' = options.judge
   let model: string | undefined
   let verdicts = new Map<number, Verdict>()
@@ -457,7 +515,8 @@ export async function analyzeSmartPauses(
       notes.push('没有转写，AI 看不到停顿前后的话，这次按本地规则判断')
       judge = 'rules'
     } else {
-      const res = await judgeWithAi(askable, progress)
+      const res = await judgeWithAi(askable, progress, signal)
+      if (stale()) return fail(stale())
       if (res.ok) {
         verdicts = res.verdicts
         model = res.model
@@ -470,6 +529,7 @@ export async function analyzeSmartPauses(
     }
   }
 
+  if (!verdicts.size) judge = 'rules'
   const items: SmartPauseItem[] = []
   for (const c of candidates) {
     const sec = (c.span.toSec - c.span.fromSec).toFixed(2)
@@ -484,31 +544,36 @@ export async function analyzeSmartPauses(
       action = v.action
       reason = v.reason || (action === 'cut' ? '剪紧' : action === 'loose' ? '留长一点' : '保留')
       by = 'ai'
-    } else if (c.performance) {
+    } else if (c.performance && options.keepExpression) {
       action = 'keep'
       reason = '上句以省略号 / 破折号结尾，是表演停顿'
     } else {
       action = 'cut'
       reason = `${KIND_HINT[c.kind]}停顿`
     }
-    const range = cutRangeOf(c.span, c.kind, options, doctrine, fps, action === 'loose') ?? (action === 'loose' ? cutRangeOf(c.span, c.kind, options, doctrine, fps, false) : null)
-    if (!range) continue
+    const edge = c.kind==='edge' ? (c.span.fromSec===inSec?'start':'end') : undefined
+    const base = c.kind!=='edge' && options.mode==='compress'
+      ? Math.round(fps*options.compressSec) : doctrine.residualFrames[c.kind]
+    const targetFrames = base + (action==='loose' ? Math.max(3,Math.round(fps*.24)) : 0)
+    const minCut = Math.max(2,Math.round(fps*(options.pace==='tight'?.09:.15)))
+    const range = planPauseWindow(c.span,fps,options.guardMs,targetFrames,minCut,edge)
+    if (!range) { natural++; continue }
+    const caution = protectedSpans.has(c.id) ? '停顿内有明显声音，请试听' :
+      assessSpeech(words,range,options.guardMs)
+    if (caution || (c.performance && options.keepExpression)) {
+      action = 'keep'
+      reason = caution || '保留强调或转折前的停顿'
+      by = 'rules'
+    }
     items.push({
-      id: 0,
-      kind: 'pause',
-      action,
-      checked: action !== 'keep',
-      ...range,
-      spanMs: { from: Math.round(c.span.fromSec * 1000), to: Math.round(c.span.toSec * 1000) },
-      before: c.before,
-      after: c.after,
-      reason: `${reason}（原 ${sec}s）`,
-      by
+      id: 0, kind: 'pause', action, checked: action!=='keep',
+      ...range, spanMs:{from:Math.round(c.span.fromSec*1000),to:Math.round(c.span.toSec*1000)},
+      before:c.before, after:c.after, reason:reason+'（原 '+sec+' 秒）', by,
+      risk: caution?'high':'low'
     })
   }
-  if (protectedSpans.length) notes.push(`${protectedSpans.length} 处停顿里有笑声 / 叹气 / 吸气这类声音，没列进来（剪掉会像被掐断）`)
-
-  // 5. 语气词 / 说错重来（逐字规则，和 find_retakes 同一套）
+  const protectedCount=items.filter(i=>i.risk==='high').length
+  if (protectedCount) notes.push(protectedCount+' 处有声音或与逐字时间冲突，默认保留')
   if (hasWords && (options.fillers || options.retakes)) {
     const tokens: RetakeToken[] = []
     let prevEnd = -1
@@ -526,22 +591,22 @@ export async function analyzeSmartPauses(
       if (isFiller ? !options.fillers : !options.retakes) continue
       const first = tokens[r.from]
       const last = tokens[r.to]
-      const next = tokens[r.to + 1]
       if (!first || !last) continue
-      const endMs = next ? Math.max(last.endMs, next.startMs - 30) : last.endMs + 60
+      const fitted = fitSpokenCut(tokens, r.from, r.to, fps, clip.inFrame, clip.outFrame)
+      if (!fitted) continue
       items.push({
         id: 0,
         kind: isFiller ? 'filler' : 'retake',
         action: 'cut',
-        checked: r.risk === 'low',
-        startMs: Math.round(first.startMs),
-        endMs: Math.round(Math.max(first.startMs + 20, endMs)),
+        checked: r.risk === 'low' && !fitted.risk,
+        startMs: fitted.startMs,
+        endMs: fitted.endMs,
         before: joinWords(tokens.slice(Math.max(0, r.from - 8), r.from)),
         after: joinWords(tokens.slice(r.keepFrom, r.keepFrom + 10)),
         text: joinWords(tokens.slice(r.from, r.to + 1)),
         reason: `${RETAKE_ZH[r.kind]}：${r.why}`,
         by: 'rules',
-        risk: r.risk
+        risk: fitted.risk ?? r.risk
       })
     }
   }
@@ -549,6 +614,7 @@ export async function analyzeSmartPauses(
   items.sort((a, b) => a.startMs - b.startMs)
   items.forEach((item, index) => {
     item.id = index + 1
+    item.waveform = waveBars(detail as PauseWave, item.spanMs?.from ?? item.startMs, item.spanMs?.to ?? item.endMs)
   })
   const pauses = items.filter((i) => i.kind === 'pause')
   uiAction('smartPause', 'AI 剪气口分析完成', {
@@ -567,9 +633,9 @@ export async function analyzeSmartPauses(
   return {
     ok: true,
     message: items.length
-      ? `找到 ${items.length} 处要处理，默认勾了 ${items.filter((i) => i.checked).length} 处：${summarize(items.filter((i) => i.checked), clipId)}；另有 ${natural} 处停顿是正常换气，不动`
+      ? `找到 ${items.length} 处要处理，默认勾了 ${items.filter((i) => i.checked).length} 处：${summarize(items.filter((i) => i.checked), clipId, target.timelineId)}；另有 ${natural} 处停顿是正常换气，不动`
       : `这段说话已经流畅：${natural} 处停顿都在正常换气范围内，没有拖长的空白、语气词和说错重来，不需要剪气口`,
-    clipId,
+    clipId, target, analysisId: crypto.randomUUID(),
     items,
     used: { detect, judge, model, transcript: hasWords },
     natural,
@@ -581,66 +647,53 @@ export async function analyzeSmartPauses(
  * 勾上这些项**实际**能省多少秒：和应用时一样走 keepRangesFromRemoves（帧内缩取整、太短的保留段放弃那一刀），
  * 清单上显示的数字和剪完的结果才对得上。
  */
-export function savedSecOf(items: SmartPauseItem[], clipId: string): number {
-  const project = useEditor.getState().project
-  const clip = project.timelines.flatMap((t) => t.clips).find((c) => c.id === clipId)
-  const ranges = mergeRanges(items, wordsOfClip(clipId))
-  if (!clip) return ranges.reduce((sum, r) => sum + (r.endMs - r.startMs) / 1000, 0)
-  const keeps = keepRangesFromRemoves(clip.inFrame, clip.outFrame, ranges, project.fps)
-  const kept = keeps.reduce((sum, k) => sum + (k.outFrame - k.inFrame), 0)
-  return Math.max(0, clip.outFrame - clip.inFrame - kept) / project.fps
-}
-
-export function summarize(items: SmartPauseItem[], clipId: string): string {
-  // 报的是处理了哪几类问题；省下的秒数只是附带（剪气口是为了流畅，不是为了变短）
-  const pauses = items.filter((i) => i.kind === 'pause').length
-  const fillers = items.filter((i) => i.kind === 'filler').length
-  const retakes = items.filter((i) => i.kind === 'retake').length
-  const parts = [pauses ? `${pauses} 处拖长的停顿剪到自然换气` : '', fillers ? `${fillers} 个语气词` : '', retakes ? `${retakes} 处说错重来` : ''].filter(Boolean)
-  return `处理 ${parts.join('、') || '0 处'}（附带短了 ${savedSecOf(items, clipId).toFixed(1)} 秒）`
-}
-
-/**
- * 两刀之间只隔这么短、而且中间没有字（只剩停顿的留白）时并成一刀。
- *
- * 不并的话 removeTalkingRanges 会因为「保留段短于 5 帧」放弃其中一刀（见 talkingCuts.keepRangesFromRemoves）：
- * 停顿剪完紧跟着一个语气词，这个语气词就剪不掉。中间有字就不并 —— 宁可少剪，不能把话吃掉。
- */
-const MERGE_GAP_MS = 200
-
-function mergeRanges(items: SmartPauseItem[], words?: Word[]): Array<{ startMs: number; endMs: number; reason: string }> {
-  const sorted = items
-    .map((i) => ({ startMs: i.startMs, endMs: i.endMs, reason: i.kind === 'retake' ? 'repeat' : 'breath' }))
-    .filter((r) => r.endMs > r.startMs)
-    .sort((a, b) => a.startMs - b.startMs)
-  const hasWordIn = (from: number, to: number): boolean => Boolean(words?.some((w) => w.startMs < to && w.endMs > from))
-  const out: typeof sorted = []
-  for (const r of sorted) {
-    const last = out[out.length - 1]
-    const gap = last ? r.startMs - last.endMs : Infinity
-    if (last && (gap <= 0 || (gap < MERGE_GAP_MS && words && !hasWordIn(last.endMs, r.startMs)))) last.endMs = Math.max(last.endMs, r.endMs)
-    else out.push({ ...r })
+export type PauseEdit = { startMs: number; endMs: number; reason?: string }
+export function pauseEdits(items: SmartPauseItem[], clipId: string, timelineId?: string) {
+  const {project}=useEditor.getState()
+  const fps=project.fps
+  const clip=project.timelines.find(t=>t.id===(timelineId??project.activeTimelineId))?.clips.find(c=>c.id===clipId)
+  const ranges:PauseEdit[]=[]
+  if (!clip) return { ranges, savedSec:0 }
+  const requests=items.filter(i=>i.checked && i.endMs>i.startMs).map(i=>({startMs:i.startMs,endMs:i.endMs}))
+  if (!requests.length) return { ranges,savedSec:0 }
+  const keeps=keepRangesFromRemoves(clip.inFrame,clip.outFrame,requests,fps,{bridgeMs:0})
+  let cursor=clip.inFrame
+  for (const keep of keeps) {
+    if(keep.inFrame>cursor) ranges.push({startMs:cursor*1000/fps,endMs:keep.inFrame*1000/fps})
+    cursor=Math.max(cursor,keep.outFrame)
   }
-  return out
+  if(cursor<clip.outFrame)ranges.push({startMs:cursor*1000/fps,endMs:clip.outFrame*1000/fps})
+  const savedSec=ranges.reduce((sum,x)=>sum+x.endMs-x.startMs,0)/1000
+  return { ranges,savedSec }
 }
 
-/** 片段所在素材的逐字时间（合并刀口时判断中间有没有字） */
-export function wordsOfClip(clipId: string): Word[] {
-  const project = useEditor.getState().project
-  const clip = project.timelines.flatMap((t) => t.clips).find((c) => c.id === clipId)
-  const asset = clip ? project.assets.find((a) => a.id === clip.assetId) : undefined
-  return (asset?.transcript?.words ?? []).map((w) => ({ text: w.word, startMs: w.startMs, endMs: w.endMs }))
+export function savedSecOf(items:SmartPauseItem[],clipId:string,timelineId?:string):number {
+  return pauseEdits(items,clipId,timelineId).savedSec
 }
 
-/** 把勾上的那几项一次剪掉（其它轨道跟着 ripple，一步撤销） */
-export async function applySmartPauses(clipId: string, items: SmartPauseItem[]): Promise<{ ok: boolean; message: string; removedSec: number }> {
-  const chosen = items.filter((i) => i.checked)
-  const ranges = mergeRanges(chosen, wordsOfClip(clipId))
-  if (!ranges.length) return { ok: true, message: '没有勾选要剪的', removedSec: 0 }
-  const result = await useEditor.getState().removeTalkingRanges(clipId, ranges)
-  const removedSec = (result.removedMs ?? 0) / 1000
-  uiAction('smartPause', result.ok ? 'AI 剪气口已应用' : 'AI 剪气口没能应用', { clipId, 段数: ranges.length, 剪掉秒: Number(removedSec.toFixed(2)), message: result.message })
-  if (!result.ok) return { ok: false, message: result.message, removedSec: 0 }
-  const locked = result.lockedOut ? `；${result.lockedOut} 个锁定轨道上的片段没跟着挪，和人声错位了` : ''
-  return { ok: true, message: `AI 剪气口：处理了 ${chosen.length} 处卡顿 / 拖长的停顿 / 语气词 / 重复（短了 ${removedSec.toFixed(1)} 秒，可撤销）。剩下的停顿都在自然换气范围内，再分析一次不会再剪${locked}`, removedSec }
+export function summarize(items: SmartPauseItem[], clipId: string, timelineId?: string): string {
+  const pauses=items.filter(i=>i.kind==='pause').length
+  const fillers=items.filter(i=>i.kind==='filler').length
+  const retakes=items.filter(i=>i.kind==='retake').length
+  const parts = [pauses&&pauses+' 处停顿',fillers&&fillers+' 个语气词',retakes&&retakes+' 处重说'].filter(Boolean)
+  const {ranges,savedSec}=pauseEdits(items,clipId,timelineId)
+  return ranges.length ? parts.join('、')+'，预计缩短 '+savedSec.toFixed(2)+' 秒' : '没有可自动剪切的区间'
+}
+
+export async function applySmartPauses(clipId:string,items:SmartPauseItem[],target?:PauseTarget):Promise<{
+  ok:boolean; message:string; removedSec:number; cuts?:number; keptClips?:number
+}> {
+  const failed=(message:string)=>({ok:false,message,removedSec:0})
+  if(!target || target.clipId!==clipId || !samePauseTarget(target)) return failed('片段、工程或转写已改变，请重新分析')
+  const {ranges,savedSec}=pauseEdits(items,clipId,target.timelineId)
+  if(!items.some(i=>i.checked))return {ok:true,message:'没有勾选要剪的区间',removedSec:0,cuts:0}
+  if(!ranges.length)return failed('所选切点会留下过短片段，已保留原声')
+  const result=await useEditor.getState().removeTalkingRanges(clipId,ranges,{
+    timelineId:target.timelineId,strictSync:true,ripple:'timeline',label:'AI 剪气口（'+ranges.length+' 处）'
+  })
+  if(!result.ok)return failed(result.message)
+  uiAction('smartPause','AI 剪气口已应用',{clipId,timelineId:target.timelineId,段数:ranges.length,剪掉秒:savedSec})
+  const locked=result.lockedOut?'，另有 '+result.lockedOut+' 个锁定片段未移动':''
+  return {ok:true,removedSec:savedSec,cuts:ranges.length,keptClips:result.keptClips,
+    message:'已剪 '+ranges.length+' 处，缩短 '+savedSec.toFixed(2)+' 秒，保留 '+result.keptClips+' 段'+locked+'。可一步撤销'}
 }

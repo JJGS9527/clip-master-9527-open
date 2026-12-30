@@ -34,7 +34,7 @@ import {
   type WinShot,
   type WinView
 } from '@kb/preview-engine'
-import { useEditor } from '../store'
+import { toolEditor as useEditor } from '../store'
 import { resolveVideoMusicArg } from './audioSplit'
 import type { AgentToolResult } from './agentTools'
 import { ensureEffectAsset, freeOn, laneAbove, musicBeats, pickMusic } from './colorSplitTools'

@@ -6,9 +6,9 @@
  */
 import { TRACK_IDS, decodeTrack, parseRotoRef, quadValid, strParam, trackStats, type Quad } from '@kb/preview-engine'
 import { clipDurationFrames } from '@kb/project-schema'
-import { useEditor } from '../../store'
+import { toolEditor as useEditor } from '../../store'
 import type { AgentToolResult } from '../agentTools'
-import { detectFacesHere, effectValuesOf, pickFace, resolveTrackTarget, runSmartMatte, setRegionAt, startTracking, trackStatusOf } from './trackJobs'
+import { assertTrackInput, detectFacesHere, effectValuesOf, pickFace, resolveTrackTarget, runSmartMatte, setRegionAt, startTracking, trackStatusOf } from './trackJobs'
 import { ensureSamStatus } from './samClient'
 
 type Raw = Record<string, unknown>
@@ -29,6 +29,9 @@ async function trackEffect(args: Raw): Promise<AgentToolResult> {
   const found = state.project.timelines.flatMap((timeline) => timeline.clips.map((clip) => ({ clip, timelineId: timeline.id }))).find((item) => item.clip.id === clipId)
   if (!found) return fail(`找不到片段「${clipId}」`)
   const effectId = found.clip.effect?.id ?? ''
+  const locked=()=>useEditor.getState().project.timelines.find(t=>t.id===found.timelineId)?.tracks.find(t=>t.id===found.clip.trackId)?.locked
+  if(locked())return fail('跟踪效果的轨道已锁定')
+  if(trackStatusOf(clipId).busy)return fail('该片段正在计算，请等待当前任务结束')
   const matte = effectId === 'fx-brush-matte'
   if (!TRACK_IDS.has(effectId) && !matte) {
     return fail(`「${clipId}」不是跟踪类效果（是 ${effectId || '普通片段'}）`, {
@@ -36,6 +39,23 @@ async function trackEffect(args: Raw): Promise<AgentToolResult> {
     })
   }
   // 参考帧：效果片段内 atSec（默认 0.5 秒，片段太短取中点）
+  if(args.tracker!==undefined && (typeof args.tracker!=='string'||!TRACKERS.has(args.tracker)))return fail('不支持这种跟踪方式')
+  if(args.apply!==undefined && (matte||typeof args.apply!=='string'||!APPLY.has(args.apply)))return fail('该效果不支持指定的跟踪用途')
+  if(args.mode!==undefined && (!matte||!['smart','brush'].includes(String(args.mode))))return fail('自定义抠像模式可选 smart 或 brush')
+  if(!matte&&args.region!==undefined){
+    const q=Array.isArray(args.region)?args.region:[]
+    if(q.length!==8||q.some(x=>typeof x!=='number'||!Number.isFinite(x)||x<0||x>1)||!quadValid(q as Quad))return fail('region 需要 8 个 0 到 1 的坐标，四角不能折叠')
+  }
+  if(matte){
+    for(const pts of [args.points,args.bgPoints])if(pts!==undefined && (!Array.isArray(pts) || pts.some(p=>!Array.isArray(p)||p.length!==2||
+      p.some(x=>typeof x!=='number'||!Number.isFinite(x)||x<0||x>1))))return fail('选区点的格式应为 [[x,y],…]，坐标范围 0 到 1')
+    if(args.box!==undefined){
+      const b=Array.isArray(args.box)?args.box:[]
+      if(b.length!==4 || b.some(x=>typeof x!=='number'||!Number.isFinite(x)||x<0||x>1) ||
+        Math.abs(b[2]-b[0])<=.01 || Math.abs(b[3]-b[1])<=.01)return fail('选区矩形需要 4 个 0 到 1 的坐标，宽高均须大于 0.01')
+    }
+    if(args.mode==='brush' && (args.box!==undefined || args.face!==undefined))return fail('画笔跟踪请提供前景笔迹或 points')
+  }
   const fps = Math.max(1, state.project.fps)
   const frames = Math.max(1, clipDurationFrames(found.clip))
   const local = Math.min(frames - 1, Math.max(0, Math.round((num(args.atSec) ?? Math.min(0.5, frames / fps / 2)) * fps)))
@@ -46,7 +66,11 @@ async function trackEffect(args: Raw): Promise<AgentToolResult> {
   state.setPlayhead(found.clip.startFrame + local, found.timelineId)
   // 给预览引擎一点时间把这一帧画出来（记下这一帧画面的摆放，见 fxGeometryOf）
   await sleep(350)
+  const current=useEditor.getState()
+  if(current.projectEpoch!==state.projectEpoch || current.project.activeTimelineId!==found.timelineId ||
+    current.project.timelines.find(t=>t.id===found.timelineId)?.clips.find(c=>c.id===clipId)!==found.clip || locked())return fail('跟踪目标已改变或锁定，请重试')
   const patch: Record<string, string> = {}
+  if(matte&&typeof args.mode==='string')patch.mode=args.mode
   const tracker = typeof args.tracker === 'string' && TRACKERS.has(args.tracker) ? args.tracker : ''
   if (tracker) patch.tracker = tracker
   if (typeof args.apply === 'string' && APPLY.has(args.apply) && !matte) patch.apply = args.apply
@@ -58,9 +82,7 @@ async function trackEffect(args: Raw): Promise<AgentToolResult> {
 
   // 平面区域
   if (Array.isArray(args.region) && !matte) {
-    const q = args.region.map((v) => Number(v))
-    if (q.length !== 8 || !quadValid(q as Quad)) return fail('region 要 8 个数（源画面 0–1，左上→右上→右下→左下），而且四个角不能折到一起')
-    setRegionAt(clipId, q as Quad, target.srcTime)
+    setRegionAt(clipId, args.region as Quad, target.srcTime)
   }
 
   // 人脸：识别 → 选一张
@@ -96,10 +118,12 @@ async function trackEffect(args: Raw): Promise<AgentToolResult> {
     useEditor.getState().setEffectParams(
       clipId,
       {
-        mode: 'smart',
-        strokes: toStrokes(args.points),
+        mode: args.mode==='brush'?'brush':'smart',
+        // Supplying only exclusion points refines the current selection.
+        ...(args.points!==undefined || boxOk ? {strokes:toStrokes(args.points),useBox:boxOk} : {}),
         bgStrokes: toStrokes(args.bgPoints),
-        useBox: boxOk,
+        smartMask:'',
+        trackAsset:'',
         ...(boxOk
           ? {
             boxX: Number(x0.toFixed(4)),
@@ -118,8 +142,21 @@ async function trackEffect(args: Raw): Promise<AgentToolResult> {
 
   // 自定义抠像：要先有遮罩（智能方式等分割完）。先确认模型装没装：签名要按实际用的分割器算
   if (matte) {
-    await ensureSamStatus()
-    await runSmartMatte(clipId)
+    const matteClip=useEditor.getState().project.timelines.find(t=>t.id===found.timelineId)?.clips.find(c=>c.id===clipId)
+    if(!matteClip)return fail('这个片段已移除')
+    if(strParam(effectValuesOf(matteClip),'mode','smart')==='smart'){
+      const selection = resolveTrackTarget(clipId)
+      if ('error' in selection) return fail(selection.error)
+      try {
+        await ensureSamStatus()
+        assertTrackInput(selection, true)
+        await runSmartMatte(clipId)
+        assertTrackInput(selection, true)
+      } catch (error) {
+        return fail(error instanceof Error ? error.message : String(error))
+      }
+      if (trackStatusOf(clipId).error) return fail(trackStatusOf(clipId).message ?? '识别主体失败')
+    }
     const now = useEditor.getState().project.timelines.flatMap((t) => t.clips).find((c) => c.id === clipId)
     const v = now ? effectValuesOf(now) : values
     const has = strParam(v, 'smartMask', '') || strParam(v, 'strokes', '[]').includes('points') || v.useBox === true
@@ -130,10 +167,14 @@ async function trackEffect(args: Raw): Promise<AgentToolResult> {
     }
   }
 
+  if(useEditor.getState().projectEpoch!==state.projectEpoch || locked())return fail('工程已改变或轨道已锁定')
+  if(trackStatusOf(clipId).busy)return fail('该片段仍在计算中')
+  const prior=useEditor.getState().project.timelines.find(t=>t.id===found.timelineId)?.clips.find(c=>c.id===clipId)?.effect
   await startTracking(clipId)
   const status = trackStatusOf(clipId)
-  if (status.error) return fail(status.message ?? '跟踪失败')
+  if (status.error || status.busy) return fail(status.message ?? '跟踪没有完成')
   const after = useEditor.getState().project.timelines.flatMap((t) => t.clips).find((c) => c.id === clipId)
+  if(!after || after.effect===prior || useEditor.getState().projectEpoch!==state.projectEpoch)return fail(status.message??'跟踪没有写入新结果')
   const roto = matte && after ? parseRotoRef(strParam(effectValuesOf(after), 'roto', '')) : null
   if (roto) {
     return json({

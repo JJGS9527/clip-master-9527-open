@@ -1216,7 +1216,7 @@
       const seg = { nx: horiz ? 4 : 22, ny: horiz ? 22 : 4 }
       // 和 C.paper 一样两层：外层纸芯（白）、里层本色往里缩一点，撕缝上露出一圈参差的白边
       div({ position: 'absolute', inset: '0', background: th.core, clipPath: edgePath(Object.assign({ sides: tornSide, amp }, seg), rnd) }, el)
-      div({ position: 'absolute', inset: '0', background: o.color, clipPath: edgePath(Object.assign({ sides: tornSide, amp: amp * 0.9, inset: 4 * k }, seg), rnd) }, el)
+      div({ position: 'absolute', inset: '0', background: side === 1 && o.secondColor ? o.secondColor : o.color, clipPath: edgePath(Object.assign({ sides: tornSide, amp: amp * 0.9, inset: 4 * k }, seg), rnd) }, el)
       el.className = 'c-tear'
       return { el, side }
     })

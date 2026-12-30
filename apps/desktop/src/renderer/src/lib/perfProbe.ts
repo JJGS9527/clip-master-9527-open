@@ -12,6 +12,7 @@
 import type { PreviewEngine } from '@kb/preview-engine'
 import {
   MOTION_ASSETS,
+  objectControls,
   STICKER_ASSETS,
   TRANSITION_ASSETS,
   drawMotionAsset,
@@ -23,7 +24,7 @@ import {
 } from '@kb/preview-engine'
 import type { Asset, Scene3d } from '@kb/project-schema'
 import type { VideoSample } from 'mediabunny'
-import { useEditor } from '../store'
+import { trialEdit, useEditor } from '../store'
 import { useSettings, type BeatMethod } from '../store/settingsStore'
 import { useScene3d } from '../store/scene3dStore'
 import { currentScene3dSession } from '../components/scene3d/session'
@@ -92,6 +93,9 @@ function automation(): boolean {
 if (automation()) {
   ; (window as unknown as Record<string, unknown>).__kbPreview = {
     state: () => useEditor.getState(),
+    // Run the actual edit actions without committing test edits or autosaving.
+    trialEdit,
+    objectControls,
     settings: () => useSettings.getState(),
     /** 自检：AI 对话的 store（选技能、填草稿、发送、读会话；tmp-audit/agent-style-e2e.mjs）。动态 import，免得和 agentStore 成环 */
     agent: async () => (await import('../store/agentStore')).useAgent.getState(),
@@ -226,11 +230,17 @@ if (automation()) {
      * session:true = 当成内置剪辑对话里的一次调用（有 toolSession，风格组件核对这类只管 AI 会话的逻辑会生效）；
      * 不传 = 脚本直接调（没有会话）。
      */
-    agentTool: async (name: string, args: Record<string, unknown> | string = {}, channel: 'agent' | 'mcp' = 'agent', opts?: { session?: boolean }) => {
+    agentTool: async (name: string, args: Record<string, unknown> | string = {}, channel: 'agent' | 'mcp' = 'agent', opts?: { session?: boolean; timelineId?: string }) => {
       const { runAgentTool } = await import('./agentTools')
       const rawArgs = typeof args === 'string' ? args : JSON.stringify(args)
-      if (!opts?.session) return runAgentTool(name, rawArgs, { channel })
+      if (!opts?.session && !opts?.timelineId) return runAgentTool(name, rawArgs, { channel })
       const { withToolSession } = await import('./toolSession')
+      if (opts.timelineId) {
+        const scope: ToolSession = { skillSlug: null, genreId: null, messages: [], dialog: [],
+          sessionId: 'test-' + opts.timelineId, timelineId: opts.timelineId,
+          projectEpoch: useEditor.getState().projectEpoch, restrictTimeline: true }
+        return withToolSession(scope, () => runAgentTool(name, rawArgs, { channel }))
+      }
       probeSession ??= { skillSlug: null, genreId: null, messages: [], dialog: [] }
       return withToolSession(probeSession, () => runAgentTool(name, rawArgs, { channel }))
     },

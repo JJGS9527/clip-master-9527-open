@@ -13,6 +13,8 @@
  *   （「示例叮 / 示例咚」手机样机、「高级感预设橱窗」卡片、浏览器窗口）
  */
 
+import { EffectMembers } from './effectMembers'
+import type { ObjectChange, ObjectDescriptor } from './objectLayers'
 import { fontString } from './fontKit'
 import { HAND_STYLES, handSpec, paintHandText, type HandStyle } from './handLetter'
 import { boolParam, numParam, strParam, type MotionParamDef, type MotionValues } from './motionParams'
@@ -514,13 +516,9 @@ function fillBackground(ctx: CanvasRenderingContext2D, kind: string, c1: string,
 
 // ── 抠像检测：本层四角是不是透明（用来决定能不能「藏到人物身后」） ───────
 
-const matteCache = new Map<string, { at: number; matted: boolean }>()
-
-export function looksMatted(work: HTMLCanvasElement, ctx: CanvasRenderingContext2D, box: Box, clipId: string | undefined): boolean {
-  const key = clipId ?? '?'
-  const now = typeof performance !== 'undefined' ? performance.now() : Date.now()
-  const hit = matteCache.get(key)
-  if (hit && now - hit.at < 1500) return hit.matted
+// Alpha may change at a cut or when the user hides the host layer. A cache
+// keyed by clip id and wall-clock time gives different output on a seek and in export.
+export function looksMatted(work: HTMLCanvasElement, ctx: CanvasRenderingContext2D, box: Box, _clipId: string | undefined): boolean {
   let matted = false
   try {
     const pts: Array<[number, number]> = [
@@ -540,8 +538,6 @@ export function looksMatted(work: HTMLCanvasElement, ctx: CanvasRenderingContext
   } catch {
     matted = false
   }
-  matteCache.set(key, { at: now, matted })
-  if (matteCache.size > 64) matteCache.delete(matteCache.keys().next().value ?? '')
   return matted
 }
 
@@ -675,8 +671,21 @@ function focusFrame(work: HTMLCanvasElement, ctx: CanvasRenderingContext2D, box:
 
 // ── fx-orbit-text ─────────────────────────────────────────────────────
 
+const orbitChars = (v: MotionValues) => markup(strParam(v, 'text', '活泼有网感')).filter(c => c.ch.trim())
+
+export function orbitElements(v: MotionValues, fps: number): ObjectDescriptor[] {
+  const delay = Math.max(0, numParam(v, 'delay', 0))
+  const stagger = Math.max(0, numParam(v, 'stagger', 0.06))
+  const alt = boolParam(v, 'alternate', true)
+  return orbitChars(v).map(({ch,accent}, i) => ({
+    key: 'orbit-' + i, name: '环绕文字 · ' + ch, text: ch, kind: 'text', children: [],
+    color: accent || alt && i % 2 === 1 ? strParam(v, 'color2', '#ffd23a') : strParam(v, 'color', '#ffffff'),
+    startFrame: Math.max(0, Math.floor((delay + i * stagger) * fps))
+  }))
+}
+
 function orbitText(work: HTMLCanvasElement, ctx: CanvasRenderingContext2D, box: Box, item: FxItem, v: MotionValues): void {
-  const chars = markup(strParam(v, 'text', '活泼有网感')).filter((c) => c.ch.trim())
+  const chars = orbitChars(v)
   const n = chars.length
   if (!n) return
   const W = work.width
@@ -692,8 +701,6 @@ function orbitText(work: HTMLCanvasElement, ctx: CanvasRenderingContext2D, box: 
   const arc = (clamp(numParam(v, 'arc', 200), 20, 360) * Math.PI) / 180
   const step = arc >= Math.PI * 2 - 0.01 ? (Math.PI * 2) / n : arc / Math.max(1, n - 1)
   const delay = numParam(v, 'delay', 0)
-  const live = Math.max(0, t - delay)
-  const base = ((numParam(v, 'startAngle', -90) + numParam(v, 'speed', 50) * live) * Math.PI) / 180
   const size = Math.max(8, numParam(v, 'size', 0.075) * Smin)
   const col = strParam(v, 'color', '#ffffff')
   const col2 = strParam(v, 'color2', '#ffd23a')
@@ -706,31 +713,46 @@ function orbitText(work: HTMLCanvasElement, ctx: CanvasRenderingContext2D, box: 
   const occlude = ring && boolParam(v, 'occlude', true) && looksMatted(work, ctx, box, item.clipId)
   // 起始角对着中间那个字：整圈时第一个字在起始角，弧形铺开时整段居中在起始角
   const centerOff = arc >= Math.PI * 2 - 0.01 ? 0 : -((n - 1) * step) / 2
-  type Spot = { i: number; x: number; y: number; rot: number; sc: number; sx: number; back: boolean }
+  type Spot = { i: number; x: number; y: number; rot: number; sc: number; sx: number; back: boolean; edit: ObjectChange }
   const spots: Spot[] = []
-  chars.forEach((_, i) => {
-    const q = (live - i * stagger) / 0.28
-    const sc = q <= 0 ? 0 : easeOutBack(q)
-    if (sc <= 0.01) return
-    if (!ring) {
-      const a = base + centerOff + i * step
-      spots.push({ i, x: cx + Math.cos(a) * Rr, y: cy + Math.sin(a) * Rr, rot: a + Math.PI / 2, sc, sx: 1, back: false })
-      return
+  const parts = new EffectMembers(v)
+  for (let i = 0; i < chars.length; i++) {
+    for (const edit of parts.at('orbit-' + i, t)) {
+      if (edit.alpha === 0 || edit.text === '') continue
+      const live = Math.max(0, edit.time - delay)
+      const q = (live - i * stagger) / 0.28
+      const sc = q <= 0 ? 0 : easeOutBack(q)
+      if (sc <= 0.01) continue
+      const base = ((numParam(v, 'startAngle', -90) + numParam(v, 'speed', 50) * live) * Math.PI) / 180
+      if (!ring) {
+        const a = base + centerOff + i * step
+        spots.push({ i, x: cx + Math.cos(a) * Rr, y: cy + Math.sin(a) * Rr, rot: a + Math.PI / 2, sc, sx: 1, back: false, edit })
+        continue
+      }
+      // The rear half is mirrored and occluded by the foreground matte.
+      const a = base + Math.PI - (centerOff + i * step)
+      const s = Math.sin(a)
+      const c = Math.cos(a)
+      let rot = Math.atan2(-ry * c, Rr * s)
+      if (s < 0) rot += Math.PI
+      spots.push({ i, x: cx + c * Rr, y: cy + s * ry, rot, sc: sc * (0.8 + 0.2 * s), sx: s >= 0 ? Math.max(0.14, s) : Math.min(-0.14, s), back: s < 0, edit })
     }
-    // 3D 光环：从正前方往左右读（角度递减），前半圈（sin>0）在身前，后半圈镜像、缩小、藏在人物后面
-    // 起始角 -90（默认）时第一个字落在正前方（光环最低点 90°）
-    const a = base + Math.PI - (centerOff + i * step)
-    const s = Math.sin(a)
-    const c = Math.cos(a)
-    let rot = Math.atan2(-ry * c, Rr * s)
-    if (s < 0) rot += Math.PI
-    spots.push({ i, x: cx + c * Rr, y: cy + s * ry, rot, sc: sc * (0.8 + 0.2 * s), sx: s >= 0 ? Math.max(0.14, s) : Math.min(-0.14, s), back: s < 0 })
-  })
+  }
+  if (parts.state?.reordered) spots.sort((a,b) => (parts.order.get(a.edit) ?? 0) - (parts.order.get(b.edit) ?? 0))
   const paint = (sp: Spot): void => {
     const c = chars[sp.i]
-    const fill = c.accent || (alt && sp.i % 2 === 1) ? col2 : col
-    if (art) drawArtChar(ctx, c.ch, art, sp.x, sp.y, size, fill, stroke, sw, sp.rot, sp.sc, sp.sx, 11 + sp.i)
-    else drawChar(ctx, c.ch, sp.x, sp.y, size, fill, stroke, sw, sp.rot, sp.sc, sp.sx)
+    const e = sp.edit
+    const ch = e.text ?? c.ch
+    const fill = e.tint ?? (c.accent || (alt && sp.i % 2 === 1) ? col2 : col)
+    const x = sp.x + (e.x ?? 0) * W, y = sp.y + (e.y ?? 0) * H
+    const rot = sp.rot + (e.angle ?? 0) * Math.PI / 180
+    const scale = sp.sc * (e.size ?? 1)
+    const px = size * (e.fontSize ?? 1)
+    ctx.save()
+    ctx.globalAlpha *= e.alpha ?? 1
+    if (art) drawArtChar(ctx, ch, art, x, y, px, fill, stroke, sw, rot, scale, sp.sx, 11 + sp.i)
+    else drawChar(ctx, ch, x, y, px, fill, stroke, sw, rot, scale, sp.sx)
+    ctx.restore()
   }
   ctx.save()
   ctx.setTransform(1, 0, 0, 1, 0, 0)

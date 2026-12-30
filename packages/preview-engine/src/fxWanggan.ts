@@ -1,3 +1,4 @@
+import { withPaintObjects } from './paintObjects'
 /**
  * 网感口播包装·第二辑（续学自剪辑博主「Z嗯」五支教程：制造画面空间变化 / 开场黄金三秒 /
  * 画面处理方式 / 并列句排版 / 高级感包装）。第一辑 fxZen 做了聚焦虚线框 / 环绕文字 /
@@ -939,12 +940,16 @@ export function applyWgWork(work: HTMLCanvasElement, ctx: Ctx, box: Box, effects
     const v = tools.values(item)
     ctx.save()
     try {
-      if (item.id === 'fx-wg-torn') wgTorn(work, ctx, box, item, v, tools)
-      else if (item.id === 'fx-wg-textfirst') wgTextFirst(work, ctx, box, item, v, tools)
-      else if (item.id === 'fx-wg-badge') wgBadge(work, ctx, box, item, v, tools)
-      else if (item.id === 'fx-wg-bigtype') wgBigType(work, ctx, box, item, v, tools)
-      else if (item.id === 'fx-wg-cardsfan') wgCardsFan(work, ctx, box, item, v, tools)
-      else if (item.id === 'fx-wg-collage') wgCollage(work, ctx, box, item, v, tools)
+      withPaintObjects(ctx,v,(surface,at)=>{
+        const ctx=surface
+        const timed=at==null?item:{...item,time:at,progress:at/Math.max(.001,item.duration??1)}
+        if (timed.id === 'fx-wg-torn') wgTorn(work, ctx, box, timed, v, tools)
+        else if (timed.id === 'fx-wg-textfirst') wgTextFirst(work, ctx, box, timed, v, tools)
+        else if (timed.id === 'fx-wg-badge') wgBadge(work, ctx, box, timed, v, tools)
+        else if (timed.id === 'fx-wg-bigtype') wgBigType(work, ctx, box, timed, v, tools)
+        else if (timed.id === 'fx-wg-cardsfan') wgCardsFan(work, ctx, box, timed, v, tools)
+        else if (timed.id === 'fx-wg-collage') wgCollage(work, ctx, box, timed, v, tools)
+      },item.time??0)
     } finally {
       ctx.restore()
     }

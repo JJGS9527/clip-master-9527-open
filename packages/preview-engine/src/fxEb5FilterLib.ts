@@ -22,32 +22,8 @@ import { toneInPlace as mangaTone } from './fxEb3q'
 import { toneInPlace as printTone } from './fxEb3p'
 import { toneInk } from './fxEb3Sketch'
 
-/** 滤镜表：[id, 名字, 出处]（出处写进技能文档；顺序 = 面板里的顺序） */
-export const FILTERS: ReadonlyArray<readonly [string, string, string]> = [
-  ['paint', '平涂插画', '多层版式 风格16 涂鸦房间'],
-  ['oil', '油画', '多层版式 风格34 厚涂油画'],
-  ['thermal', '热成像', '多层版式 风格12 热像拼接'],
-  ['xerox', '复印网点', '多层版式 风格41 黄色复印'],
-  ['riso', '孔版颗粒', '多层版式 风格48 釉粉瓷展'],
-  ['duo', '双色海报', '多层版式 风格30 双色海报'],
-  ['manga', '漫画网点', '多层版式 风格20 漫画分格'],
-  ['print', '印刷双色', '多层版式 风格19 复古印刷海报'],
-  ['pen', '圆珠笔', '多层版式 风格27 手绘蓝笔'],
-  ['mono', '黑白复印', '多层版式 风格11 黑白显影'],
-  ['poster', '单色海报', '多层版式 风格6 花爆海报'],
-  ['mosaic', '马赛克', '新'],
-  ['pixel', '像素画', '新'],
-  ['scan', '扫描线', '新'],
-  ['led', '点阵屏', '新'],
-  ['stencil', '黑白剪影', '新'],
-  ['dots', '黑白网点', '新'],
-  ['grit', '灰调复印', '新'],
-  ['cmyk', '彩色网点', '新'],
-  ['ascii', '字符画', '新'],
-  ['glitch', '故障', '新']
-]
-export const FILTER_IDS: readonly string[] = FILTERS.map((f) => f[0])
-export const filterName = (id: string): string => FILTERS.find((f) => f[0] === id)?.[1] ?? id
+import { FILTER_IDS } from './filterCues'
+export { FILTERS, FILTER_IDS, filterName } from './filterCues'
 
 /** 每个滤镜调用时的上下文：t = 效果条时间（秒），S = 画面短边，key = 缓存用（片段 id 等） */
 export type FilterCtx = { t: number; S: number; key: string }
@@ -262,7 +238,7 @@ function paint(src: CanvasImageSource, sx: number, sy: number, sw: number, sh: n
   const [cw, ch] = capped(dw, dh, 760)
   const l = grab('eb5f-paint', src, sx, sy, sw, sh, cw, ch, 'saturate(1.25)')
   if (!l) return null
-  // 一秒画 8 张（定格的「沸腾」感），同一张里几帧直接用缓存
+  // 一秒换 8 次笔触，底图仍逐帧读取
   const seed = Math.floor(fc.t * 8)
   const opt = {
     detail: 300,

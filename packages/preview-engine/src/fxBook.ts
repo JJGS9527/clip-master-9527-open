@@ -26,7 +26,7 @@ import {
   stampArt,
   type BookArt
 } from './book/bookArt'
-import { prewarmBookGl, renderBookGl } from './book/bookGl'
+import { disposeBookGl, prewarmBookGl, renderBookGl } from './book/bookGl'
 
 export type BookEffectDef = { id: string; name: string; category: 'showcase'; durationFrames: number; params: MotionParamDef[] }
 
@@ -85,6 +85,11 @@ export interface BookTools {
 /** 兜底画法的字图缓存（WebGL 那边自己按同一个键缓存贴图） */
 let art2d: { key: string; art: BookArt } | null = null
 
+export function disposeBook(): void {
+  art2d = null
+  disposeBookGl()
+}
+
 /**
  * 一层只画一本书：同一层叠了好几条书本开场时取最后一条（后加的那条）。
  * 其余效果（调色、遮罩…）已经在 work 里作用在片段画面上，会一起「印」到书页上。
@@ -93,7 +98,7 @@ export function applyBookWork(work: HTMLCanvasElement, ctx: Ctx, box: Box, effec
   let item: FxItem | undefined
   for (const e of effects) if (BOOK_IDS.has(e.id)) item = e
   if (!item || box.w < 1 || box.h < 1) return
-  const v = tools.values(item)
+  const v = {...tools.values(item),__sampleCenter:(item.frameSec??0)/2}
   const t = timeOf(item)
   const tl = bookTimeline(v, item.duration ?? Number.POSITIVE_INFINITY)
   const L = bookLayout(box.w / box.h)

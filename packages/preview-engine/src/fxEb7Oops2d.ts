@@ -593,6 +593,64 @@ function beatPhase(m: Model, t: number): number {
   return p - Math.floor(p)
 }
 
+/** Uses the same computed reveal windows as the renderer, including hit offsets and overlapping tips. */
+export function episodeParts(raw: string, hud: boolean, lyrics: boolean) {
+  const plan = readPlan(raw)
+  if (!plan?.beats.length || !(plan.duration > 0)) return []
+  const model = modelOf(raw)
+  const out: { part:string; label:string; start:number; end:number; lane:string; row?:number }[] = []
+  const add = (part:string,label:string,start=0,end=plan.duration,lane=part,row?:number) =>
+    out.push({part,label,start,end,lane,row})
+  add('back','布景')
+  if (plan.mode === 'rap') {
+    // A rehearsal without a chorus must not leave an empty all-show strip.
+    // Mirror the first matching line and beat lookup used by the painter.
+    const lines = plan.lines ?? []
+    const changes = [...new Set([0, plan.duration, ...plan.beats.map(b=>b.t0),
+      ...lines.flatMap(l=>[l.t0,l.t1+.25])])].filter(t=>t>=0 && t<=plan.duration).sort((a,b)=>a-b)
+    let on: number|undefined
+    for (const t of changes) {
+      const active = t<plan.duration && (plan.beats[beatIndex(model,t)]?.hook ||
+        lines.find(l=>l.t0<=t && t<l.t1+.25)?.hook)
+      if (active && on===undefined) on = t
+      else if (!active && on!==undefined) {
+        add('rays','放射光',on,t)
+        on = undefined
+      }
+    }
+  }
+  plan.beats.forEach((b,i) => add('hero','主角 · '+(b.say || b.act || b.move || String(i+1)),i ? b.t0 : 0,
+    plan.beats[i+1]?.t0 ?? plan.duration,'hero',i))
+  add('front','前景')
+  const cards = ['tip','fact','warn','big']
+  function items(onScreen:boolean) {
+    model.items.forEach((it,i) => {
+      if (cards.includes(it.k) !== onScreen) return
+      add('item'+i,('text' in it && it.text) || it.k,it.s0,it.s1,onScreen?'card':'prop',i)
+    })
+  }
+  items(false)
+  if (hud) {
+    if (plan.badge) add('badge','角标 · '+plan.badge)
+    add('title','标题 · '+plan.title,0,Math.max(2.6,Math.min(4.2,plan.beats[0].t1+.2))+.1)
+    const first = plan.beats.find(b=>b.part!=='hook')
+    if (first) {
+      plan.beats.forEach((b,i) => {
+        if (b.part!=='hook' && b.part!==plan.beats[i-1]?.part) add('chapter','章节牌',b.t0,b.t0+2.5,'chapter',i)
+      })
+      add('steps','进度条',first.t0)
+    }
+    plan.beats.forEach((b,i) => { if(b.subject) add('tag','学科 · '+b.subject,b.t0,plan.beats[i+1]?.t0??plan.duration,'tag',i) })
+    items(true)
+  }
+  if (plan.mode === 'rap' && lyrics) {
+    add('meterLeft','左侧均衡器')
+    add('meterRight','右侧均衡器')
+    plan.lines?.forEach((line,i)=>add('line'+i,line.text || '字幕',line.t0-.15,line.t1+.25,'line',i))
+  }
+  return out
+}
+
 function drawEpisode(mm: M): void {
   const g = mm.c
   const W = mm.w
@@ -615,12 +673,13 @@ function drawEpisode(mm: M): void {
   const hookNow = Boolean(lineNow?.hook || (rap && beat?.hook))
 
   // ① 布景（后面）
-  m.set.back(g, v, t)
+  const part = mm.s('__elementPart', '')
+  if (!part || part === 'back') m.set.back(g, v, t)
 
   // 副歌：主角背后一圈放射光（跟着拍子转）
   const hx = heroX(m, t)
   const hy = heroY(m, t)
-  if (hookNow) {
+  if (hookNow && (!part || part === 'rays')) {
     const [sx, sy] = toScreen(v, hx, hy - 110)
     g.save()
     g.translate(sx, sy)
@@ -639,7 +698,7 @@ function drawEpisode(mm: M): void {
 
   // ② 主角
   const sc = at(m.scale, t, 1)
-  if (sc > 0.01) {
+  if (sc > 0.01 && (!part || part === 'hero')) {
     const [ta, act, pa, prevAct] = holdAt(m.acts, t, 'idle')
     const bp = m.bpm ? ph : (t * 2) % 1
     let pose = poseOf(act, t - Math.max(0, ta), bp)
@@ -703,7 +762,7 @@ function drawEpisode(mm: M): void {
   }
 
   // ③ 前景（坑里的液体盖在人身上）
-  m.set.front(g, v, t)
+  if (!part || part === 'front') m.set.front(g, v, t)
 
   // ④ 场景里的讲解
   const anchor = (ref: string | null): [number, number, boolean] => {
@@ -718,7 +777,8 @@ function drawEpisode(mm: M): void {
   }
   // 卡片基准大小：按 1080 短边设计，二维版画面元素比 3D 版小，卡片整体放大一档才看得清
   const hudS = (Math.min(W, H) / 1080) * (portrait ? 1.15 : 1.3)
-  for (const it of m.items) {
+  for (const [i,it] of m.items.entries()) {
+    if (part && part !== 'item'+i) continue
     if (t < it.s0 - 0.05 || t > it.s1 + 0.05) continue
     const k = popScale(t, it.s0, it.s1)
     if (k <= 0) continue
@@ -919,13 +979,14 @@ function drawEpisode(mm: M): void {
   }
 
   // ⑤ 屏幕上的卡片
-  if (mm.b('hud', true)) drawHud(g, m, t, W, H, hudS, portrait, u)
+  if (mm.b('hud', true)) drawHud(g, m, t, W, H, hudS, portrait, u, part)
 
   // ⑥ 说唱：歌词 + 小均衡器
-  if (rap && mm.b('lyrics', true)) drawLyrics(g, m, t, W, H, u, portrait, pulse)
+  if ((!part || part === 'lyrics' || part.startsWith('meter') || part.startsWith('line')) && rap && mm.b('lyrics', true))
+    drawLyrics(g, m, t, W, H, u, portrait, pulse, part==='lyrics'?'':part)
 }
 
-function drawHud(g: G, m: Model, t: number, W: number, H: number, s: number, portrait: boolean, u: number): void {
+function drawHud(g: G, m: Model, t: number, W: number, H: number, s: number, portrait: boolean, u: number, part: string): void {
   const plan = m.plan
   const beats = plan.beats
   const D = plan.duration
@@ -941,11 +1002,11 @@ function drawHud(g: G, m: Model, t: number, W: number, H: number, s: number, por
     const { width, height } = cardSize(g, d)
     badgeH = height
     const k = t < 0.3 ? 0 : t < 0.75 ? backOut((t - 0.3) / 0.45) : 1
-    drawCard(g, d, left(width), top(height), k)
+    if (!part || part === 'badge') drawCard(g, d, left(width), top(height), k)
   }
   // 开场大标题（只盖第一句）
   const hookEnd = Math.max(2.6, Math.min(4.2, (beats[0]?.t1 ?? 4) + 0.2))
-  if (t < hookEnd + 0.1) {
+  if ((!part || part === 'title') && t < hookEnd + 0.1) {
     const d = fit(g, card('title', { text: plan.title, sub: plan.badge || '十万个不小心', size: s, accent }), W * 0.92)
     const { height } = cardSize(g, d)
     drawCard(g, d, W / 2, portrait ? H * 0.3 : Math.max(top(height) + u * 3, H * 0.28), popScale(t, 0.15, hookEnd))
@@ -964,7 +1025,7 @@ function drawHud(g: G, m: Model, t: number, W: number, H: number, s: number, por
     }
     prev = b.part
   }
-  if (chapterT >= 0 && t < chapterT + 2.5) {
+  if ((!part || part === 'chapter') && chapterT >= 0 && t < chapterT + 2.5) {
     const p = used[chapterIdx - 1]
     if (p) {
       const d = card('chapter', { text: p.cn, index: chapterIdx, sub: `第 ${chapterIdx} 部分`, size: s, accent })
@@ -973,14 +1034,14 @@ function drawHud(g: G, m: Model, t: number, W: number, H: number, s: number, por
       drawCard(g, d, portrait ? W / 2 : W * 0.4, top(height) + (portrait ? u * 18 : 0), popScale(t, chapterT, Math.min(chapterT + 2.4, D)))
     }
   }
-  if (first && used.length && t >= first.t0) {
+  if ((!part || part === 'steps') && first && used.length && t >= first.t0) {
     const d = card('steps', { text: used.map((p) => (p.id === 'advice' ? '建议' : p.cn)).join('/'), index: Math.max(1, chapterIdx), size: s * (portrait ? 0.8 : 0.72), accent })
     const { width, height } = cardSize(g, d)
     drawCard(g, d, portrait ? W / 2 : right(width), portrait ? top(height) + u * 9 : top(height), 1, clamp((t - first.t0) / 0.4))
   }
   // 每句：学科标签、知识卡、警告、大字
   const b = beats[beatIndex(m, t)]
-  if (b && b.subject) {
+  if ((!part || part === 'tag') && b && b.subject) {
     const t0 = b.t0 + 0.2
     const t1 = Math.max(t0 + 1, b.t1 - 0.05)
     const d = card('tag', { text: b.subject, size: s, accent })
@@ -988,13 +1049,14 @@ function drawHud(g: G, m: Model, t: number, W: number, H: number, s: number, por
     drawCard(g, d, left(width), top(height) + (badgeH ? badgeH * 0.95 : 0), popScale(t, t0, t1))
   }
   let factN = 0
-  const tips: Array<{ text: string; s0: number }> = []
-  for (const it of m.items) {
+  const tips: Array<{ text: string; s0: number; index:number }> = []
+  for (const [index,it] of m.items.entries()) {
     if (it.k === 'tip') {
-      if (t >= it.s0 - 0.01) tips.push({ text: it.text, s0: it.s0 })
+      if (t >= it.s0 - 0.01) tips.push({ text: it.text, s0: it.s0, index })
       continue
     }
     if (t < it.s0 || t > it.s1) continue
+    if (part && part !== 'item'+index) { if (it.k === 'fact') factN++; continue }
     const k = popScale(t, it.s0, it.s1)
     if (it.k === 'fact') {
       const reveal = clamp((t - it.s0 - 0.2) / 0.9)
@@ -1040,17 +1102,18 @@ function drawHud(g: G, m: Model, t: number, W: number, H: number, s: number, por
     const { width, height } = cardSize(g, d)
     const q = t - tip.s0
     const k = q < 0 ? 0 : q < 0.34 ? backOut(q / 0.34) : 1
-    drawCard(g, d, portrait ? W / 2 : left(width), y + height / 2, k)
+    if (!part || part === 'item'+tip.index) drawCard(g, d, portrait ? W / 2 : left(width), y + height / 2, k)
     y += height * 0.92
   }
 }
 
 /** 说唱歌词：当前这一行卡拉 OK（唱到哪个字亮到哪个字，刚唱到的字弹一下）；副歌更大、居中偏上 */
-function drawLyrics(g: G, m: Model, t: number, W: number, H: number, u: number, portrait: boolean, pulse: number): void {
+function drawLyrics(g: G, m: Model, t: number, W: number, H: number, u: number, portrait: boolean, pulse: number, part:string): void {
   const lines = m.plan.lines ?? []
   const cur = lines.find((l) => t >= l.t0 - 0.15 && t < l.t1 + 0.25)
   // 小均衡器（左下、右下）
   for (const side of [-1, 1]) {
+    if(part && part!==(side<0?'meterLeft':'meterRight'))continue
     for (let i = 0; i < 6; i += 1) {
       const h = u * (1.2 + 4 * Math.abs(Math.sin(t * (5 + i) + i * 1.7)) * (0.5 + pulse * 0.6))
       const x = side < 0 ? u * 3 + i * u * 1.6 : W - u * 3 - i * u * 1.6
@@ -1058,7 +1121,7 @@ function drawLyrics(g: G, m: Model, t: number, W: number, H: number, u: number, 
       g.fillRect(x - u * 0.55, H - u * 3 - h, u * 1.1, h)
     }
   }
-  if (!cur) return
+  if (!cur || (part && part!=='line'+lines.indexOf(cur))) return
   const chars = [...cur.text]
   const n = chars.length || 1
   const size = Math.min(cur.hook ? u * (portrait ? 8.4 : 9.6) : u * (portrait ? 6.2 : 6.8), (W * 0.9) / n)

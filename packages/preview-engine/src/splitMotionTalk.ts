@@ -1924,7 +1924,16 @@ export function paintMotionTalk(
     const frameIndex = Math.floor(time / (frameSec > 0 ? frameSec : 1 / 30))
     const host = pickHost(plan, ordered, demo)
     const hostCut = host ? pickHostCut(plan, ordered, demo) : null
-    const mediaSources = demo ? ordered.filter((s) => s !== host).map((s) => ({ ...s, clipId: DEMO_MEDIA })) : sources
+    const mediaSources = demo
+      ? ordered.filter((s) => s !== host).map((s, i) => ({ ...s, clipId: DEMO_MEDIA + i }))
+      : sources
+    if (demo && mediaSources.length) {
+      // 有多个素材镜头时按轨道依次演示。共用临时 ID 会让 find 永远选中第一条素材。
+      let index = 0
+      for (const state of plan.s) {
+        if (state.m === DEMO_MEDIA) state.m = DEMO_MEDIA + (index++ % mediaSources.length)
+      }
+    }
     paintBackground(dest, W, H, st, host)
     // 样式的背景装饰：只画在主题底上（主画面虚化 / 压暗铺底时不画）
     if (st.bg === 'theme' || !host) paintDeco(dest, W, H, st.deco, st.th, t, st.decor)

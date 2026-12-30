@@ -1,3 +1,6 @@
+import { mvPostValue, registerMvPost, traceGlow as glows, tracePasses } from './mv18Post'
+import { inspectingObjects, registerPaintNode, withPaintObjects } from './paintObjects'
+import type { ObjectState } from './objectLayers'
 import { inflateSync, strFromU8 } from 'fflate'
 import { MV18_CUTS, MV18_PRESETS, mv18Photo, mv18ScoreId } from '@kb/project-schema'
 import { effectFont, effectFontOptions } from './effectFonts'
@@ -7,7 +10,7 @@ import type { EffectAssetDef } from './effects'
 import { tracks } from './mv18TrackData'
 import type { Pict } from './fxWgKit'
 import { paintRecast } from './mv18Recast'
-import { framePass } from './mv18FramePass'
+import { framePass, disposeMvFramePass } from './mv18FramePass'
 
 type Layer = [number, number, number, number, number, number, string]
 type Score = {
@@ -33,7 +36,6 @@ export const scoreIndex = new Map(
     .map(Number)
     .map((n) => [mv18ScoreId(n), n])
 )
-const glows = (n: number) => [7, 8, 14, 16].includes(n)
 export const scoreAssets: EffectAssetDef[] = Array.from(scoreIndex, ([id, n]) => {
   const [, name, , , , , , font] = MV18_PRESETS[n - 1],
     count = MV18_CUTS[n].at(-1)!
@@ -85,6 +87,10 @@ function frameAt(s: Score, values: MotionValues, time: number, duration: number)
   return a
 }
 let layer: HTMLCanvasElement
+export function disposeMvScore() {
+  if (layer) layer.width = layer.height = 0
+  disposeMvFramePass()
+}
 /** Keep the silhouette's original centre and baseline on retyping. Roll is in
  * screen space and is interpolated through the camera moves, not tied to BPM. */
 function replace(
@@ -182,7 +188,8 @@ export function paintScore(
     return paintRecast(ctx, n, width, height, values, time, duration, pic)
   const s = scoreFor(n),
     f = frameAt(s, values, time, duration)
-  const [bg, , layers] = s.frames[f],
+  const timeNow=time
+  const [bg] = s.frames[f],
     mixed = mv18Photo(n)
   layer ??= document.createElement('canvas')
   // Rasterise small gallery and inspector previews at twice the target size.
@@ -193,51 +200,69 @@ export function paintScore(
     layer.width = lw
     layer.height = lh
   }
-  const c = layer.getContext('2d')!
-  c.clearRect(0, 0, lw, lh)
-  c.save()
-  c.scale(lw / s.w, lh / s.h)
-  c.translate(numParam(values, 'x', 0.5) * s.w, numParam(values, 'y', 0.5) * s.h)
-  c.rotate((numParam(values, 'angle', 0) * Math.PI) / 180)
+  const context = layer.getContext('2d', { willReadFrequently: true })!
+  context.clearRect(0, 0, lw, lh)
   const scale = numParam(values, 'size', 1)
-  c.scale(scale, scale)
-  c.translate(-s.w / 2, -s.h / 2)
   const tint = parseInt(strParam(values, 'tint', '#ffffff').slice(1), 16)
   const text = strParam(values, 'text', '').trim()
-  let words = text ? layers.filter((l) => l[0] !== 9) : layers
-  // Photo montages can have stretches without a detached glyph. Keep custom
-  // captions readable there rather than dropping the requested line entirely.
-  if (text && mixed && !words.length) words = [[0, s.w * 0.16, s.h * 0.42, s.w * 0.68, s.h * 0.16, 0xffffff, '']]
-  if (text && words.length) replace(c, n, f, s, words, tint, values, text, time)
-  {
-    c.lineJoin = 'round'
-    c.lineWidth = 0.98
-    for (const [code, x, y, , , rgb, d] of layers) {
-      if (text && code !== 9) continue
-      if (code === 9) {
-        c.save()
-        c.setTransform(lw / s.w, 0, 0, lh / s.h, 0, 0)
+  // The video track contains paths and subtitles. Discover them on the layer
+  // before framePass rasterizes them together with the background.
+  if(inspectingObjects()&&!mixed)registerPaintNode({key:'mv_base',kind:'shape',name:'背景',color:'#'+(bg & 0xffffff).toString(16).padStart(6,'0'),children:[]})
+  withPaintObjects(context,values,(c,timeAt)=>{
+    const time=timeAt??timeNow
+    const f=frameAt(s,values,time,duration)
+    const layers=s.frames[f][2]
+    c.save()
+    c.scale(lw / s.w, lh / s.h)
+    c.translate(numParam(values, 'x', 0.5) * s.w, numParam(values, 'y', 0.5) * s.h)
+    c.rotate((numParam(values, 'angle', 0) * Math.PI) / 180)
+    c.scale(scale, scale)
+    c.translate(-s.w / 2, -s.h / 2)
+    let words = text ? layers.filter((l) => l[0] !== 9) : layers
+    // Photo montages can have stretches without a detached glyph. Keep custom
+    // captions readable there rather than dropping the requested line entirely.
+    if (text && mixed && !words.length) words = [[0, s.w * 0.16, s.h * 0.42, s.w * 0.68, s.h * 0.16, 0xffffff, '']]
+    if (text && words.length) replace(c, n, f, s, words, tint, values, text, time)
+    {
+      c.lineJoin = 'round'
+      c.lineWidth = 0.98
+      for (const [code, x, y, , , rgb, d] of layers) {
+        if (text && code !== 9) continue
+        if (code === 9) {
+          c.save()
+          c.setTransform(lw / s.w, 0, 0, lh / s.h, 0, 0)
+        }
+        const path = new Path2D(d)
+        c.translate(x + 0.5, y + 0.5)
+        c.fillStyle = c.strokeStyle = color(rgb, code === 9 ? 0xffffff : tint)
+        c.fill(path, 'evenodd')
+        c.stroke(path)
+        c.translate(-x - 0.5, -y - 0.5)
+        if (code === 9) c.restore()
       }
-      const path = new Path2D(d)
-      c.translate(x + 0.5, y + 0.5)
-      c.fillStyle = c.strokeStyle = color(rgb, code === 9 ? 0xffffff : tint)
-      c.fill(path, 'evenodd')
-      c.stroke(path)
-      c.translate(-x - 0.5, -y - 0.5)
-      if (code === 9) c.restore()
     }
+    c.restore()
+  },time)
+  const passes=tracePasses(n,values)
+  if(inspectingObjects()){
+    registerMvPost(passes)
+    return
   }
-  c.restore()
-  const opacity = mixed ? 0 : numParam(values, 'backgroundOpacity', 1)
+  const state: ObjectState|undefined=typeof values.__objectState==='string'?JSON.parse(values.__objectState):undefined
+  const pass=(key:keyof typeof passes)=>mvPostValue(state,key,()=>passes[key])
+  const base=state?.items.find(e=>e.key==='mv_base')
+  const opacity = mixed ? 0 : numParam(values, 'backgroundOpacity', 1)*(state?.keys.includes('mv_base')&&!base?0:base?.alpha??1)
+  const ground=base?.tint?parseInt(base.tint.slice(1),16):bg
   const out = framePass(
     layer,
     n,
     f,
-    bg,
+    ground,
     s.light?.[f] ?? [],
-    numParam(values, 'glow', 1),
+    pass('glow'),
     opacity,
-    numParam(values, 'grain', glows(n) ? 0.83 : 0),
+    pass('grain'),
+    { rgb:pass('rgb'), grid:pass('grid'), blur:pass('blur'), flecks:pass('flecks') },
     !text &&
       tint === 0xffffff &&
       scale === 1 &&
@@ -264,7 +289,7 @@ export function paintScore(
     )
   }
   if (!mixed && (w < width || h < height)) {
-    ctx.fillStyle = color(bg, 0xffffff)
+    ctx.fillStyle = color(ground, 0xffffff)
     ctx.globalAlpha *= opacity
     ctx.fillRect(0, 0, width, height)
   }

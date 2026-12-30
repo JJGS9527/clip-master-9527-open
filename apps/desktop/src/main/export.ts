@@ -150,6 +150,12 @@ export async function exportProject(
       const settings = request.settings
         ? reconcileSettings(request.settings, availableCodecNames(available))
         : null
+      if (request.settings?.pixelFormat === 'yuv444p' && settings?.pixelFormat !== 'yuv444p') {
+        throw new Error('可用编码器不支持所选的 4:4:4 色度，未导出。请切换编码器或改用 4:2:0。')
+      }
+      if (request.settings?.rateMode === 'constqp' && settings?.rateMode !== 'constqp') {
+        throw new Error('当前编码器已不可用，不能按固定量化模式导出。请重新选择编码器或码率模式。')
+      }
       const resolved = {
         // 分辨率此前完全没生效（plan.width/height 算了没人用），现在由 settings 决定，
         // 没给 settings 时退回工程尺寸 —— 至少让输出跟工程画幅一致，而不是跟素材
@@ -193,7 +199,7 @@ export async function exportProject(
         输出帧率: outputFps,
         视频编码: settings?.videoCodec ?? '(旧入参)',
         码率模式: settings?.rateMode ?? '(旧入参)',
-        质量值: settings?.rateMode === 'quality' ? settings.quality : undefined,
+        质量值: settings?.rateMode === 'quality' || settings?.rateMode === 'constqp' ? settings.quality : undefined,
         音频: settings ? `${settings.audioCodec} ${settings.audioBitrate} ${settings.audioSampleRate}Hz ${settings.audioChannels}ch` : 'aac 192k',
         缩放滤镜: scaleFilter || '(无)',
         fps: plan.fps,

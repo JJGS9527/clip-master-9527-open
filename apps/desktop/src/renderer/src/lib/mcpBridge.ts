@@ -26,11 +26,11 @@ import {
   type McpCallRequest,
   type McpToolOutput
 } from '../../../shared/mcp'
-import { playheadOf, useEditor } from '../store'
+import { playheadOf, useEditor, visibleEditorState } from '../store'
 import { useAgent } from '../store/agentStore'
 import { useSettings } from '../store/settingsStore'
 import { isExperimentalOn } from './experimental'
-import { setCurrentAgentModel } from './agentModelRef'
+import { runEditorStep } from './editorSteps'
 import { SYSTEM_PROMPT, settingsPrompt } from './agentRun'
 import { skillIndexPrompt } from './agentSkills'
 import { VISUAL_TOOLS, pendingVisualTimes, pendingVisualVerification, runAgentTool, type AgentToolResult } from './agentTools'
@@ -106,8 +106,20 @@ const AUTO_RUN_HINT_TOOLS = new Set([
 const SESSION_KEEP = 80
 const SESSION_CLIP = 4000
 const sessionMessages: AgentChatMessage[] = []
-const session: ToolSession = { skillSlug: null, genreId: null, messages: sessionMessages, dialog: [], external: true }
+let session: ToolSession = { skillSlug: null, genreId: null, messages: sessionMessages, dialog: [], external: true }
 let callSeq = 0
+function syncMcpProject(): void {
+  const epoch = visibleEditorState().projectEpoch
+  if (epoch === session.projectEpoch) return
+  if (session.projectEpoch !== undefined) sessionMessages.length = 0
+  // 按工程持有独立工具会话。旧工具如果晚返回，不能写入新工程或污染它的抓帧清单。
+  session = { skillSlug: session.skillSlug, genreId: null, messages: sessionMessages, dialog: [], external: true, projectEpoch: epoch }
+}
+
+function agentBusy(): boolean {
+  const agent = useAgent.getState()
+  return agent.run.running || Object.values(agent.runs).some(run => run.running)
+}
 
 function remember(name: string, rawArgs: string, content: string): void {
   callSeq += 1
@@ -120,7 +132,11 @@ function remember(name: string, rawArgs: string, content: string): void {
   if (sessionMessages.length > SESSION_KEEP) sessionMessages.splice(0, sessionMessages.length - SESSION_KEEP)
 }
 
-async function runAgent(name: string, args: Args, signal: AbortSignal): Promise<AgentToolResult> {
+function runAgent(name: string, args: Args, signal: AbortSignal): Promise<AgentToolResult> {
+  return runEditorStep(() => executeAgent(name, args, signal), signal)
+}
+
+async function executeAgent(name: string, args: Args, signal: AbortSignal): Promise<AgentToolResult> {
   const rawArgs = JSON.stringify(args ?? {})
   // 风格闸门（同内置 AI）：pick_style / use_style 选了风格、编排工具一次都没真正落地就导出 → 挡回去一次
   // （风格组件没核对完的那道闸在 export_video 里，两路共用，见 styleComponentReview.ts）
@@ -138,27 +154,51 @@ async function runAgent(name: string, args: Args, signal: AbortSignal): Promise<
    * 内置 AI 每轮开头会写，外部 Agent 这一路没人写，就用对话窗口里选着的那一个（用户填了密钥、认可的那家）。
    */
   const agent = useAgent.getState()
-  setCurrentAgentModel(agent.providerId ? { providerId: agent.providerId, modelId: agent.modelId } : null)
+  session.model = { providerId: agent.providerId, modelId: agent.modelId }
   session.genreId = getProfile().genre ?? null
   // 外部 Agent 这一路单独算会话污染（看不到用户发言，按时间算，见 agentTaint.ts）
-  const result = await withToolSignal(signal, () => withToolSession(session, () => runAgentTool(name, rawArgs, { channel: 'mcp' })))
+  const own = session
+  const result = await withToolSignal(signal, () => withToolSession(own, () => runAgentTool(name, rawArgs, { channel: 'mcp' })))
+  if (own.projectEpoch !== visibleEditorState().projectEpoch) return fail('工程已更换，已停止处理上一份工程的工具返回')
   remember(name, rawArgs, result.content)
+  if (name === 'ensure_timeline' || name === 'place_cover_layers' ||
+      (name === 'timeline_elements' && (args.action === 'group' || args.action === 'enter' || args.action === 'exit'))) {
+    let receipt
+    try { receipt = JSON.parse(result.content) } catch { return result }
+    const binding = projectBinding(visibleEditorState())
+    // Do not authorize a different target if the user changed tabs while we ran.
+    if (receipt?.ok === true && (receipt.timelineId ?? receipt.id) === binding.timelineId) {
+      return { ...result, content: JSON.stringify({ ...receipt, binding }) }
+    }
+  }
   return result
 }
 
 // ── 软件自己的几个工具 ─────────────────────────────────────────────────
 
+// A receipt describes the exact editor target after a successful project operation.
+// Match it again against live app_status before the next write, even if a second
+// project reused the same file name and timeline id.
+function projectBinding(editor: ReturnType<typeof visibleEditorState>) {
+  return {
+    epoch: editor.projectEpoch,
+    timelineId: editor.project.activeTimelineId,
+    path: editor.projectFilePath ?? null
+  }
+}
+
 function appStatus(policy: Policy): Args {
-  const editor = useEditor.getState()
+  const editor = visibleEditorState()
   const project = editor.project
   const fps = Math.max(1, project.fps)
   const file = useProjectFile.getState()
   const history = useHistory.getState()
   const exporting = useExportRender.getState()
-  const pending = pendingVisualVerification()
+  const pending = pendingVisualVerification(session)
   const review = componentReviewStatus()
   return {
     ok: true,
+    binding: projectBinding(editor),
     工程: {
       名称: project.name,
       存档路径: editor.projectFilePath ?? '（未保存。首次 save_project 传 path 或先设 projectDir）',
@@ -168,9 +208,10 @@ function appStatus(policy: Policy): Args {
       素材数: project.assets.length,
       ...(file.missingAssets.length ? { 找不到文件的素材: file.missingAssets.length } : {}),
       时间线: project.timelines
-        .filter((timeline) => !timeline.isCompound)
+        .filter((timeline) => !timeline.isCompound || timeline.id === project.activeTimelineId)
         .map((timeline) => ({
           id: timeline.id,
+          ...(timeline.isCompound ? { 组合内部: true } : {}),
           名称: timeline.name,
           片段数: timeline.clips.length,
           时长秒: round3(timeline.clips.reduce((end, clip) => Math.max(end, clipEndFrame(clip)), 0) / fps),
@@ -180,13 +221,13 @@ function appStatus(policy: Policy): Args {
     播放头秒: round3(playheadOf(editor) / fps),
     ...(editor.selectedClipId ? { 选中片段: editor.selectedClipId } : {}),
     状态栏: editor.status,
-    内置AI正在运行: useAgent.getState().run.running,
+    内置AI正在运行: agentBusy(),
     正在导出: exporting.running
       ? { 时间线: exporting.timelineName, 阶段: exporting.phase, 进度: `${exporting.frame}/${exporting.totalFrames} 帧` }
       : false,
     可撤销: history.canUndo ? history.undoLabel || true : false,
     可重做: history.canRedo ? history.redoLabel || true : false,
-    ...(pending.length ? { 待核对画面改动: pending.slice(0, 8), 建议抓帧秒: pendingVisualTimes() } : {}),
+    ...(pending.length ? { 待核对画面改动: pending.slice(0, 8), 建议抓帧秒: pendingVisualTimes(6, session, visibleEditorState().project.activeTimelineId) } : {}),
     // 每轮开头都会读 app_status：把当前的「自动执行」规矩带上（instructions 只在连上时读一次，设置改了它看不到）
     自动执行: mcpAutoRunRules(policy),
     // 内置 AI 每轮有 <auto_cover> 附言，外部 Agent 只能从这里知道要不要做封面
@@ -214,7 +255,7 @@ async function openProject(args: Args): Promise<AgentToolResult> {
     mcpOpenedProject()
     resetStyleReview()
     resetMotionDesignWindowTool()
-    return json({ ok: true, message: editor.status || `已打开 ${path}`, 工程: editor.project.name, 存档路径: editor.projectFilePath })
+    return json({ ok: true, binding: projectBinding(editor), message: editor.status || `已打开 ${path}`, 工程: editor.project.name, 存档路径: editor.projectFilePath })
   }
   return fail(
     editor.status !== before && editor.status
@@ -240,7 +281,7 @@ async function saveCurrent(args: Args): Promise<AgentToolResult> {
     }
   }
   const editor = useEditor.getState()
-  return ok ? json({ ok: true, message: editor.status, 存档路径: editor.projectFilePath }) : fail(editor.status || '保存失败（详见软件日志）')
+  return ok ? json({ ok: true, binding: projectBinding(editor), message: editor.status, 存档路径: editor.projectFilePath }) : fail(editor.status || '保存失败（详见软件日志）')
 }
 
 async function newProject(args: Args): Promise<AgentToolResult> {
@@ -269,6 +310,7 @@ async function newProject(args: Args): Promise<AgentToolResult> {
   mcpOpenedProject()
   return json({
     ok: true,
+    binding: projectBinding(visibleEditorState()),
     message: `已新建「${project.name}」${project.width}×${project.height} ${project.fps}fps（首次 save_project 传 path 或先设 projectDir）`
   })
 }
@@ -383,9 +425,9 @@ async function execute(
 /** 改了画面但还没抓帧：内置 AI 会被循环顶回去核对，外部 Agent 只能靠结果里这一句 */
 function visualHint(tool: string): string {
   if (!VISUAL_TOOLS.has(tool)) return ''
-  const pending = pendingVisualVerification()
+  const pending = pendingVisualVerification(session)
   if (!pending.length) return ''
-  const times = pendingVisualTimes()
+  const times = pendingVisualTimes(6, session, visibleEditorState().project.activeTimelineId)
   return (
     `（程序提示）还有 ${pending.length} 处画面改动没有抓帧核对：${pending.slice(0, 6).join('、')}。` +
     `调 capture_preview${times.length ? `（timesSec: [${times.join(', ')}]）` : ''} 看一眼实际效果；有没核对的画面改动时 export_video 会拒绝导出。`
@@ -463,7 +505,9 @@ async function runQueued(request: McpCallRequest, controller: AbortController): 
       reply(requestId, { ok: false, error: '还没开始执行就被客户端取消了' })
       return
     }
-    if (!ALWAYS_ALLOWED.has(name) && useAgent.getState().run.running) {
+    syncMcpProject()
+    const direct = name === 'call_tool' ? str(request.arguments?.name) : name
+    if (!ALWAYS_ALLOWED.has(name) && !READ_ONLY_TOOLS.has(direct) && agentBusy()) {
       previewLog.count('mcp.call.agentBusy')
       reply(requestId, {
         ok: false,
@@ -473,7 +517,7 @@ async function runQueued(request: McpCallRequest, controller: AbortController): 
     }
     // 离屏属性栏的最后一次输入可能还在控件里。写入、导出或切换工程前先提交。
     // 只读查询保留当前输入焦点和选区，避免轮询 app_status 打断用户输入。
-    const target = name === 'call_tool' ? str(request.arguments?.name) : name
+    const target = direct
     if (isCodexSurface && !READ_ONLY_TOOLS.has(target)) commitSurfaceField()
     previewLog.log('mcp', 'info', '外部 Agent 调用工具', { tool: shown, client: request.client })
     // 状态栏让用户看见是外部 Agent 在动工程（工具自己接下来写的状态会覆盖它）
@@ -487,7 +531,11 @@ async function runQueued(request: McpCallRequest, controller: AbortController): 
        * 客户端取消后主进程已经交回「已取消」，这里的回包它会丢掉；但队列仍然等这个工具真的跑完，
        * 否则下一个调用会和它同时改工程（和内置 AI 点停止一样，有的工具会在后台把活干完）。
        */
-      const { tool, result, ignored } = await execute(request, controller.signal, policy)
+      const work = () => execute(request, controller.signal, policy)
+      const { tool, result, ignored } = ['open_project', 'new_project', 'undo', 'redo', 'save_project'].includes(name)
+        ? await runEditorStep(work, controller.signal)
+        : await work()
+      syncMcpProject()
       reply(requestId, { ok: true, output: toOutput(tool, result, policy, ignored) })
       previewLog.log('mcp', 'info', '外部 Agent 工具完成', { tool: shown, ms: Math.round(performance.now() - started), images: result.images?.length ?? 0 })
     } finally {

@@ -7,7 +7,7 @@
  */
 import { SAAS_MG_TEMPLATES, previewLog, registerSaasMgSprites, saasMgTemplate, type SaasMgTemplate } from '@kb/preview-engine'
 import { getTimeline, insertTrackOfKind, mapTimeline, syncTimelineTracks } from '@kb/project-schema'
-import { useEditor } from '../store'
+import { toolEditor as useEditor } from '../store'
 import { placeAssetOnTrack, resolveTargetTrack, trackTailFrame } from './agentTools'
 import { registerExternalInsert } from './externalInsert'
 import { runMgSceneTool, type MgToolDeps } from './mgSceneTools'

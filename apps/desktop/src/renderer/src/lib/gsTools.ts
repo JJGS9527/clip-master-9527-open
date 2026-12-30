@@ -1,5 +1,5 @@
 import { registerGsDesigns } from '@kb/preview-engine'
-import { useEditor } from '../store'
+import { toolEditor as useEditor } from '../store'
 import { markHistory } from './history'
 import { planGs,gsInput } from './gsPlan'
 import { programDirection } from './gsProgram'

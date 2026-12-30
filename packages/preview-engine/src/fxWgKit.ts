@@ -21,6 +21,7 @@ export type FxItem = {
   time?: number
   duration?: number
   clipId?: string
+  targetAssetId?: string
   frameSec?: number
   /** 作用目标片段的人脸框（源画面 0..1，见 AppliedEffect.face） */
   face?: Box

@@ -65,7 +65,7 @@ import {
   type MtShape,
   type MtState
 } from '@kb/preview-engine'
-import { useEditor } from '../store'
+import { toolEditor as useEditor } from '../store'
 import type { AgentToolResult } from './agentTools'
 import { anchorContext, anchorQuotes, autoKeyword, sentencesOf, type Sentence } from './agentPlanTools'
 import { ensureEffectAsset, laneAbove } from './colorSplitTools'

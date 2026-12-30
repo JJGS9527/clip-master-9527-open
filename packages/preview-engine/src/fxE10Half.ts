@@ -55,7 +55,7 @@ const subOn = [{ key: 'subs', is: [true] }]
 function paramsOf(cat: E10hStyleCatalog, m: StyleMod): MotionParamDef[] {
   const fonts = effectFontOptions()
   return [
-    { key: 'plan', label: '编排（「秒 L 版式」「秒 K 摆法 词/词」「秒 C 卡片 字段/字段」「秒 M 素材位 图注」「秒 T 编号/标题/小字」，换行或 | 分隔）', type: 'text', group: 'text', default: '' },
+    { key: 'plan', label: '编排（「秒 L 版式」「秒 K 摆法 词/词」「秒 C 卡片 字段/字段」「秒 M 素材位 图注' + (m.number === 13 ? '/型号' : '') + '」「秒 T 编号/标题/小字」，换行或 | 分隔）', type: 'text', group: 'text', default: '' },
     sel('layout0', '开场版式', cat.framed[0]?.[0] ?? 'f01', [...cat.framed, ...cat.windows, ...cat.mg]),
     { key: 'brand', label: '栏目名（空 = 不显示）', type: 'text', group: 'text', default: '' },
     ...m.params,
@@ -297,7 +297,7 @@ function paintAt(c: Ctx, W: number, H: number, cat: E10hStyleCatalog, v: MotionV
       if (r.op === 'C') {
         const fn = m.cards[r.kind] ?? (Object.values(m.cards)[0] as StyleMod['cards'][string])
         fn(g, inner, r.data)
-      } else m.material(g, inner, image(slot), r.data[0] ?? '')
+      } else m.material(g, inner, image(slot), r.data[0] ?? '', r.data[1])
     }
     c.restore()
   }

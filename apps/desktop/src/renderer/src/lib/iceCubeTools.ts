@@ -8,7 +8,7 @@
  * 插件自带的 TTS / 转写 / 大模型一律不用。
  */
 import { getTimeline } from '@kb/project-schema'
-import { useEditor } from '../store'
+import { toolEditor as useEditor } from '../store'
 import type { AgentToolResult } from './agentTools'
 import { completeAssets } from './completeAsset'
 import { experimentalOffMessage, isExperimentalOn } from './experimental'

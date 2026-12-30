@@ -20,6 +20,7 @@
  * 最后几帧是素材原样整屏（不受光、不调色），接正片不跳。地面大字的标题印在地上（titleMode 'none'，不画屏幕上那层）。
  */
 import * as THREE from 'three'
+import { timelineObjects, disposeScene } from './intro3d-objects.js'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js'
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js'
@@ -211,18 +212,19 @@ function loadVideo(url, from, holder) {
   })
 }
 
-async function loadMedia(list) {
+async function loadMedia(list, inputs) {
   const holder = document.createElement('div')
   holder.style.cssText = 'position:absolute;left:0;top:0;width:4px;height:4px;overflow:hidden;opacity:0;pointer-events:none'
-  document.body.appendChild(holder)
+  if (!inputs) document.body.appendChild(holder)
   const items = Array.isArray(list) ? list.slice(0, 16) : []
   const out = await Promise.all(
     items.map(async (m0, i) => {
       const m = m0 && typeof m0 === 'object' ? m0 : { key: String(m0) }
       const url = window.MG && typeof MG.asset === 'function' && m.key ? MG.asset(String(m.key)) : ''
       let kind = m.kind === 'video' ? 'video' : 'image'
-      let el = null
-      if (url) el = kind === 'video' ? await loadVideo(url, m.from, holder) : await loadImage(url)
+      let el = inputs?.[i] ?? null
+      if (el) kind='image'
+      else if (url) el = kind === 'video' ? await loadVideo(url, m.from, holder) : await loadImage(url)
       if (!el) {
         if (m.key) warn(`素材「${m.key}」没加载出来，画了一张占位图`)
         el = K.placeholderCanvas(i)
@@ -245,6 +247,7 @@ async function loadMedia(list) {
         }
       }
       const tex = new THREE.Texture(frame || el)
+      const copies=new Set()
       tex.colorSpace = THREE.SRGBColorSpace
       if (kind === 'video') {
         tex.generateMipmaps = false
@@ -263,7 +266,7 @@ async function loadMedia(list) {
         }
       }
       const focus = Array.isArray(m.focus) && m.focus.length === 2 ? [K.clamp01(Number(m.focus[0]) || 0.5), K.clamp01(Number(m.focus[1]) || 0.45)] : [0.5, 0.45]
-      return { i, key: String(m.key || ''), kind, el, tex, w, h, aspect: w / h, still, focus, video: kind === 'video' ? el : null, frame, frameCtx, failed: !url || el instanceof HTMLCanvasElement }
+      return { i, copies, embedded:!!inputs, key: String(m.key || ''), kind, el, tex, w, h, aspect: w / h, still, focus, video: kind === 'video' ? el : null, frame, frameCtx, failed: !inputs?.[i] && (!url || el instanceof HTMLCanvasElement) }
     })
   )
   if (!out.length) out.push({ i: 0, key: '', kind: 'image', el: K.placeholderCanvas(0), tex: new THREE.CanvasTexture(K.placeholderCanvas(0)), w: 960, h: 540, aspect: 16 / 9, still: K.placeholderCanvas(0), focus: [0.5, 0.45], video: null })
@@ -273,7 +276,7 @@ async function loadMedia(list) {
 
 // ── 标题（屏幕上的一层，跟着后期一起出颗粒）──────────────────────────
 
-function buildTitle(ctx) {
+function buildTitle(ctx, part) {
   const text = String(ctx.P.title || '').trim()
   if (!text || !ctx.plan.title || ctx.titleMode === 'none') return null
   const sub = String(ctx.P.subtitle || '').trim()
@@ -297,7 +300,7 @@ function buildTitle(ctx) {
   let px = big
   for (const ln of lines) px = Math.min(px, K.fitFont(g, ln, font, maxW, big, short * 0.05))
   const top = big * 0.45
-  lines.forEach((ln, i) => {
+  if(part!=='subtitle')lines.forEach((ln, i) => {
     const y = top + lineH * (i + 0.5)
     g.font = K.fontCss(font, px)
     g.shadowColor = 'rgba(0,0,0,0.55)'
@@ -312,7 +315,7 @@ function buildTitle(ctx) {
     g.fillStyle = color
     g.fillText(ln, cw / 2, y)
   })
-  if (sub) {
+  if (sub&&part!=='title') {
     g.shadowBlur = subPx * 0.4
     g.font = K.fontCss('sans', subPx, 500)
     const sy = top + lineH * lines.length + subPx * 1.0
@@ -358,9 +361,9 @@ function buildTitle(ctx) {
 
 // ── 入口 ───────────────────────────────────────────────────────────
 
-export async function mountIntro(params) {
+export async function mountIntro(params, embedded) {
   const P = params && typeof params === 'object' ? params : {}
-  const cfgMG = (window.MG && MG.config) || {}
+  const cfgMG = embedded || (window.MG && MG.config) || {}
   const W = Number(cfgMG.width) || 1920
   const H = Number(cfgMG.height) || 1080
   const fps = Number(cfgMG.fps) || 30
@@ -373,7 +376,7 @@ export async function mountIntro(params) {
   canvas.width = W
   canvas.height = H
   canvas.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%;display:block'
-  document.body.appendChild(canvas)
+  if (!embedded) document.body.appendChild(canvas)
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, preserveDrawingBuffer: true, powerPreference: 'high-performance', alpha: false })
   renderer.setPixelRatio(1)
   renderer.setSize(W, H, false)
@@ -382,7 +385,11 @@ export async function mountIntro(params) {
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = THREE.PCFSoftShadowMap
   const pmrem = new THREE.PMREMGenerator(renderer)
-  const env = pmrem.fromScene(new RoomEnvironment(), 0.04).texture
+  const room = new RoomEnvironment()
+  const envTarget = pmrem.fromScene(room, 0.04)
+  const env = envTarget.texture
+  room.dispose?.()
+  pmrem.dispose()
 
   // 字体：随包字体要等加载完再画字
   const fontsReady = (async () => {
@@ -391,7 +398,7 @@ export async function mountIntro(params) {
     await Promise.all(fams.flatMap((f) => ['Aa', '片头'].map((s) => document.fonts.load(K.fontCss(f, 64), s).catch(() => null))))
     await document.fonts.ready
   })()
-  const mediaReady = loadMedia(P.media)
+  const mediaReady = loadMedia(P.media, embedded?.inputs)
   if (window.MG && typeof MG.delay === 'function') MG.delay(Promise.all([fontsReady, mediaReady]).catch(() => null))
   await fontsReady.catch(() => null)
   const media = await mediaReady
@@ -423,7 +430,31 @@ export async function mountIntro(params) {
     titleFont: 'bold'
   }
   const fam = await FAMILIES[family](ctx)
-  const title = buildTitle(ctx)
+  const title = buildTitle(ctx, embedded?'title':undefined)
+  const subtitle=embedded && title && P.subtitle ? buildTitle(ctx,'subtitle') : null
+  if(subtitle)title.scene.add(subtitle.scene.children[0])
+  let lastTitleKey
+  function replaceText(edits) {
+    if(!title||!edits)return
+    const text=edits.items.find(e=>e.key==='title')?.text??P.title
+    const sub=edits.items.find(e=>e.key==='subtitle')?.text??P.subtitle
+    const key=JSON.stringify([text,sub])
+    if(lastTitleKey===key)return
+    if(!lastTitleKey&&text===P.title&&sub===P.subtitle){lastTitleKey=key;return}
+    lastTitleKey=key
+    const fresh={...ctx,P:{...P,title:text||'　.',subtitle:sub}}
+    for(const [i,mesh] of title.scene.children.entries()){
+      const layout=buildTitle(fresh,i?'subtitle':'title')
+      if(!layout)continue
+      const other=layout.scene.children[0]
+      mesh.geometry.dispose()
+      mesh.material.map?.dispose()
+      mesh.geometry=other.geometry
+      mesh.material.map=other.material.map
+      mesh.material.needsUpdate=true
+      other.material.dispose()
+    }
+  }
 
   // 合成：主场景（4× MSAA 的半浮点缓冲）→ 标题层 → 后期 → 输出（sRGB）
   const rt = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, samples: 4 })
@@ -447,7 +478,14 @@ export async function mountIntro(params) {
   const white = new THREE.Color(1, 1, 1)
   const one = new THREE.Color(1, 1, 1)
   const total = Number(plan.total) || Number(cfgMG.duration) || 6
-  function render(t) {
+  const layers = embedded ? timelineObjects(fam, title, finish, ctx, main) : null
+  let disposed = false, warmed=false
+  function render(t, edits) {
+    if (disposed) throw Error('场景已释放')
+    if (embedded) for (const m of media) if (m.tex.image && embedded.inputs[m.i]) {
+      m.tex.needsUpdate = true
+      for(const copy of m.copies)copy.needsUpdate=true
+    }
     // 视频：运行时已经把 currentTime 对齐到这一帧，画进画布、贴图标脏（克隆出来的贴图也要标）
     for (const m of media) {
       if (!m.video || m.video.readyState < 2) continue
@@ -480,8 +518,28 @@ export async function mountIntro(params) {
     U.uContrast.value = fx.contrast
     U.uTint.value = fx.tint || one
     U.uMono.value = fx.mono
-    if (title) title.update(t)
-    composer.render()
+    if(title){title.update(t);subtitle?.update(t);replaceText(edits)}
+    // The first shadow/environment pass can populate textures for a later pass.
+    // Complete it before exposing the first seek to preview or offscreen export.
+    if(embedded&&!warmed){warmed=true;composer.render();render(t,edits);return}
+    if (!edits || !layers) composer.render()
+    else layers.paint(t, edits, () => composer.render())
+  }
+
+  if (embedded) return {
+    render, canvas, bands:ctx.timelineBands, objects: layers.objects, scene:fam.scene, camera:fam.camera, renderer,
+    dispose() {
+      if (disposed) return
+      disposed=true
+      fam.dispose?.()
+      disposeScene([fam.scene, title?.scene], media)
+      for (const pass of composer.passes) pass.dispose?.()
+      composer.dispose()
+      envTarget.dispose()
+      renderer.dispose()
+      renderer.forceContextLoss()
+      canvas.width=canvas.height=1
+    }
   }
 
   // 声音：plan 里排好的音效点 + 可选配乐

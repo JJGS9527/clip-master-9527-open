@@ -95,7 +95,7 @@
       if (name === 'slideOver') return C.slideOver(tl, to, { at, from, dir: 'right' })
       return C.pageFlip(tl, from, to, { at })
     }
-    if (name === 'tearOpen') c = C.tearOpen(tl, { at, from, to })
+    if (name === 'tearOpen') c = C.tearOpen(tl, { at, from, to, secondColor: th.yellow })
     else if (name === 'strips') c = C.strips(tl, { at, from, to, dir: 'left' })
     else if (name === 'scribble') c = C.scribble(tl, { at, from, to })
     else {
@@ -191,7 +191,8 @@
   const stat = Object.assign({ to: 87, suffix: '%', label: '第一眼就看错的人' }, P.stat)
   const num = C.paper(b3, { x: 560, y: 460, w: 720, h: 400, color: th.yellow, edge: 'torn', size: 250, text: `0${stat.suffix}` })
   num.el.classList.add('num')
-  C.unfold(tl, num.el, { at: c2 + 0.1, from: 'top', duration: 0.5 })
+  // 揭开遮罩时数字卡已展开一部分，避免新一拍首帧只剩底色。
+  C.unfold(tl, num.el, { at: c2 - 0.24, from: 'top', duration: 0.5 })
   const done = C.counter(tl, num.face.querySelector('.c-text'), { at: c2 + 0.35, from: 0, to: Number(stat.to) || 0, suffix: stat.suffix, duration: 1.1 })
   cam.punch(tl, { at: done - 0.05, amount: 0.05 })
   const cap = C.headline(b3, stat.label, { x: 560, y: 790, size: 60 })

@@ -22,7 +22,7 @@
  * - **关键帧感知的前滚 / 重开**：按容器索引里的关键帧位置决定前滚还是 seek。
  */
 
-import { FrameCache, type CachedFrame, type FrameCacheStats } from './cache'
+import { FrameCache, release, type CachedFrame, type FrameCacheStats } from './cache'
 import {
   ROLL_FORWARD_FRAMES,
   clampIndex,
@@ -258,7 +258,7 @@ export class FrameSourcePool {
   private lastSweepAt = 0
   private sweepTimer = 0
 
-  constructor(budgetBytes?: number) {
+  constructor(budgetBytes?: number, public readback = false) {
     this.cache = new FrameCache(budgetBytes)
   }
 
@@ -267,7 +267,7 @@ export class FrameSourcePool {
     const known = this.factsByUrl.get(url)
     if (known) return known
     const handle = await this.handle(url)
-    return handle?.facts ?? null
+    return handle && this.openHandles.get(url) === handle ? handle.facts : null
   }
 
   /** 已经探测过的素材事实（同步，没探测过返回 null）。给合成循环做同步判断用。 */
@@ -388,8 +388,8 @@ export class FrameSourcePool {
     want: { width: number; height: number },
     opts?: FrameRequestOptions
   ): Promise<CachedFrame | null> {
-    const facts = this.factsByUrl.get(url) ?? (await this.handle(url))?.facts
-    if (!facts) return null
+    const facts = this.factsByUrl.get(url) ?? (await this.facts(url))
+    if (!facts || this.factsByUrl.get(url) !== facts) return null
     return this.frameAt(url, indexOfTimestamp(seconds, facts.fps), want, opts)
   }
 
@@ -503,6 +503,9 @@ export class FrameSourcePool {
     this.sweepIdle()
     const handle = await this.handle(url)
     if (!handle || !handle.facts.decodable) return null
+    // 同一路径也可能已换过代理，旧句柄的结果不能写进新工程。
+    const active = (): boolean => this.openHandles.get(url) === handle
+    if (!active()) return null
     const { facts } = handle
     const level = levelFor({ width: facts.width, height: facts.height }, want)
     const index = clampIndex(frameIndex, facts.frameCount)
@@ -524,6 +527,7 @@ export class FrameSourcePool {
       let shared: CachedFrame | null = null
       if (sharedReal) shared = await sharedReal.catch(() => null)
       else if (sharedPrefetch) await sharedPrefetch.catch(() => undefined)
+      if (!active()) return null
       const ready = this.cache.peekQuiet(key)
       if (ready) {
         this.lateHits += 1
@@ -539,6 +543,7 @@ export class FrameSourcePool {
     }
     const slot = this.pickSlot(handle, level, index, 'real', opts?.stream)!
     const job = this.enqueue(slot, true, index, async () => {
+      if (!active()) return null
       /**
        * 排队期间前面的任务很可能已经顺手把这一帧解出来了（预读、整组缓存）。
        * 拿到读取器之后先复查一次，用 `peekQuiet`：这次访问属于上面已经记过的那次未命中。
@@ -567,14 +572,17 @@ export class FrameSourcePool {
        * 一旦开始就得走完 —— 播放头早就到别处了，解码器还在为旧位置干活，新位置排在后面。
        * 停下来不白干：读取器位置保留，下一个请求从这里接着往前解。导出不传 stale，永远走完。
        */
-      if (opts?.stale) plan.shouldYield = opts.stale
+      if (!active()) return null
+      plan.cancelled = () => !active()
+      plan.shouldYield = opts?.stale
       if (opts?.progressMs) plan.progressMs = opts.progressMs
       slot.lastTarget = index
       const { frame, stats } = await slot.reader.pull(
         index,
-        (decoded) => this.remember(url, level, decoded, decoded.index === index ? owner : null),
+        (decoded) => this.remember(slot, decoded, decoded.index >= index ? owner : null),
         plan
       )
+      if (!active()) return null
       this.account(stats, false)
       if (stats.yielded) this.abortedMid += 1
       this.traceRun(slot, stats.yielded ? 'real-abort' : 'real', index, from, plan, stats, performance.now() - startedAt)
@@ -593,20 +601,21 @@ export class FrameSourcePool {
     }, opts?.stream, opts?.concurrent)
     this.realInflight.set(key, job)
     try {
-      return await job
+      const result = await job
+      return active() ? result : null
     } finally {
       if (this.realInflight.get(key) === job) this.realInflight.delete(key)
     }
   }
 
-  private remember(url: string, level: Level, frame: CachedFrame, owner: string | null): void {
+  private remember(slot: Slot, frame: CachedFrame, owner: string | null): void {
+    const { url, level, handle } = slot
+    if (this.openHandles.get(url) !== handle) {
+      release(frame)
+      return
+    }
     const at = frameKey(url, level, frame.index)
-    this.cache.set(at, frame)
-    /**
-     * 目标帧一解出来就立刻上租约，**在 set 触发的 trim 之后、交出去之前**。
-     * 前滚还会继续往缓存里塞后续帧，那些 set 的 trim 完全可以把刚解好的目标帧挤掉并 close 掉。
-     */
-    if (owner) this.cache.lease(at, owner)
+    this.cache.set(at, frame, owner)
   }
 
   /**
@@ -839,7 +848,7 @@ export class FrameSourcePool {
       url: handle.url,
       handle,
       level,
-      reader: new LevelReader(handle, level),
+      reader: new LevelReader(handle, level, this.readback),
       tail: Promise.resolve(),
       pending: 0,
       realPending: 0,
@@ -939,9 +948,10 @@ export class FrameSourcePool {
    */
   private startPrefetch(slot: Slot, item: PlanItem, fromPlan: boolean, keepPath = false): void {
     const gen = this.planGen
+    const active = (): boolean => this.openHandles.get(item.url) === slot.handle
     const job = this.enqueue(slot, false, item.index, async () => {
       try {
-        if (this.cache.has(item.key)) return
+        if (!active() || this.cache.has(item.key)) return
         // 计划已经换了、新计划里没有这一帧：不解了（播放头跳走了 / 暂停了）
         if (fromPlan && gen !== this.planGen && !this.planKeys.has(item.key)) return
         /**
@@ -955,21 +965,25 @@ export class FrameSourcePool {
         }
         const startedAt = performance.now()
         const plan = await this.pullPlan(slot, item.index, this.gridFps, false)
+        if (!active()) return
+        plan.cancelled = () => !active()
         plan.shouldYield = () => slot.realPending > 0
         const pos = slot.reader.position
         if (keepPath && pos !== null && pos <= item.index) plan.keepFrom = pos
         const { stats } = await slot.reader.pull(
           item.index,
-          (decoded) => this.remember(item.url, item.level, decoded, null),
+          (decoded) => this.remember(slot, decoded, null),
           plan
         )
+        if (!active()) return
         this.account(stats, true)
         this.traceRun(slot, fromPlan ? 'ahead' : 'warm', item.index, pos, plan, stats, performance.now() - startedAt)
       } finally {
-        this.prefetchInflight.delete(item.key)
+        if (this.prefetchInflight.get(item.key) === pending) this.prefetchInflight.delete(item.key)
       }
     }, item.stream, item.concurrent)
-    this.prefetchInflight.set(item.key, job.catch(() => undefined))
+    const pending: Promise<void> = job.catch(() => undefined)
+    this.prefetchInflight.set(item.key, pending)
   }
 
   private schedulePump(): void {
@@ -1016,15 +1030,14 @@ export class FrameSourcePool {
      * 只会有一次 demux + 探测，其余都 await 同一个 Promise。
      */
     const epoch = this.epoch
-    const opening = MediaHandle.open(url, this.factsByUrl.get(url))
+    const opening: Promise<MediaHandle | null> = MediaHandle.open(url, this.factsByUrl.get(url))
       .then((handle) => {
-        if (!handle) {
-          this.failedOpen.add(url)
+        if (epoch !== this.epoch || this.handles.get(url) !== opening) {
+          handle?.dispose()
           return null
         }
-        if (epoch !== this.epoch) {
-          // 打开期间池子被清空了：这个文件不再归任何人管，关掉
-          handle.dispose()
+        if (!handle) {
+          this.failedOpen.add(url)
           return null
         }
         this.factsByUrl.set(url, handle.facts)
@@ -1034,7 +1047,7 @@ export class FrameSourcePool {
         return handle
       })
       .catch(() => {
-        this.failedOpen.add(url)
+        if (epoch === this.epoch && this.handles.get(url) === opening) this.failedOpen.add(url)
         return null
       })
     this.handles.set(url, opening)
@@ -1057,6 +1070,17 @@ export class FrameSourcePool {
 
   /** 素材被替换 / 代理生成完毕：丢掉它的缓存、读取器和打开的文件。 */
   async drop(url: string): Promise<void> {
+    // 在任何 await 之前解绑，马上重开同名素材时只等待新任务。
+    const handle = this.openHandles.get(url)
+    this.openHandles.delete(url)
+    this.handles.delete(url)
+    this.plan = this.plan.filter((item) => item.url !== url)
+    this.planKeys = new Set(this.plan.map((item) => item.key))
+    const queued = this.primeQueue.indexOf(url)
+    if (queued >= 0) this.primeQueue.splice(queued, 1)
+    const prefix = url + '|'
+    for (const key of this.realInflight.keys()) if (key.startsWith(prefix)) this.realInflight.delete(key)
+    for (const key of this.prefetchInflight.keys()) if (key.startsWith(prefix)) this.prefetchInflight.delete(key)
     this.cache.dropPath(url)
     this.factsByUrl.delete(url)
     this.failedOpen.delete(url)
@@ -1069,9 +1093,6 @@ export class FrameSourcePool {
       }
     }
     await Promise.all(waits)
-    this.handles.delete(url)
-    const handle = this.openHandles.get(url)
-    this.openHandles.delete(url)
     handle?.dispose()
   }
 

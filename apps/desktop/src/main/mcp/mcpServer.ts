@@ -746,7 +746,9 @@ function emitStatus(): void {
   statusTimer = setTimeout(() => {
     statusTimer = null
     const window = bridgeWindow()
-    if (window && !window.webContents.isDestroyed()) window.webContents.send(MCP_STATUS_CHANNEL, mcpStatus(false))
+    if (window && !window.isDestroyed() && !window.webContents.isDestroyed() && !window.webContents.isCrashed()) {
+      window.webContents.send(MCP_STATUS_CHANNEL, mcpStatus(false))
+    }
   }, 200)
 }
 

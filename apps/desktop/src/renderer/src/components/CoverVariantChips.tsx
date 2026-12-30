@@ -7,7 +7,7 @@
  */
 import type { ReactElement } from 'react'
 import { useEditor } from '../store'
-import { COVER_VARIANT_RATIOS, isCoverVariantRatio, useCover } from '../store/coverStore'
+import { COVER_VARIANT_RATIOS, hasVisibleCoverContent, isCoverVariantRatio, useCover } from '../store/coverStore'
 
 export function CoverVariantChips({ busy, hasContent }: { busy: boolean; hasContent: boolean }): ReactElement | null {
   const variants = useCover((state) => state.variants)
@@ -17,7 +17,8 @@ export function CoverVariantChips({ busy, hasContent }: { busy: boolean; hasCont
   const saveVariant = useCover((state) => state.saveVariant)
   const removeVariant = useCover((state) => state.removeVariant)
   const setStatus = useEditor((state) => state.setStatus)
-  const saved = COVER_VARIANT_RATIOS.filter((ratio) => variants[ratio])
+  const visible = useCover(hasVisibleCoverContent)
+  const saved = COVER_VARIANT_RATIOS.filter((ratio) => hasVisibleCoverContent(variants[ratio]))
   const savable = isCoverVariantRatio(aspect) && active !== aspect ? aspect : null
   if (!saved.length && !savable) return null
   return (
@@ -49,7 +50,7 @@ export function CoverVariantChips({ busy, hasContent }: { busy: boolean; hasCont
         <button
           type="button"
           className="sub-mini"
-          disabled={busy || !hasContent}
+          disabled={busy || !hasContent || !visible}
           title={`把当前封面存成 ${savable} 版本：导出视频时写成「视频名-${savable.replace(':', 'x')}.png」`}
           onClick={() => {
             saveVariant(savable)

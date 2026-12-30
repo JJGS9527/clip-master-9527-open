@@ -6,6 +6,7 @@ import { promisify } from 'node:util'
 import { ballStyles, type BallRequest, type BallAction, type BallRecipe, type BallResult } from '../shared/ballShorts'
 import { runFfmpeg, ffmpegEncoderList, runFfprobeJson } from './ffmpeg'
 import { generatedDir } from './paths'
+import { rememberBallSource } from './ballSources'
 import { findBlender } from './blenderService'
 import { ballCuePlan } from '../shared/ballCuePlan'
 import { prepareBallAudio } from './ballCueFiles'
@@ -96,7 +97,8 @@ async function speech(p:string,dir:string,r:BallRequest,plan:BallResult):Promise
     if (readdirSync(frames).length < Math.floor(seconds*30)) throw Error('Blender 帧数不足，请检查后台渲染日志。')
     await encode(['-framerate','30','-start_number','1','-i',join(frames,'host_%04d.jpg')],[],file)
   }finally{rmSync(frames,{force:true,recursive:true})}
-  return {...plan,frames:Math.round(seconds*30),project:join(dir,'表情球口播.blend'),paths:[file,wav]}
+  const project=join(dir,'表情球口播.blend')
+  return {...plan,frames:Math.round(seconds*30),project,rigRef:await rememberBallSource(project),paths:[file,wav]}
 }
 export async function makePodcastBalls(r:BallRequest):Promise<BallResult>{
   const p=bundle()
@@ -151,6 +153,7 @@ export async function makePodcastBalls(r:BallRequest):Promise<BallResult>{
     copyFileSync(join(base,'来源.json'),result.sources)
   }else{
     result.project=copyProject(p,dir,'stage')
+    result.rigRef='stage'
     result.sources=join(dir,'口技采样来源.txt')
   }
   writeFileSync(join(dir,'剪辑表.json'),JSON.stringify({...result,paths:undefined,project:undefined,sources:undefined,rate,first},null,2))

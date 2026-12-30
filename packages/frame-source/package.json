@@ -7,7 +7,7 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
-    "mediabunny": "1.58.1"
+    "mediabunny": "1.66.8"
   },
   "license": "GPL-3.0-only"
 }

@@ -7,7 +7,7 @@
  * 以模板自己的 00-START-HERE.md / guide.json 为准 —— 工具只负责把这些命令安全地跑起来、把结果交回来。
  */
 import { getTimeline, type Asset, type Clip } from '@kb/project-schema'
-import { useEditor } from '../store'
+import { toolEditor as useEditor } from '../store'
 import type { AgentImagePart } from '../../../shared/agentChat'
 import type { MotionRunResult, MotionTemplateInfo } from '../../../shared/motionTemplate'
 import type { AgentToolResult } from './agentTools'

@@ -1,3 +1,10 @@
+import { releaseDoodleCache } from './fxEb3mPaint'
+import { cardImages, hasCardImages } from '@kb/project-schema'
+import { EffectStills } from './effectStills'
+import { retainEffectHosts } from './effectGpuOwners'
+import { NativeFrames, mergeObjectLayers } from './objectLayers'
+import { inlayCaptions } from './inlayCaptions'
+import { GraphicFrames, graphicRequest } from './graphicFrames'
 import { deskGraph } from './fxStoryDesk'
 import { registerGsDesigns } from './gsDesign'
 import {
@@ -13,6 +20,8 @@ import {
 } from '@kb/composition-graph'
 import {
   clipDurationFrames,
+  elementSourceFrame,
+  elementPlaybackFrame,
   clipEndFrame,
   clipFaceAt,
   compoundContentFrames,
@@ -67,6 +76,8 @@ import {
 import { glEffectNeedsMerge, hasGlEffect } from './gl/glEffects'
 import { isPluginEffectId } from './plugins/pluginIds'
 import { GlStage, type GlEffectItem, type GlRenderOutput } from './gl/glStage'
+import { effectBeats, usesBeatTrack } from './effectBeats'
+import { pictureAt, clipOpacityAt } from '@kb/composition-graph'
 import { applyEase, isSplitEffect, paintSplitLayout, type SplitPaintSource } from './split'
 import {
   hasSubtitleCharPose,
@@ -575,9 +586,9 @@ export function paintSubtitleText(
   const anim = str('anim', 'none')
   const ease = str('ease', 'easeOut')
   const outMode = str('outMode', 'fade')
-  const scale = Math.max(0.2, num('scale', 1))
+  const scale = Math.max(0.05, num('scale', 1))
   const centerX = Math.min(1, Math.max(0, Number.isFinite(num('x', 0.5)) ? num('x', 0.5) : 0.5))
-  const centerY = Math.min(1, Math.max(0.02, num('y', 0.86)))
+  const centerY = Math.min(1.5, Math.max(-0.5, num('y', 0.86)))
   // 动画时长：可按固定秒数，也可按片段时长比例（进场/出场各占多少）
   const animMode = str('animMode', 'seconds')
   const animRatio = Math.min(0.5, Math.max(0.02, num('animRatio', 0.15)))
@@ -586,9 +597,9 @@ export function paintSubtitleText(
   const inSec = useRatio ? Math.max(0.02, totalSec * animRatio) : Math.max(0.01, num('animSec', 0.35))
   const outSec = useRatio ? Math.max(0, totalSec * outRatio) : Math.max(0, num('outSec', 0.25))
   const align = str('align', 'center')
-  const maxWidth = Math.min(1, Math.max(0.2, num('maxWidth', 0.92))) * width
+  const maxWidth = Math.min(1, Math.max(0.05, num('maxWidth', 0.92))) * width
   const spacing = num('letterSpacing', 0)
-  const lineHeightRatio = Math.min(3, Math.max(0.8, num('lineHeight', 1.18)))
+  const lineHeightRatio = Math.min(6, Math.max(0.4, num('lineHeight', 1.18)))
   const color = str('color', '#ffffff')
   const accentColor = str('accentColor', '#ffd400')
   const strokeColor = str('strokeColor', '#0b1020')
@@ -607,7 +618,7 @@ export function paintSubtitleText(
   // Older projects inherit the base ink. A light emphasis block can opt in
   // to a dark foreground without recolouring the rest of the sentence.
   const blockTextColor = str('blockTextColor', '')
-  const accentScale = Math.max(1, num('accentScale', 1.25))
+  const accentScale = Math.max(0.2, num('accentScale', 1.25))
   const showCursor = bool('cursor', anim === 'type')
   const fontKey = str('font', 'sans')
   // 只有一个字重的字体（像素字、毛笔字）按它自己的字重画，不让浏览器合成加粗
@@ -615,7 +626,7 @@ export function paintSubtitleText(
   const italic = bool('italic', false)
   // 双行 / 双语字幕：副行单独字号、字重、颜色与间距
   const secondText = str('secondText', '')
-  const secondScale = Math.min(1.6, Math.max(0.35, num('secondScale', 0.7)))
+  const secondScale = Math.min(4, Math.max(0.05, num('secondScale', 0.7)))
   const secondColor = str('secondColor', color)
   const secondWeight = faceWeight(fontKey, Math.round(Math.min(900, Math.max(100, num('secondWeight', 500)))))
   const secondItalic = bool('secondItalic', false)
@@ -1188,6 +1199,27 @@ export function paintSubtitleText(
     })
   })
   /** 在一个字自己的坐标系里画：原点在字中心，旋转 / 位移 / 缩放 / 透明度 / 模糊都已经套好 */
+  // This preset underlines each visible row, even when no keyword was tagged.
+  // Use the actual layout so wrapping, tracking, type-on and rolling rows agree.
+  if (style === 'underline') {
+    const spans = new Map<number, { left: number; right: number; alpha: number }>()
+    for (const { item, cx, alpha } of glyphs) {
+      if (alpha <= 0 || !item.ch.trim()) continue
+      const span = spans.get(item.line) ?? { left: Infinity, right: -Infinity, alpha: 0 }
+      span.left = Math.min(span.left, cx - item.w / 2)
+      span.right = Math.max(span.right, cx + item.w / 2)
+      span.alpha = Math.max(span.alpha, alpha)
+      spans.set(item.line, span)
+    }
+    ctx.save()
+    ctx.fillStyle = accentColor
+    const thickness = Math.max(1, fontSize * 0.075)
+    for (const [line, span] of spans) {
+      ctx.globalAlpha = span.alpha
+      ctx.fillRect(span.left, lineY(line) + fontSize * 0.5, span.right - span.left, thickness)
+    }
+    ctx.restore()
+  }
   const withGlyph = (glyph: Glyph, draw: () => void): void => {
     ctx.save()
     if (glyph.clip) {
@@ -1358,7 +1390,7 @@ export function paintSubtitleText(
         ctx.fillText(ch, 0, 0)
       }
       ctx.shadowBlur = 0
-      if (accentOn && accentMode === 'underline') {
+      if (style !== 'underline' && accentOn && accentMode === 'underline') {
         ctx.fillStyle = accentColor
         ctx.fillRect(-item.w / 2, fontSize * 0.5, item.w, fontSize * 0.09)
       }
@@ -1556,6 +1588,7 @@ function resolveClipParams(
 
 /** 这一帧生效的交接点转场（含两侧画面与窗口进度）。 */
 type ActiveTransition = {
+  controlTrackId?: string
   slot: TransitionSlot
   /** 转场预设 id */
   id: string
@@ -1571,14 +1604,16 @@ function appliedTransition(
   frame: number
 ): ActiveTransition {
   const def = transitionAssetById(hit.transition.id)
+  const params=hit.strip ? resolveClipParams(hit.strip,hit.transition.params,frame-hit.strip.startFrame)
+    : (hit.transition.params??{}) as MotionValues
+  const t=transitionProgressAt(hit.plan.window,frame)
+  const bias=hit.strip?Math.max(-1,Math.min(1,Number(params.blendBias)||0)):0
   return {
     slot: hit.slot,
+    controlTrackId: hit.strip?.trackId,
     id: hit.transition.id,
-    progress: transitionProgressAt(hit.plan.window, frame),
-    // 转场参数是静态的（没有关键帧入口）：缺省值由预设补齐
-    params: def
-      ? mergeTransitionParams(def, (hit.transition.params ?? {}) as MotionValues)
-      : ((hit.transition.params ?? {}) as MotionValues),
+    progress:t+bias*t*(1-t),
+    params:def?mergeTransitionParams(def,params):params,
     plan: hit.plan,
     pair: hit.pair
   }
@@ -1591,10 +1626,11 @@ function layerEffect(
 ): AppliedEffect | null {
   const id = item.clip.effect?.id ?? effectIdFromPath(item.asset.path)
   if (!id) return null
-  const duration = Math.max(1, clipDurationFrames(item.clip))
-  const local = frame - item.clip.startFrame
+  const duration = item.clip.element?.totalFrames ?? Math.max(1, clipDurationFrames(item.clip))
+  const relative = frame - item.clip.startFrame
+  const local = elementPlaybackFrame(item.clip, relative)
   // 关键帧参数在这一帧求值后覆盖静态值（local 是片段内相对帧）
-  const stored = resolveClipParams(item.clip, item.clip.effect?.params, local)
+  const stored = resolveClipParams(item.clip, item.clip.effect?.params, relative)
   /**
    * 在这里就把注册表里的默认值补齐（转场早就是这么做的，见上面的 `mergeTransitionParams`）。
    *
@@ -1816,6 +1852,14 @@ function targetSourceOf(item: { clip: Clip } | undefined, effect: AppliedEffect)
   }
 }
 
+// A media clip owns its placement even without an effect strip. Use the same drawing
+// path for normal layers, split layout cells, transition handles and material slots.
+function pictureEffects(clip: Clip | undefined, frame: number): AppliedEffect[] {
+  if (!clip || !clip.hasVideo || clip.element?.node || clip.effect || clip.motion || clip.sticker) return []
+  const params = pictureAt(clip, frame)
+  return params ? [{ id: 'fx-transform', params }] : []
+}
+
 function localEffectsAt(
   stack: Array<{ asset: StackAsset; clip: Clip }>,
   index: number,
@@ -1824,8 +1868,8 @@ function localEffectsAt(
   layerIndex = index,
   edges?: EdgeTransitions
 ): AppliedEffect[] {
-  const fx: AppliedEffect[] = []
   const target = stack[index]?.clip
+  const fx = pictureEffects(target, frame)
   for (let i = 0; i < stack.length; i += 1) {
     if (!isEffectAsset(stack[i].asset.kind)) continue
     if (effectTargetIndex(stack, i) !== index) continue
@@ -1915,7 +1959,19 @@ function waitForMedia(el: HTMLMediaElement, timeoutMs = 10000): Promise<void> {
   })
 }
 
+function needsReadback(project: Project): boolean {
+  return project.timelines.some(t=>t.clips.some(c=>/^fx-eb3-(?:duotone|caution|snackbox)$/.test(c.effect?.id??'')))
+}
+
 export class PreviewEngine {
+  // A preview canvas may be reused for a different timeline while a
+  // background capture waits. Only accept complete frames of the same snapshot.
+  private static readonly displayed = new WeakMap<HTMLCanvasElement, { project: Project; timelineId: string; frame: number }>()
+  static isCanvasFrame(canvas: HTMLCanvasElement, project: Project, timelineId: string, frame: number): boolean {
+    const shown = PreviewEngine.displayed.get(canvas)
+    return !!shown && shown.project === project && shown.timelineId === timelineId && shown.frame === frame
+  }
+
   readonly canvas: HTMLCanvasElement
   private front: HTMLVideoElement
   private back: HTMLVideoElement
@@ -1947,6 +2003,18 @@ export class PreviewEngine {
   private loadingSrc = ''
   private loadingWait: Promise<void> | null = null
   private readonly stills = new Map<string, HTMLImageElement>()
+  private readonly effectStills = new EffectStills()
+  private stillGeneration = 0
+
+  private releaseStills(): void {
+    this.stillGeneration++
+    this.stills.clear()
+    this.stillPending.clear()
+    this.stillFailed.clear()
+    this.effectStills.clear()
+    for (const plate of this.materialPlates.values()) plate.width = plate.height = 0
+    this.materialPlates.clear()
+  }
   /** 动图（GIF）按片段时间取帧（见 pullAnimatedImages）；静帧版本照旧在 stills 里，单帧 / 打不开时用它 */
   private readonly animated = new AnimatedImageStore()
   private readonly extraVideos = new Map<string, HTMLVideoElement>()
@@ -1961,13 +2029,16 @@ export class PreviewEngine {
    * 片段播完后素材位就用它停在最后一帧。
    */
   private readonly materialPlates = new Map<string, HTMLCanvasElement>()
+  private readonly plainStillSlots = new Set<string>()
+  private materialPlateFrames = new WeakMap<HTMLCanvasElement, { at: number; w: number; h: number }>()
   /**
    * 效果参数里的图片：素材位收来的轨道素材（这一帧的画面）优先，其次是参数里直接写的路径（引擎解好的静帧）。
    * 每帧合成前重新挂一次：导出引擎和预览引擎在同一个页面里，挂的是谁的就取谁的图。
    */
   private readonly effectImages = (path: string): CanvasImageSource | null => {
     if (!path) return null
-    return livePicture(path)?.image ?? this.stills.get(this.toMediaUrl(path)) ?? this.stills.get(path) ?? null
+    const image = livePicture(path)?.image ?? this.stills.get(this.toMediaUrl(path)) ?? this.stills.get(path)
+    return image ? this.effectStills.get(image) : null
   }
   /**
    * 万物生长的深度图（splitGrow.ts）：解好了给图；还在解码给 'pending'（那一帧先不画那张，解好会补画）；
@@ -2056,6 +2127,11 @@ export class PreviewEngine {
   private assetIndexProject: Project | null = null
   /** 字幕跨句上下文（片段 id → 注入参数），见 captionContextOf */
   private captionIndex = new Map<string, Record<string, unknown>>()
+  private readonly inlayIndexes = new WeakMap<Project, {
+    timeline: string
+    tracks: ReadonlySet<string> | null
+    at: ReturnType<typeof inlayCaptions>
+  }>()
   private captionIndexProject: Project | null = null
   private captionIndexTimeline: string | undefined = undefined
   /** layerOfClipAt 的小缓存（帧 → 图层），工程一换就清 */
@@ -2113,6 +2189,8 @@ export class PreviewEngine {
   private topGapSince = 0
   private userVolume = 1
   private doodleAuthoringClipId: string | null = null
+  private readonly scenes=new NativeFrames()
+  private readonly graphics = new GraphicFrames()
   private drawToken = 0
   private drawRaf = 0
   /**
@@ -2931,7 +3009,7 @@ export class PreviewEngine {
     layerIndex: number
   ): AppliedEffect[][] {
     const passes: AppliedEffect[][] = []
-    let flat: AppliedEffect[] = []
+    let flat = pictureEffects(stack[index]?.clip, frame)
     const flush = (): void => {
       if (flat.length) passes.push(this.decorateMaskBeats(flat))
       flat = []
@@ -3006,7 +3084,7 @@ export class PreviewEngine {
     soloSubtitle: boolean,
     trackIndex: Map<string, number>
   ): ResolvedLayer[] {
-    return getLayersAtFrame(this.project, frame, this.timelineId)
+    return mergeObjectLayers(getLayersAtFrame(this.project, frame, this.timelineId)
       .filter(
         (item) =>
           item.trackKind !== 'audio' &&
@@ -3017,7 +3095,7 @@ export class PreviewEngine {
             item.asset.kind === 'transition' ||
             item.clip.hasVideo) &&
           trackShowsVideo(
-            tracks.find((track) => track.id === item.clip.trackId),
+            tracks[trackIndex.get(item.clip.trackId) ?? -1],
             soloVideo,
             soloSubtitle
           )
@@ -3028,7 +3106,7 @@ export class PreviewEngine {
         // 同一条轨道上：挂载型（效果/效果链/贴纸/转场）排在画面之上，
         // 这样它往下找目标时能找到同轨的那段画面
         return Number(isFxPassthrough(a.asset)) - Number(isFxPassthrough(b.asset))
-      })
+      }),frame,this.project.fps)
   }
 
   /**
@@ -3120,13 +3198,13 @@ export class PreviewEngine {
     if (!this.ctx) {
       this.ctx = this.canvas.getContext('2d', {
         alpha: true,
-        desynchronized: true,
-        willReadFrequently: false
+        desynchronized: !this.exporting,
+        willReadFrequently: this.frames.readback
       })
       previewLog.log('gpu', 'info', 'canvas-2d', {
-        desync: true,
+        desync: !this.exporting,
         alpha: true,
-        vendor: this.ctx ? 'gpu-2d' : 'none'
+        vendor: this.ctx ? (this.frames.readback ? 'readback-2d' : 'gpu-2d') : 'none'
       })
     }
     return this.ctx
@@ -3202,12 +3280,53 @@ export class PreviewEngine {
   private plateCtx: CanvasRenderingContext2D | null = null
   /** 分屏格子里的动效板（按片段 id 复用，见分屏 motion 的 paint） */
   private splitPlates = new Map<string, HTMLCanvasElement>()
+  private splitStill: CanvasRenderingContext2D | null = null
+
+  // Finish the queued draws before evicting a plate. Retimed object commands
+  // can still hold a reference to an earlier source until the frame is complete.
+  private trimSplitPlates(clear = false): void {
+    let pixels = 0
+    for (const plate of this.splitPlates.values()) pixels += plate.width * plate.height
+    for (const [id, plate] of this.splitPlates) {
+      if (!clear && this.splitPlates.size <= 16 && pixels <= 2 * 3840 * 2160) break
+      pixels -= plate.width * plate.height
+      plate.width = plate.height = 0
+      this.splitPlates.delete(id)
+    }
+    if (clear && this.splitStill) {
+      this.splitStill.canvas.width = this.splitStill.canvas.height = 0
+      this.splitStill = null
+    }
+  }
+
+  private paintSplit(
+    dest: CanvasRenderingContext2D, effect: AppliedEffect, sources: SplitPaintSource[], hasImage: boolean
+  ): void {
+    const { width, height } = this.canvas
+    // Chromium can switch the image minification filter between repeated
+    // reads. Stabilize only the image-heavy beat layout, keeping WebGL active.
+    const stable = hasImage && usesBeatTrack(effect.id)
+    if (stable && !this.splitStill) this.splitStill = document.createElement('canvas').getContext('2d', { willReadFrequently: true })
+    const ctx = (stable && this.splitStill) || dest
+    if (ctx !== dest) {
+      if (ctx.canvas.width !== width) ctx.canvas.width = width
+      if (ctx.canvas.height !== height) ctx.canvas.height = height
+      ctx.reset()
+    }
+    try {
+      paintSplitLayout(ctx, width, height, effect.id, effect.params, sources, effect.progress ?? 1,
+        effect.time ?? 0, effect.duration ?? 5, 1 / Math.max(1, this.project.fps))
+      if (ctx !== dest) dest.drawImage(ctx.canvas, 0, 0)
+    } finally {
+      this.trimSplitPlates()
+    }
+  }
 
   private overlayPlateCtx(): CanvasRenderingContext2D | null {
     if (typeof document === 'undefined') return null
     if (!this.plateCanvas) {
       this.plateCanvas = document.createElement('canvas')
-      this.plateCtx = this.plateCanvas.getContext('2d', { alpha: true })
+      this.plateCtx = this.plateCanvas.getContext('2d', { alpha: true, willReadFrequently: this.frames.readback })
     }
     const c = this.plateCanvas
     const g = this.plateCtx
@@ -3233,7 +3352,7 @@ export class PreviewEngine {
     if (typeof document === 'undefined') return null
     if (!this.carryCanvas) {
       this.carryCanvas = document.createElement('canvas')
-      this.carryCtx = this.carryCanvas.getContext('2d', { alpha: true })
+      this.carryCtx = this.carryCanvas.getContext('2d', { alpha: true, willReadFrequently: this.frames.readback })
     }
     const c = this.carryCanvas
     const g = this.carryCtx
@@ -3315,7 +3434,7 @@ export class PreviewEngine {
     const h = Math.max(2, Math.round(this.canvas.height * scale))
     if (!this.overlayCanvas) {
       this.overlayCanvas = document.createElement('canvas')
-      this.overlayCtx = this.overlayCanvas.getContext('2d', { alpha: true })
+      this.overlayCtx = this.overlayCanvas.getContext('2d', { alpha: true, willReadFrequently: this.frames.readback })
     }
     const octx = this.overlayCtx
     if (!octx) {
@@ -3394,6 +3513,7 @@ export class PreviewEngine {
       if (!id) continue
       // Spatial shots need live decoded frames. An idle warm pass runs after the decoder
       // releases them, so leave these shots to motionMediaAt and the regular paint pass.
+      if (asset.graphic) continue
       if (asset.gsDesign && motionAssetById(id)?.media) continue
       const key = `${clip.id}|${id}|${w}x${h}`
       if (this.warmedOverlays.has(key)) continue
@@ -3597,11 +3717,16 @@ export class PreviewEngine {
     this.canvas = canvas
     registerGsDesigns(project)
     this.project = project
+    retainEffectHosts(this.engineId, project)
     this.timelineId = timelineId
     this.toMediaUrl = toMediaUrl
     // 3D合成的模型、纹理图片也走同一个地址工厂（kb-media）
     setScene3dMediaUrl(toMediaUrl)
-    this.frames = nested?.frames ?? new FrameSourcePool(FRAME_CACHE_BYTES)
+    // These painters read image pixels and quantize them into a small palette.
+    // Converting a decoded frame through a GPU surface first can change edge
+    // colors after a readback and make identical frames differ across seeks.
+    this.frames = nested?.frames ?? new FrameSourcePool(FRAME_CACHE_BYTES,
+      needsReadback(project))
     this.ownsFrames = !nested?.frames
     this.onlyTracks = nested?.tracks ?? null
     this.transparentBg = Boolean(nested?.transparent)
@@ -4023,14 +4148,27 @@ export class PreviewEngine {
     for (const item of stack) {
       if (item.asset.kind !== 'motion') continue
       const id = motionIdFromPath(item.asset.path)
+      const graphic = item.asset.graphic
+      if (graphic?.inputAssetId) {
+        const asset = this.project.assets.find(a => a.id === graphic.inputAssetId)
+        if (asset && (asset.kind === 'image' || asset.kind === 'video')) {
+          const local = frame - item.clip.startFrame
+          const speed = Number(resolveClipParams(item.clip, item.clip.motion?.params, local).speed ?? 1)
+          const seconds = (graphic.inputStart ?? 0) + (local + item.clip.inFrame) * speed / fps
+          const sec = Math.max(0, Math.min(seconds, asset.durationSec - 1/fps))
+          const key = 'graphics:' + item.clip.id
+          out.push({ id:key, key, asset, sec, hold:sec!==seconds })
+        }
+        continue
+      }
       const def = id ? motionAssetById(id) : undefined
       if (!def?.media) continue
-      const length = Math.max(1, clipDurationFrames(item.clip))
+      const length = item.clip.element?.totalFrames ?? Math.max(1, clipDurationFrames(item.clip))
       const local = frame - item.clip.startFrame
       const params = mergeMotionParams(def, { ...resolveClipParams(item.clip, item.clip.motion?.params, local), __clipSec: length / fps })
       let wants: MotionMediaRequest[] = []
       try {
-        wants = def.media(local / length, this.canvas.width, this.canvas.height, params)
+        wants = def.media(elementPlaybackFrame(item.clip, local) / length, this.canvas.width, this.canvas.height, params)
       } catch (error) {
         previewLog.warnOnce(`motion-media:${def.id}`, 'motion', '动效声明要画的素材画面时出错，这一帧不取', {
           id: def.id,
@@ -4234,6 +4372,13 @@ export class PreviewEngine {
         return { ...item, clip: { ...item.clip, effect: { ...desk,
           params: { ...desk.params, __storyDesk: graph, __storyFrame: clockFrame } } } }
       }
+      if (hasCardImages(desk?.id)) {
+        for (const pic of cardImages(desk?.params?.images)) {
+          if (paths.has(pic) || isMaterialToken(pic)) continue
+          paths.add(pic)
+          if (warm) this.warmStill(this.toMediaUrl(pic))
+        }
+      }
       const host = this.imageParamsOf(item)
       if (!host?.specs.length) return item
       const payload = item.clip[host.field]
@@ -4288,7 +4433,7 @@ export class PreviewEngine {
         patch.__materialAt = keys
           .map((key) => {
             const pick = slots.get(key)
-            return pick ? ((pick.clip.startFrame - item.clip.startFrame) / fps).toFixed(3) : ''
+            return pick ? ((pick.clip.startFrame - item.clip.startFrame + (item.clip.element ? item.clip.inFrame : 0)) / fps).toFixed(3) : ''
           })
           .join(',')
         // 规整律动：哪几个素材位是 MG 演示（整张放进框，不裁掉字）
@@ -4359,7 +4504,23 @@ export class PreviewEngine {
       const effect = item.clip.effect
       if (!effect) continue
       ids.push(item.clip.id)
-      out[i] = { ...item, clip: { ...item.clip, effect: { ...effect, params: { ...(effect.params ?? {}), ...patch } } } }
+      let context = patch
+      if (effect.id === 'fx-eb3-inlay') {
+        const timeline = getTimeline(this.project, this.timelineId)
+        const only = this.onlyTracks
+        let index = this.inlayIndexes.get(this.project)
+        if (index?.timeline !== timeline.id || index.tracks !== only) {
+          const video = videoSoloActive(timeline.tracks)
+          const subs = subtitleSoloActive(timeline.tracks)
+          const at = inlayCaptions(timeline.clips, timeline.tracks, fps, id => this.assetById(id),
+            track => (!only || only.has(track.id)) && trackShowsVideo(track, video, subs))
+          index = { timeline: timeline.id, tracks: only, at }
+          this.inlayIndexes.set(this.project, index)
+        }
+        const start = item.clip.startFrame - (item.clip.element ? item.clip.inFrame : 0)
+        context = { ...patch, ...index.at(frame, start, top?.asset.name.trim() ?? '') }
+      }
+      out[i] = { ...item, clip: { ...item.clip, effect: { ...effect, params: { ...(effect.params ?? {}), ...context } } } }
     }
     for (const i of caps) out[i] = { ...out[i], consumedBy: [...(out[i].consumedBy ?? []), ...ids] }
     return out
@@ -4455,7 +4616,10 @@ export class PreviewEngine {
     if (!src) return null
     const passes = this.effectPassesAt(stack, index, frame, layerIndex)
     // 视频 / 复合片段即使没效果也拷进素材板：片段播完后素材位停在最后一帧（见 drawFrame 的 livePics）
-    if (!passes.length && item.asset.kind === 'image') return src
+    if (!passes.length && item.asset.kind === 'image' && !isAnimatedImagePath(item.asset.path)) {
+      if (frame === clipEndFrame(item.clip) - 1) this.plainStillSlots.add(item.clip.id)
+      return src
+    }
     // work 画布和主画布一样大，离屏画布不能比它大
     const scale = Math.min(1, this.canvas.width / src.width, this.canvas.height / src.height)
     const w = Math.max(2, Math.round(src.width * scale))
@@ -4481,6 +4645,13 @@ export class PreviewEngine {
     this.paintWithPasses(pctx, { x: 0, y: 0, w, h }, 1, passes, (layer, dest) => {
       layer.drawImage(src.image, dest.x, dest.y, dest.w, dest.h)
     }, true)
+    const fallback = item.asset.kind === 'video' && !this.pulled.has(item.clip.id)
+    const video = fallback ? (topVideo?.clip.id === item.clip.id ? this.front : this.extraVideos.get(item.clip.id)) : null
+    const positioned = video && !video.seeking && video.readyState >= 2 &&
+      Math.abs(video.currentTime - item.sourceTimeSec) <= 0.51 / Math.max(1, this.project.fps)
+    if (!this.standInLag && (!fallback || positioned)) {
+      this.materialPlateFrames.set(plate, { at: frame, w: this.canvas.width, h: this.canvas.height })
+    } else this.materialPlateFrames.delete(plate)
     return { image: plate, width: w, height: h }
   }
 
@@ -4874,7 +5045,7 @@ export class PreviewEngine {
     // 在飞的加载也作废：它等的是旧口径的那个 url，等到了也不该有人跟着它往下走
     this.loadingSrc = ''
     this.loadingWait = null
-    this.stills.clear()
+    this.releaseStills()
     this.pruneExtras(new Set())
     /**
      * 新解码器的缓存也要整块丢掉。
@@ -4894,6 +5065,10 @@ export class PreviewEngine {
     })
   }
 
+  get programAudio(): AudioNode | null {
+    return this.mixer.programAudio
+  }
+
   setVolume(volume: number): void {
     this.userVolume = Math.min(1, Math.max(0, volume))
     this.applyGain(this.front, true, 0)
@@ -4904,14 +5079,7 @@ export class PreviewEngine {
   /** 给遮罩卡点效果直接注入拍点（不依赖全局 resolver，避免被其它引擎覆盖）。 */
   private decorateMaskBeats(fx: AppliedEffect[]): AppliedEffect[] {
     return fx.map((effect) => {
-      if (!effect.clipId) return effect
-      if (
-        effect.id !== 'fx-mask-beats' &&
-        effect.id !== 'fx-split-beat-layer-flash' &&
-        effect.id !== 'fx-split-angular-sweep' &&
-        effect.id !== 'fx-split-circle-open'
-      )
-        return effect
+      if (!effect.clipId || !usesBeatTrack(effect.id)) return effect
       return {
         ...effect,
         beats: this.computeMaskBeats(effect.clipId, effect.params ?? {}, effect.duration ?? 0)
@@ -4928,18 +5096,7 @@ export class PreviewEngine {
     const fps = Math.max(1, this.project.fps)
     const trackId = String((params as Record<string, unknown>)?.audioTrackId ?? '')
     if (!trackId) return []
-    const endFrame = clipEndFrame(clip)
-    const beats: number[] = []
-    for (const other of timeline.clips) {
-      if (other.trackId !== trackId) continue
-      for (const marker of other.markers ?? []) {
-        const absolute = other.startFrame + marker.frame
-        if (absolute >= clip.startFrame && absolute < endFrame) {
-          beats.push((absolute - clip.startFrame) / fps)
-        }
-      }
-    }
-    return [...new Set(beats)].filter((time) => time <= durationSec + 0.001).sort((a, b) => a - b)
+    return effectBeats(timeline, clip, trackId, fps).filter(time => time <= durationSec + 0.001)
   }
 
   /** 正在绘制的涂鸦效果条：该条在预览里始终显示完整笔迹（progress=1），方便边画边看。 */
@@ -4954,7 +5111,21 @@ export class PreviewEngine {
   setProject(project: Project, timelineId?: string): void {
     const previous = this.project
     const sameProject = previous === project
+    if (this.released) return
     if (!sameProject) registerGsDesigns(project)
+    if (previous.timelines !== project.timelines) retainEffectHosts(this.engineId, project)
+    if (!sameProject && this.ownsFrames && previous.timelines !== project.timelines) {
+      const readback = needsReadback(project)
+      if (readback !== this.frames.readback) {
+        this.frames.readback = readback
+        void this.frames.dispose()
+      }
+    }
+    if (previous.timelines !== project.timelines || previous.assets !== project.assets || previous.fps !== project.fps ||
+        (timelineId !== undefined && timelineId !== this.timelineId)) {
+      this.materialPlateFrames = new WeakMap()
+      this.plainStillSlots.clear()
+    }
     this.project = project
     if (timelineId !== undefined) this.timelineId = timelineId
     this.clock.fps = project.fps
@@ -5039,6 +5210,7 @@ export class PreviewEngine {
     this.presentSeq += 1
     this.presentInFlight = false
     this.pendingFrame = initialFrame
+    this.pausedDraw=undefined
     this.clock.frame = initialFrame
     this.seekQueuedSec = null
     // 在飞的 draw 全部作废：它们算的是上一份工程的图层
@@ -5056,13 +5228,14 @@ export class PreviewEngine {
     }
     this.extraVideos.clear()
     this.extraWanted.clear()
-    this.stills.clear()
+    this.releaseStills()
     this.animated.clear()
     // 上一份工程的预读计划和播放闸门状态都作废
     this.readAheadFrames = []
     this.readAheadFrom = -1
     this.playWanted = -1
     this.lastPaintedFrame = -1
+    PreviewEngine.displayed.delete(this.canvas)
     if (this.ownsFrames) this.frames.setReadAhead([], this.frameWantSize(), this.project.fps)
   }
 
@@ -5626,6 +5799,8 @@ export class PreviewEngine {
      * 日志里一天 1054 条「路径不在允许读取的范围内」全是它。
      */
     if (src.includes('kb-caption')) return null
+    if (this.released) return null
+    const generation = this.stillGeneration
     const cached = this.stills.get(src)
     if (cached && cached.naturalWidth > 0) return cached
     // 同一张图可能被多个层同时请求（字幕轨 + 贴纸 + 转场两侧），共用一个 promise：
@@ -5643,6 +5818,7 @@ export class PreviewEngine {
     const job = (async (): Promise<HTMLImageElement | null> => {
       // 个别环境下自定义协议 + crossOrigin 可能加载失败，退回普通加载再试一次
       const image = (await tryLoad(true).catch(() => null)) ?? (await tryLoad(false).catch(() => null))
+      if (this.released || generation !== this.stillGeneration) return null
       if (image) {
         this.stills.set(src, image)
         this.stillFailed.delete(src)
@@ -5653,7 +5829,7 @@ export class PreviewEngine {
     try {
       return await job
     } finally {
-      this.stillPending.delete(src)
+      if (this.stillPending.get(src) === job) this.stillPending.delete(src)
     }
   }
 
@@ -6040,7 +6216,7 @@ export class PreviewEngine {
     const all = passes[0]
     if (!all?.length) return false
     /**
-     * AI 抠像（fx-modnet / fx-birefnet）应用之后结果已经烧进抠像素材，合成时它们什么都不做。
+     * AI 抠像（含跟随全局设置的 fx-auto-matte）应用之后结果已经烧进抠像素材，合成时它们什么都不做。
      * 可它们挂在链上，就会被当成「GL 管不了的效果」：抠像层的描边 / 调色走不了全 GL，
      * 只能绕一趟 Canvas2D 中间画布（要把画面从显存搬回内存）。判定前先把它们摘掉。
      */
@@ -6276,7 +6452,34 @@ export class PreviewEngine {
     return { frame, layers, deadEffects, keyframed, transitionLayers, transitionResolved }
   }
 
+  // A still, font or panel refresh during a paused seek must not cancel
+  // the load that is responsible for positioning the decoder. Otherwise the
+  // draw token changes, the only real seek is dropped, and frame zero sticks.
+  private pausedDraw?: {frame:number; refresh:boolean}
+
   async drawFrame(frame: number, options?: DrawFrameOptions): Promise<void> {
+    if (!this.clock.playing && !this.exporting && options?.presentOnly && this.pausedDraw?.frame===frame) {
+      this.pausedDraw.refresh=true
+      return
+    }
+    if (this.clock.playing || this.exporting || options?.skipSeek || options?.prepareOnly || options?.presentOnly) {
+      return this.drawFrameNow(frame,options)
+    }
+    const pending={frame,refresh:false}
+    this.pausedDraw=pending
+    try {
+      await this.drawFrameNow(frame,options)
+    } finally {
+      if(this.pausedDraw===pending) {
+        this.pausedDraw=undefined
+        if(pending.refresh && !this.released && !this.clock.playing && !this.exporting && this.clock.frame===frame) {
+          this.requestPresent(frame)
+        }
+      }
+    }
+  }
+
+  private async drawFrameNow(frame: number, options?: DrawFrameOptions): Promise<void> {
     const started = performance.now()
     /**
      * 导出期间忽略所有「只补画一帧」的游离请求。
@@ -6340,6 +6543,45 @@ export class PreviewEngine {
     // 素材位：带图片参数的包装从轨道上收素材，收进去的素材片段画在包装里（见 fillMaterialSlots）
     const materials = this.fillMaterialSlots(this.stackAtFrame(timeline.tracks, frame, soloVideo, soloSubtitle, trackIndex), true, frame)
     const stack = materials.stack
+    // Adjacent slots can share the screen during a handoff. Rebuild the
+    // outgoing picture from its own last frame even on a cold seek. Only
+    // visuals are added to decoding, never to the current audio/layer stack.
+    const heldPictures = new Map<string, MotionPicture>()
+    const ends = new Map<string, { at: number; source: StackLayer[]; index: number }>()
+    const endLayers: StackLayer[] = []
+    if (materials.picks.size) {
+      const active = new Set(stack.map(item => item.clip.id))
+      const outgoing = [...materials.picks.values()]
+        .filter(({ clip }) => !active.has(clip.id) && frame >= clipEndFrame(clip) && !this.plainStillSlots.has(clip.id))
+        .sort((a, b) => clipEndFrame(b.clip) - clipEndFrame(a.clip))
+      // The plate cache holds at most 12 simultaneous rendered sources.
+      const slots = Math.max(1, 12 - [...materials.picks.values()].filter(
+        ({clip, asset}) => asset.kind !== 'image' && active.has(clip.id)
+      ).length)
+      const byFrame = new Map<number, StackLayer[]>()
+      for (const { clip } of outgoing.slice(0, slots)) {
+        const at = clipEndFrame(clip) - 1
+        const cached = this.materialPlates.get(clip.id)
+        const meta = cached && this.materialPlateFrames.get(cached)
+        if (cached && meta?.at === at && meta.w === this.canvas.width && meta.h === this.canvas.height) {
+          this.materialPlates.delete(clip.id)
+          this.materialPlates.set(clip.id, cached)
+          heldPictures.set(clip.id, { image: cached, width: cached.width, height: cached.height })
+          continue
+        }
+        let source = byFrame.get(at)
+        if (!source) {
+          const edge = this.stackAtFrame(timeline.tracks, at, soloVideo, soloSubtitle, trackIndex)
+          source = this.fillMaterialSlots(edge, false, at).stack
+          byFrame.set(at, source)
+        }
+        const index = source.findIndex(item => item.clip.id === clip.id)
+        if (index < 0) continue
+        ends.set(clip.id, { at, source, index })
+        endLayers.push(source[index])
+      }
+    }
+    const decodeLayers = endLayers.length ? [...layers, ...endLayers] : layers
     // 动效自己要画的素材画面（聊天里的视频 / 图片消息）：图片现在就排上解码，视频跟着下面的图层一起取
     const motionMedia = this.motionMediaAt(stack, frame)
     for (const item of motionMedia) if (item.asset.kind === 'image') this.warmStill(this.sourceUrlOf(item.asset))
@@ -6375,6 +6617,10 @@ export class PreviewEngine {
     for (const item of attached) {
       if (!item.plan) continue
       const carrierTrack = timeline.tracks.find((track) => track.id === item.junction.trackId)
+      if(item.strip){
+        const controls=timeline.tracks.find(t=>t.id===item.strip!.trackId)
+        if(!controls||controls.fxHidden)continue
+      }
       // 被 solo / 隐藏过滤掉的轨道上的转场不参与这一帧；轨道的「隐藏效果」开关同样管转场
       if (!trackShowsVideo(carrierTrack, soloVideo, soloSubtitle) || carrierTrack?.fxHidden) continue
       const sidePair = this.retimePair(pairFromPlan(item.plan, frame, this.project.fps), frame)
@@ -6401,7 +6647,7 @@ export class PreviewEngine {
        * 用户会以为两个过渡叠加，实际只有上层那条在画。必须点名。
        */
       const laneOf = (item: ActiveTransition): number =>
-        trackIndex.get(item.plan.out?.clip.trackId ?? item.plan.inn?.clip.trackId ?? '') ??
+        trackIndex.get(item.controlTrackId ?? item.plan.out?.clip.trackId ?? item.plan.inn?.clip.trackId ?? '') ??
         Number.POSITIVE_INFINITY
       const ordered = [...hits].sort((a, b) => laneOf(a) - laneOf(b))
       activeTransition = ordered[0]
@@ -6421,6 +6667,34 @@ export class PreviewEngine {
       }
     }
     const pair = activeTransition?.pair ?? null
+    // The offscreen engine is often constructed for a single still. Without
+    // waiting here, probe timing chooses between HTMLVideoElement and a decoded
+    // sample, sometimes even between prepare and draw for the same frame.
+    // Only block offline preparation and only on currently visible sources.
+    if (this.exporting && prepareOnly) {
+      const urls = new Set<string>()
+      const collect = (asset: { kind:string; path:string; proxyPath?:string }) => {
+        if (asset.kind !== 'video') return
+        const url = this.sourceUrlOf(asset)
+        if (!this.pullBroken.has(url) && !this.frames.knownFacts(url) && !this.frames.openFailed(url)) urls.add(url)
+      }
+      for (const item of decodeLayers) collect(item.asset)
+      for (const item of motionMedia) collect(item.asset)
+      if (pair?.out) collect(pair.out.asset)
+      if (pair?.inn) collect(pair.inn.asset)
+      if (urls.size) {
+        let timer = 0
+        try {
+          await Promise.race([
+            Promise.allSettled([...urls].map(url=>this.frames.facts(url))),
+            new Promise<void>(resolve=>{timer=window.setTimeout(resolve,4000)})
+          ])
+        } finally {
+          window.clearTimeout(timer)
+        }
+        if (token !== this.drawToken || this.released) return
+      }
+    }
     if (!activeTransition) {
       // 诊断：把「这一帧压根没有转场」「只是落在窗口外」「解不出窗口」分开报，
       // 否则合成耗时为 0 时看不出是哪一种
@@ -6591,7 +6865,7 @@ export class PreviewEngine {
             } finally {
               // 成功、超时、失败都要摘牌：后面的 draw 不该再挂在一个已经结束的加载上。
               // 只摘自己那一张 —— 期间可能已经有别的 draw 换到了新源。
-              if (this.loadingSrc === src) {
+              if (this.loadingWait === wait) {
                 this.loadingSrc = ''
                 this.loadingWait = null
               }
@@ -6994,6 +7268,12 @@ export class PreviewEngine {
       else this.syncExtra(el, item.sec)
     }
     // 预热马上要用到的转场两侧，避免过渡开始那一帧拿到还没定位好的解码器
+    for (const item of endLayers) {
+      if (item.asset.kind !== 'video' || this.pullable(item.asset)) continue
+      extraKeep.add(item.clip.id)
+      this.extraWanted.set(item.clip.id, item.sourceTimeSec)
+      this.warmExtra(this.extraVideo(item.clip.id, this.sourceUrlOf(item.asset)), item.sourceTimeSec)
+    }
     this.prerollTransitions(frame, extraKeep)
     this.pruneExtras(extraKeep)
     stage('extras', 6)
@@ -7011,9 +7291,9 @@ export class PreviewEngine {
      * 照旧走下面那套 `<video>` / stills / 子画布路径。
      */
     // 动图（GIF）的帧和视频帧并行取；pullFrames 一开头会清空 this.pulled，所以动图的结果等它回来再合进去
-    const animatedJob = this.pullAnimatedImages(layers, pair)
+    const animatedJob = this.pullAnimatedImages(decodeLayers, pair)
     const standIns = await this.pullFrames(
-      layers,
+      decodeLayers,
       pair,
       token,
       motionMedia.filter((item) => item.asset.kind === 'video' && this.pullable(item.asset))
@@ -7061,7 +7341,7 @@ export class PreviewEngine {
     // 复合片段：先把用到的子时间线渲染成离屏画布。
     // 必须放在清屏之前——合成阶段（含分屏布局）要同步取用，await 放到后面会闪黑。
     const compoundFrames = new Map<string, HTMLCanvasElement>()
-    for (const item of stack) {
+    for (const item of endLayers.length ? [...stack, ...endLayers] : stack) {
       // 效果链不用渲染子画布：它的内容会被展开成作用在下层画面上的效果轮次
       if (!isCompoundAsset(item.asset.kind) || isEffectChainAsset(item.asset)) continue
       const childId = compoundTimelineIdFromPath(item.asset.path)
@@ -7070,7 +7350,7 @@ export class PreviewEngine {
       const child = await this.renderCompoundLayer(
         item.clip.id,
         childId,
-        compoundLocalFrame(item.clip, frame)
+        compoundLocalFrame(item.clip, ends.get(item.clip.id)?.at ?? frame)
       )
       if (child) compoundFrames.set(item.clip.id, child)
     }
@@ -7118,6 +7398,62 @@ export class PreviewEngine {
       return
     }
 
+    const scenes=stack.filter(item=>item.asset.kind==='motion' && item.asset.nativeScene)
+    this.scenes.retain(new Set(scenes.map(({clip})=>clip.element?.node?.group??clip.id)))
+    for(const {clip,asset} of scenes){
+      const current=()=>!this.released&&token===this.drawToken
+      const spec=asset.nativeScene!
+      try{
+        const pictures=spec.inputs.map((ref,i)=>{
+          const key=clip.id+'~'+clip.motion!.id+':'+i
+          const input=motionMedia.find(m=>m.id===key)
+          const pic=input?.asset.kind==='image'?this.stills.get(this.sourceUrlOf(input.asset)):this.pulled.get(key)?.image??this.extraVideos.get(key)
+          if(!pic)throw Error('三维场景缺少素材 '+ref.id)
+          return pic as CanvasImageSource
+        })
+        await this.scenes.prepare(clip,spec,this.canvas.width,this.canvas.height,this.project.fps,
+          elementSourceFrame(clip, frame - clip.startFrame) / this.project.fps, pictures,current)
+      }catch(e){
+        if(!current())return
+        if(this.exporting)throw e
+        previewLog.warnOnce('scene:'+clip.id,'motion',asset.name+' '+String(e))
+      }
+      if(!current())return
+    }
+
+    // Prepare isolated programs before clearing the previous frame, including split and nested timelines.
+    const programs = stack.filter(item => item.asset.kind === 'motion' && item.asset.graphic)
+    this.graphics.retain(new Set(programs.map(item => item.clip.id)))
+    if (programs.length) {
+      const current = () => !this.released && token === this.drawToken
+      await Promise.all(programs.map(async ({ clip, asset }) => {
+        const local = frame - clip.startFrame
+        const spec = asset.graphic!
+        const values = resolveClipParams(clip, clip.motion?.params, local)
+        try {
+          const req = graphicRequest(spec, values, this.canvas.width, this.canvas.height, this.project.fps,
+            elementSourceFrame(clip, local), clip.motion?.durationFrames ?? clipDurationFrames(clip))
+          if (spec.inputAssetId) {
+            const key = 'graphics:' + clip.id
+            const input = motionMedia.find(m=>m.id===key)
+            const picture = input?.asset.kind === 'image' ? this.stills.get(this.sourceUrlOf(input.asset))
+              : this.pulled.get(key)?.image ?? this.extraVideos.get(key)
+            if (!picture) throw Error('输入素材未就绪 ' + spec.inputAssetId)
+            req.input = this.graphics.readInput(picture as CanvasImageSource, spec.mode === 'glsl')
+          }
+          await this.graphics.prepare(clip.id, spec, req, current)
+        } catch (error) {
+          if (!current()) return
+          this.graphics.clearImage(clip.id)
+          const why = asset.name + ' · 第 ' + frame + ' 帧绘图失败 ' + String(error)
+          if (this.exporting) throw Error(why)
+          previewLog.warnOnce('graphic:' + clip.id, 'motion', why)
+        }
+      }))
+      if (!current()) return
+      stage('graphics', 16)
+    }
+
     const wantTime = layer?.sourceTimeSec ?? 0
     previewLog.setVideo(this.front.readyState, this.back.seeking, this.front.currentTime, wantTime)
 
@@ -7151,7 +7487,8 @@ export class PreviewEngine {
       if (isEffectChainAsset(item.asset)) return false
       if (isCompoundAsset(item.asset.kind)) return true
       if (isStillAsset(item.asset.kind)) {
-        // 动图这一帧已经解好了也算画得出来
+        // 字幕由本帧的文字直接生成。字幕独占的时间段也需要导出，不能等待不存在的图片。
+        if (isCaptionAsset(item.asset.path)) return this.exporting || !pictureLayers.length
         if (this.pickPulled(item.clip.id)) return true
         const src = this.sourceUrlOf(item.asset)
         const image = this.stills.get(src)
@@ -7381,7 +7718,7 @@ export class PreviewEngine {
             decoded.image,
             decoded.width,
             decoded.height,
-            side.clip.opacity ?? 1,
+            clipOpacityAt(side.clip, frame),
             transitionPasses[slot]
           )
           return true
@@ -7458,9 +7795,9 @@ export class PreviewEngine {
          *
          * 不从 stack 里查：跨剪切点时这一侧压根不在 stack 里（取的是余量帧），
          * 查不到就会退回 1，表现成「转场期间不透明度突然失效」。
-         * `getLayersAtFrame` 给出的 opacity 本来也就是 `clip.opacity ?? 1`。
+         * 与 getLayersAtFrame 共用不透明度曲线，余量帧取端点。
          */
-        const layerOpacity = side.clip.opacity ?? 1
+        const layerOpacity = clipOpacityAt(side.clip, frame)
         this.paintVisual(layer, source, srcW, srcH, layerOpacity, transitionPasses[slot])
         return true
       }
@@ -7511,16 +7848,21 @@ export class PreviewEngine {
      * 参数里直接写路径的旧图片也放进来（引擎解好的，导出时等过）。
      * 必须紧挨着同步合成挂上：预览、导出、复合片段子引擎共用这一份模块级的表。
      */
+    for (const [id, { at, source, index }] of ends) {
+      const pic = this.materialPictureAt(source, index, at, null, compoundFrames, false,
+        trackIndex.get(source[index].clip.trackId) ?? index)
+      if (pic) heldPictures.set(id, pic)
+    }
     const livePics = new Map<string, MotionPicture>()
     for (const [token, pick] of materials.picks) {
       const index = stack.findIndex((item) => item.clip.id === pick.clip.id)
       // 已经播完：用素材板上最后画过的那一帧（视频停在最后一帧、带效果的图保留效果），没有就用图片静帧
-      const held = index < 0 && frame >= clipEndFrame(pick.clip) ? this.materialPlates.get(pick.clip.id) : undefined
+      const held = heldPictures.get(pick.clip.id)
       const pic =
         index >= 0
           ? this.materialPictureAt(stack, index, frame, topVideo, compoundFrames, canDrawVideo(this.front), trackIndex.get(pick.clip.trackId) ?? index)
           : held
-            ? { image: held, width: held.width, height: held.height }
+            ? held
             : pick.asset.kind === 'image'
               ? stillPicture(this.stills.get(this.sourceUrlOf(pick.asset)))
               : null
@@ -7574,6 +7916,7 @@ export class PreviewEngine {
     }
     const splitConsumed = new Set<string>()
     const splitSources: SplitPaintSource[] = []
+    let splitHasImage = false
     if (splitEffect) {
       stack.forEach((item, index) => {
         if (!isSplitContent(item)) return
@@ -7603,8 +7946,8 @@ export class PreviewEngine {
         if (item.asset.kind === 'motion') {
           const motionId = motionIdFromPath(item.asset.path)
           if (!motionId) return
-          const length = Math.max(1, clipDurationFrames(item.clip))
-          const progress = (frame - item.clip.startFrame) / length
+          const length = item.clip.element?.totalFrames ?? Math.max(1, clipDurationFrames(item.clip))
+          const progress = elementPlaybackFrame(item.clip, frame - item.clip.startFrame) / length
           // 分屏格子里的动效同样要吃关键帧，否则同一个动效在分屏内外行为不一致
           const params = resolveClipParams(item.clip, item.clip.motion?.params, frame - item.clip.startFrame)
           splitSources.push({
@@ -7623,11 +7966,9 @@ export class PreviewEngine {
                * 播放时每秒几十块新画布 + 新的 GPU 纹理，全靠垃圾回收收拾）。
                */
               let plate = this.splitPlates.get(item.clip.id)
-              if (!plate) {
-                if (this.splitPlates.size >= 16) this.splitPlates.clear()
-                plate = document.createElement('canvas')
-                this.splitPlates.set(item.clip.id, plate)
-              }
+              if (plate) this.splitPlates.delete(item.clip.id)
+              else plate = document.createElement('canvas')
+              this.splitPlates.set(item.clip.id, plate)
               const pw = Math.max(2, Math.round(box.w))
               const ph = Math.max(2, Math.round(box.h))
               if (plate.width !== pw || plate.height !== ph) {
@@ -7641,7 +7982,7 @@ export class PreviewEngine {
               plateCtx.globalCompositeOperation = 'source-over'
               plateCtx.filter = 'none'
               plateCtx.clearRect(0, 0, pw, ph)
-              drawMotionAsset(plateCtx, motionId, progress, plate.width, plate.height, undefined, params, 1)
+              drawMotionAsset(plateCtx, motionId, progress, plate.width, plate.height, undefined, { ...params, __clipSec: length / this.project.fps, __elementPart: item.clip.element?.part ?? '' }, 1, this.graphics.image(item.clip.id) ?? this.scenes.image(item.clip.id))
               const drawPlate = (layer: CanvasRenderingContext2D, destBox: { x: number; y: number; w: number; h: number }): void => {
                 layer.drawImage(plate, destBox.x, destBox.y, destBox.w, destBox.h)
               }
@@ -7656,6 +7997,7 @@ export class PreviewEngine {
           return
         }
         // 分屏格子也走新解码器优先（复合片段用子引擎渲染好的离屏画布）
+        if (item.asset.kind === 'image') splitHasImage = true
         const picked = this.layerSourceOf(item, topVideo, compoundFrames, canDrawVideo(this.front))
         const source = picked?.image ?? null
         const srcW = picked?.width ?? 0
@@ -7760,18 +8102,7 @@ export class PreviewEngine {
         }
         // 自己画底色 / 标题卡的分屏（小窗类卡点）：下面这一刻一条画面都没有（标题卡、片尾字卡）也在它自己的层位画
         if (index === splitIndex && splitEffect && !splitPainted && SELF_DRAWN_SPLITS.has(splitEffect.id)) {
-          paintSplitLayout(
-            ctx,
-            this.canvas.width,
-            this.canvas.height,
-            splitEffect.id,
-            splitEffect.params,
-            splitSources,
-            splitEffect.progress ?? 1,
-            splitEffect.time ?? 0,
-            splitEffect.duration ?? 5,
-            1 / Math.max(1, this.project.fps)
-          )
+          this.paintSplit(ctx, splitEffect, splitSources, splitHasImage)
           splitPainted = true
         }
         continue
@@ -7800,18 +8131,7 @@ export class PreviewEngine {
       }
       if (splitConsumed.has(item.clip.id)) {
         if (!splitPainted && splitEffect && splitSources.length) {
-          paintSplitLayout(
-            ctx,
-            this.canvas.width,
-            this.canvas.height,
-            splitEffect.id,
-            splitEffect.params,
-            splitSources,
-            splitEffect.progress ?? 1,
-            splitEffect.time ?? 0,
-            splitEffect.duration ?? 5,
-            1 / Math.max(1, this.project.fps)
-          )
+          this.paintSplit(ctx, splitEffect, splitSources, splitHasImage)
           splitPainted = true
         }
         continue
@@ -7829,10 +8149,11 @@ export class PreviewEngine {
       if (item.asset.kind === 'motion') {
         const id = motionIdFromPath(item.asset.path)
         if (!id) continue
-        const length = Math.max(1, clipDurationFrames(item.clip))
+        const length = item.clip.element?.totalFrames ?? Math.max(1, clipDurationFrames(item.clip))
+        const motionTime = elementPlaybackFrame(item.clip, localFrame) / length
         // __clipSec：片段的真实时长（秒）。按秒计时的动作（入场 0.6 秒、秒关键帧、粒子物理）要靠它，
         // 只给进度的话一条 3 秒和一条 8 秒的片段入场快慢会差一倍
-        const motionParams = { ...resolveClipParams(item.clip, item.clip.motion?.params, localFrame), __clipSec: length / Math.max(1, this.project.fps) }
+        const motionParams = { ...resolveClipParams(item.clip, item.clip.motion?.params, localFrame), __clipSec: length / Math.max(1, this.project.fps), __elementPart: item.clip.element?.part ?? '' }
         const motionAt = performance.now()
         const motionDone = (): void => previewLog.record('draw.motion', performance.now() - motionAt, 6)
         // 跟踪绑定：下面轨道上有「跟踪绑定」带着它时，先画到一张透明画布上，再按跟踪的变换贴上来
@@ -7842,7 +8163,7 @@ export class PreviewEngine {
           // 先整层画进板子，再当普通画面过效果链：能走 GPU（见 overlayPlateCtx）
           const plate = this.overlayPlateCtx()
           if (plate) {
-            drawMotionAsset(plate, id, localFrame / length, plate.canvas.width, plate.canvas.height, undefined, motionParams, 1)
+            drawMotionAsset(plate, id, motionTime, plate.canvas.width, plate.canvas.height, undefined, motionParams, 1, this.graphics.image(item.clip.id) ?? this.scenes.image(item.clip.id))
             this.paintVisual(motionCtx, plate.canvas, plate.canvas.width, plate.canvas.height, item.opacity, passes)
             if (carry) this.flushCarry(ctx, carry)
             motionDone()
@@ -7855,12 +8176,13 @@ export class PreviewEngine {
               drawMotionAsset(
                 layer,
                 id,
-                localFrame / length,
+                motionTime,
                 work.width,
                 work.height,
                 undefined,
                 motionParams,
-                1
+                1,
+                this.graphics.image(item.clip.id) ?? this.scenes.image(item.clip.id)
               )
             })
             if (carry) this.flushCarry(ctx, carry)
@@ -7869,7 +8191,7 @@ export class PreviewEngine {
           }
         }
         this.paintOverlayScaled(motionCtx ?? ctx, (target, w, h) =>
-          drawMotionAsset(target, id, localFrame / length, w, h, undefined, motionParams, item.opacity)
+          drawMotionAsset(target, id, motionTime, w, h, undefined, motionParams, item.opacity, this.graphics.image(item.clip.id) ?? this.scenes.image(item.clip.id))
         )
         if (carry && motionCtx) this.flushCarry(ctx, carry)
         motionDone()
@@ -7878,8 +8200,8 @@ export class PreviewEngine {
       if (item.asset.kind === 'sticker') {
         const stickerId = item.clip.sticker?.id ?? stickerIdFromPath(item.asset.path)
         if (!stickerId) continue
-        const length = Math.max(1, clipDurationFrames(item.clip))
-        const progress = localFrame / length
+        const length = item.clip.element?.totalFrames ?? Math.max(1, clipDurationFrames(item.clip))
+        const progress = elementPlaybackFrame(item.clip, localFrame) / length
         const params = { ...resolveClipParams(item.clip, item.clip.sticker?.params, localFrame), __clipSec: length / Math.max(1, this.project.fps) }
         const stickerAt = performance.now()
         const stickerDone = (): void => previewLog.record('draw.sticker', performance.now() - stickerAt, 4)
@@ -8090,7 +8412,14 @@ export class PreviewEngine {
 
   private notifyPaint(frame: number, reason: string, standInLag: number): void {
     // 暂停后的「画面是不是停在播放头上」只认精确帧：顶替帧不算数
-    if (standInLag === 0) this.lastPaintedFrame = frame
+    if (standInLag === 0 && !this.released) {
+      this.lastPaintedFrame = frame
+      PreviewEngine.displayed.set(this.canvas, {
+        project: this.project, timelineId: this.timelineId ?? this.project.activeTimelineId, frame
+      })
+    } else {
+      PreviewEngine.displayed.delete(this.canvas)
+    }
     if (!this.paintListeners.size) return
     for (const listener of this.paintListeners) {
       try {
@@ -8103,7 +8432,13 @@ export class PreviewEngine {
 
   dispose(): void {
     // 排着的着色器预编译不能再跑：GlStage 释放后再调 warm 会重新建一个 GL 上下文（泄漏）
+    if (this.released) return
     this.released = true
+    PreviewEngine.displayed.delete(this.canvas)
+    retainEffectHosts(this.engineId)
+    releaseDoodleCache()
+    this.graphics.dispose()
+    this.scenes.dispose()
     if (this.drawRaf) cancelAnimationFrame(this.drawRaf)
     if (this.presentRaf) cancelAnimationFrame(this.presentRaf)
     this.presentWanted = null
@@ -8124,8 +8459,14 @@ export class PreviewEngine {
     this.back.load()
     this.mixer.dispose()
     this.pruneExtras(new Set())
-    this.stills.clear()
-    this.splitPlates.clear()
+    this.releaseStills()
+    this.trimSplitPlates(true)
+    for (const surface of [this.plateCanvas, this.overlayCanvas, this.carryCanvas, this.fxCanvas,
+      this.warmCanvas, ...this.chains.map(stage => stage?.canvas)]) {
+      if (surface && surface !== this.canvas) surface.width = surface.height = 0
+    }
+    this.overlayCanvas = this.carryCanvas = this.fxCanvas = this.warmCanvas = null
+    this.overlayCtx = this.carryCtx = this.fxCtx = this.warmCtx = null
     this.plateCanvas = null
     this.plateCtx = null
     this.animated.dispose()

@@ -40,6 +40,13 @@ function validate(schema, args) {
   return true
 }
 
+function bindingKey(binding) {
+  if (!binding || !Number.isSafeInteger(binding.epoch) || binding.epoch < 0 ||
+    typeof binding.timelineId !== 'string' || !binding.timelineId ||
+    !(binding.path === null || typeof binding.path === 'string')) return undefined
+  return JSON.stringify([binding.timelineId, binding.path, binding.epoch])
+}
+
 async function status(client, signal) {
   const result = await client.call('app_status', {}, signal)
   let data
@@ -47,7 +54,12 @@ async function status(client, signal) {
   const timeline = data?.工程?.时间线?.find(t => t.当前)
   if (result.isError || data?.ok !== true || !timeline?.id) throw Error('未读到当前工程，请等待编辑器加载后重新连接。')
   data.剪辑高手版本 = editions[client.edition].name
-  return { key: JSON.stringify([timeline.id, data.工程.存档路径]),
+  const key = bindingKey(data.binding)
+  if (data.binding !== undefined && (!key || data.binding.timelineId !== timeline.id ||
+      (data.binding.path != null && data.binding.path !== data.工程.存档路径))) {
+    throw Error('当前工程与时间线标识不一致，请重新连接。')
+  }
+  return { key: key ?? JSON.stringify([timeline.id, data.工程.存档路径]),
     result: { content: [message(JSON.stringify(data))] } }
 }
 
@@ -78,10 +90,15 @@ async function call(params, signal) {
         return fail('活动时间线或存档已切换，本次操作未执行。请用 app_status 重新核对。')
       }
     }
-    if (['open_project', 'new_project', 'save_project'].includes(tool.name)) project = undefined
+    const changesProject = ['open_project', 'new_project', 'save_project', 'ensure_timeline', 'place_cover_layers'].includes(tool.name) ||
+      (tool.name === 'timeline_elements' && ['group', 'enter', 'exit'].includes(args.action))
+    if (changesProject) project = undefined
     const result = await session.call(tool.name, args, signal)
     try {
-      if (JSON.parse(result.content[0]?.text)?.ok === false) result.isError = true
+      const data = JSON.parse(result.content[0]?.text)
+      if (data?.ok === false) result.isError = true
+      // Older builds omit a binding and continue to require an explicit app_status.
+      if (changesProject && !result.isError && data?.ok === true) project = bindingKey(data.binding)
     } catch { /* Some tools return plain text or images. */ }
     return result
   } catch (err) {

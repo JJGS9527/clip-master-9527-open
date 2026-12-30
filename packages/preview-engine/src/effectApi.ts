@@ -13,6 +13,7 @@ import {
   type EffectCategory
 } from './effects'
 import { isMaterialSlot, type MotionParamDef } from './motionParams'
+import { usesBeatTrack } from './effectBeats'
 import { previewLog } from './previewLog'
 
 /** 时间类参数在效果里扮演的角色（按参数名识别，不用逐个效果手写） */
@@ -56,6 +57,8 @@ export type EffectParamApi = {
   step?: number
   unit?: string
   options?: string[]
+  when?: MotionParamDef['when']
+  whenAny?: MotionParamDef['whenAny']
   /** 素材位：留空时收轨道上重叠的图片 / 视频（见 layers.materials） */
   source?: string
 }
@@ -100,13 +103,6 @@ export type EffectApiBrief = {
 }
 
 const BASE_SELECT_KEYS = new Set(['baseMode', 'bottomMode'])
-const BEAT_CAPABLE_IDS = new Set([
-  'fx-mask-beats',
-  'fx-split-beat-layer-flash',
-  'fx-split-angular-sweep',
-  'fx-split-circle-open',
-  'fx-split-pull-cards'
-])
 
 function paramApi(spec: MotionParamDef): EffectParamApi {
   const out: EffectParamApi = {
@@ -124,6 +120,8 @@ function paramApi(spec: MotionParamDef): EffectParamApi {
   if (typeof spec.step === 'number') out.step = spec.step
   if (typeof spec.unit === 'string') out.unit = spec.unit
   if (Array.isArray(spec.options)) out.options = spec.options.map((option) => option.value)
+  if (spec.when?.length) out.when = spec.when
+  if (spec.whenAny?.length) out.whenAny = spec.whenAny
   if (isMaterialSlot(spec)) out.source = '轨道素材（留空 = 收重叠的图片 / 视频片段；也可填图片路径）'
   return out
 }
@@ -137,7 +135,7 @@ export function effectTimingApi(def: EffectAssetDef): EffectTimingApi {
   const perSegment = keys.find((key) => TIMING_ROLES[key] === 'perSegment')
   const delay = keys.filter((key) => TIMING_ROLES[key] === 'delay')
   const beatSync =
-    keys.includes(BEAT_MODE_KEY) || BEAT_CAPABLE_IDS.has(def.id)
+    keys.includes(BEAT_MODE_KEY) || usesBeatTrack(def.id)
       ? { modeKey: BEAT_MODE_KEY, trackKey: BEAT_TRACK_KEY }
       : undefined
   const multi = def.id.startsWith('fx-split-')

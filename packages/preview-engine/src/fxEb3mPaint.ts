@@ -121,9 +121,23 @@ let lowSrc: HTMLCanvasElement | null = null
 let lowMatte: HTMLCanvasElement | null = null
 let lowColor: HTMLCanvasElement | null = null
 let noise: HTMLCanvasElement | null = null
-type Entry = { key: string; canvas: HTMLCanvasElement }
+type Entry = { key: string; canvas: HTMLCanvasElement; pixels: Uint8ClampedArray; mask?: Uint8ClampedArray; scale: number }
 const ring: Entry[] = []
 const RING_N = 4
+const MAX_CACHED_PIXELS = 10_000_000
+
+function unchanged(a?: Uint8ClampedArray, b?: Uint8ClampedArray, alphaOnly = false): boolean {
+  if (a === b) return true
+  if (!a || !b || a.length !== b.length) return false
+  const stride = alphaOnly ? 4 : 1
+  for (let i = stride - 1; i < a.length; i += stride) if (a[i] !== b[i]) return false
+  return true
+}
+
+export function releaseDoodleCache(): void {
+  ring.length = 0
+  lowSrc = lowMatte = lowColor = noise = null
+}
 
 /** 颜料纹理：浅底上散一些深一点的小斑和短刷痕（固定种子，按张平移） */
 function noiseTile(): HTMLCanvasElement {
@@ -373,12 +387,10 @@ function contours(field: Float32Array, w: number, h: number, iso: number, out: S
 
 /**
  * 这一张涂鸦背景（W×H，和本层画布同坐标）。src = 背景原画（已画进和抠像层同一个 box），matte = 抠像层（人在哪，可空）。
- * key 一样直接拿缓存。
+ * 笔触种子可以保持多帧，底图和蒙版则跟随输入。先校验采样像素，避免跳转顺序决定画面。
  */
 export function doodleBackground(src: CanvasImageSource, matte: HTMLCanvasElement | null, W: number, H: number, S: number, o: DoodleOpt, key: string): HTMLCanvasElement | null {
   if (typeof document === 'undefined' || W < 8 || H < 8) return null
-  const hit = ring.find((e) => e.key === key)
-  if (hit) return hit.canvas
   const long = Math.round(clamp(o.detail, 80, 480))
   const lw = W >= H ? long : Math.max(8, Math.round((long * W) / H))
   const lh = W >= H ? Math.max(8, Math.round((long * H) / W)) : long
@@ -399,14 +411,7 @@ export function doodleBackground(src: CanvasImageSource, matte: HTMLCanvasElemen
   } catch {
     return null
   }
-  const known = new Uint8Array(n)
-  const rgb = new Float32Array(n * 3)
-  for (let p = 0; p < n; p += 1) {
-    rgb[p * 3] = px[p * 4]
-    rgb[p * 3 + 1] = px[p * 4 + 1]
-    rgb[p * 3 + 2] = px[p * 4 + 2]
-    known[p] = px[p * 4 + 3] > 200 ? 1 : 0
-  }
+  let mask: Uint8ClampedArray | undefined
   // 2. 人那块（抠像 alpha，外扩两圈）补色
   if (matte) {
     lowMatte = canvasOf(lw, lh, lowMatte)
@@ -415,29 +420,48 @@ export function doodleBackground(src: CanvasImageSource, matte: HTMLCanvasElemen
       lm.clearRect(0, 0, lw, lh)
       try {
         lm.drawImage(matte, -0.5 + jx, -0.5 + jy, lw + 1, lh + 1)
-        const ma = lm.getImageData(0, 0, lw, lh).data
-        const person = new Uint8Array(n)
-        for (let p = 0; p < n; p += 1) person[p] = ma[p * 4 + 3] > 30 ? 1 : 0
-        for (let pass = 0; pass < 2; pass += 1) {
-          const grow = person.slice()
-          for (let y = 0; y < lh; y += 1)
-            for (let x = 0; x < lw; x += 1) {
-              const p = y * lw + x
-              if (person[p]) continue
-              if ((x > 0 && person[p - 1]) || (x < lw - 1 && person[p + 1]) || (y > 0 && person[p - lw]) || (y < lh - 1 && person[p + lw])) grow[p] = 1
-            }
-          person.set(grow)
-        }
-        for (let p = 0; p < n; p += 1) if (person[p]) known[p] = 0
+        mask = lm.getImageData(0, 0, lw, lh).data
       } catch {
-        /* 读不到抠像就不补 */
+        // No matte data available for this frame.
       }
     }
+  }
+  const hit = ring.find(e => e.key === key && e.scale === S && e.canvas.width === W && e.canvas.height === H &&
+    unchanged(e.pixels, px) && unchanged(e.mask, mask, true))
+  if (hit) return hit.canvas
+  const known = new Uint8Array(n)
+  const rgb = new Float32Array(n * 3)
+  for (let p = 0; p < n; p += 1) {
+    rgb[p * 3] = px[p * 4]
+    rgb[p * 3 + 1] = px[p * 4 + 1]
+    rgb[p * 3 + 2] = px[p * 4 + 2]
+    known[p] = px[p * 4 + 3] > 200 ? 1 : 0
+  }
+  if (mask) {
+    const ma = mask
+    const person = new Uint8Array(n)
+    for (let p = 0; p < n; p += 1) person[p] = ma[p * 4 + 3] > 30 ? 1 : 0
+    for (let pass = 0; pass < 2; pass += 1) {
+      const grow = person.slice()
+      for (let y = 0; y < lh; y += 1)
+        for (let x = 0; x < lw; x += 1) {
+          const p = y * lw + x
+          if (person[p]) continue
+          if ((x > 0 && person[p - 1]) || (x < lw - 1 && person[p + 1]) || (y > 0 && person[p - lw]) || (y < lh - 1 && person[p + lw])) grow[p] = 1
+        }
+      person.set(grow)
+    }
+    for (let p = 0; p < n; p += 1) if (person[p]) known[p] = 0
   }
   const pal = o.palette.map(hexRgb).filter((c): c is RGB => !!c)
   if (!pal.length) pal.push([243, 184, 178])
   const wallRgb = hexRgb(o.wall)
-  const out = (ring.length >= RING_N ? ring.shift()?.canvas : null) ?? null
+  let out: HTMLCanvasElement | null = null
+  let pixels = ring.reduce((sum, e) => sum + e.canvas.width * e.canvas.height, W * H)
+  while (ring.length && (ring.length >= RING_N || pixels > MAX_CACHED_PIXELS)) {
+    out = ring.shift()!.canvas
+    pixels -= out.width * out.height
+  }
   const canvas = canvasOf(W, H, out)
   const g = canvas.getContext('2d')
   if (!g) return null
@@ -449,7 +473,7 @@ export function doodleBackground(src: CanvasImageSource, matte: HTMLCanvasElemen
     const c = wallRgb ?? pal[0]
     g.fillStyle = `rgb(${c[0]},${c[1]},${c[2]})`
     g.fillRect(0, 0, W, H)
-    ring.push({ key, canvas })
+    if (W * H <= MAX_CACHED_PIXELS) ring.push({ key, canvas, pixels: px, mask, scale: S })
     return canvas
   }
   // 3. 逐像素定颜色（不聚类：同一个东西每张都落到同一个颜色上，定格之间不会整块变色）
@@ -581,6 +605,6 @@ export function doodleBackground(src: CanvasImageSource, matte: HTMLCanvasElemen
     }
     g.stroke()
   }
-  ring.push({ key, canvas })
+  if (W * H <= MAX_CACHED_PIXELS) ring.push({ key, canvas, pixels: px, mask, scale: S })
   return canvas
 }

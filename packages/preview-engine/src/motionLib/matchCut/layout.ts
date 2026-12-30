@@ -3,10 +3,11 @@
  * 以及整页调色（黑白 / 暖调在取色时就换掉，不用画布滤镜 —— 滤镜是逐次绘制生效的，几十次 fillText 就是几十个离屏层）。
  */
 import { clamp } from '../kit'
+import { capturingPaint, paintSection } from '../../paintObjects'
 
 export type C = CanvasRenderingContext2D
 
-export type View = { x0: number; y0: number; x1: number; y1: number }
+export type View = { x0: number; y0: number; x1: number; y1: number; rows?: { y0:number; y1:number } }
 
 /** 关键词在页面坐标里的位置：x = 左端，base = 基线，w = 宽，asc / desc = 墨迹上下（相对基线），em = 字号 */
 export type WordBox = { x: number; base: number; w: number; asc: number; desc: number; em: number }
@@ -223,22 +224,45 @@ export function flow(c: C, word: string, paras: Para[], o: FlowOpts): Flow {
 }
 
 /** 画一组排好的字（只画落在 view 里的行）；hot = 关键词那一块的颜色（不给 = 和正文一样） */
+// A page can show the same word in a search box, links and the highlighted
+// result. Identify the exact measured baseline, including nested transforms.
+const anchors = new WeakMap<C, DOMPoint>()
+export const hasPageAnchor = (c:C) => anchors.has(c)
+export function drawFocusedPage(c:C, box:WordBox, draw:()=>void):void {
+  if (!capturingPaint(c)) { draw(); return }
+  anchors.set(c, c.getTransform().transformPoint({ x:box.x, y:box.base }))
+  try { draw() } finally { anchors.delete(c) }
+}
+
+export function pageText(c:C, text:string, x:number, y:number):void {
+  const anchor = anchors.get(c)
+  if (anchor) {
+    const pt = c.getTransform().transformPoint({ x, y })
+    if (Math.abs(anchor.x - pt.x) < .001 && Math.abs(anchor.y - pt.y) < .001) {
+      paintSection(c, { id:'mcword', name:'关键词' }, dest=>dest.fillText(text, x, y))
+      return
+    }
+  }
+  c.fillText(text, x, y)
+}
+
 export function drawFlow(c: C, f: Flow, color: string, view: View | null, hot?: string, others?: { word: string; color: string }): void {
   c.font = f.font
   c.textAlign = 'left'
   c.textBaseline = 'alphabetic'
   c.fillStyle = color
+  const rows = view?.rows ?? view
   for (const line of f.lines) {
-    if (view && (line.y + f.em * 0.5 < view.y0 || line.y - f.em * 1.2 > view.y1)) continue
+    if (rows && (line.y + f.em * 0.5 < rows.y0 || line.y - f.em * 1.2 > rows.y1)) continue
     if (line.ls) setLS(c, line.ls)
     for (const r of line.runs) {
       if (r.hot && hot) {
         c.fillStyle = hot
-        c.fillText(r.t, r.x, line.y)
+        pageText(c, r.t, r.x, line.y)
         c.fillStyle = color
       } else if (others && !r.hot && r.t.includes(others.word)) {
         drawWithOthers(c, f.font, r, line, others, color)
-      } else c.fillText(r.t, r.x, line.y)
+      } else pageText(c, r.t, r.x, line.y)
     }
     if (line.ls) setLS(c, 0)
   }
@@ -251,12 +275,12 @@ function drawWithOthers(c: C, font: string, r: Run, line: Line, others: { word: 
   parts.forEach((part, i) => {
     if (part) {
       c.fillStyle = color
-      c.fillText(part, x, line.y)
+      pageText(c, part, x, line.y)
       x += textW(c, font, part) + line.ls * Array.from(part).length
     }
     if (i < parts.length - 1) {
       c.fillStyle = others.color
-      c.fillText(others.word, x, line.y)
+      pageText(c, others.word, x, line.y)
       x += textW(c, font, others.word) + line.ls * Array.from(others.word).length
     }
   })
@@ -272,7 +296,7 @@ export function line1(c: C, s: string, x: number, y: number, font: string, color
   c.textAlign = align
   c.textBaseline = 'alphabetic'
   if (ls) setLS(c, ls)
-  c.fillText(s, x, y)
+  pageText(c, s, x, y)
   if (ls) setLS(c, 0)
   c.textAlign = 'left'
   return c.measureText(s).width
@@ -304,7 +328,7 @@ export function drawRuns(c: C, runs: Run[], y: number, font: string, color: stri
   c.textBaseline = 'alphabetic'
   for (const r of runs) {
     c.fillStyle = r.hot && hot ? hot : color
-    c.fillText(r.t, r.x, y)
+    pageText(c, r.t, r.x, y)
   }
 }
 

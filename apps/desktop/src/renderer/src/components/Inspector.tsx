@@ -1,3 +1,9 @@
+import { isMattingEffectId } from '../../../shared/matting'
+import { legacyBallTitle } from '../lib/ballLayers'
+import { bookHasStill } from '../lib/bookTiming'
+import { timelineElements } from '../lib/timelineElements'
+import { ElementEdit } from './ElementEdit'
+import { GraphicEdit } from './GraphicEdit'
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   canDetachClipAudio,
@@ -9,7 +15,8 @@ import {
   compoundContentFrames,
   getTimeline,
   isEffectChainAsset,
-  isOverlayAssetKind,
+  pictureFields,
+  type PictureKey,
   transitionShortfall,
   type Asset,
   type Clip,
@@ -17,10 +24,14 @@ import {
 } from '@kb/project-schema'
 import {
   EFFECT_PARAM_GROUPS,
+  hasPictureControls,
+  hasOpacityControl,
   MOTION_PARAM_GROUPS,
   STICKER_PARAM_GROUPS,
   TRANSITION_PARAM_GROUPS,
   effectAssetById,
+  usesBeatTrack,
+  effectBeats,
   effectControls,
   effectIdFromPath,
   isPluginEffectId,
@@ -62,6 +73,8 @@ import {
 } from '@kb/preview-engine'
 import {
   applyParamTracks,
+  clipOpacityAt,
+  paramTrackAt,
   assignMaterialSlots,
   hasParamKeyframeAt,
   isMaterialAsset,
@@ -79,7 +92,7 @@ import { ColorCurveEditor } from './ColorCurveEditor'
 import { ColorInput } from './ColorInput'
 import { TrackPanel } from './TrackPanel'
 import { FacePanel } from './FacePanel'
-import { ingestImported } from '../lib/ingestMedia'
+import { captureImportTarget, ingestImported } from '../lib/ingestMedia'
 import { dissolveCompoundClip, enterCompoundClip } from '../lib/timelineNav'
 import { openScene3dForClip } from '../lib/scene3dActions'
 import { experimentalOffMessage, useExperimental } from '../lib/experimental'
@@ -89,7 +102,7 @@ import { desktopCall, uiAction, uiFail, uiWarn } from '../lib/uiLog'
 import { withShortcut } from '../lib/shortcuts/dispatcher'
 import { useInstalledFontsRev } from '../lib/fontInstall'
 import { useShortcuts } from '../store/shortcutStore'
-import { playheadOf, useEditor } from '../store'
+import { maxOutFrameOf, playheadOf, useEditor, visualPatch } from '../store'
 import { GsStageEdit } from './GsStageEdit'
 import { useCover } from '../store/coverStore'
 import { COVER_KIND_LABEL, coverSize } from '../lib/coverDraw'
@@ -109,13 +122,15 @@ function importImageParam(
   addAssets: (assets: Asset[]) => void,
   apply: (path: string) => void
 ): void {
+  const current = captureImportTarget(useEditor.getState().project.activeTimelineId)
   uiAction(cat, '导入图片参数', { 参数: paramKey })
   void (async () => {
     try {
       const picked = await desktopCall(cat, 'importMedia', () => window.desktop.importMedia(fps), {
         data: { 参数: paramKey }
       })
-      const imported = await ingestImported(picked, fps, addAssets, useEditor.getState().setStatus)
+      const imported = await ingestImported(picked, fps, addAssets, useEditor.getState().setStatus, undefined, current)
+      if (!current()) return
       const picture = imported.find((item) => item.kind === 'image') ?? imported[0]
       if (picture?.kind === 'image') {
         apply(picture.path)
@@ -130,7 +145,7 @@ function importImageParam(
       })
       useEditor.getState().setStatus('没有可用的图片')
     } catch (error) {
-      useEditor.getState().setStatus(uiFail(cat, '导入图片失败', error, { 参数: paramKey }))
+      if (current()) useEditor.getState().setStatus(uiFail(cat, '导入图片失败', error, { 参数: paramKey }))
     }
   })()
 }
@@ -536,8 +551,10 @@ function ClipSlider({
   fallback,
   hardMin,
   hardMax,
-  title
+  title,
+  keyframe
 }: {
+  keyframe?: KeyframeSlot
   label: string
   value: number
   min: number
@@ -558,6 +575,7 @@ function ClipSlider({
       value={value}
       softMin={min}
       softMax={max}
+      keyframe={keyframe}
       hardMin={hardMin}
       hardMax={hardMax}
       step={step}
@@ -727,19 +745,6 @@ const SUBTITLE_DEFAULTS = {
   outSec: 0.25
 }
 
-/**
- * 支持「跟随音频卡点」的效果：这些效果隐藏原始 audioTrackId 文本框，
- * 统一用下面的「卡点音频轨」下拉选择。
- */
-const BEAT_TRACK_EFFECTS = new Set([
-  'fx-split-pull-cards',
-  'fx-split-doc-stack',
-  'fx-split-card-scale',
-  'fx-split-cursor-click',
-  'fx-split-slide-cards',
-  'fx-split-strip-slide',
-  'fx-split-diag-mask'
-])
 
 /** 秒表图标（关键帧开关） */
 function StopwatchIcon() {
@@ -1023,9 +1028,16 @@ export function Inspector() {
    * 有关键帧时属性面板要跟着播放头刷新（看当前帧的值）。
    * 没有任何关键帧时选择器固定返回 0，避免播放时整块面板每帧重渲染。
    */
-  const keyframePlayhead = useEditor((s) => (hasParamTracks ? playheadOf(s) : 0))
+  const keyframePlayhead = useEditor((s) => (hasParamTracks ? playheadOf(s, clipTimeline.id) : 0))
   const localFrame = clip ? Math.max(0, Math.round(keyframePlayhead - clip.startFrame)) : 0
   /** 效果参数在这一帧的生效值（关键帧覆盖静态值） */
+  const elementKeys = (key: string, value: MotionParamValue): KeyframeSlot | undefined =>
+    clip && typeof value === 'number' ? {
+      active: !!paramTracks?.[key]?.length,
+      count: paramTracks?.[key]?.length ?? 0,
+      onKey: hasParamKeyframeAt(paramTracks?.[key], localFrame),
+      onToggle: () => toggleParamKeyframe(clip.id, key, value, clipTimeline.id)
+    } : undefined
   const effectParamsNow = clip
     ? (applyParamTracks(
       (clip.effect?.params ?? {}) as Record<string, unknown>,
@@ -1159,13 +1171,14 @@ export function Inspector() {
   const fleetOn = useExperimental('cursorFleet')
   const motionLocked = motionId === CURSOR_FLEET_ID && !fleetOn
   const motionDef = motionId && !motionLocked ? motionAssetById(motionId) : undefined
-  const motionValues = motionDef ? mergeMotionParams(motionDef, clip?.motion?.params) : null
+  const motionValues = motionDef ? mergeMotionParams(motionDef, applyParamTracks(clip?.motion?.params ?? {}, paramTracks, localFrame) as Record<string, MotionParamValue>) : null
   const motionSpecs = motionDef ? motionControls(motionDef) : []
   const effectId =
     clip?.effect?.id ?? (clipAsset?.kind === 'effect' ? effectIdFromPath(clipAsset.path) : null)
   const effectDef = effectId ? effectAssetById(effectId) : undefined
   const effectValues = effectDef ? mergeEffectParams(effectDef, effectParamsNow) : null
-  const effectSpecs = effectDef ? effectControls(effectDef) : []
+  const bookWithoutStill = effectId === 'fx-book-open' && clip && !bookHasStill(project,timeline,clip)
+  const effectSpecs = effectDef ? effectControls(effectDef).filter(item=>!bookWithoutStill || item.key!=='lead') : []
   /** 素材位从时间线上收的素材（只看时间线，和播放头无关；规则和引擎是同一个函数） */
   const materialCtx: TimelineContext = {
     fps: project.fps,
@@ -1224,7 +1237,7 @@ export function Inspector() {
   const stickerId =
     clip?.sticker?.id ?? (clipAsset?.kind === 'sticker' ? stickerIdFromPath(clipAsset.path) : null)
   const stickerDef = stickerId ? stickerAssetById(stickerId) : undefined
-  const stickerValues = stickerDef ? mergeStickerParams(stickerDef, clip?.sticker?.params) : null
+  const stickerValues = stickerDef ? mergeStickerParams(stickerDef, applyParamTracks(clip?.sticker?.params ?? {}, paramTracks, localFrame) as Record<string, MotionParamValue>) : null
   const stickerSpecs = stickerDef ? stickerControls(stickerDef) : []
   const transitionDef = transitionEdge ? transitionAssetById(transitionEdge.id) : undefined
   const transitionValues = transitionDef
@@ -1274,7 +1287,16 @@ export function Inspector() {
   const coverGroups = coverAsset?.kind === 'sticker' ? STICKER_PARAM_GROUPS : MOTION_PARAM_GROUPS
   const coverDefaults: MotionValues = {}
   for (const spec of coverSpecs) coverDefaults[spec.key] = spec.default
-  const subtitleParams = (clip?.subtitle?.params ?? {}) as Record<string, unknown>
+  const subtitleParams = applyParamTracks(
+    (clip?.subtitle?.params ?? {}) as Record<string, unknown>, paramTracks, localFrame
+  )
+  const opacityNow = clip ? clipOpacityAt(clip, keyframePlayhead) : 1
+  const adjustPicture = (key: PictureKey | 'clipOpacity', value: number): void => {
+    if (!clip) return
+    const state = useEditor.getState()
+    const current = state.project.timelines.find(t => t.id === clipTimeline.id)?.clips.find(c => c.id === clip.id)
+    if (current) patchClip(clip.id, visualPatch(current, { [key]: value }, playheadOf(state, clipTimeline.id)), clipTimeline.id)
+  }
 
   // 只选中了封面图层（时间线上什么都没选）也要显示它的属性，不能在这里提前返回
   if (!clip && !asset && !coverLayer) {
@@ -1373,7 +1395,7 @@ export function Inspector() {
              */
             max={Math.round(Math.max(1, project.fps) * 3600 * 24)}
             fps={project.fps}
-            onChange={(startFrame) => patchClip(clip.id, { startFrame })}
+            onChange={(startFrame) => useEditor.getState().moveClip(clip.id, startFrame, clipTimeline.id)}
           />
           <ClipNumber
             label="入点"
@@ -1381,29 +1403,50 @@ export function Inspector() {
             min={0}
             max={Math.max(0, clip.outFrame - 1)}
             fps={project.fps}
-            onChange={(inFrame) => patchClip(clip.id, { inFrame })}
+            onChange={(inFrame) => useEditor.getState().trimClip(clip.id, 'in', clip.startFrame + inFrame - clip.inFrame, clipTimeline.id)}
           />
           <ClipNumber
             label="出点"
             value={clip.outFrame}
             min={clip.inFrame + 1}
-            max={Math.max(clip.inFrame + 1, clipAsset.durationFrames)}
+            max={Math.max(clip.inFrame + 1, maxOutFrameOf(clip, clipAsset, project.fps))}
             fps={project.fps}
-            onChange={(outFrame) => patchClip(clip.id, { outFrame })}
+            onChange={(outFrame) => useEditor.getState().trimClip(clip.id, 'out', clip.startFrame + outFrame - clip.inFrame, clipTimeline.id)}
           />
           <Field label="时长" value={formatTimecode(clipDurationFrames(clip), project.fps)} />
-          {clipAsset.kind !== 'effect' && !isEffectChain ? (
+          {hasOpacityControl(clip, clipAsset) ? (
             <ClipSlider
               label="不透明度"
-              value={clip.opacity ?? 1}
+              keyframe={elementKeys('clipOpacity', opacityNow)}
+              value={opacityNow}
               min={0}
               max={1}
               step={0.01}
               fallback={1}
-              display={`${Math.round((clip.opacity ?? 1) * 100)}%`}
-              onChange={(opacity) => patchClip(clip.id, { opacity })}
+              display={`${Math.round(opacityNow * 100)}%`}
+              onChange={(opacity) => adjustPicture('clipOpacity', opacity)}
             />
           ) : null}
+          {hasPictureControls(clip, clipAsset) && (
+            <ParamSection title="画面变换" changed={pictureFields.some(f =>
+              Boolean(paramTracks?.[f.key]?.length) || (clip.picture?.[f.key] ?? f.default) !== f.default
+            )}>
+              {pictureFields.map(f => {
+                const value = paramTrackAt(paramTracks?.[f.key], localFrame) ?? clip.picture?.[f.key] ?? f.default
+                const rotation = f.key === 'pictureRotate'
+                const offset = f.key === 'pictureX' || f.key === 'pictureY'
+                return <ClipSlider
+                  key={f.key} label={f.label} value={value}
+                  min={rotation ? -180 : offset ? -1 : f.min}
+                  max={rotation ? 180 : offset ? 1 : 3}
+                  hardMin={f.min} hardMax={f.max} step={f.step} fallback={f.default}
+                  display={rotation ? Number(value.toFixed(1)) + '°' : Number((value * 100).toFixed(1)) + '%'}
+                  keyframe={elementKeys(f.key, value)}
+                  onChange={next => adjustPicture(f.key, next)}
+                />
+              })}
+            </ParamSection>
+          )}
           {clip.hasAudio ? (
             <>
               <ClipSlider
@@ -1713,11 +1756,11 @@ export function Inspector() {
             </button>
           ) : null}
           {(() => {
-            const isMattingEffect = clip.effect?.id === 'fx-modnet' || clip.effect?.id === 'fx-birefnet'
+            const isMattingEffect = isMattingEffectId(clip.effect?.id)
             const matted = isMattingEffect && Boolean(clip.effect?.params?.applied)
             const mattedBy = clipTimeline.clips.some(
               (item) =>
-                (item.effect?.id === 'fx-modnet' || item.effect?.id === 'fx-birefnet') &&
+                isMattingEffectId(item.effect?.id) &&
                 String(item.effect?.params?.mattedAssetId ?? '') === clip.assetId
             )
             return matted || mattedBy ? (
@@ -1741,11 +1784,9 @@ export function Inspector() {
               清除音量曲线
             </button>
           ) : null}
-          {isOverlayAssetKind(clipAsset.kind) ? (
-            <button type="button" className="btn" style={{ marginTop: 8 }} onClick={toggleSelectedClipHidden}>
-              {clip.hidden ? '显示此效果' : '隐藏此效果'}
-            </button>
-          ) : null}
+          <button type="button" className="btn" style={{ marginTop: 8 }} onClick={() => toggleSelectedClipHidden(clip.id)}>
+            {clip.hidden ? '显示此片段' : '隐藏此片段'}
+          </button>
           {clipAsset.kind === 'compound' ? (
             <>
               <div className="panel-subtitle">{isEffectChain ? '效果链' : compoundChild?.scene3d ? '3D合成' : '复合片段'}</div>
@@ -1956,6 +1997,7 @@ export function Inspector() {
           </label>}
           <ClipSlider
             label="描边粗细"
+            keyframe={elementKeys('strokeWidth', Number(subtitleParams.strokeWidth ?? SUBTITLE_DEFAULTS.strokeWidth))}
             value={Number(subtitleParams.strokeWidth ?? SUBTITLE_DEFAULTS.strokeWidth)}
             min={0}
             max={0.5}
@@ -1967,6 +2009,7 @@ export function Inspector() {
           />
           <ClipSlider
             label="背景不透明度"
+            keyframe={elementKeys('bgOpacity', Number(subtitleParams.bgOpacity ?? SUBTITLE_DEFAULTS.bgOpacity))}
             value={Number(subtitleParams.bgOpacity ?? SUBTITLE_DEFAULTS.bgOpacity)}
             min={0}
             max={1}
@@ -1977,6 +2020,7 @@ export function Inspector() {
           />
           <ClipSlider
             label="字距"
+            keyframe={elementKeys('letterSpacing', Number(subtitleParams.letterSpacing ?? SUBTITLE_DEFAULTS.letterSpacing))}
             value={Number(subtitleParams.letterSpacing ?? SUBTITLE_DEFAULTS.letterSpacing)}
             min={0}
             max={0.4}
@@ -1988,6 +2032,7 @@ export function Inspector() {
           />
           <ClipSlider
             label="行距"
+            keyframe={elementKeys('lineHeight', Number(subtitleParams.lineHeight ?? SUBTITLE_DEFAULTS.lineHeight))}
             value={Number(subtitleParams.lineHeight ?? SUBTITLE_DEFAULTS.lineHeight)}
             min={0.8}
             max={2.2}
@@ -2000,6 +2045,7 @@ export function Inspector() {
           />
           <ClipSlider
             label="最大宽度"
+            keyframe={elementKeys('maxWidth', Number(subtitleParams.maxWidth ?? SUBTITLE_DEFAULTS.maxWidth))}
             value={Number(subtitleParams.maxWidth ?? SUBTITLE_DEFAULTS.maxWidth)}
             min={0.3}
             max={1}
@@ -2015,6 +2061,7 @@ export function Inspector() {
           </label>
           <ClipSlider
             label="水平位置"
+            keyframe={elementKeys('x', Number(subtitleParams.x ?? SUBTITLE_DEFAULTS.x))}
             value={Number(subtitleParams.x ?? SUBTITLE_DEFAULTS.x)}
             min={0}
             max={1}
@@ -2036,6 +2083,7 @@ export function Inspector() {
           </label>
           <ClipSlider
             label="副行字号"
+            keyframe={elementKeys('secondScale', Number(subtitleParams.secondScale ?? SUBTITLE_DEFAULTS.secondScale))}
             value={Number(subtitleParams.secondScale ?? SUBTITLE_DEFAULTS.secondScale)}
             min={0.35}
             max={1.6}
@@ -2055,6 +2103,7 @@ export function Inspector() {
           </label>
           <ClipSlider
             label="副行间距"
+            keyframe={elementKeys('secondGap', Number(subtitleParams.secondGap ?? SUBTITLE_DEFAULTS.secondGap))}
             value={Number(subtitleParams.secondGap ?? SUBTITLE_DEFAULTS.secondGap)}
             min={0}
             max={1.2}
@@ -2066,6 +2115,7 @@ export function Inspector() {
           />
           <ClipSlider
             label="强调放大"
+            keyframe={elementKeys('accentScale', Number(subtitleParams.accentScale ?? SUBTITLE_DEFAULTS.accentScale))}
             value={Number(subtitleParams.accentScale ?? SUBTITLE_DEFAULTS.accentScale)}
             min={1}
             max={2}
@@ -2078,6 +2128,7 @@ export function Inspector() {
           />
           <ClipSlider
             label="滚动变暗"
+            keyframe={elementKeys('rollDim', Number(subtitleParams.rollDim ?? SUBTITLE_DEFAULTS.rollDim))}
             value={Number(subtitleParams.rollDim ?? SUBTITLE_DEFAULTS.rollDim)}
             min={0}
             max={1}
@@ -2088,6 +2139,7 @@ export function Inspector() {
           />
           <ClipSlider
             label="滚动模糊"
+            keyframe={elementKeys('rollBlur', Number(subtitleParams.rollBlur ?? SUBTITLE_DEFAULTS.rollBlur))}
             value={Number(subtitleParams.rollBlur ?? SUBTITLE_DEFAULTS.rollBlur)}
             min={0}
             max={1.5}
@@ -2099,6 +2151,7 @@ export function Inspector() {
           />
           <ClipSlider
             label="字号比例"
+            keyframe={elementKeys('scale', Number(subtitleParams.scale ?? SUBTITLE_DEFAULTS.scale))}
             value={Number(subtitleParams.scale ?? SUBTITLE_DEFAULTS.scale)}
             min={0.5}
             max={2.5}
@@ -2111,6 +2164,7 @@ export function Inspector() {
           />
           <ClipSlider
             label="垂直位置"
+            keyframe={elementKeys('y', Number(subtitleParams.y ?? SUBTITLE_DEFAULTS.y))}
             value={Number(subtitleParams.y ?? SUBTITLE_DEFAULTS.y)}
             min={0.1}
             max={1}
@@ -2123,6 +2177,7 @@ export function Inspector() {
           />
           <ClipSlider
             label="入场最低不透明度"
+            keyframe={elementKeys('subStartOpacity', Number(subtitleParams.subStartOpacity ?? 0))}
             value={Number(subtitleParams.subStartOpacity ?? 0)}
             min={0}
             max={1}
@@ -2133,6 +2188,7 @@ export function Inspector() {
           />
           <ClipSlider
             label="进场时长"
+            keyframe={elementKeys('animSec', Number(subtitleParams.animSec ?? SUBTITLE_DEFAULTS.animSec))}
             value={Number(subtitleParams.animSec ?? SUBTITLE_DEFAULTS.animSec)}
             min={0}
             max={2}
@@ -2144,6 +2200,7 @@ export function Inspector() {
           />
           <ClipSlider
             label="出场时长"
+            keyframe={elementKeys('outSec', Number(subtitleParams.outSec ?? SUBTITLE_DEFAULTS.outSec))}
             value={Number(subtitleParams.outSec ?? SUBTITLE_DEFAULTS.outSec)}
             min={0}
             max={2}
@@ -2155,11 +2212,14 @@ export function Inspector() {
           />
         </>
       ) : null}
+      {clip&&clipAsset&&(clip.sticker||clipAsset.mgScene||clip.transitionStrip||clipAsset.ballRig||legacyBallTitle(clipAsset))&&<ElementEdit clip={clip} asset={clipAsset}/>}
       {clip && motionLocked && <div className="panel-subtitle">{experimentalOffMessage('cursorFleet')}</div>}
       {clip && motionDef && motionValues ? (
         <>
           <div className="panel-subtitle">动效 · {motionDef.name}</div>
-          {clipAsset?.gsDesign && <GsStageEdit key={clip.id} asset={clipAsset} clip={clip}/>}
+          {clipAsset && <ElementEdit clip={clip} asset={clipAsset}/>}
+          {clipAsset?.graphic && <GraphicEdit key={clipAsset.id} asset={clipAsset} clip={clip}/>}
+          {clipAsset?.gsDesign && (!clipAsset.stagePart || clipAsset.stagePart==='object') && <GsStageEdit key={clip.id} asset={clipAsset} clip={clip}/>}
           <button type="button" className="btn prop-reset" onClick={() => resetMotionParams(clip.id)}>
             重置动效参数
           </button>
@@ -2187,6 +2247,7 @@ export function Inspector() {
                       key={spec.key}
                       spec={spec}
                       value={motionValues[spec.key] ?? spec.default}
+                      keyframe={spec.type==='range' ? elementKeys(spec.key, motionValues[spec.key] ?? spec.default) : undefined}
                       images={imageAssets}
                       onChange={(value) => setMotionParam(clip.id, spec.key, value)}
                       onImportImage={() => {
@@ -2217,6 +2278,7 @@ export function Inspector() {
       {clip && effectDef && effectValues ? (
         <>
           <div className="panel-subtitle">视频效果 · {effectDef.name}</div>
+          {clipAsset && <ElementEdit clip={clip} asset={clipAsset}/>}
           {effectId && isPluginEffectId(effectId) ? (
             <p className="hint">
               {(() => {
@@ -2318,13 +2380,7 @@ export function Inspector() {
                 // 当前取值下用不上的参数（MotionParamDef.when）收起来
                 paramApplies(item, effectValues ?? undefined) &&
                 !(usesStrokePath(effectId) && item.key === 'strokes') &&
-                !(effectId === 'fx-mask-beats' && item.key === 'audioTrackId') &&
-                !(effectId === 'fx-split-beat-layer-flash' && item.key === 'audioTrackId') &&
-                !(effectId === 'fx-split-angular-sweep' && item.key === 'audioTrackId') &&
-                !(effectId === 'fx-split-circle-open' && item.key === 'audioTrackId') &&
-                !(effectId === 'fx-split-pull-cards' && item.key === 'audioTrackId') &&
-                !(effectId === 'fx-split-doc-stack' && item.key === 'audioTrackId') &&
-                !(BEAT_TRACK_EFFECTS.has(effectId ?? '') && item.key === 'audioTrackId')
+                !(usesBeatTrack(effectId) && item.key === 'audioTrackId')
             )
             if (!specs.length) return null
             const slots = materialSlotsView.filter((view) => view.spec.group === group.id)
@@ -2352,6 +2408,7 @@ export function Inspector() {
                         // 只有数值型参数能打关键帧（滑块那类）
                         effectDef &&
                           effectSupportsKeyframe(effectDef) &&
+                          !(effectId === 'fx-book-open' && (spec.key === 'lead' || spec.key === 'flips')) &&
                           typeof spec.min === 'number' &&
                           typeof spec.max === 'number'
                           ? {
@@ -2409,11 +2466,7 @@ export function Inspector() {
               onReset={() => setEffectParam(clip.id, 'curve', '')}
             />
           ) : null}
-          {clip.effect?.id === 'fx-mask-beats' ||
-            clip.effect?.id === 'fx-split-beat-layer-flash' ||
-            clip.effect?.id === 'fx-split-angular-sweep' ||
-            clip.effect?.id === 'fx-split-circle-open' ||
-            BEAT_TRACK_EFFECTS.has(clip.effect?.id ?? '') ? (
+          {usesBeatTrack(clip.effect?.id) ? (
             <div className="prop-group">
               <div className="prop-group-title">卡点音频轨</div>
               <select
@@ -2421,7 +2474,7 @@ export function Inspector() {
                 value={String(effectValues.audioTrackId ?? '')}
                 onChange={(event) => setEffectParam(clip.id, 'audioTrackId', event.target.value)}
               >
-                <option value="">默认卡点（按「默认卡点间隔」）</option>
+                <option value="">使用效果默认时序</option>
                 {clipTimeline.tracks
                   .filter((track) => track.kind === 'audio' || track.kind === 'mixed')
                   .map((track, index) => (
@@ -2433,21 +2486,12 @@ export function Inspector() {
               <p className="hint">
                 {(() => {
                   const trackId = String(effectValues.audioTrackId ?? '')
-                  if (!trackId) return '选择音频轨后，按该轨落在效果时长内的标记逐个揭示；没有标记则用默认间隔。'
-                  const count = clipTimeline.clips
-                    .filter((item) => item.trackId === trackId)
-                    .reduce(
-                      (sum, item) =>
-                        sum +
-                        (item.markers ?? []).filter((marker) => {
-                          const absolute = item.startFrame + marker.frame
-                          return absolute >= clip.startFrame && absolute < clipEndFrame(clip)
-                        }).length,
-                      0
-                    )
+                  if ('timingMode' in effectValues && effectValues.timingMode !== 'beats') return '当前按固定时长播放。将时间来源切换到「跟随音频卡点」即可使用所选轨道。'
+                  if (!trackId) return '选择轨道后，效果会跟随该轨上的标记。'
+                  const count = effectBeats(clipTimeline, clip, trackId, project.fps).length
                   return count > 0
-                    ? `该轨在当前效果时长内有 ${count} 个标记，将逐个切换遮罩。`
-                    : '该轨在当前效果时长内没有标记，会用默认间隔；请先用「标记」或「音频节拍检测」打点。'
+                    ? `当前效果使用此轨道上的 ${count} 个卡点。`
+                    : '效果范围内没有标记，已使用默认时序。可用「标记」或「音频节拍检测」打点。'
                 })()}
               </p>
             </div>
@@ -2621,6 +2665,10 @@ export function Inspector() {
           >
             重置转场参数
           </button>
+          <button type="button" className="btn" title="保留当前剪切及素材余量，转场的起止和参数可独立改动"
+            onClick={()=>{void timelineElements({action:'transitions',clipId:selectedTransition.clipId,edge:selectedTransition.edge})
+              .then(result=>{if(!result.ok&&'message' in result)useEditor.setState({status:result.message})})
+              .catch(error=>useEditor.setState({status:String(error)}))}}>转场独立成轨</button>
           <button type="button" className="btn prop-reset" onClick={() => removeTransition(selectedTransition)}>
             删除转场
           </button>
@@ -2680,6 +2728,7 @@ export function Inspector() {
                       key={spec.key}
                       spec={spec}
                       value={stickerValues[spec.key] ?? spec.default}
+                      keyframe={spec.type==='range' ? elementKeys(spec.key, stickerValues[spec.key] ?? spec.default) : undefined}
                       images={imageAssets}
                       onChange={(value) => setStickerParam(clip.id, spec.key, value)}
                       onImportImage={() => undefined}

@@ -17,7 +17,8 @@
 import { boolParam, numParam as wnum, strParam as wstr, type MotionParamDef, type MotionValues } from './motionParams'
 import type { Eb3EffectDef, Eb3Painter } from './fxEb3'
 import { B, C, I, R, Sel, T, frameOf, sec, timeOf, type Ctx } from './fxWgKit'
-import { renderArena, arenaLiveSize, type ArenaBg, type ArenaQuad, type Rgba } from './fxEb7ArenaGl'
+import { ArenaCapture, markArenaQuad, mixArenaFrames, registerArenaText, type ArenaTracker } from './arenaObjects'
+import { disposeArenaGl, renderArena, arenaLiveSize, type ArenaBg, type ArenaQuad, type Rgba } from './fxEb7ArenaGl'
 import { drawPaperRoute, PAPER_PARAMS } from './fxEb7ArenaPaper'
 import { fadeFrom, installArenaKit } from './fxEb7ArenaVarKit'
 import { TOOLS_PARAMS, drawTools, toolsLogoPos } from './fxEb7ArenaTools'
@@ -382,7 +383,7 @@ function textTex(text: string, o: TextOpts): TextTex {
   const hit = textCache.get(key)
   if (hit) return hit
   const k = TEXT_SCALE
-  const probe = document.createElement('canvas').getContext('2d') as CanvasRenderingContext2D
+  const probe = document.createElement('canvas').getContext('2d', { willReadFrequently: true }) as CanvasRenderingContext2D
   probe.font = fontOf(o, o.size * k)
   const rows = wrap(probe, text, maxW * k, lines)
   const widest = Math.max(1, ...rows.map((r) => probe.measureText(r).width))
@@ -391,7 +392,7 @@ function textTex(text: string, o: TextOpts): TextTex {
   const canvas = document.createElement('canvas')
   canvas.width = Math.max(2, cw)
   canvas.height = Math.max(2, ch)
-  const c = canvas.getContext('2d') as CanvasRenderingContext2D
+  const c = canvas.getContext('2d', { willReadFrequently: true }) as CanvasRenderingContext2D
   c.font = probe.font
   c.fillStyle = o.color
   c.textBaseline = 'middle'
@@ -400,13 +401,14 @@ function textTex(text: string, o: TextOpts): TextTex {
   rows.forEach((r, i) => c.fillText(r, ax, o.size * k * (0.1 + lineH * (i + 0.5))))
   const made: TextTex = { canvas, w: cw / k, h: ch / k, key }
   if (textCache.size > 500) textCache.clear()
+  registerArenaText(made,text,o.color,edit=>textTex(edit.text??text,{...o,color:edit.tint??o.color,size:o.size*(edit.fontSize??1)}))
   textCache.set(key, made)
   return made
 }
 
 /** 断好行的一段字：只留最后 maxLines 行（打字打到框底时往上滚） */
 function typedRows(textAll: string, o: TextOpts, maxW: number, maxLines: number): string {
-  const probe = document.createElement('canvas').getContext('2d') as CanvasRenderingContext2D
+  const probe = document.createElement('canvas').getContext('2d', { willReadFrequently: true }) as CanvasRenderingContext2D
   probe.font = fontOf(o, o.size)
   const rows = wrap(probe, textAll, maxW, 999)
   return rows.slice(Math.max(0, rows.length - maxLines)).join('\n')
@@ -553,10 +555,11 @@ function sourceAspect(s: Extract<ArenaScene, { k: 'source' }>): number {
 // ── 往清单里加东西 ─────────────────────────────────────────────────────
 
 export type ImageFn = (path: string) => CanvasImageSource | null
-export type Build = { q: ArenaQuad[]; look: Look; v: MotionValues; models: ArenaModel[]; image: ImageFn; t: number; plan: ArenaPlan; cells: Cell[] }
+export type Build = { tracker?: ArenaTracker; q: ArenaQuad[]; look: Look; v: MotionValues; models: ArenaModel[]; image: ImageFn; t: number; plan: ArenaPlan; cells: Cell[] }
 export type PanelOpts = Partial<Pick<ArenaQuad, 'z' | 'rx' | 'ry' | 'rz' | 'fit' | 'focusY' | 'radius' | 'border' | 'borderColor' | 'opacity' | 'blur' | 'dim' | 'order' | 'fill'>>
 
 function push(b: Build, q: ArenaQuad): void {
+  markArenaQuad(b,q)
   if ((q.opacity ?? 1) <= 0.003 || q.w < 0.5 || q.h < 0.5) return
   b.q.push(q)
 }
@@ -650,7 +653,7 @@ function logoSrc(b: Build, i: number): { src: CanvasImageSource; key: string } {
     c = document.createElement('canvas')
     c.width = 256
     c.height = 256
-    const g = c.getContext('2d') as CanvasRenderingContext2D
+    const g = c.getContext('2d', { willReadFrequently: true }) as CanvasRenderingContext2D
     let hsh = 0
     for (const ch of name) hsh = (hsh * 31 + (ch.codePointAt(0) ?? 0)) >>> 0
     g.fillStyle = `hsl(${(hsh % 80) + 200} 78% 52%)`
@@ -685,7 +688,7 @@ const cursorCanvas = (): HTMLCanvasElement => {
   const c = document.createElement('canvas')
   c.width = 96
   c.height = 128
-  const g = c.getContext('2d') as CanvasRenderingContext2D
+  const g = c.getContext('2d', { willReadFrequently: true }) as CanvasRenderingContext2D
   g.beginPath()
   g.moveTo(8, 6)
   g.lineTo(8, 100)
@@ -764,7 +767,7 @@ function iconTex(name: IconName, color: string): { canvas: HTMLCanvasElement; ke
   const c = document.createElement('canvas')
   c.width = 256
   c.height = 256
-  const g = c.getContext('2d') as CanvasRenderingContext2D
+  const g = c.getContext('2d', { willReadFrequently: true }) as CanvasRenderingContext2D
   g.fillStyle = color
   g.strokeStyle = color
   g.lineCap = 'round'
@@ -1735,6 +1738,7 @@ function drawScenes(b: Build): void {
   const list = new Set<number>([k])
   if (k > 0 && t < plan.scenes[k].t0 + trans + 0.3) list.add(k - 1)
   for (const i of [...list].sort((a, z) => a - z)) {
+    if(b.tracker)b.tracker.scope=String(i)
     const s = plan.scenes[i]
     const cell = cells[i]
     const prev = plan.scenes[i - 1]
@@ -1803,27 +1807,63 @@ function variantOf(v: MotionValues, k: ArenaScene['k']): string {
   return id === def || id in table ? id : def
 }
 
-const paintArena: Eb3Painter = (work, ctx, _box, item, v, tools) => {
-  const t = timeOf(item)
-  const dur = Math.max(1, item.duration ?? 60)
-  const look = lookOf(work, v)
-  const models = parseArenaModels(wstr(v, 'models', DEMO_MODELS))
-  if (!models.length) models.push(...parseArenaModels(DEMO_MODELS))
-  const plan = parseArenaPlan(wstr(v, 'plan', '')) ?? demoArenaPlan(dur, models.length)
-  const cells = cellsOf(plan, look.W, look.H)
-  const b: Build = { q: [], look, v, models, image: tools.image, t, plan, cells }
-  const paper = wstr(v, 'reviewStyle', 'cards') === 'paperRoute' ? drawPaperRoute(b, KIT) : null
-  const camera = (sec: number) => paper ? paper.camera(sec) : cameraAt(plan, cells, sec, v, look)
-  const cam = camera(t)
-  // 运动模糊：镜头这一帧走了多少像素
-  const dt = Math.max(1 / 120, item.frameSec ?? 1 / 30)
-  const c1 = camera(t + dt / 2)
-  const c0 = camera(Math.max(0, t - dt / 2))
-  const mb = clamp(wnum(v, 'motionBlur', 0.6), 0, 1) * 0.5
-  const blurDir: [number, number] = [(c1.x - c0.x) * cam.zoom * mb, (c1.y - c0.y) * cam.zoom * mb]
-  if (!paper) drawScenes(b)
+function arenaContext(work:HTMLCanvasElement,v:MotionValues,duration:number,image:ImageFn) {
+  const look = lookOf(work,v)
+  const models=parseArenaModels(wstr(v,'models',DEMO_MODELS))
+  if(!models.length)models.push(...parseArenaModels(DEMO_MODELS))
+  const plan=parseArenaPlan(wstr(v,'plan',''))??demoArenaPlan(Math.max(1,duration),models.length)
+  const cells=cellsOf(plan,look.W,look.H)
+  return {look,v,models,image,plan,cells}
+}
+
+type ArenaContext=ReturnType<typeof arenaContext>
+
+function arenaFrame(context:ArenaContext,t:number,dt:number,track:boolean) {
+  const {look,v,plan,cells}=context
+  const b:Build={...context,t,q:[],tracker:track?{scope:'0',counts:new Map()}:undefined}
+  const paper=wstr(v,'reviewStyle','cards')==='paperRoute'?drawPaperRoute(b,KIT):null
+  const camera=(sec:number)=>paper?paper.camera(sec):cameraAt(plan,cells,sec,v,look)
+  const cam=camera(t)
+  const c1=camera(t+dt/2)
+  const c0=camera(Math.max(0,t-dt/2))
+  const mb=clamp(wnum(v,'motionBlur',.6),0,1)*.5
+  const blurDir:[number,number]=[(c1.x-c0.x)*cam.zoom*mb,(c1.y-c0.y)*cam.zoom*mb]
+  if(!paper)drawScenes(b)
+  if(b.tracker)b.tracker.scope='host'
   drawHost(b)
-  const out = renderArena({ W: look.W, H: look.H, cam, blurDir, bg: paper?.bg ?? bgOf(v, t), glassBlur: clamp(wnum(v, 'glassBlur', 24), 0, 80) * (look.S / 1080), quads: b.q })
+  return {W:look.W,H:look.H,cam,blurDir,bg:paper?.bg??bgOf(v,t),
+    glassBlur:clamp(wnum(v,'glassBlur',24),0,80)*(look.S/1080),quads:b.q}
+}
+
+export function arenaElements(v:MotionValues,frames:number,fps:number,width:number,height:number) {
+  const work=document.createElement('canvas')
+  work.width=width
+  work.height=height
+  const image=document.createElement('canvas')
+  image.width=16
+  image.height=9
+  const context=arenaContext(work,v,frames/fps,key=>key?image:null)
+  const capture=new ArenaCapture(context.plan)
+  // Enumerate the actual schedule, including the brief transitions between
+  // cards. No WebGL context, video decoder or frame buffer is opened here.
+  try{
+    for(let frame=0;frame<frames;frame++){
+      const view=arenaFrame(context,(frame+.5)/fps,1/fps,true)
+      capture.record(view.quads,frame)
+    }
+    return capture.elements()
+  }finally{
+    work.width=work.height=image.width=image.height=0
+  }
+}
+
+const paintArena: Eb3Painter = (work, ctx, _box, item, v, tools) => {
+  const t=timeOf(item)
+  const context=arenaContext(work,v,item.duration??60,tools.image)
+  const dt=Math.max(1/120,item.frameSec??1/30)
+  const tracked=typeof v.__objectState==='string'&&v.__objectState.includes('"ar-')
+  const build=(time:number)=>arenaFrame(context,time,dt,tracked)
+  const out=renderArena(tracked?mixArenaFrames({...v,__sampleCenter:(item.frameSec??0)/2},t,build):build(t))
   ctx.save()
   ctx.setTransform(1, 0, 0, 1, 0, 0)
   ctx.globalAlpha = 1
@@ -1834,6 +1874,13 @@ const paintArena: Eb3Painter = (work, ctx, _box, item, v, tools) => {
     ctx.fillRect(0, 0, work.width, work.height)
   }
   ctx.restore()
+}
+
+export function disposeArena(): void {
+  textCache.clear()
+  logoFallback.clear()
+  iconCache.clear()
+  disposeArenaGl()
 }
 
 export const EB7A_PAINTERS: Record<string, Eb3Painter> = { [ARENA_ID]: paintArena }

@@ -1,3 +1,4 @@
+import type { LivePipeMedia, LivePipeState } from '../shared/livePipe'
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import { connect, type Socket } from 'node:net'
 import type { Asset, Project } from '@kb/project-schema'
@@ -35,12 +36,14 @@ import type { WebSfxFetchRequest, WebSfxFetchResult, WebSfxSearchRequest, WebSfx
 import type { SoundFontFile, SoundFontImportResult } from '../shared/soundfont'
 import type { SoundFontCatalogStatus, SoundFontDownloadProgress, SoundFontDownloadResult } from '../shared/soundfontCatalog'
 import type { MidiOpenResult, MidiSaveRequest, MidiSaveResult } from '../shared/pianoRoll'
-import type { AgentStreamEvent, AgentStreamPacket, AgentStreamResult } from '../shared/agentStream'
+import { AGENT_SETUP_CHANNEL, type AgentCatalog, type AgentSetup } from '../shared/localAgents'
+import type { AgentStreamRequest, AgentStreamEvent, AgentStreamPacket, AgentStreamResult } from '../shared/agentStream'
 import {
   AGENT_STREAM_ABORT_CHANNEL,
   AGENT_STREAM_CHANNEL,
   AGENT_STREAM_EVENT_CHANNEL
 } from '../shared/agentStream'
+import type { InferenceState } from '../shared/inference'
 import type { AsrProgress, AsrRequest, AsrResult, ExtractFramesRequest, ExtractFramesResult } from '../shared/asr'
 import type { VisionVideoRequest, VisionVideoResult } from '../shared/visionVideo'
 import type { ReadDocumentResult } from '../shared/documentText'
@@ -67,6 +70,7 @@ import type {
   FrameSequenceRequest,
   FrameSequenceResult
 } from '../shared/frameSequence'
+import { aiMattingPreferences, resolveMattingRequest } from '../shared/matting'
 import type { MattingApplyRequest, MattingApplyResult, MattingProgress } from '../shared/matting'
 import type {
   SamDownloadProgress,
@@ -181,7 +185,7 @@ import type {
 } from '../shared/coverCutout'
 import type { DepthMapRequest, DepthMapResult } from '../shared/depthMap'
 import type { BeatTrackRequest, BeatTrackResult } from '../shared/beatTrack'
-import type { FaceDetectResult } from '../shared/faceDetect'
+import type { EyeTrackProgress, EyeTrackRequest, FaceDetectResult } from '../shared/faceDetect'
 import type { ApiModelListResult, ApiProviderId, ApiSettings, ApiTestResult } from '../shared/apiSettings'
 import type { LocalModelDownloadProgress, LocalModelDownloadResult } from '../shared/localModelPacks'
 import type { EngineCatalogStatus, EngineDownloadProgress, EngineDownloadResult } from '../shared/enginePacks'
@@ -236,6 +240,7 @@ import type { TtsRequest, TtsResult, TtsUsed, TtsVoice } from '../shared/tts'
 import type { BuiltinVoice } from '../shared/voiceBank'
 import type { PrepareCloneRequest, PrepareCloneResult } from '../shared/voiceClone'
 import type { VoiceCreateRequest, VoiceCreateResult, VoiceDeleteRequest } from '../shared/voiceLibrary'
+import type { PauseSamples, PauseWave } from '../shared/pauseAudio'
 import type { WaveformData } from '../shared/waveform'
 import type { FilmstripSheetRequest, FilmstripSheetResult } from '../shared/filmstrip'
 import type {
@@ -257,6 +262,8 @@ import type {
   MgExampleResult,
   MgStyleAudioResult,
   MgIconSearchResult,
+  MgObjectRequest,
+  MgObjectResult,
   MgFramesRequest,
   MgFramesResult,
   MgRenderProgress,
@@ -366,6 +373,7 @@ const SLOW_MS: Record<string, number> = {
   'templates:import': 3_600_000,
   'templates:list': 10_000,
   // MG 场景：抽帧要先加载场景（字体 / 库 / 图片），渲染按帧数线性变长
+  'mgScene:objects': 155_000,
   'mgScene:frames': 60_000,
   'mgScene:render': 1_800_000,
   // 画面流拷贝 + 声音编码，一两秒；长场景的 wav 有几十 MB
@@ -395,6 +403,7 @@ const SLOW_MS: Record<string, number> = {
   'export:composite-frame': 60_000,
   // 收尾要做混音 + 合流，长时间线可以跑很久
   'export:composite-finish': 3_600_000,
+  'tts:generate': 1_800_000,
   'asr:transcribe': 3_600_000,
   'asr:extractFrames': 300_000,
   /**
@@ -436,6 +445,7 @@ const SLOW_MS: Record<string, number> = {
   'metahuman:install': 600_000,
   // Blender 角色唱歌：查状态 / 装插件各起一次 Blender；出片按帧数走（主进程 ipcLog 同值）
   'podcastBalls:make': 14_400_000,
+  'podcastBalls:rig': 180_000,
   'blenderSinger:status': 180_000,
   'blenderSinger:install': 600_000,
   'blenderSinger:prepareAudio': 300_000,
@@ -467,6 +477,7 @@ const SLOW_MS: Record<string, number> = {
   'media:beatTrack': 300_000,
   // 解一张图 + 跑一次小模型（首次要加载模型）：通常几十毫秒
   'media:detectFaces': 30_000,
+  'media:trackEyes': 3_600_000,
   /**
    * 必须**大于** sdGenerate 里的 SD_GENERATE_TIMEOUT_MS（20 分钟）。
    *
@@ -1177,6 +1188,7 @@ export type DesktopApi = {
   ) => Promise<{ ok: true; meta: MgSceneMeta; html: string; files: string[]; dir: string } | { ok: false; message: string }>
   mgSceneList: () => Promise<MgSceneSummary[]>
   mgSceneDelete: (id: string) => Promise<{ ok: boolean; message: string }>
+  mgSceneObjects: (request: MgObjectRequest) => Promise<MgObjectResult>
   mgSceneFrames: (request: MgFramesRequest) => Promise<MgFramesResult>
   mgSceneRender: (request: MgRenderRequest) => Promise<MgRenderResult>
   mgSceneCancel: (id: string) => Promise<boolean>
@@ -1321,10 +1333,14 @@ export type DesktopApi = {
    * 流式对话。事件先到（逐 token），Promise 最后才 resolve。
    * 返回的 abort() 幂等，调用后主进程会断开 fetch 并推一条 aborted 事件。
    */
+  configureAgents: (input: AgentSetup) => Promise<AgentCatalog>
   agentChatStream: (
-    request: AgentChatRequest & { streamId: string; maxOutputTokens?: number },
+    request: AgentStreamRequest,
     onEvent: (event: AgentStreamEvent) => void
   ) => { done: Promise<AgentStreamResult>; abort: () => void }
+  inferenceSnapshot: () => Promise<InferenceState>
+  cancelWaitingModel: (id: string) => Promise<boolean>
+  onInferenceChanged: (listener: (state: InferenceState) => void) => () => void
   transcribeAsset: (request: AsrRequest) => Promise<AsrResult>
   extractFrames: (request: ExtractFramesRequest) => Promise<ExtractFramesResult>
   /**
@@ -1520,11 +1536,14 @@ export type DesktopApi = {
   aiLiveSession: () => Promise<string>
   aiLiveEditorSource: () => Promise<string>
   aiLiveSnapshot: () => Promise<Uint8Array>
+  aiLivePipe: (action: 'start' | 'stop' | 'state' | 'locate') => Promise<LivePipeState>
+  aiLiveMedia: (kind: LivePipeMedia, n: number, bytes: Uint8Array) => Promise<boolean>
   aiLiveOutput: (width: number) => Promise<boolean>
   /** 「剪辑前先出效果图」：打开 / 推送 / 读取效果预览窗口的状态（主窗口用），效果预览窗口用 preEditAct 发意见 / 确认 / 放弃 */
   preEditOpen: () => Promise<boolean>
   preEditPush: (state: PreEditState) => Promise<boolean>
   preEditState: () => Promise<PreEditState | null>
+  preEditList: () => Promise<PreEditState[]>
   preEditAct: (action: PreEditAction) => Promise<boolean>
   preEditClose: () => Promise<boolean>
   onPreEditState: (listener: (state: PreEditState) => void) => () => void
@@ -1552,6 +1571,8 @@ export type DesktopApi = {
   /** 实验功能「Blender 角色唱歌」（角色主播插件）：检查 Blender / 角色文件 / 插件 */
   airSuitMv: (request: Record<string, unknown>) => Promise<Record<string, unknown>>
   prepareClassAudio: (lesson:'a'|'r') => Promise<string[]>
+  renderBallRig:(input:import('../shared/ballRig').BallRigInput)=>Promise<import('../shared/ballRig').BallRigResult>
+  readBallVisual:(title:string,part:number,version?:string)=>Promise<{data:Uint8Array;version:string;shader?:string}>
   podcastBallsMake: (req: import('../shared/ballShorts').BallRequest) => Promise<import('../shared/ballShorts').BallResult>
   podcastBallsOpen: (action: import('../shared/ballShorts').BallAction) => Promise<string>
   blenderSingerStatus: (blend?: string) => Promise<BlenderSingerStatus>
@@ -1644,7 +1665,7 @@ export type DesktopApi = {
   onPianoVideoProgress: (listener: (progress: PianoVideoProgress) => void) => () => void
   pianoVideoCancel: (jobId: string) => Promise<boolean>
   /** 贴纸抠图：去掉纯色 / 棋盘格假透明底、裁掉留白，返回透明 PNG（工程缓存里，有缓存）；背景是实景的返回 ok:false */
-  cutoutSticker: (path: string) => Promise<StickerCutoutResult>
+  cutoutSticker: (path: string, method?: 'algorithm') => Promise<StickerCutoutResult>
   /** 封面一键抠图：抠人像 / 抠主体，返回同样大小的透明 PNG（工程缓存「封面」里，有缓存）；没下载模型返回 ok:false */
   cutoutCoverImage: (request: CoverCutoutRequest) => Promise<CoverCutoutResult>
   /** 封面 AI 自定义抠像窗口用的源图：不透明预览 JPG（透明处原来的颜色照样显示）+ 输出尺寸 + 有没有透明度 */
@@ -1659,6 +1680,8 @@ export type DesktopApi = {
   detectFaces: (path: string) => Promise<FaceDetectResult>
   /** 人脸检测模型（YuNet onnx）的字节：渲染进程 OpenCV Worker 做视频人脸跟踪用；找不到模型返回 null */
   faceModel: () => Promise<Uint8Array | null>
+  trackVideoEyes: (req: EyeTrackRequest) => Promise<Float32Array>
+  onEyeProgress: (listener: (p: EyeTrackProgress) => void) => () => void
   /** 随包实拍纹理（resources/mg/textures，ambientCG CC0）的目录和文件名：卡片式口播的纹理底；找不到目录 dir 为 null */
   bundledTextures: () => Promise<{ dir: string | null; files: string[]; planets?: string | null; xiaoju?: string | null }>
   /**
@@ -1679,6 +1702,8 @@ export type DesktopApi = {
    * 和 `getWaveform` 共用主进程那份缓存，所以两个都调不会多解码一次。
    * 时间域是整条素材，按片段 in/out 切片是调用方的事，见 shared/waveform.ts 的说明。
    */
+  pauseWave: (path: string, from: number, to: number) => Promise<PauseWave>
+  pauseSamples: (path: string, from: number, to: number) => Promise<PauseSamples>
   getWaveformDetail: (filePath: string, buckets?: number) => Promise<WaveformData>
   getLipBands: (filePath: string, block: number) => Promise<number[]>
   lipStudio: (request:import('../shared/speakerStudio').StudioRequest) => Promise<import('../shared/speakerStudio').StudioResult>
@@ -2055,6 +2080,7 @@ const api: DesktopApi = {
   mgSceneRead: (id) => invokeLogged('mgScene:read', id),
   mgSceneList: () => invokeLogged('mgScene:list'),
   mgSceneDelete: (id) => invokeLogged('mgScene:delete', id),
+  mgSceneObjects: (request) => invokeLogged('mgScene:objects', request),
   mgSceneFrames: (request) => invokeLogged('mgScene:frames', request),
   mgSceneRender: (request) => invokeLogged('mgScene:render', request),
   mgSceneCancel: (id) => invokeLogged('mgScene:cancel', id),
@@ -2128,6 +2154,7 @@ const api: DesktopApi = {
   templatesImport: (kind) => invokeLogged('templates:import', kind),
   skillPreviewList: () => invokeLogged('skillPreview:list'),
   grantMediaFiles: (paths) => invokeLogged('media:grant', paths),
+  configureAgents: (setup) => invokeLogged(AGENT_SETUP_CHANNEL, setup),
   agentChat: (request) => invokeLogged('agent:chat', request),
   agentChatStream: (request, onEvent) => {
     const streamId = request.streamId
@@ -2160,6 +2187,9 @@ const api: DesktopApi = {
       }
     }
   },
+  inferenceSnapshot: () => invokeLogged('inference:snapshot'),
+  cancelWaitingModel: (id) => invokeLogged('inference:cancel', id),
+  onInferenceChanged: (listener) => subscribe('inference:changed', listener),
   transcribeAsset: (request) => invokeLogged('asr:transcribe', request),
   extractFrames: (request) => invokeLogged('asr:extractFrames', request),
   packVisionVideo: (request) => invokeLogged('vision:packVideo', request),
@@ -2170,6 +2200,8 @@ const api: DesktopApi = {
   saveFrame: (request) => invokeLogged('asset:save-frame', request),
   onAsrProgress: (listener) => subscribe('asr:progress', listener),
   getWaveform: (filePath, buckets) => invokeLogged('asset:waveform', filePath, buckets),
+  pauseWave: (path, from, to) => invokeLogged('pause:wave', path, from, to),
+  pauseSamples: (path, from, to) => invokeLogged('pause:samples', path, from, to),
   getWaveformDetail: (filePath, buckets) => invokeLogged('asset:waveformDetail', filePath, buckets),
   getLipBands: (filePath, block) => invokeLogged('asset:lipBands', filePath, block),
   lipStudio: request => invokeLogged('asset:lipStudio', request),
@@ -2251,16 +2283,25 @@ const api: DesktopApi = {
   breakdownStory: (request) => invokeLogged('storyboard:breakdown', request),
   onStoryBreakdownProgress: (listener) => subscribe('storyboard:breakdownProgress', listener),
   audioRun: (request) => invokeLogged('audio:run', request),
-  applyMatting: (request) => invokeLogged('matting:apply', request),
+  applyMatting: (request) => invokeLogged('matting:apply', resolveMattingRequest(request, aiMattingPreferences())),
   cancelMatting: (jobId) => invokeLogged('matting:cancel', jobId),
-  cutoutSticker: (path) => invokeLogged('media:cutoutSticker', path),
-  cutoutCoverImage: (request) => invokeLogged('cover:cutout', request),
+  cutoutSticker: (path, method) => {
+    const pref = aiMattingPreferences()
+    return invokeLogged('media:cutoutSticker', path, method ?? pref.aiMethod, pref.algorithm)
+  },
+  cutoutCoverImage: (request) => {
+    const pref = aiMattingPreferences()
+    return invokeLogged('cover:cutout', { ...request, aiMethod: request.aiMethod ?? pref.aiMethod,
+      algorithm: request.algorithm ?? pref.algorithm })
+  },
   coverMaskSource: (request) => invokeLogged('cover:maskSource', request),
   coverMaskApply: (request) => invokeLogged('cover:maskApply', request),
   depthMap: (request) => invokeLogged('media:depthMap', request),
   beatTrack: (request) => invokeLogged('media:beatTrack', request),
   detectFaces: (path) => invokeLogged('media:detectFaces', path),
   faceModel: () => invokeLogged('media:faceModel'),
+  trackVideoEyes: (req) => invokeLogged('media:trackEyes', req),
+  onEyeProgress: (listener) => subscribe('media:eyeProgress', listener),
   bundledTextures: () => invokeLogged('media:bundledTextures'),
   onMattingProgress: (listener) => subscribe('matting:progress', listener),
   samStatus: () => invokeLogged('sam:status'),
@@ -2278,7 +2319,7 @@ const api: DesktopApi = {
   lipSyncCancel: (jobId) => invokeLogged('lipsync:cancel', jobId),
   samSegment: (request) => invokeLogged('sam:segment', request),
   samPropose: (request) => invokeLogged('sam:propose', request),
-  samTrack: (request) => invokeLogged('sam:track', request),
+  samTrack: (request) => invokeLogged('sam:track', { ...request, quality: request.quality ?? aiMattingPreferences().customQuality }),
   onSamTrackProgress: (listener) => subscribe('sam:trackProgress', listener),
   samCancel: (jobId) => invokeLogged('sam:cancel', jobId),
   colmapTrack: (request) => invokeLogged('camtrack:colmap', request),
@@ -2363,10 +2404,13 @@ const api: DesktopApi = {
   aiLiveSession: () => ipcRenderer.invoke('aiLive:session'),
   aiLiveEditorSource: () => ipcRenderer.invoke('aiLive:editorSource'),
   aiLiveSnapshot: () => ipcRenderer.invoke('aiLive:snapshot'),
+  aiLivePipe: (action) => ipcRenderer.invoke('aiLive:pipe', action),
+  aiLiveMedia: (kind, n, bytes) => ipcRenderer.invoke('aiLive:media', kind, n, bytes),
   aiLiveOutput: (width) => ipcRenderer.invoke('aiLive:output', width),
   preEditOpen: () => invokeLogged('preEdit:open'),
   preEditPush: (state) => invokeLogged('preEdit:push', state),
   preEditState: () => invokeLogged('preEdit:state'),
+  preEditList: () => invokeLogged('preEdit:list'),
   preEditAct: (action) => invokeLogged('preEdit:act', action),
   preEditClose: () => invokeLogged('preEdit:close'),
   onPreEditState: (listener) => subscribe<PreEditState>(PRE_EDIT_STATE_CHANNEL, listener),
@@ -2388,6 +2432,8 @@ const api: DesktopApi = {
   iceCubeCancel: (id) => invokeLogged('icecube:cancel', id),
   airSuitMv: (request) => invokeLogged('airSuitMv:command', request),
   prepareClassAudio: (lesson) => invokeLogged('classAudio:prepare', lesson),
+  renderBallRig:(input)=>invokeLogged('podcastBalls:rig',input),
+  readBallVisual:(title,part,version)=>invokeLogged('podcastBalls:visual',title,part,version),
   podcastBallsMake: (req) => invokeLogged('podcastBalls:make', req),
   podcastBallsOpen: (action) => invokeLogged('podcastBalls:open', action),
   blenderSingerStatus: (blend) => invokeLogged('blenderSinger:status', blend ?? null),

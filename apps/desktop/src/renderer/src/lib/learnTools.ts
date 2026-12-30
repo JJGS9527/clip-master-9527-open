@@ -22,7 +22,7 @@ import {
   LEARN_TOOLS,
   type LearnExtractResult
 } from '../../../shared/learnReplicate'
-import { useEditor } from '../store'
+import { toolEditor as useEditor } from '../store'
 import { useMotionDesign } from '../store/motionDesignStore'
 import { useSettings } from '../store/settingsStore'
 import type { AgentScene } from './agentRun'

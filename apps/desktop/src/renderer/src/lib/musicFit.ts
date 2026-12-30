@@ -28,7 +28,7 @@
 import { clipEndFrame, pictureEndFrame, type Asset, type Clip, type Timeline } from '@kb/project-schema'
 import { previewLog } from '@kb/preview-engine'
 import type { BeatTrackOk } from '../../../shared/beatTrack'
-import { useEditor } from '../store'
+import { toolEditor as useEditor } from '../store'
 import { completeAssets } from './completeAsset'
 import { beginHistoryGroup, endHistoryGroup } from './history'
 import { encodeWav } from './sfx/engine'

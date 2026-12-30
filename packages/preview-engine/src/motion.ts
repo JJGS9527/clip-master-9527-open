@@ -1,3 +1,6 @@
+import { MATCH_CUT_ID, hasArticleLayers } from './motionLib/matchCut/schedule'
+import type { ObjectState } from './objectLayers'
+import { withPaintObjects, inspectingObjects } from './paintObjects'
 import { beginPhotoPass } from './motionImages'
 import {
   mergeMotionParams,
@@ -684,7 +687,17 @@ function paintMotion(
   beginPhotoPass(values)
   ctx.save()
   resetCtxDefaults(ctx)
-  const run = (): void => def.draw(ctx, progress, width, height, values)
+  const run = (): void => {
+    // Article pages expose text before lens processing. An outer capture would
+    // expose the composited page a second time and obstruct isolated edits.
+    if (def.category === 'anim' || (def.id === MATCH_CUT_ID && hasArticleLayers(values))) {
+      def.draw(ctx, progress, width, height, values)
+      return
+    }
+    const seconds = Number(values.__clipSec || 1)
+    withPaintObjects(ctx, values, (surface, at) =>
+      def.draw(surface, at == null ? progress : at / seconds, width, height, values), progress * seconds, def.id === MATCH_CUT_ID)
+  }
   if (!hasTextOverride(values) && !strParam(values, 'color').trim()) {
     try {
       run()
@@ -771,7 +784,8 @@ export function drawMotionAsset(
   height: number,
   _face?: FaceMask,
   params?: MotionValues,
-  opacity = 1
+  opacity = 1,
+  graphicFrame?: CanvasImageSource
 ): void {
   const def = motionAssetById(id)
   if (!def) {
@@ -786,6 +800,14 @@ export function drawMotionAsset(
   const values = mergeMotionParams(def, params)
   const raw = clamp01(progress)
   const drawn = motionProgress(raw, values)
+  // An object's timeline clock is stored before the motion speed/pose warp.
+  if (typeof values.__objectState === 'string' && def.category !== 'anim' &&
+      (values.follow === false || numParam(values, 'speed', 1) !== 1 || numParam(values, 'offset', 0) !== 0)) {
+    const state: ObjectState = JSON.parse(values.__objectState)
+    const seconds = Number(values.__clipSec || 1)
+    for (const item of state.items) item.time = motionProgress(item.time / seconds, values) * seconds
+    values.__objectState = JSON.stringify(state)
+  }
   const fade = motionFade(raw, values)
   const intensity = numParam(values, 'intensity', 1)
   const scale = numParam(values, 'scale', 1)
@@ -804,7 +826,7 @@ export function drawMotionAsset(
 
   const paintBody = (target: CanvasRenderingContext2D): void => {
     try {
-      if (def.animated === false) {
+      if (def.animated === false && !inspectingObjects() && !values.__objectState) {
         target.drawImage(
           cachedPlate(id, width, height, (plate) => def.draw(plate, 0, width, height)),
           0,
@@ -817,7 +839,7 @@ export function drawMotionAsset(
       paintMotion(target, def, drawn, width, height, values)
     } catch (error) {
       // 单个动效出错不应该让整帧变黑：吞掉异常并打日志
-      console.error('[motion-draw]', id, error)
+      console.error('[motion-draw]', id, error instanceof Error ? error.stack ?? error.message : error)
     }
   }
 
@@ -832,6 +854,7 @@ export function drawMotionAsset(
     ctx.restore()
   }
 
+  if (graphicFrame) { blit(graphicFrame); return }
   if (canDirect) {
     ctx.save()
     ctx.translate(width / 2 + x * width, height / 2 + y * height)

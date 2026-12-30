@@ -2,7 +2,17 @@ import { clipEndFrame, getTimeline, type Clip, type Project } from '@kb/project-
 import { isAiMattingEffect } from '@kb/preview-engine'
 import type { AiMattingEffectId } from '../../../shared/matting'
 
+const MATTE_LABELS: Record<AiMattingEffectId, string> = {
+  'fx-auto-matte': '自动抠像（跟随 AI 剪辑设置）',
+  'fx-algorithm-matte': '纯算法抠像（无需模型）',
+  'fx-modnet': 'MODNet 抠像（预览档）',
+  'fx-birefnet': 'BiRefNet 抠像（成片档）'
+}
+
 export type PendingMatting = {
+  timelineId: string
+  frame: number
+  fps: number
   effectId: AiMattingEffectId
   effectName: string
   effectClip: Clip
@@ -85,8 +95,9 @@ export function pendingMattingAt(
     const startSec = (targetClip.inFrame + offsetIn) / fps
     const durationSec = Math.max(1 / fps, (overlapEndFrame - overlapStartFrame) / fps)
     return {
+      timelineId: timeline.id, frame, fps,
       effectId: effectClip.effect.id as AiMattingEffectId,
-      effectName: effectClip.effect.id === 'fx-modnet' ? 'MODNet 抠像（预览档）' : 'BiRefNet 抠像（成片档）',
+      effectName: MATTE_LABELS[effectClip.effect.id as AiMattingEffectId],
       effectClip,
       targetClip,
       /**
@@ -112,6 +123,26 @@ export function pendingMattingAt(
       overlapStartFrame,
       overlapEndFrame
     }
+  }
+  return null
+}
+
+// Recheck at the frame where the job was requested. Scrubbing is allowed,
+// but a later edit must not receive a result computed for a different cut.
+export function mattingConflict(project:Project, pending:PendingMatting):string | null {
+  const tl=project.timelines.find(t=>t.id===pending.timelineId)
+  if(!tl || project.fps!==pending.fps)return '时间线或帧率已改变，请重新选择抠像范围'
+  const now=pendingMattingAt(project,tl.id,pending.frame)
+  const same=(a:Clip,b:Clip)=>a.id===b.id && a.trackId===b.trackId && a.assetId===b.assetId &&
+    a.startFrame===b.startFrame && a.inFrame===b.inFrame && a.outFrame===b.outFrame
+  if(!now || !same(now.targetClip,pending.targetClip) || !same(now.effectClip,pending.effectClip) ||
+    now.sourcePath!==pending.sourcePath || now.hasAudio!==pending.hasAudio || now.effectId!==pending.effectId ||
+    now.targetClip.audio?.speed!==pending.targetClip.audio?.speed ||
+    JSON.stringify(now.effectClip.effect?.params)!==JSON.stringify(pending.effectClip.effect?.params)){
+    return '抠像范围、来源或参数已改变，未替换片段，请重新计算'
+  }
+  if(tl.tracks.some(t=>t.locked && (t.id===now.targetClip.trackId||t.id===now.effectClip.trackId))) {
+    return '抠像效果或原片所在轨道已锁定，请先解锁'
   }
   return null
 }

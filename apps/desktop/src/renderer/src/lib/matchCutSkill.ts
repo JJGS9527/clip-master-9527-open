@@ -62,6 +62,8 @@ export const MATCH_CUT_SKILL: Omit<AgentSkill, 'source'> = {
 
 四种文章的镜头以正文关键词为中心，fisheye 控制鱼眼（0–1），edgeBlur 控制边缘虚化（0–12），clearRadius 调整清晰区。两个强度都填 0 恢复平面。浏览器版可传 browserHost 域名、barSize 工具栏倍率、findBar:"hide" 隐藏查找框。网址为画面道具，不发出网络请求。
 
+新片头每页默认至少保留 2 帧。用 minPageFrames 设定最短帧数，只有明确需要单帧闪切时才设为 1。更新时可传原片头任意一个画面元素的 clipId。切换声单独落在音轨，可用 audioClipId 调整。
+
 make_match_cut_intro {word:"AI剪辑",mix:"press",durationSec:3.8,first:0.36,fastest:0.062,endSec:1,ending:"hold"} 用内置 24 篇原创短文。换主题时传 headlines 标题、copy 完整正文，两组数组等长，每篇一项，正文建议 140–220 字，关键词自然出现在正文中段。原文已有关键词时不用再传 lines。纯文章默认停在末页，只有明确要求独立字卡时才传 ending:"word" 和 title。folio 改刊头，density 调字号，focus 调正文淡化，pen 调笔触。
 
 ## 流程

@@ -60,7 +60,7 @@ import {
   type DsRole,
   type DsShape
 } from '@kb/preview-engine'
-import { useEditor } from '../store'
+import { toolEditor as useEditor } from '../store'
 import { sameHost } from './craft/portrait'
 import type { AgentToolResult } from './agentTools'
 import { anchorContext, anchorQuotes, normalizeForMatch, transcriptWords } from './agentPlanTools'

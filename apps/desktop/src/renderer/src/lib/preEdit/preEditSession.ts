@@ -1,7 +1,8 @@
+import { runEditorStep } from '../editorSteps'
 import { previewLog } from '@kb/preview-engine'
 import type { Project } from '@kb/project-schema'
 import type { PreEditAction, PreEditShot, PreEditState, PreEditStatus } from '../../../../shared/preEdit'
-import { beginPreEditRealSide, endPreEditRealSide, useEditor } from '../../store'
+import { beginPreEditRealSide, endPreEditRealSide, editorStateFor, visibleEditorState, useEditor } from '../../store'
 import { useSettings } from '../../store/settingsStore'
 import { agentEditDelta } from '../agentEditDelta'
 import type { AgentToolResult } from '../agentTools'
@@ -32,6 +33,7 @@ type Session = {
   id: string
   chatId: string
   /** 开始试剪时的真实工程（三方合并的基准） */
+  epoch: number
   base: Project
   /** 试剪副本：AI 的工具都改它 */
   staged: Project
@@ -48,6 +50,7 @@ export type PreEditTurn = {
   /** 在试剪副本上执行一次工具调用 */
   run(name: string, rawArgs: string, exec: (rawArgs: string) => Promise<AgentToolResult>): Promise<{ output: AgentToolResult; edits: string[] }>
   /** 同步地把试剪副本换进 store 读一下（拼 <editor_state> 用），读完换回 */
+  project(): Project
   withStaged<T>(read: () => T): T
   /** 拼到这一轮发给模型的消息末尾 */
   prompt(): string
@@ -74,6 +77,7 @@ function push(session: Session, patch: Partial<PreEditState> & { status: PreEdit
   const state: PreEditState = {
     sessionId: session.id,
     chatId: session.chatId,
+    timelineName: session.staged.timelines.find(t => t.id === session.staged.activeTimelineId)?.name,
     round: session.round,
     width: session.staged.width,
     height: session.staged.height,
@@ -163,6 +167,7 @@ const PROMPT = [
 function makeTurn(session: Session): PreEditTurn {
   const turn: PreEditTurn = {
     chatId: session.chatId,
+    project: () => session.staged,
     run(name, rawArgs, exec) {
       if (BLOCKED_TOOLS.has(name)) {
         return Promise.resolve({
@@ -172,6 +177,7 @@ function makeTurn(session: Session): PreEditTurn {
       }
       const job = async (): Promise<{ output: AgentToolResult; edits: string[] }> => {
         const real = snapReal()
+        if (session.epoch !== useEditor.getState().projectEpoch || sessions.get(session.chatId) !== session) throw new Error('该试剪已失效')
         // 这次调用期间撤销栈一直是真实工程的那份：换引用、试剪改动都不记，用户的编辑 / 撤销 / 重做作用在真实这一侧
         const releaseHistory = holdHistoryForRealSide()
         const before = session.staged
@@ -188,11 +194,11 @@ function makeTurn(session: Session): PreEditTurn {
           after = useEditor.getState().project
           const side = endPreEditRealSide()
           // 换回真实这一侧（含用户这几秒的编辑 / 撤销 / 重做，它们已经逐步记进真实的撤销栈），这一下不进历史
-          useEditor.setState(side ? pickReal(side.state) : real)
+          if (session.epoch === useEditor.getState().projectEpoch) useEditor.setState(side ? pickReal(side.state) : real)
           releaseHistory()
           swapped = false
           setPreEditSwapping(false)
-          if (side) {
+          if (side && session.epoch === useEditor.getState().projectEpoch) {
             const project = side.state.project
             // 试剪期间到的后台回写（转写、代理路径…）补写到真实工程上
             for (const replay of side.replays) {
@@ -245,13 +251,25 @@ function makeTurn(session: Session): PreEditTurn {
   return turn
 }
 /** 一轮开始：开关关着、或这个会话已经确认过方案，返回 null（照原流程直接剪） */
-export function beginPreEditTurn(chatId: string): PreEditTurn | null {
+export function clearPreEditSessions(chatId?: string): void {
+  for (const [id, session] of sessions) {
+    if (chatId !== undefined && id !== chatId) continue
+    sessions.delete(id)
+    if (session.last && session.status !== 'confirmed') {
+      push(session, { status: 'cancelled' })
+      void window.desktop.preEditClose().catch(() => false)
+    }
+  }
+}
+
+export function beginPreEditTurn(chatId: string, timelineId?: string): PreEditTurn | null {
   if (!useSettings.getState().ai.preEditPreview) return null
   let session = sessions.get(chatId)
   if (session?.status === 'confirmed') return null
   if (!session) {
-    const project = useEditor.getState().project
-    session = { id: uid(), chatId, base: project, staged: project, steps: [], round: 0, status: 'staging', shots: [], last: null }
+    const visible = visibleEditorState()
+    const project = editorStateFor({ timelineId }, visible).project
+    session = { id: uid(), chatId, epoch: visible.projectEpoch, base: project, staged: project, steps: [], round: 0, status: 'staging', shots: [], last: null }
     sessions.set(chatId, session)
   }
   const wasReviewing = session.status === 'reviewing'
@@ -274,6 +292,7 @@ async function renderShots(session: Session): Promise<void> {
       mime: 'image/jpeg',
       quality: 0.82
     })
+    if (sessions.get(session.chatId) !== session || session.staged !== staged || session.shots !== shots) return
     batch.forEach((shot, k) => {
       const result = results[k]
       if (result?.ok) shot.image = `data:${result.mime};base64,${result.data}`
@@ -305,7 +324,7 @@ export async function endPreEditTurn(turn: PreEditTurn, result: { aborted?: bool
   session.shots = shots
   session.last = null
   const edits = agentEditDelta(session.base, session.staged).slice(0, 40)
-  const skippedNote = skipped ? `出图点太多，只出了前 ${shots.length} 张（还有 ${skipped} 处没出）` : undefined
+  const skippedNote = skipped ? `出图点太多，按时间选取了 ${shots.length} 张（还有 ${skipped} 处没出）` : undefined
   await window.desktop.preEditOpen().catch(() => false)
   push(session, {
     status: 'rendering',
@@ -319,7 +338,7 @@ export async function endPreEditTurn(turn: PreEditTurn, result: { aborted?: bool
   } catch (error) {
     previewLog.warn('preEdit', '效果图出图失败', { detail: error instanceof Error ? error.message : String(error) })
   }
-  if (sessions.get(session.chatId) !== session) return null
+  if (sessions.get(session.chatId) !== session || session.shots !== shots || session.status !== 'reviewing') return null
   const failed = shots.filter((shot) => !shot.image).length
   push(session, {
     status: 'ready',
@@ -350,10 +369,15 @@ function feedbackMessage(session: Session, action: PreEditAction): string {
   return lines.join('\n')
 }
 /** 效果预览窗口发来的动作。返回要发给 AI 的下一条消息（有的话） */
-export async function handlePreEditAction(action: PreEditAction): Promise<{ chatId: string; startTurn?: string }> {
+export function handlePreEditAction(action: PreEditAction): Promise<{ chatId: string; startTurn?: string }> {
+  return runEditorStep(() => applyPreEditAction(action))
+}
+
+async function applyPreEditAction(action: PreEditAction): Promise<{ chatId: string; startTurn?: string }> {
   let session: Session | undefined
   for (const item of sessions.values()) if (item.id === action.sessionId) session = item
-  if (!session || session.status === 'confirmed') return { chatId: '' }
+  if (!session || session.status !== 'reviewing' || session.last?.status !== 'ready' ||
+    (action.round !== undefined && action.round !== session.round)) return { chatId: '' }
   const { chatId } = session
   if (action.kind === 'feedback') {
     if (!action.notes.length && !action.general) return { chatId }
@@ -368,25 +392,39 @@ export async function handlePreEditAction(action: PreEditAction): Promise<{ chat
     return { chatId }
   }
   // confirm
-  push(session, { status: 'done' })
   const cur = useEditor.getState().project
+  if (session.epoch !== useEditor.getState().projectEpoch) return { chatId }
   const merged = cur === session.base ? session.staged : mergeStaged(session.base, session.staged, cur)
-  let how: string
-  if (merged) {
-    beginHistoryGroup('AI · 按确认的效果图方案剪辑')
-    try {
-      useEditor.setState({ project: merged })
-    } finally {
-      endHistoryGroup()
-    }
-    how = '直接合并'
-  } else {
-    // 时间线在出图之后被改过，和方案冲突：在当前工程上按顺序重跑计划里的每一步
-    const { runAgentTool } = await import('../agentTools')
-    for (const step of session.steps) await runAgentTool(step.tool, step.args)
-    how = `重跑了 ${session.steps.length} 步`
+  if (!merged) {
+    // 不能把旧工具序列重放到用户正在剪的新版本上。用户看到的预览并不包含这些更改。
+    push(session, { status: 'ready', message: '同一段内容已经被改动。已保护当前编辑，请放弃旧方案，按最新时间线重新试剪。' })
+    return { chatId }
   }
+  const target = session.staged.activeTimelineId
+  if (!merged.timelines.some(t => t.id === target)) {
+    push(session, { status: 'ready', message: '目标时间线已被删除。请放弃旧方案后在对话中重新选择时间线。' })
+    return { chatId }
+  }
+  beginHistoryGroup('AI · 按确认的效果图方案剪辑')
+  try {
+    useEditor.setState({ project: merged.timelines.some((t) => t.id === cur.activeTimelineId)
+      ? { ...merged, activeTimelineId: cur.activeTimelineId } : merged })
+  } finally {
+    endHistoryGroup()
+  }
+  const how = '直接合并'
   session.status = 'confirmed'
+  push(session, { status: 'done' })
+  if (target !== session.base.activeTimelineId) {
+    const { useAgent } = await import('../../store/agentStore')
+    if (session.epoch === useEditor.getState().projectEpoch && sessions.get(chatId) === session) {
+      useAgent.setState(state => ({ chats: state.chats.map(c => c.id === chatId ? { ...c, timelineId: target } : c) }))
+    }
+  }
+  session.base = session.staged = useEditor.getState().project
+  session.last = null
+  session.shots = []
+  session.steps = []
   void window.desktop.preEditClose().catch(() => false)
   previewLog.info('preEdit', '效果图方案已确认', { 方式: how, 步数: session.steps.length })
   return {

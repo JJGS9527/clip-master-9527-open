@@ -346,7 +346,7 @@ export function dictionaryPage(p: PageIn): PageModel {
       hair(cc, M + colW + gap / 2, 150, M + colW + gap / 2, H - 120, alphaOf(ink, 0.3), k)
       if (word) markUnder(cc, plan, word, p.accent, false, seed, phase)
       for (const item of placed) {
-        if (item.hw.y < view.y0 - 80 || item.hw.y - 200 > view.y1) {
+        if (item.hw.y < (view.rows ?? view).y0 - 80 || item.hw.y - 200 > (view.rows ?? view).y1) {
           drawBlocks(cc, item.blocks, view)
           continue
         }

@@ -89,7 +89,7 @@ public static class KbMcpBridge
         // 客户端关掉了输入：在跑的请求一律取消（新版协议里断开就是取消）
         lock (Inflight)
         {
-            foreach (var cts in Inflight.Values) cts.Cancel();
+            foreach (var cts in new List<CancellationTokenSource>(Inflight.Values)) cts.Cancel();
         }
         return 0;
     }
@@ -152,7 +152,8 @@ public static class KbMcpBridge
             if (!Inflight.TryGetValue(key, out cts)) return;
             Inflight.Remove(key);
         }
-        cts.Cancel();
+        try { cts.Cancel(); }
+        catch (ObjectDisposedException) { /* The reply has already completed. */ }
     }
 
     static bool Endpoint(out string url, out string token, out string why)
@@ -210,6 +211,8 @@ public static class KbMcpBridge
     static async Task Forward(string body, object id, bool hasId, string method, string modern, string name, string key, CancellationTokenSource cts)
     {
         string url = null;
+        HttpRequestMessage request = null;
+        bool replied = false;
         try
         {
             string token;
@@ -219,7 +222,10 @@ public static class KbMcpBridge
                 if (hasId) Write(ErrorJson(id, Unreachable, why));
                 return;
             }
-            var request = new HttpRequestMessage(HttpMethod.Post, url);
+            request = new HttpRequestMessage(HttpMethod.Post, url);
+            // The editor closes idle sockets between user turns. Do not borrow one
+            // for a new local tool call or replay an edit whose reply was lost.
+            request.Headers.ConnectionClose = true;
             request.Content = new StringContent(body, Utf8, "application/json");
             request.Headers.Accept.ParseAdd("application/json");
             request.Headers.Accept.ParseAdd("text/event-stream");
@@ -235,22 +241,43 @@ public static class KbMcpBridge
             using (var response = await Http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cts.Token))
             using (cts.Token.Register(() => response.Dispose()))
             {
-                if ((int)response.StatusCode == 202) return;
+                if ((int)response.StatusCode == 202 && !hasId) return;
                 var type = response.Content.Headers.ContentType == null ? "" : response.Content.Headers.ContentType.MediaType;
                 if (type == "text/event-stream")
                 {
                     using (var stream = await response.Content.ReadAsStreamAsync())
                     using (var reader = new StreamReader(stream, Utf8))
                     {
-                        string line;
-                        while ((line = await reader.ReadLineAsync()) != null)
+                        // An SSE event can span several data: fields. Dispatch the
+                        // complete event, then flatten its JSON to one stdio line.
+                        var buffer = new StringBuilder();
+                        while (true)
                         {
+                            var line = await reader.ReadLineAsync();
                             if (cts.IsCancellationRequested) return;
-                            if (!line.StartsWith("data:")) continue;
-                            var data = line.Substring(5).Trim();
-                            if (data.Length > 0) Emit(data, method, id, hasId);
+                            if (string.IsNullOrEmpty(line))
+                            {
+                                if (buffer.Length > 0)
+                                {
+                                    var data = buffer.ToString().Trim();
+                                    buffer.Length = 0;
+                                    if (data.Length > 0 && Emit(data, method, id, hasId))
+                                    {
+                                        replied = true;
+                                        return;
+                                    }
+                                }
+                                if (line == null) break;
+                                continue;
+                            }
+                            if (!line.StartsWith("data:", StringComparison.Ordinal)) continue;
+                            var start = line.Length > 5 && line[5] == ' ' ? 6 : 5;
+                            if (buffer.Length > 0) buffer.Append('\n');
+                            buffer.Append(line, start, line.Length - start);
                         }
                     }
+                    if (hasId && !cts.IsCancellationRequested)
+                        Write(ErrorJson(id, Unreachable, "连接在工具返回结果前中断，操作可能已执行，请先核对工程状态"));
                     return;
                 }
                 var text = await response.Content.ReadAsStringAsync();
@@ -260,17 +287,19 @@ public static class KbMcpBridge
                     Write(ErrorJson(id, Unreachable, "HTTP " + (int)response.StatusCode + "：" + (text.Length > 200 ? text.Substring(0, 200) : text)));
                     return;
                 }
-                Emit(text.Trim(), method, id, hasId);
+                replied = Emit(text.Trim(), method, id, hasId);
+                if (!replied) Write(ErrorJson(id, Unreachable, "工具未返回对应的响应，请核对工程状态"));
             }
         }
         catch (Exception e)
         {
             // 客户端取消了：新版协议规定之后不能再回任何消息
             if (cts.IsCancellationRequested) return;
-            if (hasId) Write(ErrorJson(id, Unreachable, Describe(e, url)));
+            if (hasId && !replied) Write(ErrorJson(id, Unreachable, Describe(e, url)));
         }
         finally
         {
+            if (request != null) request.Dispose();
             if (key != null)
             {
                 lock (Inflight)
@@ -279,6 +308,7 @@ public static class KbMcpBridge
                     if (Inflight.TryGetValue(key, out current) && current == cts) Inflight.Remove(key);
                 }
             }
+            cts.Dispose();
         }
     }
 
@@ -298,32 +328,33 @@ public static class KbMcpBridge
     }
 
     /** 服务端回的消息：id 为空的错误（令牌不对之类在校验阶段就拦下的）补上请求 id；initialize 的结果记下协商出的版本 */
-    static void Emit(string text, string method, object id, bool hasId)
+    static bool Emit(string text, string method, object id, bool hasId)
     {
-        if (method == "initialize" || (hasId && text.Contains("\"id\":null")))
+        var json = Json();
+        var message = json.DeserializeObject(text) as Dictionary<string, object>;
+        if (message == null) return false;
+        if (text.IndexOf('\n') >= 0 || text.IndexOf('\r') >= 0) text = json.Serialize(message);
+        if (message.ContainsKey("method"))
         {
-            try
-            {
-                var json = Json();
-                var message = json.DeserializeObject(text) as Dictionary<string, object>;
-                if (message != null)
-                {
-                    var result = Field(message, "result") as Dictionary<string, object>;
-                    var version = Field(result, "protocolVersion") as string;
-                    if (method == "initialize" && version != null) LegacyVersion = version;
-                    if (hasId && message.ContainsKey("id") && message["id"] == null && !message.ContainsKey("method"))
-                    {
-                        message["id"] = id;
-                        text = json.Serialize(message);
-                    }
-                }
-            }
-            catch (Exception)
-            {
-                // 解不开就原样转发
-            }
+            Write(text);
+            return false;
+        }
+        if (!hasId || !message.ContainsKey("id") ||
+            !(message.ContainsKey("result") || message.ContainsKey("error"))) return false;
+        if (message["id"] == null)
+        {
+            message["id"] = id;
+            text = json.Serialize(message);
+        }
+        else if (IdKey(message["id"]) != IdKey(id)) return false;
+        if (method == "initialize")
+        {
+            var result = Field(message, "result") as Dictionary<string, object>;
+            var version = Field(result, "protocolVersion") as string;
+            if (version != null) LegacyVersion = version;
         }
         Write(text);
+        return true;
     }
 
     static string ErrorJson(object id, int code, string message)

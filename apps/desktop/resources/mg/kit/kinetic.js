@@ -1752,9 +1752,10 @@
     g.restore()
   }
 
-  function mount(params) {
+  function mount(params, embedded) {
+    const pending = []
     const P = params || {}
-    const cfg = (window.MG && MG.config) || {}
+    const cfg = embedded || (window.MG && MG.config) || {}
     const W = Number(cfg.width) || 1080
     const H = Number(cfg.height) || 1920
     const fps = Number(cfg.fps) || 30
@@ -1781,7 +1782,7 @@
     view.width = W
     view.height = H
     view.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%;display:block'
-    document.body.appendChild(view)
+    if(!embedded)document.body.appendChild(view)
     let gl = null
     if (wantLens) {
       try {
@@ -1800,7 +1801,7 @@
       main.width = DW
       main.height = DH
     }
-    const ctx = main.getContext('2d')
+    let ctx = main.getContext('2d')
     const tmp = document.createElement('canvas')
     tmp.width = DW
     tmp.height = DH
@@ -1831,7 +1832,8 @@
         }
         im.src = TEXTURE_BASE + theme.texture
       })
-      if (window.MG && typeof MG.delay === 'function') MG.delay(done)
+      if(embedded)pending.push(done)
+      else if (window.MG && typeof MG.delay === 'function') MG.delay(done)
     }
     // 等字体（系统字体立刻就有；字体包里的要等加载完）
     if (document.fonts && typeof document.fonts.load === 'function' && window.MG && typeof MG.delay === 'function') {
@@ -2107,7 +2109,7 @@
     } catch (err) {
       layout = [{ what: 'error', block: false, text: String((err && err.message) || err).slice(0, 200) }]
     }
-    window.__mgExtra = Object.assign({}, window.__mgExtra, {
+    if(!embedded)window.__mgExtra = Object.assign({}, window.__mgExtra, {
       sampleTimes: sets.flatMap((s) => s.times).slice(0, 24),
       sampleSets: sets,
       kinetic: {
@@ -2123,6 +2125,20 @@
         notes: sheet.notes
       }
     })
+    if(embedded) return {
+      canvas:view,
+      ready:Promise.all(pending),
+      paint(t,run) {
+        const base=ctx
+        try{run(base,(surface,at)=>{ctx=surface;draw(at??t)})}
+        finally{ctx=base}
+      },
+      dispose(){
+        gl?.getExtension('WEBGL_lose_context')?.loseContext()
+        b3?.canvas?.getContext('webgl')?.getExtension('WEBGL_lose_context')?.loseContext()
+        view.width=view.height=1
+      }
+    }
     if (window.MG && typeof MG.onRender === 'function') MG.onRender((t) => draw(t))
     else draw(0)
     return { plan: sheet, draw }

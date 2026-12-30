@@ -1,5 +1,5 @@
 import { getTimeline } from '@kb/project-schema'
-import { useEditor } from '../store'
+import { toolEditor as useEditor } from '../store'
 import type { AgentToolResult } from './agentTools'
 import { completeAssets } from './completeAsset'
 import { toolSignal } from './toolSignal'

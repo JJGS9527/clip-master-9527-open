@@ -792,7 +792,7 @@ export const REEL_KOMA = 15
 /** 甩镜方向 */
 export const REEL_WHIP_DIRS = ['up', 'down', 'left', 'right'] as const
 
-const norm = (v: unknown): string => String(v ?? '').trim().toLowerCase().replace(/\s+/g, '')
+const norm = (v: unknown): string => String(v ?? '').trim().toLowerCase().replace(/[\s_-]+/g, '')
 
 function resolve(list: ReadonlyArray<{ key: string; name: string }>, value: unknown): string | null {
   const v = norm(value)

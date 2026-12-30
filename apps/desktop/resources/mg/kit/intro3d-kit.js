@@ -754,6 +754,7 @@ export const liveTextures = new Set()
 /** 同一个素材按另一个比例裁：克隆贴图（共用同一份图像数据） */
 export function mediaTex(m, aspect) {
   const t = m.tex.clone()
+  if(m.embedded)m.copies.add(t)
   t.needsUpdate = true
   if (m.video) {
     t.userData.video = m.video
@@ -774,6 +775,7 @@ export function mediaTexCached(src) {
   let t = byCover.get(key)
   if (!t) {
     t = src.tex.clone()
+    if(src.m?.embedded)src.m.copies.add(t)
     t.needsUpdate = true
     t.repeat.set(c.x, c.y)
     t.offset.set(c.z, c.w)

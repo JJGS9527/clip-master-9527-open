@@ -30,6 +30,7 @@ export type AgentProjectData = {
   activeChatId: string
   /** 当前会话的步骤计划（只在它属于 activeChatId 时还原） */
   plan?: { chatId: string; steps: AgentPlanStep[] }
+  plans?: Array<{ chatId: string; steps: AgentPlanStep[] }>
 }
 
 function cut(text: string, max: number): string {
@@ -120,6 +121,7 @@ export function sanitizeChats(raw: unknown): AgentChat[] {
     if (!item || typeof item !== 'object') continue
     const chat = item as Partial<AgentChat>
     if (typeof chat.id !== 'string' || !chat.id || !Array.isArray(chat.messages)) continue
+    if (Object.hasOwn(Object.prototype, chat.id) || out.some((c) => c.id === chat.id)) continue
     const messages = chat.messages.filter(
       (message): message is AgentMessage =>
         Boolean(message) &&
@@ -130,6 +132,9 @@ export function sanitizeChats(raw: unknown): AgentChat[] {
     )
     out.push({
       ...(chat as AgentChat),
+      timelineId: typeof chat.timelineId === 'string' && chat.timelineId ? chat.timelineId : undefined,
+      providerId: typeof chat.providerId === 'string' && chat.providerId ? chat.providerId : undefined,
+      modelId: typeof chat.modelId === 'string' ? chat.modelId : undefined,
       title: typeof chat.title === 'string' && chat.title ? chat.title : '对话',
       updatedAt: typeof chat.updatedAt === 'string' ? chat.updatedAt : new Date(0).toISOString(),
       messages
@@ -150,7 +155,11 @@ export function parseAgentProjectData(raw: unknown): AgentProjectData | null {
     planRecord && typeof planRecord.chatId === 'string' && Array.isArray(planRecord.steps)
       ? { chatId: planRecord.chatId, steps: planRecord.steps as AgentPlanStep[] }
       : undefined
-  return { version: 1, chats, activeChatId, ...(plan ? { plan } : {}) }
+  const plans = Array.isArray(record.plans) ? record.plans.slice(0, PROJECT_CHATS_MAX).flatMap((item) => {
+    if (!item || typeof item.chatId !== 'string' || !chats.some((c) => c.id === item.chatId) || !Array.isArray(item.steps)) return []
+    return [{ chatId: item.chatId as string, steps: item.steps.slice(0, 24) as AgentPlanStep[] }]
+  }) : []
+  return { version: 1, chats, activeChatId, ...(plan ? { plan } : {}), ...(plans.length ? { plans } : {}) }
 }
 
 /**

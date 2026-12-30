@@ -160,7 +160,7 @@ export function isTransientResult(result: {
   status?: number
 }): boolean {
   if (result.ok || result.aborted) return false
-  if (result.retryable) return true
+  if (result.retryable !== undefined) return result.retryable
   // 有状态码的听状态码的（主进程已经按状态码判过）；没有的（老主进程 / 网络层异常）再看错误文字
   return result.status === undefined && isTransientErrorText(result.message)
 }

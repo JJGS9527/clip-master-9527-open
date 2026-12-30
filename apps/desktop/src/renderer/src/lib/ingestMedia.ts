@@ -1,6 +1,7 @@
 import type { Asset } from '@kb/project-schema'
 import { queueImportedTranscripts } from './asrQueue'
 import { completeAssets } from './completeAsset'
+import { useEditor } from '../store'
 import { historyGroup } from './history'
 import { ensureProxiesFor } from './proxyQueue'
 import { uiAction, uiFail, uiWarn } from './uiLog'
@@ -85,6 +86,23 @@ function groupIntoFolders(
   return done
 }
 
+/** Keep an import bound to the project, fps and optional destination it started
+ * with. Tab switches alone are fine. An identically named reopened project is
+ * still a different owner. Capture before the first IPC or file picker. */
+export function captureImportTarget(timelineId?: string, trackId?: string, folderId?: string | null): () => boolean {
+  const { projectEpoch, project } = useEditor.getState()
+  const fps = project.fps
+  const kind = trackId ? project.timelines.find(t => t.id === timelineId)?.tracks.find(t => t.id === trackId)?.kind : undefined
+  return () => {
+    const live = useEditor.getState()
+    if (live.projectEpoch !== projectEpoch || live.project.fps !== fps) return false
+    if (folderId && !live.project.folders?.some(f => f.id === folderId)) return false
+    if (!timelineId) return true
+    const timeline = live.project.timelines.find(t => t.id === timelineId)
+    return !!timeline && (!trackId || (!!kind && timeline.tracks.some(t => t.id === trackId && t.kind === kind)))
+  }
+}
+
 export async function ingestImported(
   raw: { assets: Asset[]; errors: string[]; groups?: ImportGroup[] },
   fps: number,
@@ -94,8 +112,10 @@ export async function ingestImported(
    * 导入目录时传进来，用于把素材自动归到同名文件夹（以及放进当前打开的文件夹）。
    * 不传就保持原来的行为（只入库，不归类）。
    */
-  folderActions?: ImportFolderActions
+  folderActions?: ImportFolderActions,
+  current = captureImportTarget()
 ): Promise<Asset[]> {
+  if (!current()) return []
   // 导入是「素材有问题」类反馈的起点：主进程侧已记了每个文件的 ffprobe 结果，
   // 这里补上渲染进程视角的补全与入库结果，两边合起来才是完整链路。
   uiAction('import', '开始入库', {
@@ -107,6 +127,7 @@ export async function ingestImported(
     fps
   })
   const assets = await completeAssets(raw.assets, fps)
+  if (!current()) return []
   let folded: Array<{ name: string; count: number }> = []
   // 入库 + 建文件夹 + 归类合成一步撤销：导入 3 个目录不该要按 7 次 Ctrl+Z 才撤干净
   historyGroup(`导入 ${assets.length} 个素材`, () => {

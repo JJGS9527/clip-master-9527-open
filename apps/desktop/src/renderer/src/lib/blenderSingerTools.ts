@@ -11,7 +11,7 @@
  * plan_blender_singer 只做 1–3，把方案交回去：Blender 侧边栏的对话框通过 MCP 调它，拿到方案在打开着的 Blender 里直接生成动画。
  */
 import { getTimeline } from '@kb/project-schema'
-import { useEditor } from '../store'
+import { toolEditor as useEditor } from '../store'
 import type { AgentToolResult } from './agentTools'
 import { currentAgentModel } from './agentModelRef'
 import { pickCapability } from './capabilityPick'

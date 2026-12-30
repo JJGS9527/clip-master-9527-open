@@ -1,3 +1,8 @@
+export * from './matting'
+export * from './cardImages'
+export * from './objectKeys'
+export * from './graphic'
+export * from './picture'
 export * from './gsMotion'
 export * from './editorTopicGraphic'
 export * from './editorR2BoardCatalog'
@@ -57,10 +62,15 @@ export {
   findSourceVideoClip,
   isOverlayAssetKind,
   clipDurationFrames,
+  elementPlaybackFrame,
+  elementSourceFrame,
   clipEndFrame,
+  clipMediaLimit,
   clipMarkerFrames,
   clipMarkersInRange,
   clipVolumeAt,
+  sliceAudioFades,
+  sliceVolumeKeyframes,
   clipStreamsForAsset,
   createEmptyProject,
   normalizeFrameSize,
@@ -248,3 +258,4 @@ export { clipFaceAt, faceSpansCover } from './faceSpans'
 export type { FaceBox, FaceSpan } from './faceSpans'
 export { E2T_CATALOG, E2T_BY_NUMBER, E2T_TRANS, e2tEffectIdOf, type E2tStyleCatalog, type E2tEntry, type E2tKeyword, type E2tMg } from './editor2TrackCatalog'
 export * from './editor18Mv'
+export { orderLayoutSlots } from './layerSlots'

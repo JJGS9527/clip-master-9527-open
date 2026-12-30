@@ -15,7 +15,12 @@
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { mkdir, rm } from 'node:fs/promises'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
+import { algorithmImage } from './algorithmMatting'
+import { normalizeMattingMethod, type AiMattingMethod, type AlgorithmMatting } from '../shared/matting'
+import { imageSamKey, tryCustomImage } from './coverCutout'
+import { detectFaces } from './faceDetect'
+import { withModel } from './modelResources'
 import { PNG } from 'pngjs'
 import { runFfmpeg } from './ffmpeg'
 import { mainCount, mainError, mainLog } from './fileLog'
@@ -26,7 +31,7 @@ import { segCleanup, segVerdict } from '../shared/objectSegment'
 import { alphaBox, cropPixels, cutoutNote, cutoutPixels, padBox, type StickerCutoutResult } from '../shared/stickerCutout'
 
 /** 算法改了就加一：旧缓存自动作废（2：单色图标只挖镂空的洞；3：实景底交给物体分割模型） */
-const ALGO_VERSION = 3
+const ALGO_VERSION = 5
 /** 处理时的长边上限：贴纸在 1080 宽的画面里最多占九成，推近 1.5 倍也用不到 2048 */
 const MAX_SIDE = 2048
 
@@ -38,7 +43,7 @@ function readCached(metaPath: string, model: string): StickerCutoutResult | null
     const meta = JSON.parse(readFileSync(metaPath, 'utf8')) as StickerCutoutResult
     if (meta.ok && !existsSync(meta.path)) return null
     // 模型抠的 / 抠不了的：模型变了（新下载了、换了一个）就重来；按颜色抠的和模型无关
-    if (meta.ok && meta.method === 'model' && meta.model !== model) return null
+    if (meta.ok && meta.method === 'model' && meta.model !== 'sam2.1-tiny-video' && meta.model !== model) return null
     if (!meta.ok && meta.reason === 'complex' && (meta.model ?? 'none') !== model) return null
     return { ...meta, cached: true }
   } catch {
@@ -46,12 +51,20 @@ function readCached(metaPath: string, model: string): StickerCutoutResult | null
   }
 }
 
-export async function cutoutSticker(path: string): Promise<StickerCutoutResult> {
+export async function cutoutSticker(path: string, method?: AiMattingMethod, algorithm?: Partial<AlgorithmMatting>): Promise<StickerCutoutResult> {
   if (typeof path !== 'string' || !path || !existsSync(path)) {
     return { ok: false, reason: 'error', message: `找不到图片：${String(path)}` }
   }
+  if (method === 'algorithm') {
+    const result = await algorithmImage({ path, aiMethod: method, algorithm }, true)
+    if (!result.ok) return { ok: false, reason: 'error', message: result.message }
+    return { ok: true, path: result.path, width: result.width, height: result.height, method: 'algorithm',
+      note: '纯算法抠像，保留透明度并裁去四周留白', cached: result.cached }
+  }
   const stat = statSync(path)
-  const key = createHash('sha1').update(`${path}|${stat.size}|${stat.mtimeMs}|v${ALGO_VERSION}`).digest('hex').slice(0, 16)
+  const choice = normalizeMattingMethod(method)
+  const sam = choice === 'custom' ? await imageSamKey() : ''
+  const key = createHash('sha1').update(`${path}|${stat.size}|${stat.mtimeMs}|${choice}|${sam}|v${ALGO_VERSION}`).digest('hex').slice(0, 16)
   const dir = projectCacheDir('matting')
   const outPath = join(dir, `sticker-${key}.png`)
   const metaPath = join(dir, `sticker-${key}.json`)
@@ -87,15 +100,21 @@ export async function cutoutSticker(path: string): Promise<StickerCutoutResult> 
     let result: StickerCutoutResult
     let segInfo: Record<string, unknown> | undefined
     if (outcome.kind === 'complex') {
-      // 按颜色抠不了：有通用物体分割模型就交给它（complex 时 png.data 没被动过，还是原图）
-      result = seg
-        ? await segmentSticker(png, seg, outPath, (info) => (segInfo = { ...(segInfo ?? {}), ...info }))
+      // 透明图和纯色素材保留无损快路径。只有复杂底图需要模型，和其他 AI 入口同样先按偏好选 SAM。
+      // 自动贴纸中的主讲人需要眼睛和肩部的提示。远景小脸不应抢走物件的选区。
+      const faces = sam ? await detectFaces(path).catch(() => null) : null
+      const portrait = faces?.ok && faces.faces.some(f => f.score >= 0.75 && f.w * f.h >= 0.025)
+      const custom = sam ? await tryCustomImage(path, portrait ? 'person' : 'object', sam) : null
+      const clipped = custom?.ok ? trimCustomSticker(custom.path, outPath) : null
+      result = clipped ?? (seg
+        ? await withModel('matting', { detail: basename(path) }, () =>
+          segmentSticker(png, seg, outPath, (info) => (segInfo = { ...(segInfo ?? {}), ...info })))
         : {
           ok: false,
           reason: 'complex',
-          message: '背景是实景或者花的（边缘一圈颜色杂），按颜色抠不了；设置 → AI 抠像下载一个通用物体分割模型（BiRefNet Lite / IS-Net）以后，这种实景底的图也能抠',
+          message: '复杂背景未能分离主体。请在设置 → API 配置 → AI 抠像检查 SAM 2.1 或通用物体分割模型。',
           model: 'none'
-        }
+        })
     } else if (outcome.kind === 'empty' || !outcome.box) {
       result = { ok: false, reason: 'subject', message: '物件和底色太像，抠完什么都不剩' }
     } else {
@@ -133,6 +152,27 @@ export async function cutoutSticker(path: string): Promise<StickerCutoutResult> 
     return { ok: false, reason: 'error', message: `读不了这张图：${error instanceof Error ? error.message : String(error)}` }
   } finally {
     await rm(work, { recursive: true, force: true }).catch(() => undefined)
+  }
+}
+
+function trimCustomSticker(file: string, target: string): StickerCutoutResult | null {
+  try {
+    const { width, height, data } = PNG.sync.read(readFileSync(file))
+    const alpha = new Uint8Array(width * height)
+    for (let i = 0; i < alpha.length; i++) alpha[i] = data[i * 4 + 3]
+    if (!segVerdict(alpha, width, height).ok) return null
+    const tight = alphaBox(data, width, height)
+    if (!tight) return null
+    const box = padBox(tight, width, height)
+    const out = new PNG({ width: box.w, height: box.h })
+    Buffer.from(cropPixels(data, width, box)).copy(out.data)
+    writeFileSync(target, PNG.sync.write(out))
+    registerMediaRoot(target)
+    return { ok: true, path: target, width: box.w, height: box.h, method: 'model',
+      model: 'sam2.1-tiny-video', note: '自定义抠像（SAM 2.1），已裁掉四周留白' }
+  } catch (error) {
+    mainError('sticker', '裁切自定义抠像结果失败', error)
+    return null
   }
 }
 

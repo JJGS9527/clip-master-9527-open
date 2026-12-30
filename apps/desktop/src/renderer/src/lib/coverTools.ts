@@ -19,7 +19,7 @@
 
 import { fontOptions, motionAssetById, motionControls, stickerAssetById, stickerControls } from '@kb/preview-engine'
 import type { MotionValues } from '@kb/preview-engine'
-import { useEditor } from '../store'
+import { toolEditor as useEditor } from '../store'
 import { useCover, type CoverLayer, type CoverLayerInput, type CoverLayerPatch } from '../store/coverStore'
 import { useSettings } from '../store/settingsStore'
 import type { AgentToolResult } from './agentTools'
@@ -52,7 +52,7 @@ import {
 } from './coverTemplates'
 import { openWindow } from './windowOpeners'
 
-export const COVER_TOOL_NAMES = new Set(['get_cover', 'edit_cover', 'render_cover', 'export_cover'])
+export const COVER_TOOL_NAMES = new Set(['get_cover', 'edit_cover', 'render_cover', 'export_cover', 'place_cover_layers'])
 
 function reply(payload: Record<string, unknown>): AgentToolResult {
   return { content: JSON.stringify(payload) }
@@ -279,11 +279,11 @@ async function resolveImageSource(raw: Raw, W: number, H: number): Promise<Cover
   const frame = timeSec === undefined ? undefined : Math.max(0, Math.round(timeSec * fps))
   switch (source) {
     case 'composite':
-      return grabCoverFrame('composite', { frame })
+      return grabCoverFrame('composite', { frame, project: editor.project })
     case 'clip':
-      return grabCoverFrame('clip', { frame, clipId: str(raw, 'clipId') })
+      return grabCoverFrame('clip', { frame, project: editor.project, clipId: str(raw, 'clipId') })
     case 'preview':
-      return grabCoverFrame('preview')
+      return grabCoverFrame('preview', { frame, project: editor.project })
     case 'asset': {
       const id = str(raw, 'assetId')
       const name = str(raw, 'assetName')?.trim()
@@ -968,6 +968,12 @@ export async function runCoverTool(name: string, args: Raw): Promise<AgentToolRe
       混合模式: COVER_BLENDS.map((item) => item.id),
       画布比例: COVER_ASPECTS.map((item) => item.id)
     })
+  }
+
+  if (name === 'place_cover_layers') {
+    const { placeCoverLayers } = await import('./coverTimeline')
+    try { return reply(await placeCoverLayers(args)) }
+    catch(error) { return reply({ok:false,message:error instanceof Error ? error.message : String(error)}) }
   }
 
   if (name === 'edit_cover') return editCover(args)

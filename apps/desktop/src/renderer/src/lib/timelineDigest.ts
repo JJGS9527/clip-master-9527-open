@@ -13,7 +13,9 @@
  * 要每个片段的完整字段（时间码、帧数、转写状态）时模型调 read_timeline，它仍然返回完整 JSON。
  */
 import { clipEndFrame, getTimeline, isDefaultTimelineName } from '@kb/project-schema'
-import { playheadOf, useEditor } from '../store'
+import { editorStateFor, playheadOf, visibleEditorState } from '../store'
+import type { ToolSession } from './toolSession'
+import type { Project as EditorProject } from '@kb/project-schema'
 
 const KIND_LABEL: Record<string, string> = {
   video: '视频',
@@ -42,8 +44,9 @@ function shortName(text: string, maxUnits = 22): string {
 
 const sec = (frames: number, fps: number): string => (frames / Math.max(1, fps)).toFixed(2)
 
-export function compactTimelineSnapshot(): string {
-  const state = useEditor.getState()
+export function compactTimelineSnapshot(session?: ToolSession, staged?: EditorProject): string {
+  const visible = visibleEditorState()
+  const state = editorStateFor(session, staged ? { ...visible, project: staged } : visible)
   const { project, selectedClipId, selectedTrackId } = state
   const timeline = getTimeline(project)
   const fps = project.fps
@@ -51,6 +54,7 @@ export function compactTimelineSnapshot(): string {
   const assetById = new Map(project.assets.map((asset) => [asset.id, asset]))
   const lines: string[] = [
     // 导出文件名 = 时间线名：还是默认名就顺手提醒一句，模型不读 read_timeline 也知道导出前要起名
+    '目标时间线 ID=' + timeline.id + '，本轮默认写到此时间线。\n' +
     `时间线「${timeline.name}」${isDefaultTimelineName(timeline.name) ? '（默认名，导出前要 rename_timeline 起名）' : ''}` +
     `${fps}fps ${project.width}x${project.height}｜播放头 ${playhead} 帧（${sec(playhead, fps)}s）` +
     `${selectedClipId ? `｜选中片段 ${selectedClipId}` : ''}${selectedTrackId ? `｜选中轨道 ${selectedTrackId}` : ''}`,

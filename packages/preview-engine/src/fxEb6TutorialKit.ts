@@ -11,6 +11,7 @@
  * 坐标约定：轨迹里的 x / y / w / h 都是录屏内容区里的比例（0..1，左上角是原点）；时间是录屏的秒。
  * 所有计算只看 t（任意一帧都能单独算出来，拖进度条、导出都一样）。
  */
+import type { ObjectState } from './objectLayers'
 import { fontFamilyOf } from './fontKit'
 
 type Ctx = CanvasRenderingContext2D
@@ -235,12 +236,21 @@ function rectLerp(a: Rect, b: Rect, u: number): Rect {
 }
 
 /** t 时刻的画框（两段镜头之间按 {@link rectLerp} 走） */
-export function tutLayout(track: TutTrack, W: number, H: number, t: number): TutLayout {
+export function tutLayout(track: TutTrack, W: number, H: number, t: number, raw='', offset=0): TutLayout {
   const L = lookOf(track)
   const home = homeFrame(track, W, H)
-  const sp = camSpan(track, t)
-  const end = frameOf(W, H, sp.to, home, L)
-  const frame = sp.u >= 1 ? end : rectLerp(frameOf(W, H, sp.from, home, L), end, sp.u)
+  const view=raw ? (JSON.parse(raw) as ObjectState) : undefined
+  const isTimeline=view?.keys.includes('tc-home')
+  const move=view && isTimeline ? view.items.find(e=>e.key.startsWith('tc-move/')) : undefined
+  const clock=isTimeline ? (move ? offset+move.time : -Infinity) : t
+  const sp = camSpan(track,clock)
+  const end = frameOf(W,H,sp.to,home,L)
+  let frame = sp.u >= 1 ? end : rectLerp(frameOf(W,H,sp.from,home,L),end,sp.u)
+  if(view && isTimeline) for(const e of view.items){
+    if (!e.x && !e.y && e.size==null)continue
+    const w=frame.w*(e.size ?? 1),h=frame.h*(e.size ?? 1)
+    frame={x:frame.x+(frame.w-w)/2+W*(e.x ?? 0),y:frame.y+(frame.h-h)/2+H*(e.y ?? 0),w,h}
+  }
   const fw = frame.w
   const fh = frame.h
   const z = Math.max(1, fw / Math.max(1, home.w))
@@ -254,8 +264,8 @@ export function tutLayout(track: TutTrack, W: number, H: number, t: number): Tut
 }
 
 /** 录屏这一层要做的整层变换（effects.ts 的 foldTransform 用）：box 是引擎贴录屏的 contain 框 */
-export function tutLayerTransform(track: TutTrack, W: number, H: number, box: Rect, t: number): { x: number; y: number; scale: number } {
-  const lay = tutLayout(track, W, H, t)
+export function tutLayerTransform(track: TutTrack, W: number, H: number, box: Rect, t: number, raw='', offset=0): { x: number; y: number; scale: number } {
+  const lay = tutLayout(track, W, H, t, raw, offset)
   const scale = lay.frame.w / Math.max(1, box.w)
   const cx = box.x + box.w / 2
   const cy = box.y + box.h / 2

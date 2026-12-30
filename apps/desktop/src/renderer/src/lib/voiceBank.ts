@@ -1,3 +1,4 @@
+import { toolSession } from './toolSession'
 import { afengScope } from './voiceProfile'
 import { QWEN_CUSTOM } from '../../../shared/qwenCustomVoice'
 import { useMemo } from 'react'
@@ -153,20 +154,20 @@ export function previewCacheKey(entry: VoiceEntry, model: string): string {
  * 风格工具（make_character_talk、其他配音工具…）是在工具内部调 generate_voiceover 的，
  * 它们自己的返回里不带音色 —— 所以记在这里，一轮结束时 runAgentTurn 按开始时间取出来，回复里没写就补上。
  */
-const voicesUsed: Array<{ at: number; line: string; keys: string[] }> = []
+const voicesUsed: Array<{ sessionId?: string; at: number; line: string; keys: string[] }> = []
 
 export function recordVoiceUsed(line: string, keys: string[]): void {
   if (!line) return
-  voicesUsed.push({ at: performance.now(), line, keys: keys.filter(Boolean) })
+  voicesUsed.push({ sessionId: toolSession()?.sessionId, at: performance.now(), line, keys: keys.filter(Boolean) })
   if (voicesUsed.length > 50) voicesUsed.splice(0, voicesUsed.length - 50)
 }
 
 /** since 之后配过的音色（去重，保留顺序） */
-export function voicesUsedSince(since: number): Array<{ line: string; keys: string[] }> {
+export function voicesUsedSince(since: number, sessionId?: string): Array<{ line: string; keys: string[] }> {
   const seen = new Set<string>()
   const out: Array<{ line: string; keys: string[] }> = []
   for (const item of voicesUsed) {
-    if (item.at < since || seen.has(item.line)) continue
+    if (item.sessionId !== sessionId || item.at < since || seen.has(item.line)) continue
     seen.add(item.line)
     out.push({ line: item.line, keys: item.keys })
   }

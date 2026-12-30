@@ -23,6 +23,7 @@ import { findBlender } from './blenderService'
 import { runFfmpeg } from './ffmpeg'
 import { mainError, mainLog } from './fileLog'
 import { lipSyncCancel, lipSyncRun, lipSyncStatus, releaseLipSyncGpu } from './lipSyncService'
+import { localInference, withModel } from './modelResources'
 import { ensureLlamaServer, releaseLlamaGpu, scanLlamaFiles, stopLlamaServer } from './llamaServer'
 import { asciiSafeOutDir, nvidiaSmiCandidates } from './localRuntime'
 import { applyMattingQueued, cancelMatting } from './mattingService'
@@ -231,7 +232,7 @@ async function checkMatting(ctx: Ctx, hooks: Hooks): Promise<HardwareCheckItem> 
   for (const effectId of ['fx-modnet', 'fx-birefnet'] as const) {
     const jobId = `deep-check-matting-${effectId}-${ctx.stamp}`
     hooks.cancel = () => void cancelMatting(jobId)
-    const result = await applyMattingQueued({ effectId, sourcePath: source, startSec: 0, durationSec: 0.125, fps: 8, projectDir: ctx.dir, sourceName: 'deep-check', hasAudio: false, jobId })
+    const result = await applyMattingQueued({ effectId, explicitModel: true, sourcePath: source, startSec: 0, durationSec: 0.125, fps: 8, projectDir: ctx.dir, sourceName: 'deep-check', hasAudio: false, jobId })
     if (result.ok) {
       return item(name, 'ready', `${effectId === 'fx-modnet' ? 'MODNet' : 'BiRefNet'} 抠了一帧${ctx.face ? '测试人像' : '测试图'}并编码成透明视频。`)
     }
@@ -437,8 +438,10 @@ async function deepCheck(onProgress?: (progress: HardwareDeepProgress) => void):
   const baseline = await gpuMemory()
   mainLog('hardware-check', 'info', '深度检测开始', { 临时目录: dir, 显存: memoryText(baseline) })
   // 常驻的对话 / 出图服务先让出显存（下次用到时它们会自己再起）
-  releaseLlamaGpu('硬件深度检测')
-  stopSdServer('硬件深度检测')
+  if (!localInference.snapshot().running.length) {
+    releaseLlamaGpu('硬件深度检测')
+    stopSdServer('硬件深度检测')
+  }
 
   const steps: Array<[string, number, () => Promise<HardwareCheckItem>]> = [
     ['本地配音（audio.cpp）', 6 * MIN, () => checkTts(ctx)],
@@ -449,7 +452,7 @@ async function deepCheck(onProgress?: (progress: HardwareDeepProgress) => void):
     ['AI 视频抠像', 3 * MIN, () => checkMatting(ctx, hooks)],
     ['AI 对口型', 5 * MIN, () => checkLipSync(ctx, hooks)],
     ['音效搜索与描述', 12 * MIN, () => checkSound(ctx)],
-    ['本地 AI 对话', 8 * MIN, () => checkLlama(ctx)],
+    ['本地 AI 对话', 8 * MIN, () => withModel('llama', { detail: '硬件检测' }, () => checkLlama(ctx))],
     ['Blender 插件功能', 3 * MIN, () => checkBlender()],
     ['自动发布浏览器', 2 * MIN, () => checkBrowser(ctx)]
   ]
@@ -489,9 +492,11 @@ async function deepCheck(onProgress?: (progress: HardwareDeepProgress) => void):
   }
 
   // 收尾：关掉这次用过的推理服务，删临时目录
-  stopLlamaServer('硬件深度检测结束')
-  stopSdServer('硬件深度检测结束')
-  releaseLipSyncGpu('硬件深度检测结束')
+  if (!localInference.snapshot().running.length) {
+    stopLlamaServer('硬件深度检测结束')
+    stopSdServer('硬件深度检测结束')
+    releaseLipSyncGpu('硬件深度检测结束')
+  }
   const memory = await settledMemory(baseline)
   let removed = false
   for (let attempt = 0; attempt < 5 && !removed; attempt += 1) {

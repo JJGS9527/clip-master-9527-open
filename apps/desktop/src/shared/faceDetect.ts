@@ -19,7 +19,13 @@ export type FaceBox = {
   h: number
   /** 置信度 0–1 */
   score: number
+  /** 仅连续视频检测时保留双眼中心，图片与其他模型的结果不变。 */
+  eyes?: [number, number]
 }
+
+/** 连续区间用时间线帧号指定，避免把长片每一帧的时间数组传过 IPC。 */
+export type EyeTrackRequest = { jobId: string; path: string; startFrame: number; count: number; fps: number }
+export type EyeTrackProgress = { jobId: string; done: number; total: number; lost: number }
 
 /** 主进程 media:detectFaces 的返回 */
 export type FaceDetectResult =
@@ -93,7 +99,8 @@ export function faceDecode(
   size = FACE_INPUT,
   minScore = FACE_MIN_SCORE,
   /** 最多留几张（多人打码给 30：人群里脸多） */
-  maxFaces = 12
+  maxFaces = 12,
+  withEyes = false
 ): FaceBox[] {
   const raw: FaceBox[] = []
   for (const stride of [8, 16, 32]) {
@@ -101,6 +108,7 @@ export function faceDecode(
     const obj = outputs[`obj_${stride}`]?.data
     const bb = outputs[`bbox_${stride}`]?.data
     if (!cls || !obj || !bb) continue
+    const kp = withEyes ? outputs[`kps_${stride}`]?.data : undefined
     const cols = Math.round(size / stride)
     for (let i = 0; i < cls.length; i += 1) {
       const c0 = Math.min(1, Math.max(0, Number(cls[i])))
@@ -119,7 +127,15 @@ export function faceDecode(
       const x1 = Math.min(1, (cx + w / 2) / k / width)
       const y1 = Math.min(1, (cy + h / 2) / k / height)
       if (x1 - x0 <= 0.002 || y1 - y0 <= 0.002) continue
-      raw.push({ x: x0, y: y0, w: x1 - x0, h: y1 - y0, score })
+      if (withEyes) {
+        if (!kp || kp.length < i * 10 + 4) continue
+        const j = i * 10
+        const ex = (c + (Number(kp[j]) + Number(kp[j + 2])) / 2) * stride / k / width
+        const ey = (r + (Number(kp[j + 1]) + Number(kp[j + 3])) / 2) * stride / k / height
+        if (!Number.isFinite(ex + ey) || ex < 0 || ex > 1 || ey < 0 || ey > 1) continue
+        // 保留未取整的框，靠边时不截短头部。
+        raw.push({ x: (cx - w / 2) / k / width, y: (cy - h / 2) / k / height, w: w / k / width, h: h / k / height, score, eyes: [ex, ey] })
+      } else raw.push({ x: x0, y: y0, w: x1 - x0, h: y1 - y0, score })
     }
   }
   raw.sort((a, b) => b.score - a.score)
@@ -129,6 +145,26 @@ export function faceDecode(
     kept.push(f)
     if (kept.length >= maxFaces) break
   }
+  if (withEyes) return kept
   const r3 = (v: number): number => Math.round(v * 1000) / 1000
   return kept.map((f) => ({ x: r3(f.x), y: r3(f.y), w: r3(f.w), h: r3(f.h), score: Math.round(f.score * 100) / 100 }))
+}
+
+/** 以像素比较同一张脸，供 OpenCV 和本机推理共用。 */
+export function followFace<T extends FaceBox>(faces: T[], last: T): T | null {
+  let best: T | null = null
+  let bestScore = -Infinity
+  const size = Math.max(last.w, last.h)
+  for (const f of faces) {
+    const overlap = iou(f, last)
+    const dc = Math.hypot(f.x + f.w / 2 - (last.x + last.w / 2), f.y + f.h / 2 - (last.y + last.h / 2)) / size
+    const ratio = (f.w * f.h) / Math.max(1, last.w * last.h)
+    if (overlap < 0.1 && (dc > 0.8 || ratio < 0.45 || ratio > 2.2)) continue
+    const score = overlap + (1 - Math.min(1, dc)) * 0.5 + f.score * 0.1
+    if (score > bestScore) {
+      bestScore = score
+      best = f
+    }
+  }
+  return best
 }

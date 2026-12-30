@@ -10,7 +10,7 @@
  */
 import { loadModelAsset, previewLog, SCIENCE_DEMOS, type ScienceDemo, type ModelAsset } from '@kb/preview-engine'
 import { getTimeline, type AssetTranscript } from '@kb/project-schema'
-import { useEditor } from '../store'
+import { toolEditor as useEditor } from '../store'
 import { useSettings } from '../store/settingsStore'
 import type { AgentToolResult } from './agentTools'
 import { planCharacterMouth } from './characterLipsync'

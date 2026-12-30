@@ -1,6 +1,6 @@
 import type { Asset } from '@kb/project-schema'
 import { useEditor } from '../store'
-import { ingestImported } from './ingestMedia'
+import { captureImportTarget, ingestImported } from './ingestMedia'
 import { uiAction, uiFail } from './uiLog'
 
 /**
@@ -25,6 +25,7 @@ function stemOf(name: string): string {
 
 export async function splitVideoAsset(assetId: string, kind: SplitKind): Promise<SplitResult> {
   const state = useEditor.getState()
+  const belongs = captureImportTarget()
   const source = state.project.assets.find((item) => item.id === assetId)
   if (!source) return { ok: false, message: '素材库里没有这个素材' }
   if (source.kind !== 'video') return { ok: false, message: `「${source.name}」不是视频，没有音画可分` }
@@ -32,10 +33,13 @@ export async function splitVideoAsset(assetId: string, kind: SplitKind): Promise
   if (kind === 'audio' && !source.hasAudio) return { ok: false, message: `「${source.name}」没有音轨` }
 
   // 之前分过、文件也还在：直接复用
+  const current = () => belongs() && useEditor.getState().project.assets.some(a => a.id === assetId && a.path === source.path)
+  const canceled = { ok: false as const, message: '工程或原片已更换，未导入分离素材' }
   const previous = state.project.assets.find((item) => item.derivedFrom?.assetId === source.id && item.derivedFrom.kind === kind)
   if (previous) {
     const [exists] = await window.desktop.storageExists([previous.path]).catch(() => [false])
-    if (exists) return { ok: true, asset: previous, reused: true, message: `用之前分出来的「${previous.name}」` }
+    if (!current()) return canceled
+    if (exists && useEditor.getState().project.assets.some(a => a.id === previous.id && a.path === previous.path)) return { ok: true, asset: previous, reused: true, message: `用之前分出来的「${previous.name}」` }
   }
 
   const name = `${stemOf(source.name)}${SUFFIX[kind]}`
@@ -49,7 +53,8 @@ export async function splitVideoAsset(assetId: string, kind: SplitKind): Promise
   }
   if (!result.ok || !result.path) return { ok: false, message: result.message || '音画分离失败' }
 
-  const fps = useEditor.getState().project.fps
+  if (!current()) return canceled
+  const fps = state.project.fps
   let raw: Awaited<ReturnType<typeof window.desktop.importMediaPaths>>
   try {
     raw = await window.desktop.importMediaPaths([result.path], fps)
@@ -71,7 +76,8 @@ export async function splitVideoAsset(assetId: string, kind: SplitKind): Promise
     )
   }
   const editor = useEditor.getState()
-  const added = await ingestImported(tagged, fps, editor.addAssets, editor.setStatus)
+  const added = await ingestImported(tagged, fps, editor.addAssets, editor.setStatus, undefined, current)
+  if (!current()) return canceled
   const asset = added[0]
   if (!asset) return { ok: false, message: raw.errors[0] ?? '分离出来的文件没能进素材库' }
   const message = `${result.message}，已放进素材库：「${asset.name}」`

@@ -10,8 +10,9 @@
  * - 视频：AI 视频抠像（MODNet / BiRefNet），点 / 框当自定义抠像的提示，出带透明通道的视频。
  */
 
+import { aiMattingPreferences, normalizeAlgorithm } from '../../../shared/matting'
 import { createId, type Asset } from '@kb/project-schema'
-import { useEditor } from '../store'
+import { toolEditor as useEditor } from '../store'
 import type { AgentToolResult } from './agentTools'
 import { grabFrames, locateByVision } from './frameKit'
 import { matteImage, matteVideo } from './reelMatte'
@@ -43,8 +44,14 @@ export async function runCutoutAssetTool(name: string, args: Raw): Promise<Agent
   let spec = matteSpecOf(raw) as MatteSpec
   let located = ''
   // what：先问画面理解模型那个东西在哪，框交给 SAM（自己给了 box / points 就不问）
+  if (args.method !== undefined && args.method !== 'algorithm') return fail('method 可指定 algorithm，或省略以跟随全局偏好。')
+  const prefs = aiMattingPreferences()
+  const options = args.algorithm && typeof args.algorithm === 'object' && !Array.isArray(args.algorithm)
+    ? normalizeAlgorithm({ ...prefs.algorithm, ...args.algorithm }) : undefined
+  const algorithm = args.method === 'algorithm' || prefs.aiMethod === 'algorithm' || !!options
   const what = str(args.what)
   if (what && !spec.box && !spec.points?.length) {
+    if (algorithm) return fail('纯算法不会调用视觉模型按文字定位，请用 box 框选或 points 指出主体。')
     try {
       const sec = asset.kind === 'video' ? Math.max(0, num(args.startSec) ?? 0) : 0
       const [frame] = await grabFrames(asset, [sec])
@@ -59,12 +66,12 @@ export async function runCutoutAssetTool(name: string, args: Raw): Promise<Agent
   }
   let made: { path: string; width: number; height: number; kind: 'image' | 'video'; how: string; durationSec?: number }
   if (asset.kind === 'image') {
-    const out = await matteImage(asset.path, spec, asset.width && asset.height ? asset.width / asset.height : 1)
+    const out = await matteImage(asset.path, spec, asset.width && asset.height ? asset.width / asset.height : 1, algorithm, options)
     if ('error' in out) return fail(`没抠成：${out.error}`, out.nomodel ? { 怎么办: '设置 → AI 抠像里下载一个抠像模型（BiRefNet Portrait / RMBG 2.0 / BEN2）；点 / 框要 SAM 2.1' } : undefined)
     made = out
     // 默认裁掉四周留白（贴纸 / 物件按宽度放才是主体那么大）；破框、字插在人后要和原图一样大，trim:false
     if (args.trim !== false) {
-      const trimmed = await window.desktop.cutoutSticker(out.path).catch(() => null)
+      const trimmed = await window.desktop.cutoutSticker(out.path, algorithm ? 'algorithm' : undefined).catch(() => null)
       if (trimmed && trimmed.ok) made = { ...out, path: trimmed.path, width: trimmed.width, height: trimmed.height, how: `${out.how}，裁掉了四周留白` }
     }
   } else {
@@ -74,7 +81,7 @@ export async function runCutoutAssetTool(name: string, args: Raw): Promise<Agent
     const end = Math.min(total, num(args.endSec) ?? Math.min(total, start + 30))
     if (end - start < 0.2) return fail(`startSec / endSec 不对：要抠的这一段太短（${r3(end - start)} 秒）`)
     if (end - start > 60) return fail('一次最多抠 60 秒视频（太长了等很久）；分几段抠，或只抠用得上的那一段')
-    const out = await matteVideo(asset, spec, start, end - start, fps)
+    const out = await matteVideo(asset, spec, start, end - start, fps, algorithm, options)
     if ('error' in out) return fail(`没抠成：${out.error}`)
     made = out
   }
@@ -89,6 +96,7 @@ export async function runCutoutAssetTool(name: string, args: Raw): Promise<Agent
     ...(made.width ? { width: made.width } : {}),
     ...(made.height ? { height: made.height } : {}),
     hasAudio: false,
+    ...(algorithm ? { mattingMethod: 'algorithm' as const } : {}),
     alpha: true
   }
   useEditor.getState().addAssets([fresh])

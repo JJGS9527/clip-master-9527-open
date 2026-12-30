@@ -8,17 +8,19 @@
  */
 import type { MotionAssetDef } from '../../motion'
 import { E, P, clamp, fam, hash, motion, rng, type Fam, type M } from '../kit'
-import { fontOf, inkOf, lumaOf, syncFonts, textW, toneColor, type C, type View, type WordBox } from './layout'
+import { drawFocusedPage, fontOf, hasPageAnchor, inkOf, pageText, lumaOf, syncFonts, textW, toneColor, type C, type View, type WordBox } from './layout'
 import { markOver, markPlan, markUnder, type PageFit, type PageIn, type PageModel } from './pageKit'
 import { bookPage, dictionaryPage, handPage, magazinePage, newspaperPage, paperPage, textbookPage } from './pagesPrint'
 import { chatPage, codePage, ereaderPage, notesPage, searchPage, socialPage, webPage, wikiPage } from './pagesScreen'
 import { articleParams, browserTitle, drawArticle } from './article'
 import { articleLens } from './articleLens'
+import { capturingPaint, paintSection, withPaintObjects } from '../../paintObjects'
 import { drawArticleBrowser } from './articleBrowser'
 import { makePool, type Pool } from './pool'
 import {
   ARTICLE_MIXES,
   articleMix,
+  pinnedMatchPage,
   MATCH_CUT_DEFAULTS,
   MATCH_CUT_END_BGS,
   MATCH_CUT_ENDINGS,
@@ -131,7 +133,7 @@ function stateFor(m: M): State {
   const word = matchCutWord(v.word)
   const frame = frameOf(m)
   // 取景参数也在键里：挑哪一版页面要看这一页在画面里露出多大
-  const keyParts = [word, v.lines, v.filler, v.definition, v.pinyin, v.en, v.kinds, v.mix, v.mark, v.look, v.accent, v.first, v.fastest, v.rhythm, v.ending, v.endSec, frame]
+  const keyParts = [word, v.lines, v.filler, v.definition, v.pinyin, v.en, v.kinds, v.mix, v.mark, v.look, v.accent, v.first, v.fastest, v.minPageSec, v.rhythm, v.ending, v.endSec, frame]
   const key = JSON.stringify(keyParts)
   if (state && state.key === key) return state
   const tl = matchCutTimeline(v, m.D)
@@ -227,7 +229,12 @@ function cardPage(p: PageIn): PageModel {
       cc.fillStyle = toneColor(p.look, '#222')
       cc.textAlign = 'left'
       cc.textBaseline = 'alphabetic'
-      cc.fillText(text, x0, 420)
+      if (hasPageAnchor(cc)) {
+        if (before) cc.fillText(before, x0, 420)
+        pageText(cc, p.word, x0 + wb, 420)
+        const after = text.slice(at + p.word.length)
+        if (after) cc.fillText(after, x0 + wb + ww, 420)
+      } else cc.fillText(text, x0, 420)
     }
   }
 }
@@ -461,15 +468,23 @@ function drawMatchCut(m: M): void {
   const ay = h * clamp(m.n('wordY', 0.5), 0.15, 0.85)
   const wordPx = clamp(m.n('wordH', MATCH_CUT_DEFAULTS.wordH), 0.02, 0.4) * S
   const zoom = zoomAt(t, D, st.frame.push)
-  const idx = matchCutPageAt(tl, t)
+  const pinned = pinnedMatchPage(m.v)
+  const idx = pinned === undefined ? matchCutPageAt(tl, t) : Math.min(pinned, tl.starts.length - 1)
   c.save()
   c.globalCompositeOperation = 'source-over'
   if (idx >= 0 && articleMix(m.v)) {
     const web = m.s('mix') === 'browser'
     const tilt = rotOf(idx, st.frame.seed, st.frame.tilt) * (web ? 0.24 : 1)
-    const span = articleLens(m, (page) => drawArticle(page, st.pool, idx, tl, zoom, tilt))
-    post(m, ax, ay, span, clamp(m.n('dim', 0.45)) * (web ? 0.55 : 1), clamp(m.n('grain', 0.3)) * (web ? 0.18 : 1))
-    if (web) drawArticleBrowser(m, idx, st.pool.word, browserTitle(m, st.pool, idx))
+    const span = articleLens(m, page =>
+      drawArticle(page, st.pool, idx, tl, zoomAt(page.t, D, st.frame.push), tilt))
+    const finish = (view: M) => {
+      post(view, ax, ay, span, clamp(m.n('dim', 0.45)) * (web ? 0.55 : 1), clamp(m.n('grain', 0.3)) * (web ? 0.18 : 1))
+      if (web) drawArticleBrowser(view, idx, st.pool.word, browserTitle(view, st.pool, idx))
+    }
+    if (pinned === undefined) finish(m)
+    else withPaintObjects(c, m.v, (ctx, at) =>
+      paintSection(ctx, { id:'mcpost', name:'镜头与界面' }, dest =>
+        finish({ ...m, c:dest, t:at ?? t, p:(at ?? t) / D })), t)
     c.restore()
     return
   }
@@ -506,9 +521,15 @@ function drawMatchCut(m: M): void {
   c.scale(k, k)
   c.translate(-cx, -cy)
   const view = viewOf(w, h, ax, ay, rot, k, cx, cy)
+  // The push-in changes the viewport but should never renumber a text run.
+  // Keep row culling fixed for the whole page. Background geometry still uses
+  // the actual, animated viewport.
+  const layered = pinned !== undefined && capturingPaint(c)
+  if (layered) view.rows = viewOf(w, h, ax, ay, rot, s, cx, cy)
   // 第一页停得最久：标记是一笔划上去的；后面的页一出来就标好了
   const phase = idx === 0 && dur > 0.2 ? E.out3(clamp((t - 0.05) / Math.min(0.3, dur * 0.6))) : 1
-  pg.draw(c, view, k, phase)
+  if (layered) drawFocusedPage(c, wb, () => pg.draw(c, view, k, phase))
+  else pg.draw(c, view, k, phase)
   c.restore()
   prefetch(st, m, idx)
   post(m, ax, ay, wb.w * k, clamp(m.n('dim', 0.45)), clamp(m.n('grain', 0.3)))

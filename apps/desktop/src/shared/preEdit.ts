@@ -35,6 +35,7 @@ export type PreEditStatus = 'rendering' | 'ready' | 'revising' | 'done' | 'cance
 export type PreEditState = {
   sessionId: string
   chatId: string
+  timelineName?: string
   /** 第几轮出图（每次按意见改完 +1） */
   round: number
   status: PreEditStatus
@@ -53,6 +54,7 @@ export type PreEditState = {
 export type PreEditActionKind = 'feedback' | 'confirm' | 'cancel'
 
 export type PreEditAction = {
+  round?: number
   sessionId: string
   kind: PreEditActionKind
   /** 逐张的修改意见 */
@@ -89,6 +91,10 @@ export function sanitizePreEditAction(raw: unknown): PreEditAction | null {
     if (text) notes.push({ shotId: n.shotId, text })
   }
   const action: PreEditAction = { sessionId: r.sessionId, kind: r.kind as PreEditActionKind, notes }
+  if (r.round !== undefined) {
+    if (typeof r.round !== 'number' || !Number.isSafeInteger(r.round) || r.round < 1) return null
+    action.round = r.round
+  }
   if (typeof r.general === 'string') {
     const general = r.general.trim().slice(0, MAX_GENERAL)
     if (general) action.general = general

@@ -339,6 +339,10 @@ export const MCP_CORE_TOOLS: readonly string[] = [
   'emphasize_keywords',
   'plan_packaging',
   'plan_punch_ins',
+  'timeline_elements',
+  'graphic_element',
+  'set_packaging_params',
+  'set_param_keyframes',
   'add_motion',
   // 用了剪辑风格：风格自带的组件逐处核对；不合适的用动效设计窗口照风格设计一个
   'review_style_components',
@@ -748,6 +752,7 @@ export function mcpInstructions(settings: Pick<McpSettings, 'autoRun' | 'autoSpe
     '1. app_status 看当前工程；目录用 get_storage_settings 查询，修改首选项用 set_storage_settings，缓存要确认重启后生效；需要时 new_project / open_project；第一次接手先 editing_guide 读守则，按任务 load_skill 取工作流。',
     '2. import_media 导入素材 → place_asset 放上时间线（或 read_timeline 看已有的）。',
     '3. transcribe_media 词级转写 → get_transcript 读稿（先看语种和内容对不对：外语口播转出来一堆不通顺的中文就是识别错了，传 language 重转，别拿错的转写去剪）→ find_retakes 找口误重说 + apply_cut_ranges 剪掉；或 auto_rough_cut 按波形剪气口；run_full_auto 是一键成片。',
+    '用 graphic_element 直接写 WebGL2、GLSL、Three.js 或 Canvas 2D。每个可独立调整的对象各建片段。用 timeline_elements 展开、逐镜改字和组合。',
     '4. add_subtitles_from_transcript 落字幕 → style_subtitles / emphasize_keywords；plan_packaging、plan_punch_ins、add_motion / add_effect 做包装，add_music_bed / add_sfx 配声音。',
     '5. 画面要做足：用户点名了剪辑风格就 pick_style，交给风格的编排工具；没点名就按 koubo-fullauto 做画面设计（plan_visual_edit → apply_visual_edit：真实素材、分屏、圆头像、小窗、推近、卡片），' +
     '或 list_styles 挑一个和内容最贴的风格。只加几张文字卡和推近就交片不合格（成片还是一张脸讲到底）。',

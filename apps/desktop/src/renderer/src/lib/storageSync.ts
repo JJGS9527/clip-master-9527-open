@@ -25,6 +25,15 @@ let lastPath: string | null | undefined
 let carryNext = false
 let chain: Promise<unknown> = Promise.resolve()
 
+/** 工程切换会排队。依赖当前缓存目录的渲染和保存要等前面的切换完成。 */
+export async function waitForProjectStorage(): Promise<void> {
+  let pending: Promise<unknown>
+  do {
+    pending = chain
+    await pending
+  } while (chain !== pending)
+}
+
 /** 保存 / 另存为之前调：接下来的路径变化是同一个工程换目录。 */
 export function markSaveTransition(): void {
   carryNext = true

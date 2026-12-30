@@ -79,7 +79,7 @@ export type PlacementPlan =
   }
 
 function isVisualTrack(track: Track | undefined): track is Track {
-  return Boolean(track && !track.locked && (track.kind === 'video' || track.kind === 'mixed'))
+  return Boolean(track && !track.locked && !track.muted && !track.solo && !track.fxHidden && (track.kind === 'video' || track.kind === 'mixed'))
 }
 
 /** 透明叠加层：带 alpha 的视频（透明 MG 场景渲染、抠像结果）。效果 / 动效 / 贴纸本来就不占位，不在这里。 */
@@ -156,10 +156,20 @@ export function planPicturePlacement(input: PlacementInput): PlacementPlan {
     })
   // 新放的是不透明画面、挡路的里有透明叠加层 → 放到它下面，叠加层继续压在画面上
   const where: 'above' | 'below' = !input.overlay && blockers.some((item) => item.overlay) ? 'below' : 'above'
-  const neighbor = timeline.tracks[where === 'above' ? index - 1 : index + 1]
-  if (isVisualTrack(neighbor)) {
-    const there = fitSpan(input, neighbor.id, startFrame, durationFrames)
-    if (there) return { kind: 'track', trackId: neighbor.id, where, ...there, blockers }
+  const step = where === 'above' ? -1 : 1
+  for (let i = index + step; i >= 0 && i < timeline.tracks.length; i += step) {
+    const neighbor = timeline.tracks[i]
+    if (!neighbor || (neighbor.kind !== 'video' && neighbor.kind !== 'mixed')) break
+    if (isVisualTrack(neighbor)) {
+      const there = fitSpan(input, neighbor.id, startFrame, durationFrames)
+      if (there) return { kind: 'track', trackId: neighbor.id, where, ...there, blockers }
+    }
+    // Never jump across a foreground matte, caption picture or alpha overlay.
+    // When the intervening lanes carry opaque footage, another lane above
+    // it is still a valid place for a new shot covering the base.
+    const hits = occupiedOn(input, neighbor.id).filter(c => c.start < end && startFrame < c.end)
+    if (where === 'below' && hits.length) break
+    if (hits.some(c => isOverlayAsset(input.assetOf(c.clip)) || c.clip.sticker || c.clip.motion || c.clip.effect)) break
   }
   return { kind: 'insert', refTrackId: input.trackId, where, startFrame, durationFrames, blockers }
 }

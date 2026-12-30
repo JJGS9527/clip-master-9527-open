@@ -98,7 +98,7 @@ export async function resolveSubjects(plan:Plan, unchanged:()=>void) {
     if(spec.stage.subject==='cutout'){
       const alphaPlate=plan.report.mode==='auto'&&!host.matte
       const cut=await applyMattingPreferPreset({sourcePath:host.path,sourceName:host.name,startSec:b.inSec,alphaPlate,
-        durationSec:b.duration,fps:alphaPlate?Math.min(project.fps,12):project.fps,hasAudio:false,effectId:'fx-modnet',refine:{feather:1}})
+        durationSec:b.duration,fps:alphaPlate?Math.min(project.fps,12):project.fps,hasAudio:false,effectId:'fx-auto-matte',refine:{feather:1}})
       unchanged()
       if(!cut.ok||!cut.asset?.alpha)throw Error('空间镜头需要透明人物。'+cut.message)
       let matte=project.assets.find(a=>a.path===cut.asset!.path&&a.alpha)

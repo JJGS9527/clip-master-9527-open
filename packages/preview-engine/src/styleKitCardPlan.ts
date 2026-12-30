@@ -23,6 +23,8 @@ export type KitCard = {
   to: number
   startMs: number
   endMs: number
+  /** Keep exit animation on this timeline span instead of replaying it over the next card. */
+  exitBeforeCut?: boolean
   text: string
   /** 上屏的主字（关键词 / 数字 / 问题…） */
   title: string
@@ -71,13 +73,18 @@ function cnToNum(s: string): number | null {
 /** 1–3 句一组：到句号 / 问号 / 叹号且已有 2 句，或满 3 句就收；单句里有数字、提问、引语也可以单独成组 */
 export function groupCues(cues: readonly SubCue[]): Array<[number, number]> {
   const out: Array<[number, number]> = []
+  const sentenceEnd = (i: number) => /[。！？!?….][”’"')）]*$/.test(cues[i]?.text.trim() ?? '')
   let start = 0
   for (let i = 0; i < cues.length; i += 1) {
     const size = i - start + 1
     const text = (cues[i] as SubCue).text.trim()
-    const ends = /[。！？!?…]$/.test(text)
+    const ends = sentenceEnd(i)
+    // Split a four-line sentence 2+2 to avoid flashing a single trailing word.
+    const balance = size === 2 && !ends && !sentenceEnd(i+1) && i+2 < cues.length &&
+      (sentenceEnd(i+2) || i+2 === cues.length-1)
+    const shortTail = i+2 === cues.length && size < 3 && cues[i+1]!.endMs - cues[i+1]!.startMs < 450
     const strong = /\d|[？?]|“/.test(text)
-    if (size >= 3 || (ends && size >= 2) || (ends && strong) || i === cues.length - 1) {
+    if (size >= 3 || balance || (ends && !shortTail && (size >= 2 || strong)) || i === cues.length - 1) {
       out.push([start, i])
       start = i + 1
     }
@@ -92,15 +99,69 @@ function keywordsOf(text: string): string[] {
   if (hit.length) return hit.slice(0, 3)
   return [phraseOf(text)]
 }
-/** 一句里最有内容的那一截（去掉开头的连接词、代词，结尾的语气词），最多 8 个字 */
-export function phraseOf(text: string): string {
-  const parts = text.split(/[，。！？、；：,.!?;:\n“”"]/).map((s) => s.trim()).filter(Boolean)
-  const scored = parts.map((p) => p.replace(FILLER, '').replace(TAIL, '')).filter((p) => p.length >= 2)
-  const best = scored.sort((a, b) => Math.abs(a.length - 6) - Math.abs(b.length - 6))[0] ?? text.replace(FILLER, '')
-  return [...best].slice(0, 8).join('')
+// Keep a whole phrase when it fits. The limits are visual widths, not
+// UTF-16 offsets. One indivisible word is allowed to shrink with the font.
+const widthOf = (s: string) => [...s].reduce((n, c) => n + (/\p{Mark}|\u200d/u.test(c) ? 0 : /[ -~]/.test(c) ? .54 : 1), 0)
+function clauses(text: string): string[] {
+  return text.split(/[，。！？、；：!?;:\n“”"]|(?<!\d),|,(?!\d)|(?<![\p{Script=Latin}\d])\.|\.(?![\p{Script=Latin}\d])|(?=最后|接下来|接着|然后|再把|之后再|同时还|下一步)/u)
+    .map(s => s.trim().replace(FILLER, '').replace(TAIL, '').trim()).filter(Boolean)
 }
-const clip = (s: string, n: number): string => [...s.replace(FILLER, '').replace(TAIL, '').trim()].slice(0, n).join('')
+function fitPhrase(text: string, limit: number): string {
+  if (widthOf(text) <= limit) return text
+  if (/^[a-z][a-z\s'’-]*$/i.test(text)) {
+    const words = text.split(/\s+/)
+    const weak = /^(?:an?|the|to|that|and|of|or|for|in|as|at|is|are|you|it|your|this|be|could|would|should|need|with|who|have|on|that's|going)$/i
+    // Choose a contiguous phrase from the transcript, without stopping on
+    // a preposition or returning the same lead-in for several cards.
+    const first = words.findIndex(w => !weak.test(w))
+    if (first >= 0) {
+      let end = first + 1
+      while (end < words.length && widthOf(words.slice(first,end+1).join(' ')) <= limit) end++
+      while (end > first + 1 && weak.test(words[end-1]!)) end--
+      let start = first
+      if (end === first + 1 && start > 0 && /^(your|the|this|an?)$/i.test(words[start-1]!) &&
+          widthOf(words.slice(start-1,end).join(' ')) <= limit) start--
+      return words.slice(start,end).join(' ')
+    }
+  }
+  // Keep contractions, decimals and technical names such as Three.js intact.
+  const chunks = text.match(/[\p{Script=Latin}\p{N}][\p{Script=Latin}\p{N}\p{M}]*(?:[.’'/-][\p{Script=Latin}\p{N}\p{M}]+)*%?|\s+|[^\p{Script=Latin}\p{N}\s]+/gu) ?? []
+  let result = ''
+  for (const chunk of chunks) {
+    if (widthOf(result + chunk) > limit) {
+      if (/[\u3400-\u9fff]/.test(chunk)) {
+        const tokens = typeof Intl.Segmenter === 'function' ? [...new Intl.Segmenter('zh', {granularity:'word'}).segment(chunk)].map(e=>e.segment) : [chunk]
+        for (const word of tokens) {
+          if (result.trim() && widthOf(result + word) > limit) break
+          result += word
+        }
+      } else if (!result.trim()) result = chunk
+      break
+    }
+    result += chunk
+  }
+  const whole = result.trim().replace(/(?:\s+(?:an?|the|to|that|and|of|or|for|in|as|at)|[的了在把将为和与及从着到])$/i,'').trim()
+  return whole || result.trim() || text
+}
+export function phraseOf(text: string): string {
+  const parts = clauses(text)
+  const scored = parts.filter(p => widthOf(p) >= 2)
+  const score = (s: string) => Math.abs(widthOf(s)-7) + (widthOf(s) > 8 ? 6 : 0)
+  const best = scored.sort((a,b) => score(a)-score(b))[0] ?? parts[0] ?? text.trim()
+  return fitPhrase(best,8)
+}
+const clip = (s: string, n: number): string => fitPhrase(clauses(s)[0] ?? s.trim(),n)
 
+function lineText(cues: readonly SubCue[]): string {
+  let text = ''
+  for (const cue of cues) for (const line of cue.text.split(/\r?\n/)) {
+    const next = line.trim()
+    if (!next) continue
+    if (/[\p{Script=Latin}\p{N}.,!?:;]$/u.test(text) && /^[\p{Script=Latin}\p{N}]/u.test(next)) text += ' '
+    text += next
+  }
+  return text.replace(/([a-z]\.)(?=[A-Z][a-z])/g,'$1 ')
+}
 type Draft = Omit<KitCard, 'from' | 'to' | 'startMs' | 'endMs' | 'text' | 'variant' | 'keywords' | 'side' | 'sub'>
 const NUM = /(\$\s?[\d,.]+[KkMm万]?|[\d,.]+\s?[KkMm万千百亿]?|[零一两二三四五六七八九十百千万]{1,5})\s*(%|％|美元|美金|块钱|块|元|倍|个|种|条|步|次|件|位|部|集|秒钟|秒|分钟|小时|天|周|星期|个月|月|年|订阅者|订阅|粉丝|播放|观看|万)?/
 function numberIn(text: string): { raw: string; value: number; unit: string; at: number } | null {
@@ -141,7 +202,7 @@ function draft(text: string): Draft {
   if (num && (/播放|观看/.test(num.unit) || /播放量|浏览量|观看次数/.test(text))) return { kind: 'views', title: main, value: num.raw, label: labelNear(text, num.at, num.raw) }
   if (num && /秒|分钟|小时/.test(num.unit)) return { kind: 'clock', title: main, value: String(num.value), unit: num.unit, label: labelNear(text, num.at, num.raw) }
   if (num && /天|周|星期|月|年/.test(num.unit)) return { kind: 'calendar', title: main, value: String(num.value), unit: num.unit, label: labelNear(text, num.at, num.raw) }
-  if (/点击率|CTR/i.test(text)) return { kind: 'ctr', title: main, value: '8', unit: '%', label: '点击率' }
+  if (/点击率|CTR/i.test(text)) return { kind: 'keyword', title: main }
   if (/留存|看完|流失|跳出|划走|离开/.test(text)) return { kind: 'retention', title: main, label: /看完/.test(text) ? '看完率' : '观众留存' }
   if (num && /个|种|条|步|件|部分|阶段/.test(num.unit) && num.value >= 2 && num.value <= 9)
     return { kind: 'steps', title: main, value: String(num.value), items: Array.from({ length: num.value }, (_, i) => `${i + 1}`), label: labelNear(text, num.at, num.raw) }
@@ -192,10 +253,10 @@ export function planKitCards(cues: readonly SubCue[]): KitCard[] {
   const TOPICAL = new Set<KitCardKind>(['editline', 'camera', 'thumbnail', 'search', 'idea', 'keyword', 'tip', 'warning', 'up', 'down', 'target', 'hook', 'loop', 'comment', 'define', 'person'])
   const ALT: KitCardKind[] = ['keyword', 'define', 'tip', 'checklist', 'idea', 'target', 'hook', 'comment', 'loop', 'question', 'warning', 'up']
   groups.forEach(([from, to], gi) => {
-    const text = cues.slice(from, to + 1).map((c) => c.text.replace(/\s*\n\s*/g, '')).join('')
+    const text = lineText(cues.slice(from, to + 1))
     const d = draft(text)
     // 整组都是语气词、连接词时（「好的。」「对。」）主字退回原话开头几个字
-    if (!d.title || !d.title.trim()) d.title = clip(text, 8) || [...text.replace(/[，。！？、\s]/g, '')].slice(0, 8).join('') || '…'
+    if (!d.title || !d.title.trim()) d.title = clip(text, 8) || '…'
     const prev = cards[cards.length - 1]
     if (prev && prev.kind === 'keyword' && d.kind === 'keyword') d.kind = FALLBACK[gi % FALLBACK.length] as KitCardKind
     const recent = cards.slice(-3).map((c) => c.kind)
@@ -221,7 +282,7 @@ export function planKitCards(cues: readonly SubCue[]): KitCard[] {
 
 function sideOf(text: string, title: string, label?: string): { side: string[]; sub: string } {
   const kw = keywordsOf(text).filter((k) => k !== title && !title.includes(k))
-  const phrases = text.split(/[，。！？、；：,.!?;:“”]/).map((x) => x.trim().replace(FILLER, '').replace(TAIL, '')).filter((x) => x.length >= 2 && x.length <= 12 && x !== title && !title.includes(x))
+  const phrases = clauses(text).filter((x) => x.length >= 2 && widthOf(x) <= 12 && x !== title && !title.includes(x))
   const side: string[] = []
   for (const s of [...kw, ...phrases]) if (s && !side.includes(s) && side.length < 2) side.push(s)
   const sub = label && label !== title ? label : phrases.find((p) => !side.includes(p)) ?? ''

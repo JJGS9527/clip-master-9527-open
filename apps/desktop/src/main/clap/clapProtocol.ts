@@ -1,4 +1,4 @@
-/** 主线程 ↔ CLAP 推理线程（clapWorker.ts）的消息。只有类型。 */
+/** 主进程 ↔ CLAP 推理进程（clapWorker.ts）的消息。只有类型。 */
 export type ClapWorkerData = { audioModel: string; textModel: string; vocab: string; merges: string; threads: number }
 
 /** 一段音频：已经算好的 input_features（1001 × 64） */
@@ -6,7 +6,7 @@ export type ClapAudioJob = { t: 'audio'; id: number; features: Float32Array }
 /** 一批文字 */
 export type ClapTextJob = { t: 'text'; id: number; texts: string[] }
 
-export type ClapWorkerIn = ClapAudioJob | ClapTextJob | { t: 'dispose' }
+export type ClapWorkerIn = { t: 'init'; config: ClapWorkerData } | ClapAudioJob | ClapTextJob | { t: 'dispose' }
 
 export type ClapWorkerOut =
   | { t: 'ready'; which: 'audio' | 'text'; ms: number; input: string; output: string }

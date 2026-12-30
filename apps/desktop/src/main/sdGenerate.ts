@@ -43,7 +43,9 @@ import { registerMediaRoot, tempWorkDir } from './paths'
 import { runLogged } from './runLog'
 import { SD_FLASH_ATTN_MODE_BUILD, sdEngineAtLeast, sdEngineBuildOf } from '../shared/enginePacks'
 
-let queue: Promise<unknown> = Promise.resolve()
+import { withModel, localInference } from './modelResources'
+
+const imageRequests = new Set<string>()
 let sdQueueDepth = 0
 /** 出图队列里有没有任务（听音写描述开服务前看这个，忙就等，见 audioCaption.ts） */
 export function sdQueueBusy(): boolean {
@@ -71,16 +73,10 @@ const cancelled = new Set<string>()
 
 /** 进度回调（由 index.ts 注入，往渲染层推 canvas:generateProgress） */
 type ProgressSink = (progress: CanvasImageProgress) => void
-let progressSink: ProgressSink | null = null
-
-export function setCanvasImageProgressSink(sink: ProgressSink | null): void {
-  progressSink = sink
-}
-
-/** 取消一次出图。返回 true 表示确实杀掉了（或标记了排队中的请求）。 */
 export function cancelCanvasImage(requestId: string): boolean {
   const id = requestId.trim()
-  if (!id) return false
+  if (!id || !imageRequests.has(id)) return false
+  if (localInference.cancelKey('image:' + id)) return true
   cancelled.add(id)
   const child = running.get(id)
   if (child) {
@@ -104,42 +100,43 @@ export function cancelCanvasImage(requestId: string): boolean {
   return true
 }
 
-/**
- * 和出图排同一条队（本机生视频用，见 sdVideo.ts）：两个 sd-cli 同时抢显存，8GB / 12GB 卡上必有一个爆显存。
- * `onQueued` 在前面还有任务时调一次，让调用方把「排队中」报给界面。
- */
-export function sdExclusive<T>(fn: () => Promise<T>, onQueued?: () => void): Promise<T> {
-  sdQueueDepth += 1
-  if (sdQueueDepth > 1) onQueued?.()
-  const run = queue.then(fn)
-  queue = run.catch(() => undefined)
-  void run.then(
-    () => {
-      sdQueueDepth -= 1
-    },
-    () => {
-      sdQueueDepth -= 1
-    }
-  )
-  return run
+export async function sdExclusive<T>(
+  fn: () => Promise<T>, onQueued: (reason: string) => void, signal: AbortSignal, model?: string
+): Promise<T> {
+  sdQueueDepth++
+  try {
+    return await withModel('video', { signal, onQueued, model }, fn)
+  } finally {
+    sdQueueDepth--
+  }
 }
 
-export function generateCanvasImageQueued(request: CanvasImageRequest): Promise<CanvasImageResult> {
-  sdQueueDepth += 1
-  if (sdQueueDepth > 1) {
-    mainLog('sd', 'info', '出图任务已排队', { modelId: request.modelId, 队列深度: sdQueueDepth })
-  }
-  const run = queue.then(() => generateCanvasImage(request))
-  queue = run.catch(() => undefined)
-  void run.then(
-    () => {
-      sdQueueDepth -= 1
-    },
-    () => {
-      sdQueueDepth -= 1
+export async function generateCanvasImageQueued(
+  request: CanvasImageRequest, progressSink?: ProgressSink
+): Promise<CanvasImageResult> {
+  if (request.engine === 'cloud') return generateCanvasImage(request, progressSink)
+  const id = request.requestId?.trim()
+  if (id && imageRequests.has(id)) return { ok: false, message: '出图任务标识重复' }
+  if (id) imageRequests.add(id)
+  sdQueueDepth++
+  try {
+    const fields = (await loadApiSettings()).providers.sd?.fields ?? {}
+    if (id && cancelled.has(id)) return { ok: false, message: '已取消' }
+    const model = request.modelId?.trim() || fields.defaultImageModel?.trim() || 'sd15'
+    const file = resolveSdModelPath(fields.modelDir || '', model)
+    return await withModel('image', {
+      key: id ? 'image:' + id : undefined, model, file, offload: sdFamilyComponentsFor(model).offload,
+      width: request.width, height: request.height
+    }, () => generateCanvasImage({ ...request, modelId: model }, progressSink))
+  } catch (error) {
+    return { ok: false, message: error instanceof Error ? error.message : String(error) }
+  } finally {
+    sdQueueDepth--
+    if (id) {
+      imageRequests.delete(id)
+      cancelled.delete(id)
     }
-  )
-  return run
+  }
 }
 
 function clampInt(value: number | undefined, min: number, max: number, fallback: number): number {
@@ -729,7 +726,7 @@ export function sdAlignedSize(value: number | undefined, align: number | undefin
 }
 
 
-async function generateCanvasImage(request: CanvasImageRequest): Promise<CanvasImageResult> {
+async function generateCanvasImage(request: CanvasImageRequest, progressSink?: ProgressSink): Promise<CanvasImageResult> {
   const startedAt = Date.now()
   const requestId = (request.requestId ?? '').trim()
   const basePrompt = (request.prompt ?? '').trim()
@@ -1630,6 +1627,8 @@ export async function upscaleWithEsrgan(
     engineOut
   ]
   mainLog('sd', 'info', '走 ESRGAN 真超分', { model: basename(model), 源: basename(sourcePath) })
+  return withModel('upscale', { file: model, detail: basename(sourcePath) }, runUpscale)
+  async function runUpscale(): Promise<{ ok: boolean; message: string }> {
   releaseLlamaGpu('超分')
   releaseAudioCaptionGpu('超分')
   const result = await runLogged('sd', runEngine.binary, args, {
@@ -1654,6 +1653,7 @@ export async function upscaleWithEsrgan(
     return { ok: false, message: `${text.message}（已改用普通放大）｜${text.hint}` }
   }
   return { ok: true, message: `已用 ${basename(model)} 超分` }
+  }
 }
 
 /**

@@ -1216,7 +1216,7 @@ export const useStoryboard = create<StoryboardState>((rawSet, get) => {
           // 对白 → 字幕，起止跟这一镜完全对齐
           if (layout.subtitles && shot.dialogue?.trim()) {
             const added = useEditor.getState().addSubtitleClip({
-              text: shot.dialogue.trim(),
+              text: shot.dialogue.trim(), timelineId,
               startFrame: start,
               durationFrames: frames
             })

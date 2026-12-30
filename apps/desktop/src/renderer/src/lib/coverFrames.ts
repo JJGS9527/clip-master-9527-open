@@ -11,7 +11,8 @@
  * 一张 4K 帧的 base64 有十几 MB，存在状态里每次撤销快照都要复制一份。
  */
 
-import { getTimeline, type Asset, type Clip } from '@kb/project-schema'
+import { getTimeline, type Asset, type Clip, type Project } from '@kb/project-schema'
+import { PreviewEngine } from '@kb/preview-engine'
 import { playheadOf, useEditor } from '../store'
 import { captureCompositeFrame, encodeCanvas } from './compositeFrame'
 import { livePlayhead } from './playheadBus'
@@ -52,9 +53,9 @@ export async function persistCoverImage(data: string, mime: 'image/jpeg' | 'imag
  *
  * AI 工具可以显式指定 clipId（取这个片段）和 frame（时间线帧，代替播放头）。
  */
-function clipForFrame(options: { frame?: number; clipId?: string } = {}): { clip: Clip; asset: Asset; srcSec: number; frame: number } | null {
+function clipForFrame(options: { frame?: number; clipId?: string; project?: Project } = {}): { clip: Clip; asset: Asset; srcSec: number; frame: number } | null {
   const state = useEditor.getState()
-  const project = state.project
+  const project = options.project ?? state.project
   const timelineId = project.activeTimelineId
   const timeline = getTimeline(project, timelineId)
   const fps = Math.max(1, project.fps)
@@ -142,16 +143,16 @@ function videoFrameAt(path: string, sec: number, timeoutMs = 12_000): Promise<HT
  */
 export async function grabCoverFrame(
   source: CoverFrameSource,
-  options: { frame?: number; clipId?: string } = {}
+  options: { frame?: number; clipId?: string; project?: Project } = {}
 ): Promise<CoverFrameResult> {
   const state = useEditor.getState()
-  const project = state.project
+  const project = options.project ?? state.project
   const fps = Math.max(1, project.fps)
   const timelineId = project.activeTimelineId
   const playhead = Math.max(0, Math.round(options.frame ?? livePlayhead(timelineId, playheadOf(state, timelineId))))
 
   if (source === 'composite') {
-    const shot = await captureCompositeFrame({ frame: playhead, mime: 'image/jpeg', quality: 0.92 })
+    const shot = await captureCompositeFrame({ project, timelineId, frame: playhead, mime: 'image/jpeg', quality: 0.92 })
     if (!shot.ok) return { ok: false, message: shot.message }
     const src = await persistCoverImage(shot.data, shot.mime, `合成帧-${stamp(playhead, fps)}`)
     return { ok: true, src, width: shot.width, height: shot.height, label: `合成帧 ${formatTimecode(playhead, fps)}` }
@@ -159,14 +160,16 @@ export async function grabCoverFrame(
 
   if (source === 'preview') {
     const canvas = document.getElementById('kb-preview-canvas') as HTMLCanvasElement | null
-    if (!canvas || canvas.width < 4) return { ok: false, message: '预览窗口还没有画面，先让节目预览渲染出来' }
+    if (!canvas || canvas.width < 4 || !PreviewEngine.isCanvasFrame(canvas, project, timelineId, playhead)) {
+      return grabCoverFrame('composite', { project, frame: playhead })
+    }
     const encoded = encodeCanvas(canvas, { mime: 'image/jpeg', quality: 0.92 })
     if (!encoded) return { ok: false, message: '预览画面读不出来' }
     const src = await persistCoverImage(encoded.data, encoded.mime, `预览帧-${stamp(playhead, fps)}`)
     return { ok: true, src, width: encoded.width, height: encoded.height, label: `预览帧 ${formatTimecode(playhead, fps)}` }
   }
 
-  const found = clipForFrame({ frame: options.frame, clipId: options.clipId })
+  const found = clipForFrame({ project, frame: playhead, clipId: options.clipId })
   if (!found) {
     return {
       ok: false,

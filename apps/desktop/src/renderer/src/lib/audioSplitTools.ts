@@ -8,7 +8,7 @@
  *   keep=video 只要画面（声音去掉，已经分离出去的音频片段一起删）；keep=audio 只要声音（画面删掉）。
  */
 import { getTimeline } from '@kb/project-schema'
-import { useEditor } from '../store'
+import { toolEditor as useEditor } from '../store'
 import type { AgentToolResult } from './agentTools'
 import { splitVideoAsset } from './audioSplit'
 

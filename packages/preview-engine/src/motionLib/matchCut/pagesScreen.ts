@@ -7,6 +7,7 @@ import { CODE_LINES, DOMAINS, SEARCH_TABS, SITES, WIKI_LABELS, WIKI_VALUES } fro
 import {
   alphaOf,
   drawFlow,
+  pageText,
   drawRuns,
   flow,
   fontOf,
@@ -560,7 +561,7 @@ export function chatPage(p: PageIn): PageModel {
           line1(cc, m.chip, W / 2, m.y, fontOf(22, 400, F.sans), col('sub'), 'center')
           continue
         }
-        if (m.by > view.y1 + 40 || m.by + m.bh < view.y0 - 40) continue
+        if (m.by > (view.rows ?? view).y1 + 40 || m.by + m.bh < (view.rows ?? view).y0 - 40) continue
         const right = m.side === 'r'
         avatar(cc, right ? W - 24 - avatarS / 2 : 24 + avatarS / 2, m.by + avatarS / 2, avatarS, right ? me : contact, right ? meColor : themColor, theme === 'blue' ? 'circle' : 'square', nameFont)
         cc.fillStyle = right ? col('right') : col('left')
@@ -665,7 +666,7 @@ export function socialPage(p: PageIn): PageModel {
           }
         })
       cards.forEach((cd, i) => {
-        if (cd.y > view.y1 || cd.y + cd.h < view.y0) return
+        if (cd.y > (view.rows ?? view).y1 || cd.y + cd.h < (view.rows ?? view).y0) return
         cc.fillStyle = card
         cc.fillRect(L, cd.y, RW, cd.h)
         if (i === 1 && word) markUnder(cc, plan, word, p.accent, dark, seed, phase)
@@ -921,14 +922,14 @@ export function codePage(p: PageIn): PageModel {
       cc.font = font
       cc.textBaseline = 'alphabetic'
       lines.forEach((l, i) => {
-        if (l.y < view.y0 - lh || l.y - lh > view.y1) return
+        if (l.y < (view.rows ?? view).y0 - lh || l.y - lh > (view.rows ?? view).y1) return
         cc.textAlign = 'right'
         cc.fillStyle = i === focusLine ? '#C6C6C6' : '#858585'
         cc.fillText(String(i + 1), 118, l.y)
         cc.textAlign = 'left'
         for (const r of l.runs) {
           cc.fillStyle = r.color
-          cc.fillText(r.t, r.x, l.y)
+          pageText(cc, r.t, r.x, l.y)
         }
       })
       if (word) {

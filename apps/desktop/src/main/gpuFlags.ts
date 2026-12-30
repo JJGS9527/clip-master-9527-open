@@ -29,14 +29,22 @@ export function enableGpuFlags(): void {
       detail: error instanceof Error ? error.message : String(error)
     })
   }
+  // Keep explicit driver choices intact. The MG worker must receive the same
+  // backend when the user starts the editor in software rendering mode.
+  const backend = app.commandLine.getSwitchValue('use-angle')
+  if (backend) applied.push('use-angle=' + backend)
+  if (backend === 'swiftshader' || app.commandLine.hasSwitch('disable-gpu')) {
+    mainLog('gpu:flags', 'info', '按启动选项使用软件渲染', { 开关: applied })
+    return
+  }
   addSwitch('ignore-gpu-blocklist')
-  addSwitch('enable-gpu-rasterization')
+  if (!app.commandLine.hasSwitch('disable-gpu-rasterization')) addSwitch('enable-gpu-rasterization')
   addSwitch('enable-zero-copy')
   addSwitch('enable-accelerated-video-decode')
   addSwitch('enable-accelerated-mjpeg-decode')
   addSwitch('enable-native-gpu-memory-buffers')
   addSwitch('enable-features', 'CanvasOopRasterization,AcceleratedVideoDecode,AcceleratedVideoEncoder')
-  if (process.platform === 'win32') {
+  if (process.platform === 'win32' && !backend) {
     addSwitch('use-angle', 'd3d11')
   }
   // 这条要能和后面 probeGpu 的实际特性表对照看：开关设了但特性仍 disabled = 驱动/黑名单问题

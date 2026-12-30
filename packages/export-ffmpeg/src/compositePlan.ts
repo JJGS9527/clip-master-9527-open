@@ -1,7 +1,7 @@
 import { getTimeline, normalizeFrameSize, type Project } from '@kb/project-schema'
 import { getContentEndFrame } from '@kb/composition-graph'
 import type { ExportSettings } from './settings'
-import { buildScaleFilter, PIXEL_FORMAT_FILTER } from './args'
+import { buildScaleFilter, pixelFormatFilter } from './args'
 
 /**
  * 「完整合成导出」的计划。
@@ -74,7 +74,7 @@ export function planCompositeExport(
   /**
    * 成品尺寸先收敛成偶数。
    *
-   * `buildVideoArgs` 恒定输出 `-pix_fmt yuv420p`，而 yuv420p 的色度按 2×2 取样 ——
+   * `buildVideoArgs` 默认输出 `-pix_fmt yuv420p`，而 yuv420p 的色度按 2×2 取样 ——
    * 奇数尺寸 ffmpeg 会直接拒。新建工程的入口都过了 `normalizeFrameSize`，
    * 但存量工程（手改过 JSON、旧版本存档）完全可能是奇数，
    * 那时「尺寸相同所以不缩放」会让导出在最后一步才炸。
@@ -90,7 +90,7 @@ export function planCompositeExport(
    * 但**色彩格式转换这一段不能省**：这条路的输入是 RGBA 裸数据，
    * RGB→YUV 必须发生，问题只在于它发生在哪里。留给编码器隐式做的话，
    * swscale 拿不到输出色彩空间、会按 BT.601 转 —— 那正是「成片发灰」的来源。
-   * 所以不缩放时也要把 `format=yuv420p` 单独挂上，把转换点固定在滤镜链里。
+   * 所以不缩放时也要显式挂上所选的像素格式，把转换点固定在滤镜链里。
    */
   const needsScale = finalWidth !== renderWidth || finalHeight !== renderHeight
   return {
@@ -107,8 +107,8 @@ export function planCompositeExport(
     contentEndFrame,
     trimmedFrames: contentEndFrame - totalFrames,
     scaleFilter: needsScale
-      ? buildScaleFilter(settings.scaleMode, finalWidth, finalHeight)
-      : PIXEL_FORMAT_FILTER,
+      ? buildScaleFilter(settings.scaleMode, finalWidth, finalHeight, settings.pixelFormat)
+      : pixelFormatFilter(settings.pixelFormat),
     frameBytes: renderWidth * renderHeight * 4
   }
 }

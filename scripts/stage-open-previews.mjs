@@ -12,6 +12,9 @@ const globalData = readFileSync(join(docs, 'showcase-data.js'), 'utf8').trim()
 const { groups } = JSON.parse(globalData.slice(globalData.indexOf('{'), globalData.lastIndexOf('}') + 1))
 const registry = JSON.parse(readFileSync(join(root, 'scripts/skill-previews.json'), 'utf8'))
 const dest = join(root, 'apps/desktop/out/open-previews')
+// Startup may reuse files we already staged. Explicit staging and --check
+// always verify the entire source inventory, including every SHA-256.
+const ensure = process.argv.includes('--if-needed') && !process.argv.includes('--check')
 const samples = new Set()
 const styles = {}
 const allowed = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
@@ -38,8 +41,9 @@ for (const { skill, slug, samples: items } of groups) {
     assert(pair, key + ' 缺校验信息')
     for (const [i, ext] of ['.mp4','.webp'].entries()) {
       const src = join(docs, url + ext)
-      assert(lstatSync(src).isFile() && digest(readFileSync(src)) === pair[i], src)
-      files.push([src, key + ext])
+      const stat = lstatSync(src)
+      assert(stat.isFile() && stat.size > 0, src)
+      files.push({ src, name:key + ext, hash:pair[i], stat })
     }
     return { id, name: title, desc: description, portrait, hint, group }
   })
@@ -59,19 +63,38 @@ for (const column of [0, 1]) {
   assert.equal(new Set(digests).size, avatars.length, '每位二维角色都需要独立视频和封面')
 }
 assert.equal(hashes.size, samples.size)
+const missing = []
+for (const file of files) {
+  const target = join(dest, file.name)
+  if (ensure && existsSync(target)) {
+    const local = lstatSync(target)
+    if (local.isFile() && local.nlink === 1 && local.size === file.stat.size &&
+        local.mtimeMs >= file.stat.mtimeMs) continue
+  }
+  assert.equal(digest(readFileSync(file.src)), file.hash, file.src)
+  missing.push(file)
+}
 if (!process.argv.includes('--check')) {
   for (const dir of [dirname(dest), dest]) {
     if (existsSync(dir)) assert(lstatSync(dir).isDirectory() && !lstatSync(dir).isSymbolicLink(), dir)
   }
   mkdirSync(dest, {recursive:true})
-  const valid = new Set(['styles.json', '素材说明.txt', ...files.map(pair => pair[1])])
+  const valid = new Set(['styles.json', '素材说明.txt', ...files.map(file => file.name)])
   for (const entry of readdirSync(dest)) {
     const p = join(dest, entry)
     assert(valid.has(entry) && lstatSync(p).isFile() && lstatSync(p).nlink === 1, '请检查已有输出文件 ' + entry)
   }
-  for (const [src, file] of files) copyFileSync(src, join(dest, file))
-  writeFileSync(join(dest, 'styles.json'), JSON.stringify({version:1, skills:styles}, null, 2))
-  writeFileSync(join(dest, '素材说明.txt'), [
+  for (const {src, name, hash} of missing) {
+    const target = join(dest, name)
+    copyFileSync(src, target)
+    assert.equal(digest(readFileSync(target)), hash, name)
+  }
+  function writeMetadata(name, contents) {
+    const target = join(dest, name)
+    if (!ensure || !existsSync(target) || readFileSync(target, 'utf8') !== contents) writeFileSync(target, contents)
+  }
+  writeMetadata('styles.json', JSON.stringify({version:1, skills:styles}, null, 2))
+  writeMetadata('素材说明.txt', [
     '剪辑高手9527 开源版 · ' + groups.length + ' 个剪辑技能，' + samples.size + ' 条样片。',
     '视频使用本次下载的 Pexels 镜头、软件自带的角色、图形和原创配音。三维与 AI 功能使用时需另配相应插件或模型。',
     '部分样片含快速切换和闪光。卡点配乐 Funkorama © Kevin MacLeod (incompetech.com)，CC BY 4.0，节选、裁切和混音。',
@@ -79,4 +102,8 @@ if (!process.argv.includes('--check')) {
     '逐条素材、作者和其他署名见便携版的说明文件夹，以及 https://github.com/JJGS9527/clip-master-9527-open/blob/main/docs/media/SOURCES.md'
   ].join('\r\n'))
 }
-console.log('[样片] %d 个技能，%d 条视频，%d 个文件通过 SHA-256 核验', groups.length, samples.size, files.length)
+if (ensure) {
+  if (missing.length) console.error('[样片] 已核验并补齐 %d 个文件，共 %d 条预览', missing.length, samples.size)
+} else {
+  console.log('[样片] %d 个技能，%d 条视频，%d 个文件通过 SHA-256 核验', groups.length, samples.size, files.length)
+}

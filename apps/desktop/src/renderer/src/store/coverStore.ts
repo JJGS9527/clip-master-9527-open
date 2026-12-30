@@ -38,6 +38,27 @@ type Snapshot = Pick<CoverState, 'aspect' | 'bgColor' | 'bgSrc' | 'bgDataUrl' | 
 export type CoverVariantRatio = '9:16' | '3:4' | '4:3' | '16:9'
 export const COVER_VARIANT_RATIOS: readonly CoverVariantRatio[] = ['9:16', '3:4', '4:3', '16:9']
 
+/** The editor can keep an unfinished draft, but an empty or fully hidden
+ * canvas must not replace a finished ratio or count as a deliverable. */
+export function hasVisibleCoverContent(spec?: Pick<CoverSpec,'bgSrc'|'bgDataUrl'|'layers'>): boolean {
+  if (spec?.bgSrc?.trim() || spec?.bgDataUrl?.trim()) return true
+  return !!spec?.layers.some(layer => {
+    if (layer.visible === false || (layer.opacity ?? 1) <= 0) return false
+    if (layer.kind === 'text') return !!layer.text.trim()
+    if (layer.kind === 'image') return !!layer.src.trim()
+    if (layer.kind === 'brush') return layer.points.length > 0
+    return true
+  })
+}
+
+export function savedCoverVariants(variants: Partial<Record<CoverVariantRatio, CoverSpec>>) {
+  const result: Partial<Record<CoverVariantRatio, CoverSpec>> = {}
+  for (const ratio of COVER_VARIANT_RATIOS) {
+    if (hasVisibleCoverContent(variants[ratio])) result[ratio] = variants[ratio]
+  }
+  return result
+}
+
 export function isCoverVariantRatio(value: unknown): value is CoverVariantRatio {
   return typeof value === 'string' && (COVER_VARIANT_RATIOS as readonly string[]).includes(value)
 }
@@ -232,6 +253,7 @@ export const useCover = create<CoverState>((rawSet, get) => {
     activeVariant: null,
     saveVariant: (ratio) => {
       const state = get()
+      if (!hasVisibleCoverContent(state)) return
       // 「自动（跟随项目）」也定成这个比例：版本是按比例存的，之后工程改了画幅也不跟着变
       if (state.aspect !== ratio) rawSet({ aspect: ratio })
       const spec: CoverSpec = { ...get().spec(), aspect: ratio }
@@ -240,7 +262,7 @@ export const useCover = create<CoverState>((rawSet, get) => {
     },
     loadVariant: (ratio) => {
       const spec = get().variants[ratio]
-      if (!spec) return false
+      if (!spec || !hasVisibleCoverContent(spec)) return false
       get().loadSpec(structuredClone(spec))
       rawSet({ activeVariant: ratio })
       return true
@@ -459,7 +481,7 @@ export const useCover = create<CoverState>((rawSet, get) => {
         layers,
         prompt: typeof spec?.prompt === 'string' ? spec.prompt : '',
         // 换工程：比例版本也换成那个工程自己的（没有就清空）
-        variants: spec?.variants ? { ...spec.variants } : {},
+        variants: savedCoverVariants(spec?.variants ?? {}),
         activeVariant: null,
         selectedKey: null,
         focusTextKey: null,
@@ -474,14 +496,14 @@ export const useCover = create<CoverState>((rawSet, get) => {
       pushHistory()
       storeAction('cover', 'clear', { 被清空的元素数: get().layers.length })
       // 版面都没了：不再算「从模板套来的」
-      set({ layers: [], selectedKey: null, origin: null })
+      set({ layers: [], selectedKey: null, origin: null, activeVariant: null })
     },
     clearCanvas: () => {
       const state = get()
       if (!state.layers.length && !state.bgSrc && !state.bgDataUrl) return
       pushHistory()
       storeAction('cover', 'clearCanvas', { 被清空的元素数: state.layers.length, 有底图: Boolean(state.bgSrc || state.bgDataUrl) })
-      set({ layers: [], bgSrc: '', bgDataUrl: '', selectedKey: null, origin: null })
+      set({ layers: [], bgSrc: '', bgDataUrl: '', selectedKey: null, origin: null, activeVariant: null })
     },
     checkpoint: () => pushHistory(),
     beginBatch: () => {
@@ -565,7 +587,7 @@ useCover.subscribe((state, prev) => {
     state.origin === prev.origin &&
     state.prompt === prev.prompt
   if (same) return
-  if (state.aspect !== ratio) {
+  if (state.aspect !== ratio || !hasVisibleCoverContent(state)) {
     useCover.setState({ activeVariant: null })
     return
   }

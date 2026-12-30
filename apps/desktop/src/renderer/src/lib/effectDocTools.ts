@@ -27,7 +27,7 @@ import {
   unregisterEffectDoc,
   type EffectDoc
 } from '@kb/preview-engine'
-import { useEditor } from '../store'
+import { toolEditor as useEditor } from '../store'
 import type { AgentToolResult } from './agentTools'
 import { customDocInfo, customDocUsage, deleteCustomDoc, noteCustomDoc } from './customAssets'
 

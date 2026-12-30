@@ -6,6 +6,14 @@ import { utilityProfile } from './profiles'
 
 export type ScopedStyle = { craftScope?: Scope }
 
+export function styleLine(style: { id?: string; name: string; hint?: string; desc?: string }): string {
+  const extra = style.hint || style.desc
+  // 插件风格的编号是 style-<风格 id>（见 lib/pluginTools.ts 的 pluginStyleRef），一样带上
+  const id = !style.hint && style.id && /^style(\d+|-[a-z0-9][a-z0-9_-]*)$/.test(style.id) ? style.id : ''
+  const inner = [id, extra].filter(Boolean).join(' · ')
+  return `风格：${style.name}${inner ? `（${inner}）` : ''}`
+}
+
 export function selectionLine(slug: string, id: string, scope: Scope = 'film'): string | undefined {
   const o = exactOption(slug, id)
   if (!o) return

@@ -1,3 +1,4 @@
+import { ModelQueue } from './ModelQueue'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 
 export type MenuItem = {
@@ -175,6 +176,7 @@ export function MenuBar({ menus, status, brand = '剪辑高手9527', accessory }
       })}
       {accessory}
       <div className="menubar-spacer" />
+      <ModelQueue />
       {status ? <span className="menubar-status">{status}</span> : null}
       <span className="menubar-brand">{brand}</span>
     </div>

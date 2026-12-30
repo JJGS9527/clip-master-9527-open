@@ -7,7 +7,7 @@ import { renderSfx, renderToWav } from './sfx/client'
 import { SFX_ENGINE_VERSION, presetFingerprint } from './sfx/engine'
 import { freshSeed } from './sfx/rng'
 import { uiFail, uiAction } from './uiLog'
-import { useEditor } from '../store'
+import { toolEditor as useEditor } from '../store'
 import { useSfx } from '../store/sfxStore'
 import { useSfxPresets } from '../store/sfxPresetStore'
 

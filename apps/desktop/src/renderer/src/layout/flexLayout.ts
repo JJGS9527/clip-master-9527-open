@@ -747,6 +747,32 @@ function eachTimelineTab(model: Model, visit: (node: TabNode) => void): void {
   })
 }
 
+/** Restore the saved timeline even if another tab id happens to exist in
+ * both projects. Never create a hidden timeline panel on project load. */
+export function restoreProjectTimelineTab(timeline: { id: string; name: string }): void {
+  const model = layoutModel
+  if (!model) return
+  let matching: string | undefined
+  let visible: string | undefined
+  let replacement: string | undefined
+  eachTimelineTab(model, node => {
+    const id = node.getId()
+    const parent = node.getParent()
+    if (tabTimelineId(node) === timeline.id) matching ??= id
+    if (parent instanceof TabSetNode && parent.getSelectedNode() === node) {
+      if (!visible || parent === model.getActiveTabset()) visible = id
+    }
+    replacement ??= id
+  })
+  const target = matching ?? visible ?? replacement
+  if (!target || (matching && visible === matching)) return
+  duringRetarget(() => {
+    if (!matching) bindTimelineTab(model, target, timeline)
+    if (visible && visible !== target) model.doAction(Actions.selectTab(target))
+  })
+  redrawTabContent()
+}
+
 export function bindUnboundTimelineTabs(timeline: { id: string; name: string }): void {
   const model = layoutModel
   if (!model) {

@@ -87,7 +87,7 @@ export function resolveSplitSchedule(options: {
   const listKey = keys.perSegment ?? 'holdList'
   const staggerKey = keys.stagger
 
-  let entrySec = Math.max(0.02, numParam(values, entryKey, options.entryOnce ? 0.55 : 0.55))
+  let entrySec = Math.max(0.02, numParam(values, entryKey, 0.55))
   let exitSec = Math.max(0.05, numParam(values, exitKey, 0.4))
   const holdDefault = Math.max(0.05, numParam(values, holdKey, 1.2))
   const staggerSec = staggerKey ? Math.max(0, numParam(values, staggerKey, 0)) : 0
@@ -103,6 +103,7 @@ export function resolveSplitSchedule(options: {
 
   const timingMode = strParam(values, 'timingMode', 'fixed')
   const beats = beatsOf(values)
+  const clearTail = strParam(values, 'afterMode', 'keep') === 'clear'
 
   // 超出片段时长时整体压缩（跟随卡点时不能压，否则会错开拍点）
   let timeScale = 1
@@ -110,14 +111,17 @@ export function resolveSplitSchedule(options: {
     const needed =
       entrySec * (options.entryOnce ? 1 : count) +
       staggerSec * Math.max(0, count - 1) +
-      count * exitSec +
+      count * exitSec + (clearTail ? 0.35 : 0) +
       Array.from({ length: count }, (_unused, index) => holdOf(index)).reduce((sum, value) => sum + value, 0)
     if (needed > dur) timeScale = (dur * 0.98) / needed
   }
   entrySec *= timeScale
   exitSec *= timeScale
 
-  const groupEntry = options.entryOnce ? entrySec + staggerSec * Math.max(0, count - 1) : 0
+  // For a stack, the entrance already happened before the first hold.
+  // Never charge the same entrance again for each subsequent card.
+  const groupEntry = options.entryOnce ? entrySec + staggerSec * timeScale * Math.max(0, count - 1) : 0
+  const segmentEntry = options.entryOnce ? 0 : entrySec
   const starts: number[] = []
   let cursor = groupEntry
   /**
@@ -132,10 +136,10 @@ export function resolveSplitSchedule(options: {
       const start = beatAt < beats.length ? (beats[beatAt] as number) : cursor
       beatAt += 1
       starts.push(start)
-      cursor = start + entrySec + holdOf(i) * timeScale + exitSec
+      cursor = start + segmentEntry + holdOf(i) * timeScale + exitSec
     } else {
       starts.push(cursor)
-      cursor += entrySec + holdOf(i) * timeScale + exitSec
+      cursor += segmentEntry + holdOf(i) * timeScale + exitSec
     }
   }
 
@@ -145,20 +149,19 @@ export function resolveSplitSchedule(options: {
   const hold = holdOf(index) * timeScale
   const nextStart = index + 1 < count ? starts[index + 1] ?? Infinity : Infinity
   // 出场必须在下一段开始前结束，否则衔接会跳
-  const exitEff = Math.max(0.05, Math.min(exitSec, nextStart - (start + entrySec + hold)))
+  const exitEff = Math.max(Number.EPSILON, Math.min(exitSec, nextStart - (start + segmentEntry + hold)))
   const local = Math.max(0, el - start)
-  const enterT = ease('easeOut', Math.min(1, local / entrySec))
-  const exitT = local <= entrySec + hold ? 0 : ease('easeIn', Math.min(1, (local - entrySec - hold) / exitEff))
+  const enterT = options.entryOnce ? 1 : ease('easeOut', Math.min(1, local / entrySec))
+  const exitT = local <= segmentEntry + hold ? 0 : ease('easeIn', Math.min(1, (local - segmentEntry - hold) / exitEff))
   const k = Math.max(0, Math.min(1, enterT - exitT))
 
   const groupT = options.entryOnce
     ? ease('easeOut', Math.min(1, el / Math.max(0.02, groupEntry)))
     : enterT
 
-  const tailStart = (starts[count - 1] as number) + entrySec + holdOf(count - 1) * timeScale + exitEff
+  const tailStart = (starts[count - 1] as number) + segmentEntry + holdOf(count - 1) * timeScale + exitSec
   const done = el >= tailStart
-  const clearTail = strParam(values, 'afterMode', 'keep') === 'clear'
-  const contentAlpha = clearTail ? 1 - Math.min(1, Math.max(0, (el - tailStart) / 0.35)) : 1
+  const contentAlpha = clearTail ? 1 - Math.min(1, Math.max(0, (el - tailStart) / (0.35 * timeScale))) : 1
 
   return {
     count,

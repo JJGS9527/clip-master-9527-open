@@ -11,7 +11,7 @@
 import type { MotionAssetDef } from '../motion'
 import type { MotionSoundCue } from '../motionSound'
 import { motionPicture } from '../motionImages'
-import { NOTE_PALS, notePalOf, type Box, type NE, type Pict } from '../fxNoteKit'
+import { hand, prog, NOTE_PALS, notePalOf, type Box, type NE, type Pict } from '../fxNoteKit'
 import { NOTE_BG_DESIGNS, drawNoteBg, notePalOn } from '../fxNoteBgs'
 import { NOTE_KW_DESIGNS, NOTE_SUB_DESIGNS, NOTE_TITLE_DESIGNS } from '../fxNoteWords'
 import { NOTE_DATA_DESIGNS, NOTE_FLOW_DESIGNS, NOTE_NOTE_DESIGNS } from '../fxNoteInfo'
@@ -148,6 +148,18 @@ const NOTES = info('notenote', '笔记', NOTE_NOTE_DESIGNS, '三条原则', '人
 const FLOWS = info('noteflow', '流程', NOTE_FLOW_DESIGNS, '我的五步工作流', '转写；粗剪；结构；包装；精修')
 const DATAS = info('notedata', '数据', NOTE_DATA_DESIGNS, '每步耗时（分钟）', '转写=2；粗剪=15；结构=5；包装=10；精修=15')
 
+// Captions for media layouts without a built-in legend. Reserve room in
+// the original box so multi-image collages and screen grabs never cover text.
+function withCaption(e: NE, box: Box, text: string, age: number): Box {
+  if (!text.trim()) return box
+  const height = Math.min(box.h * 0.18, e.S * 0.072)
+  hand(e.ctx, text, box.x + box.w / 2, box.y + box.h - height * 0.45, {
+    align: 'center', size: height * 0.52, color: e.pal.ink, maxW: box.w * 0.95,
+    maxLines: 1, k: prog(age, 0.45, 0.38)
+  })
+  return { ...box, h: box.h - height }
+}
+
 const MATS: MotionAssetDef[] = [...NOTE_MAT_DESIGNS, ...NOTE_MULTI_DESIGNS].map((d) =>
   withSound(
     {
@@ -163,7 +175,10 @@ const MATS: MotionAssetDef[] = [...NOTE_MAT_DESIGNS, ...NOTE_MULTI_DESIGNS].map(
       draw: (m) => {
         const e = envOf(m)
         paper(m, e)
-        d.draw(e, { picts: pictsOf(m), label: m.s('label'), age: m.T, life: m.D, box: zoneOf(m, 0.9, 0.5, 0.66, 0.74), idx: 0 })
+        const zone = zoneOf(m, 0.9, 0.5, 0.66, 0.74)
+        const label = m.s('label')
+        const box = d.id === 'm04' || d.id.startsWith('g') ? withCaption(e, zone, label, m.T) : zone
+        d.draw(e, { picts: pictsOf(m), label, age: m.T, life: m.D, box, idx: 0 })
       }
     },
     [{ at: 0.02, sfx: 'swipe', gain: -12 }]
@@ -282,7 +297,11 @@ const RECS: MotionAssetDef[] = NOTE_REC_DESIGNS.map((d) =>
       draw: (m) => {
         const e = envOf(m)
         paper(m, e)
-        d.draw(e, { picts: pictsOf(m), label: m.s('label'), title: m.s('title'), age: m.T, life: m.D, box: zoneOf(m, 0.92, 0.5, 0.8, 0.78), idx: 0 })
+        const zone = zoneOf(m, 0.92, 0.5, 0.8, 0.78)
+        const label = m.s('label'), title = m.s('title')
+        const caption = d.id === 'r07' ? title : d.id === 'r05' || d.id === 'r06' ? label : ''
+        const box = withCaption(e, zone, caption, m.T)
+        d.draw(e, { picts: pictsOf(m), label, title, age: m.T, life: m.D, box, idx: 0 })
       }
     },
     [{ at: 0.02, sfx: 'swipe', gain: -14 }]

@@ -129,19 +129,18 @@ function trackRejectReason(track: Track, clip: Clip, asset?: Asset | null): stri
     return `字幕轨只收字幕和图片，这个是 ${asset ? asset.kind : '未知素材'}`
   }
   if (track.kind === 'audio') {
+    // 分离的原声仍引用原视频文件。只看当前片段使用的流，允许单独放到音频轨。
+    if (clip.hasVideo) return '音频轨放不了带画面的片段'
+    if (!clip.hasAudio) return '音频轨要求片段有音频流，这个片段没有'
     if (
       asset &&
-      (asset.kind === 'video' ||
-        asset.kind === 'image' ||
+      (asset.kind === 'image' ||
         asset.kind === 'subtitle' ||
         asset.kind === 'motion' ||
-        // 复合片段带画面，只能放视频轨
-        asset.kind === 'compound' ||
         isOverlayAssetKind(asset.kind))
     ) {
       return `音频轨放不了带画面的素材（${asset.kind}）`
     }
-    if (!clip.hasAudio) return '音频轨要求片段有音频流，这个片段没有'
     return null
   }
   if (track.kind === 'video' || track.kind === 'mixed') return null
@@ -243,7 +242,7 @@ export function findOverlayTrackWithRoom(
   for (let index = hostIndex - 1; index >= 0; index -= 1) {
     const track = timeline.tracks[index] as Track
     if (trackGroup(track.kind) !== 'video') continue
-    if (track.locked) continue
+    if (track.locked || track.muted || track.solo || track.fxHidden) continue
     if (free(track.id)) return track
   }
   return null
@@ -302,7 +301,7 @@ export function findEffectLaneForHost(
     const track = timeline.tracks[index] as Track
     if (trackGroup(track.kind) !== 'video') break
     const hits = overlapping(track.id)
-    if (!hits.length && !track.locked) return { trackId: track.id }
+    if (!hits.length && !track.locked && !track.muted && !track.solo && !track.fxHidden) return { trackId: track.id }
     if (!hits.every(isEffectOnly)) break
     anchor = track.id
   }
@@ -354,7 +353,7 @@ export function resolveAudioLane(
       const end = clip.startFrame + Math.max(0, clip.outFrame - clip.inFrame)
       return clip.startFrame < to && from < end
     })
-  const audioTracks = timeline.tracks.filter((track) => track.kind === 'audio' && !track.locked)
+  const audioTracks = timeline.tracks.filter((track) => track.kind === 'audio' && !track.locked && !track.muted && !track.solo)
 
   // ① 同 role 且空闲 —— 绝大多数调用走这条
   const sameRoleFree = audioTracks.find((track) => track.role === role && free(track.id))

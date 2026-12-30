@@ -1236,9 +1236,10 @@
     return `'${m[1].slice(2)} ${p2(m[2])}${m[3] ? ` ${p2(m[3])}` : ''}`
   }
 
-  function mount(params) {
+  function mount(params, embedded) {
+    const pending = []
     const P = params || {}
-    const cfg = (window.MG && MG.config) || {}
+    const cfg = embedded || (window.MG && MG.config) || {}
     const W = Number(cfg.width) || 1920
     const H = Number(cfg.height) || 1080
     const fps = Number(cfg.fps) || 30
@@ -1261,8 +1262,8 @@
     // ── 画布 ──
     const view = mk(W, H)
     view.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%;display:block'
-    document.body.appendChild(view)
-    const ctx = view.getContext('2d')
+    if(!embedded)document.body.appendChild(view)
+    let ctx = view.getContext('2d')
     const tmp = mk(W, H)
     const tctx = tmp.getContext('2d')
     const refl = sheet.style === 'carousel' ? mk(W, H) : null
@@ -1276,6 +1277,12 @@
     const failed = []
     const keys = [...new Set(sheet.photos.map((p) => p.key))]
     const loads = keys.map((key) => {
+      if(embedded){
+        const image=embedded.images.get(String(key))
+        if(!image)throw Error('回忆录缺少照片 '+key)
+        images[key]=image
+        return Promise.resolve()
+      }
       const url = window.MG && typeof MG.asset === 'function' ? MG.asset(key) : ''
       if (!url || typeof Image !== 'function') {
         failed.push(key)
@@ -1322,7 +1329,8 @@
       built = true
       writeExtra()
     })
-    if (window.MG && typeof MG.delay === 'function') MG.delay(ready)
+    if(embedded)pending.push(ready)
+    else if (window.MG && typeof MG.delay === 'function') MG.delay(ready)
 
     // 真实材质（木桌 / 纸页）
     let texImg = null
@@ -1339,7 +1347,8 @@
         }
         im.src = TEXTURE_BASE + theme.texture
       })
-      if (window.MG && typeof MG.delay === 'function') MG.delay(done)
+      if(embedded)pending.push(done)
+      else if (window.MG && typeof MG.delay === 'function') MG.delay(done)
     }
     // 等字体（系统字体立刻就有；字体包里的要等加载完）
     if (document.fonts && typeof document.fonts.load === 'function' && window.MG && typeof MG.delay === 'function') {
@@ -2590,7 +2599,7 @@
       } catch (err) {
         layout = [{ what: 'error', block: false, text: String((err && err.message) || err).slice(0, 200) }]
       }
-      window.__mgExtra = Object.assign({}, window.__mgExtra, {
+      if(!embedded)window.__mgExtra = Object.assign({}, window.__mgExtra, {
         sampleTimes: sets.flatMap((s) => s.times).slice(0, 24),
         sampleSets: sets,
         memoir: {
@@ -2611,6 +2620,19 @@
       })
     }
     writeExtra()
+    if(embedded) return {
+      canvas:view,
+      ready:Promise.all(pending),
+      paint(t,run) {
+        const base=ctx
+        try{run(base,(surface,at)=>{ctx=surface;draw(at??t)})}
+        finally{ctx=base}
+      },
+      dispose(){
+
+        view.width=view.height=1
+      }
+    }
     if (window.MG && typeof MG.onRender === 'function') MG.onRender((t) => draw(t))
     return {
       get plan() {

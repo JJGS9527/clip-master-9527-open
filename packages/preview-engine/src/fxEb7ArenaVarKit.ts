@@ -39,7 +39,7 @@ export function canvasTex(key: string, w: number, h: number, draw: (g: CanvasRen
     c = document.createElement('canvas')
     c.width = Math.max(2, Math.round(w))
     c.height = Math.max(2, Math.round(h))
-    const g = c.getContext('2d') as CanvasRenderingContext2D
+    const g = c.getContext('2d', { willReadFrequently: true }) as CanvasRenderingContext2D
     draw(g, c.width, c.height)
     if (canvasCache.size > 400) canvasCache.clear()
     canvasCache.set(k, c)

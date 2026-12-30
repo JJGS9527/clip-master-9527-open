@@ -35,8 +35,13 @@ const boardShot: WhiteCard = {
       y = by + 70 + (maxH - ih) / 2
     const target = s.target.split(/[,，]/).map(Number)
     const [tx, ty, tw, th] = target.length === 4 && target.every(Number.isFinite) ? target : [0.1, 0.4, 0.5, 0.12]
-    const zoomAt = timeOf(s, 'zoomAt', 99)
-    const z = ramp(s.t, zoomAt, 0.6) * (1 - ramp(s.t, timeOf(s, 'zoomOut', 99), 0.5))
+    // Respect explicit screenshot motion. In automatic mode the author can
+    // still supply the original zoomAt and zoomOut cue times.
+    const scroll = s.focus === 'scroll'
+    const move = s.focus === 'zoom' || scroll
+    const zoomAt = timeOf(s, 'zoomAt', move ? at + Math.min(0.45, s.dur * 0.12) : 99)
+    const z = s.focus === 'none' || s.focus === 'fit' ? 0
+      : ramp(s.t, zoomAt, 0.6) * (1 - ramp(s.t, timeOf(s, 'zoomOut', 99), 0.5))
     const icx = x + iw / 2,
       icy = y + ih / 2
     c.save()
@@ -65,10 +70,20 @@ const boardShot: WhiteCard = {
     c.beginPath()
     c.rect(x, y, iw, ih)
     c.clip()
-    const k = 1 + z * Math.min(2.2, 0.9 / Math.max(tw!, th!) - 1)
+    const k = 1 + z * (scroll ? 0.58 : Math.max(0, Math.min(2.2, 0.9 / Math.max(tw!, th!, 0.01) - 1)))
     const fx = x + iw * (tx! + tw! / 2),
       fy = y + ih * (ty! + th! / 2)
-    c.translate(fx + (icx - fx) * z, fy + (icy - fy) * z)
+    // Keep the transformed picture covering its aperture and move the
+    // annotation with the exact same transform, including narrow captures.
+    const pan = ramp(s.t, zoomAt, Math.max(0.5, s.dur - zoomAt - 0.2)) * 2 - 1
+    const offset = (center: number, focus: number, length: number, axis: boolean): number => {
+      const margin = 0.5 * length * (k - 1)
+      const delta = scroll ? (axis ? -pan * margin : 0) : (center - focus) * (k - 1 + z)
+      return center + (focus - center) * k + Math.max(-margin, Math.min(margin, delta))
+    }
+    const focusX = offset(icx, fx, iw, ratio >= 1)
+    const focusY = offset(icy, fy, ih, ratio < 1)
+    c.translate(focusX, focusY)
     c.scale(k, k)
     c.translate(-fx, -fy)
     if (pic) coverPict(c, pic, { x, y, w: iw, h: ih })
@@ -79,8 +94,8 @@ const boardShot: WhiteCard = {
     c.restore()
     binderClip(c, bx + bw / 2, by + 8, 190)
     // 标注：从右侧说明处画一根红色弯箭头指到标注框的右边
-    const ex = fx + (icx - fx) * z + (iw * tw! * k) / 2 + 8,
-      ey = fy + (icy - fy) * z
+    const ex = Math.max(x + 10, focusX + (iw * tw! * k) / 2 + 8),
+      ey = Math.min(y + ih - 6, Math.max(y + 6, focusY))
     const mp = ramp(s.t, timeOf(s, 'markAt', at + 1.2), 0.6, (q) => q)
     curveArrow(c, bx + bw - 130, by + 250, Math.min(x + iw - 10, ex), ey, -0.35, mp, w.red, 7)
     const cap = s.items[0]

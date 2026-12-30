@@ -1,3 +1,5 @@
+import { matteSignature } from '../../../../shared/matting'
+import { useSettings as useMattingSettings } from '../../store/settingsStore'
 import {
   BLEND_MODES,
   CAMERA_TRACK_DEFAULTS,
@@ -1260,9 +1262,14 @@ function AiMattePanel({ node }: { node: Scene3dNode }) {
   const status = useFootageJobs((s) => s.jobs[footageJobKey(timelineId, node.id)])
   const target = useFootageTarget(node.id)
   const roto = rotoOf(node)
-  const model = strOf(node, 'model', 'modnet') === 'birefnet' ? 'birefnet' : 'modnet'
+  const preference = useMattingSettings(s => s.ai.mattingMethod)
+  const quality = useMattingSettings(s => s.ai.customMattingQuality)
+  const choice = strOf(node, 'model', 'auto')
+  const model = choice === 'auto' ? preference : choice
+  const settings = useMattingSettings(s => s.ai.algorithmMatting)
+  const signature = matteSignature(model, quality, preference === 'algorithm' ? settings : undefined)
   const busy = Boolean(status?.busy)
-  const modelChanged = roto && roto.k !== `ai:${model}` ? `抠的时候用的是${roto.k === 'ai:birefnet' ? '「通用主体」' : '「人像」'}模型，现在换了：点「重新抠像」才按新模型抠` : null
+  const modelChanged = roto && roto.k !== signature ? '抠像方式或精度已更改，点「重新抠像」应用新设置。' : null
   const coverage = roto && !('error' in target) ? rotoCoverageProblem(roto, target) : null
   const frames = 'error' in target ? 0 : target.asset.kind === 'image' ? 1 : Math.max(1, Math.round((target.hi - target.lo) * (target.asset.nativeFps || 30)) + 1)
   return (
@@ -1303,7 +1310,7 @@ function AiMattePanel({ node }: { node: Scene3dNode }) {
               已抠 {roto.n} 帧{roto.lost ? `（${roto.lost} 帧没认出主体）` : ''}
             </div>
           ) : !busy ? (
-            <div>还没抠：点「开始抠像」。在 CPU 上跑，长片段要等一会儿（随时能取消）</div>
+            <div>点「开始抠像」处理当前片段，长片段可随时取消。</div>
           ) : null}
           {modelChanged ? <div className="s3d-camtrack-stale">⚠ {modelChanged}</div> : null}
           {coverage ? <div className="s3d-camtrack-stale">⚠ {coverage}</div> : null}

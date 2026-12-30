@@ -1,6 +1,5 @@
-export const AI_MATTING_EFFECT_IDS = ['fx-modnet', 'fx-birefnet'] as const
-
-export type AiMattingEffectId = (typeof AI_MATTING_EFFECT_IDS)[number]
+import type { AiMattingEffectId } from '../../../../packages/project-schema/src/matting'
+export { AI_MATTING_EFFECT_IDS, type AiMattingEffectId, isMattingEffectId } from '../../../../packages/project-schema/src/matting'
 
 export type MattingProgress = {
   phase: 'extract' | 'infer' | 'encode' | 'done' | 'error'
@@ -27,7 +26,65 @@ export type MattingHints = {
   brush?: number
 }
 
+/** AI 自动剪辑才使用，手工添加的模型效果仍按效果条本身处理。 */
+export const AI_MATTING_METHODS = ['custom', 'algorithm', 'modnet', 'birefnet'] as const
+export type AiMattingMethod = (typeof AI_MATTING_METHODS)[number]
+export type CustomMattingQuality = 'adaptive' | 'precise'
+export const normalizeMattingMethod = (method: unknown): AiMattingMethod =>
+  method === 'algorithm' || method === 'modnet' || method === 'birefnet' ? method : 'custom'
+export const normalizeMattingQuality = (mode: unknown): CustomMattingQuality =>
+  mode === 'precise' ? 'precise' : 'adaptive'
+
+/** 纯 CPU 分割。色差等阈值均为 0 至 1 范围，旧工程省略时取稳定默认值。 */
+export type AlgorithmMatting = {
+  mode: 'auto' | 'portrait' | 'color' | 'grabcut' | 'mog2' | 'knn'
+  keyColor: string
+  tolerance: number
+  softness: number
+  despill: number
+  stability: number
+}
+
+export function normalizeAlgorithm(value?: unknown): AlgorithmMatting {
+  const obj = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>
+  const n = (key: string, fallback: number) => {
+    const v = obj[key]
+    return (typeof v === 'number' || (typeof v === 'string' && v.trim())) && Number.isFinite(Number(v))
+      ? Math.min(1, Math.max(0, Number(v))) : fallback
+  }
+  return {
+    mode: obj.mode === 'color' || obj.mode === 'portrait' || obj.mode === 'grabcut' ||
+      obj.mode === 'mog2' || obj.mode === 'knn' ? obj.mode : 'auto',
+    keyColor: typeof obj.keyColor === 'string' && /^#[\da-f]{6}$/i.test(obj.keyColor) ? obj.keyColor.toLowerCase() : '#00ff00',
+    tolerance: n('tolerance', 0.18), softness: n('softness', 0.12),
+    despill: n('despill', 0.65), stability: n('stability', 0.5)
+  }
+}
+
+/** 参数面板中的边距是相对原图的裁切范围，四边为零时仍可自动识别主体。 */
+export function algorithmParams(effectId: string, params?: Record<string, unknown>): { algorithm?: AlgorithmMatting; hints?: MattingHints } {
+  if (effectId !== 'fx-algorithm-matte') return {}
+  const edge = (k: string) => Math.max(0, Math.min(0.98, Number(params?.[k]) || 0))
+  const x = edge('insetLeft'), y = edge('insetTop'), w = 1 - x - edge('insetRight'), h = 1 - y - edge('insetBottom')
+  return {
+    algorithm: normalizeAlgorithm(params),
+    ...(x > 0 || y > 0 || w < 1 || h < 1 ? { hints: { box: { x, y, w, h } } } : {})
+  }
+}
+
+export function matteSignature(method: string, quality: string, options?: Partial<AlgorithmMatting>): string {
+  if (method === 'algorithm') return 'ai:algorithm:' + JSON.stringify(normalizeAlgorithm(options))
+  return method === 'custom' ? 'ai:custom:' + quality : 'ai:' + method
+}
+
 export type MattingApplyRequest = {
+  algorithm?: Partial<AlgorithmMatting>
+  /** 物体不使用口播头肩先验。 */
+  algorithmTarget?: 'person' | 'object'
+  /** 底层默认自定义抠像。手动模型效果、明确指定的 3D 节点通过 explicitModel 锁定模型。 */
+  explicitModel?: boolean
+  aiMethod?: AiMattingMethod
+  customQuality?: CustomMattingQuality
   /** GSmotion 只使用透明度，像素颜色直接取原始视频 */
   alphaPlate?: boolean
   /** 幕后推场只借人像透明度遮字，按源画面细化发丝。与快速透明底片分开。 */
@@ -97,6 +154,10 @@ export type MattingRotoResult = {
 }
 
 export type MattingApplyResult = {
+  /** 实际使用的算法，可和请求不同（例如模型未安装）。 */
+  method?: AiMattingMethod
+  fallback?: string
+  cacheHit?: boolean
   ok: boolean
   message: string
   /** 用户取消了（不算失败） */
@@ -117,5 +178,34 @@ export type MattingApplyResult = {
      * 预览解代理时透明区变成实心画面 —— 背景抠不掉，抠像描边也没有边可描。
      */
     alpha?: boolean
+    mattingMethod?: AiMattingMethod
+  }
+}
+
+export const AI_SETTINGS_KEY = 'kb.settings.ai.v1'
+export const MATTING_NAMES = { algorithm: '纯算法抠像（无需模型）', custom: '自定义抠像（SAM 2.1）', modnet: 'MODNet', birefnet: 'BiRefNet' } as const
+
+/** 读取与设置页相同的本机存档。每个 IPC 请求在入队前取一次快照，中途切换不改变正在运行的任务。 */
+export function aiMattingPreferences(read: () => string | null = () => localStorage.getItem(AI_SETTINGS_KEY)) {
+  let saved: Record<string, unknown> | null = null
+  try { saved = JSON.parse(read() || '{}') } catch { /* 未初始化或存档损坏时用底层默认值 */ }
+  const aiMethod = normalizeMattingMethod(saved?.mattingMethod)
+  return { aiMethod, customQuality: normalizeMattingQuality(saved?.customMattingQuality),
+    ...(aiMethod === 'algorithm' ? { algorithm: normalizeAlgorithm(saved?.algorithmMatting) } : {}) }
+}
+
+export function resolveMattingRequest(req: MattingApplyRequest, prefs?: ReturnType<typeof aiMattingPreferences>): MattingApplyRequest {
+  const hasSelection = Boolean(req.hints?.box || req.hints?.fg?.length || req.hints?.bg?.length)
+  const preferred = normalizeMattingMethod(req.aiMethod ?? prefs?.aiMethod)
+  const method = req.effectId === 'fx-algorithm-matte' ? 'algorithm'
+    : req.explicitModel && req.effectId !== 'fx-auto-matte'
+      ? (req.effectId === 'fx-birefnet' ? 'birefnet' : 'modnet')
+      : preferred === 'algorithm' ? 'algorithm' : hasSelection ? 'custom' : preferred
+  return {
+    ...req,
+    aiMethod: method,
+    ...(method === 'algorithm' ? { algorithm: normalizeAlgorithm({ ...prefs?.algorithm, ...req.algorithm }) } : {}),
+    customQuality: normalizeMattingQuality(req.customQuality ?? prefs?.customQuality),
+    effectId: method === 'algorithm' ? 'fx-algorithm-matte' : method === 'birefnet' ? 'fx-birefnet' : method === 'modnet' ? 'fx-modnet' : 'fx-auto-matte'
   }
 }

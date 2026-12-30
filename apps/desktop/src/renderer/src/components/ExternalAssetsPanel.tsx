@@ -11,6 +11,7 @@ import {
   type ExternalAssetListing,
   type ExternalAssetTab
 } from '../../../shared/externalAssets'
+import { captureImportTarget } from '../lib/ingestMedia'
 import { appendAssetToTimeline } from '../lib/appendAsset'
 import { drawAssetThumb, loadAssetThumb, setTimelineDragGhost, trimAssetThumbs } from '../lib/assetThumb'
 import { writeExternalDrag } from '../lib/dnd'
@@ -579,9 +580,12 @@ export function ExternalAssetsPanel({
     }
     setBusy(file.rel)
     try {
-      const [asset] = await ensureExternalAssets([file.path])
+      const timelineId = useEditor.getState().project.activeTimelineId
+      const current = captureImportTarget(timelineId)
+      const [asset] = await ensureExternalAssets([file.path], current)
+      if (!current()) return
       if (asset && onActivate) onActivate(asset, tab)
-      else if (asset && appendAssetToTimeline(asset.id, { audioRole: EXTERNAL_AUDIO_ROLE[tab] })) setStatus(`已把「${asset.name}」接到时间线末尾`)
+      else if (asset && appendAssetToTimeline(asset.id, { timelineId, audioRole: EXTERNAL_AUDIO_ROLE[tab] })) setStatus(`已把「${asset.name}」接到时间线末尾`)
     } catch (error) {
       setStatus(uiFail('externalAssets', `「${file.name}」${onActivate ? activateLabel : '放到时间线'}失败`, error, { path: file.path }))
     } finally {

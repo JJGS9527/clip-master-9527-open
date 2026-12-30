@@ -10,7 +10,7 @@
 import { getTimeline, type Asset } from '@kb/project-schema'
 import { previewLog } from '@kb/preview-engine'
 import type { LipSyncEngine, LipSyncRegion } from '../../../shared/lipSync'
-import { useEditor } from '../store'
+import { toolEditor as useEditor } from '../store'
 import type { AgentToolResult } from './agentTools'
 import { completeAssets } from './completeAsset'
 import { importPath } from './mediaPlacement'

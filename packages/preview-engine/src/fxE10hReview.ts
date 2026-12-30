@@ -17,14 +17,16 @@ const P: MotionParamDef[] = [
   { key: 'floor', label: '地面倒影强度', type: 'range', group: 'look', default: 1, min: 0, max: 2, step: 0.05 },
   { key: 'soft', label: '软阴影强度', type: 'range', group: 'look', default: 1, min: 0, max: 2, step: 0.05 },
   { key: 'round', label: '卡片圆角', type: 'range', group: 'look', default: 0.022, min: 0, max: 0.06, step: 0.002 },
-  { key: 'model', label: '卡片角上的英文型号小字', type: 'toggle', group: 'look', default: true }
+  { key: 'model', label: '素材卡片显示型号', type: 'toggle', group: 'look', default: true },
+  { key: 'modelLabel', label: '素材卡片型号（可按素材单独填写）', type: 'text', group: 'text', default: '',
+    when:[{key:'model',is:[true]}] }
 ]
-type Pal = { bg: string; bg2: string; ink: string; accent: string; hi: string; card: string; line: string; head: string; num: string; floor: number; soft: number; round: number; model: boolean }
+type Pal = { bg: string; bg2: string; ink: string; accent: string; hi: string; card: string; line: string; head: string; num: string; floor: number; soft: number; round: number; model: boolean; modelLabel: string }
 function palette(v: MotionValues): Pal {
   const s = (k: string, d: string): string => strParam(v, k, d) || d
   return {
     bg: s('bg', '#eceef1'), bg2: s('bg2', '#dde1e7'), ink: s('ink', '#15181c'), accent: s('accent', '#ff6a1a'), hi: s('hi', '#d8f1de'), card: s('card', '#ffffff'), line: s('line', '#d3d8de'),
-    head: s('headFont', 'heavy'), num: s('numFont', 'poppins'), floor: numParam(v, 'floor', 1), soft: numParam(v, 'soft', 1), round: numParam(v, 'round', 0.022), model: boolParam(v, 'model', true)
+    head: s('headFont', 'heavy'), num: s('numFont', 'poppins'), floor: numParam(v, 'floor', 1), soft: numParam(v, 'soft', 1), round: numParam(v, 'round', 0.022), model: boolParam(v, 'model', true), modelLabel: s('modelLabel', '').trim()
   }
 }
 const pal = (e: Env): Pal => e.p as unknown as Pal
@@ -144,7 +146,7 @@ const inset2 = (b0: Box, d: number): Box => ({ x: b0.x + d, y: b0.y + d, w: Math
 function modelTag(e: Env, bb: Box, s: string): void {
   const p = pal(e)
   if (!p.model || !s) return
-  txt(e.c, s.toUpperCase(), bb.x + bb.w - 14 * e.k, bb.y + 14 * e.k, p.head, e.S * 0.014, muted(p), { align: 'right', base: 'top', spacing: 0.2 })
+  txt(e.c, s.toUpperCase(), bb.x + bb.w - 14 * e.k, bb.y + 14 * e.k, p.head, e.S * 0.014, muted(p), { align: 'right', base: 'top', spacing: 0.2, maxW: Math.max(1,bb.w - 28*e.k) })
 }
 const grow = (g: G, d: number, dur: number): number => Ez.out3(clamp((g.lt - d) / dur))
 
@@ -935,11 +937,11 @@ const A: Record<string, AnimFn> = {
   }
 }
 
-function material(g: G, box: Box, pict: Pict | null, caption: string): void {
+function material(g: G, box: Box, pict: Pict | null, caption: string, model?: string): void {
   const p = pal(g)
   product(g, { ...box, h: box.h - (caption ? g.S * 0.04 : 0) }, pict)
   if (caption) txt(g.c, caption, cx(box), box.y + box.h - g.S * 0.02, p.head, g.S * 0.026, p.ink, { maxW: box.w })
-  modelTag(g, box, '')
+  modelTag(g, box, model?.trim() || p.modelLabel)
 }
 function chapter(g: G, d: string[]): void {
   const p = pal(g)

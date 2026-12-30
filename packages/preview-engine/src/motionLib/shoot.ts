@@ -1812,7 +1812,7 @@ const SHOOT_B: MotionAssetDef[] = [
         c.fill()
       }
       c.restore()
-      text(c, m.s('title'), cx - R * 1.1, cy - R * 1.16, { size: fs, weight: 800, fam: 'mono', color: '#FFFFFF', align: 'left', a: kIn, ls: fs * 0.1 })
+      text(c, m.s('title'), cx - R * 1.1, cy - R * 1.16, { size: fs, weight: 800, fam: 'mono', color: m.col('accent', '#FFFFFF'), align: 'left', a: kIn, ls: fs * 0.1 })
       text(c, `SAT ${Math.round(sat * 100 * kc)}%`, cx + R * 1.1, cy - R * 1.16, { size: fs, weight: 800, fam: 'mono', color: AMBER, align: 'right', a: kIn })
     }
   }),

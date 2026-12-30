@@ -3,6 +3,8 @@ import { getTimelineDurationFrames } from '@kb/composition-graph'
 import { getTimeline, type Clip } from '@kb/project-schema'
 import { useEditor, playheadOf } from '../store'
 import { livePlayhead } from '../lib/playheadBus'
+import { currentPreviewEngine } from '../lib/perfProbe'
+import { ProgramAudio } from './programAudio'
 import { defaults, intersect, type Box, type Command, type Feed } from './director'
 
 let session: { key: string; dispose: () => void } | undefined
@@ -55,6 +57,15 @@ function changes(next: Clip[], prev: Clip[], selected: string | null): Clip | un
 // 独立子引擎只负责落片试听和回看。正常监看直接用编辑器原始画布，不用录屏里的小预览。
 function connect(key: string): () => void {
   const bus = new BroadcastChannel('edit-' + key)
+  let pipeSound = false
+  const audio = new ProgramAudio(
+    (packet) => {
+      if (!disposed && pipeSound && !cfg.privacy) bus.postMessage(packet)
+    },
+    () => {
+      error = '工程声音读取失败，伴侣仅收到画面'
+    }
+  )
   let cfg = defaults
   const surface = document.createElement('canvas'),
     scaled = document.createElement('canvas')
@@ -152,6 +163,10 @@ function connect(key: string): () => void {
     if (!s.playing && !cfg.privacy) scheduled = window.setTimeout(() => void play(false), 120)
   })
   bus.onmessage = ({ data }: MessageEvent<Command>) => {
+    if (data.kind === 'pipeAudio') {
+      pipeSound = data.enabled
+      if (!pipeSound) audio.set()
+    }
     if (data.kind === 'ack') busy = false
     if (data.kind === 'settings') {
       cfg = data.value
@@ -167,6 +182,16 @@ function connect(key: string): () => void {
       player.clock.pause()
       reviewing = false
     }
+    const playingNow = useEditor.getState().playing
+    audio.set(
+      pipeSound && !cfg.privacy
+        ? playingNow
+          ? currentPreviewEngine()?.programAudio
+          : reviewing && cfg.sound
+            ? player?.programAudio
+            : undefined
+        : undefined
+    )
     if (busy && performance.now() - sent < 900) return
     const state = useEditor.getState()
     const { project, playing } = state,
@@ -178,7 +203,8 @@ function connect(key: string): () => void {
       const b = el.getBoundingClientRect()
       if (b.left < lanes.x || b.right > lanes.x + lanes.w)
         root.scrollLeft += b.x - lanes.x + Math.min(b.width, lanes.w) * 0.5 - lanes.w * 0.5
-      if (b.top < lanes.y || b.bottom > lanes.y + lanes.h) root.scrollTop += b.y - lanes.y + b.height * 0.5 - lanes.h * 0.5
+      if (b.top < lanes.y || b.bottom > lanes.y + lanes.h)
+        root.scrollTop += b.y - lanes.y + b.height * 0.5 - lanes.h * 0.5
       reveal = false
     }
     const b = bounds(el)
@@ -243,6 +269,7 @@ function connect(key: string): () => void {
   })
   return () => {
     disposed = true
+    audio.set()
     clearInterval(timer)
     off()
     unsubscribe()

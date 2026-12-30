@@ -902,6 +902,14 @@ export function CoverPanel(): ReactElement {
    * 导出封面：先弹保存对话框选位置和格式（PNG / JPG；有动画贴纸时还能选 GIF 动图），
    * 再离屏按原尺寸重画一遍（等图片、字体、贴纸素材都就绪，不带选中框）写到那里。
    */
+  const sendCoverToTimeline = (): void => {
+    void runBusy(async () => {
+      const { placeCoverLayers } = await import('../lib/coverTimeline')
+      const result = await placeCoverLayers()
+      setStatus(result.message)
+    })
+  }
+
   const exportCover = (): void => {
     void runBusy(async () => {
       setStatus('导出封面：选择保存位置…')
@@ -1170,6 +1178,10 @@ export function CoverPanel(): ReactElement {
             存模板
           </button>
         )}
+        <button type="button" className="sub-mini" disabled={busy || !hasContent} onClick={sendCoverToTimeline}
+          title="新建封面时间线，逐层调整图片、文字、图形和贴纸。保留原封面与正片">
+          分层入轨
+        </button>
         <button
           type="button"
           className="sub-mini sub-mini--primary"

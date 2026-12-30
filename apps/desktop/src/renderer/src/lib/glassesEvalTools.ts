@@ -11,7 +11,8 @@
  */
 import { loadModelAsset, previewLog, type ModelAsset } from '@kb/preview-engine'
 import { clipStreamsForAsset, createId, getTimeline, insertTrackOfKind, mapTimeline, syncTimelineTracks, type Asset, type Clip } from '@kb/project-schema'
-import { useEditor } from '../store'
+import { toolEditor as useEditor } from '../store'
+import { mediaSequence, placeRecording } from './recordedInputs'
 import { useSettings } from '../store/settingsStore'
 import type { AgentToolResult } from './agentTools'
 import { aiClientInfo } from '../../../shared/aiClients'
@@ -74,12 +75,13 @@ async function ttsPieces(
   pieces: Array<{ key: EvalPieceKey; text: string }>,
   args: Raw,
   deps: GlassesEvalDeps,
-  timelineId: string
+  timelineId: string,
+  recordings?: string[]
 ): Promise<{ dur: Partial<Record<EvalPieceKey, number>>; clips: Partial<Record<EvalPieceKey, string>>; model: unknown } | string> {
   const fps = Math.max(1, useEditor.getState().project.fps)
   const out = { dur: {} as Partial<Record<EvalPieceKey, number>>, clips: {} as Partial<Record<EvalPieceKey, string>>, model: undefined as unknown }
   let at = 0
-  for (const p of pieces) {
+  for (const [index, p] of pieces.entries()) {
     const call = (withStyle: boolean): Promise<AgentToolResult> =>
       deps.runTool(
         'generate_voiceover',
@@ -94,8 +96,8 @@ async function ttsPieces(
           ...(str(args.model) ? { model: str(args.model) } : {})
         })
       )
-    let r = parse(await call(true))
-    if (r.ok === false && /style condition|不支持.*语速/i.test(str(r.message)) && num(args.speed)) r = parse(await call(false))
+    let r = recordings ? await placeRecording(deps.runTool, recordings[index], Math.round(at * fps)) : parse(await call(true))
+    if (!recordings && r.ok === false && /style condition|不支持.*语速/i.test(str(r.message)) && num(args.speed)) r = parse(await call(false))
     if (r.ok === false) return `「${p.key}」这段配音没做成：${str(r.message)}`
     out.model = r.用的模型
     const clip = getTimeline(useEditor.getState().project, timelineId).clips.find((c) => c.id === str(r.clipId))
@@ -202,6 +204,8 @@ async function style2(args: Raw, deps: GlassesEvalDeps, autoNotes?: unknown): Pr
     str(args.script) ||
     defaultEvalScript({ models, reviews, topic, duration: durationText, aspect: aspectText, prompt: data.prompt || '（提示词）', board: data.board, client, prompts, host })
   const parsed = parseEvalScript(script, C.length)
+  const recordings = mediaSequence(useEditor.getState().project.assets, args, 'narrationAssetIds', parsed.pieces.length)
+  if (recordings.error) return fail(recordings.error)
   problems.push(...parsed.problems)
   notes.push(...parsed.notes)
   const resultSec = resInfo.map((r) => Number((r as { durationSec?: number }).durationSec ?? 0))
@@ -279,7 +283,7 @@ async function style2(args: Raw, deps: GlassesEvalDeps, autoNotes?: unknown): Pr
 
   lap('导入素材')
   // ③ 配音
-  const nar = await ttsPieces(parsed.pieces, args, deps, created.id)
+  const nar = await ttsPieces(parsed.pieces, args, deps, created.id, recordings.ids)
   if (typeof nar === 'string') return fail(nar, { 时间线: created.id })
 
   lap('配音')

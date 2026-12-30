@@ -1,8 +1,9 @@
+import { toolSession } from '../toolSession'
 /**
  * 文章重制版 / 快捷工作流的三个 AI 工具（说明在 shared/quickFlowToolDefs.ts）：tidy_transcript、save_article、finish_flow_step。
  * agentTools.ts 的 runAgentTool 按名字转到这里。
  */
-import { useEditor } from '../../store'
+import { toolEditor as useEditor } from '../../store'
 import type { ApiProviderId } from '../../../../shared/apiSettings'
 import { QUICK_FLOW_TOOL_NAMES } from '../../../../shared/quickFlowToolDefs'
 import type { AgentToolResult } from '../agentTools'
@@ -19,28 +20,54 @@ const s = (v: unknown): string => (typeof v === 'string' ? v : '')
 // ── finish_flow_step：工作流一步的结果 ─────────────────────────────────
 
 export type FlowStepResult = { ok: boolean; summary: string; text?: string }
-let expecting = false
-let stepResult: FlowStepResult | null = null
-
-/** 工作流发一轮 AI 之前调：清掉上一步的结果，开始收这一步的 */
-export function beginFlowStep(): void {
-  expecting = true
-  stepResult = null
+type FlowData = {
+  source?: FlowSource | null
+  saved?: SavedArticle | null
+  tidy?: TidyResult | null
+  expecting?: boolean
+  result?: FlowStepResult | null
 }
-/** 这一轮跑完后取结果（AI 没调 finish_flow_step 时是 null） */
-export function takeFlowStepResult(): FlowStepResult | null {
-  expecting = false
-  const r = stepResult
-  stepResult = null
-  return r
+const work = new Map<string, FlowData>()
+function flowData(taskId?: string): FlowData {
+  const session = toolSession()
+  const key = taskId ?? session?.workflowId
+  const id = key ? 'task:' + key : 'dialog:' + (session?.sessionId ?? 'default')
+  let data = work.get(id)
+  if (!data) {
+    data = {}
+    work.set(id, data)
+  }
+  return data
+}
+
+export function releaseFlowData(taskId: string): void {
+  work.delete('task:' + taskId)
+}
+
+export function forgetArticleDialogs(chatId?: string): void {
+  if (chatId !== undefined) work.delete('dialog:' + chatId)
+  else work.clear()
+}
+
+export function beginFlowStep(taskId: string): void {
+  const data = flowData(taskId)
+  data.expecting = true
+  data.result = null
+}
+
+export function takeFlowStepResult(taskId: string): FlowStepResult | null {
+  const data = flowData(taskId)
+  data.expecting = false
+  const result = data.result ?? null
+  data.result = null
+  return result
 }
 
 // ── tidy_transcript：长转写稿分段校对 ──────────────────────────────────
 
 export type TidyResult = { text: string; changes: Array<{ from: string; to: string; why?: string }>; unsure: string[] }
-let lastTidy: TidyResult | null = null
 export function lastTidyResult(): TidyResult | null {
-  return lastTidy
+  return flowData().tidy ?? null
 }
 
 /** 转写稿按句 / 段装成不超过 limit 字的几块 */
@@ -90,12 +117,13 @@ function transcriptTextOf(assetId: string): string {
 
 /** 快捷工作流「取文字」取好的原文：tidy_transcript 不传 text / assetId 时用它（不用让 AI 把几万字原样抄进参数） */
 export type FlowSource = { text: string; title?: string; author?: string; url?: string; assetId?: string }
-let flowSource: FlowSource | null = null
-export function setFlowSource(src: FlowSource | null): void {
-  flowSource = src
+export function setFlowSource(taskId: string, src: FlowSource | null): void {
+  flowData(taskId).source = src
 }
 
 async function tidyTranscript(args: Raw): Promise<AgentToolResult> {
+  const data = flowData()
+  const flowSource = data.source
   const text = s(args.text).trim() || (s(args.assetId) ? transcriptTextOf(s(args.assetId)) : '') || flowSource?.text || ''
   if (!s(args.title) && flowSource?.title) args = { ...args, title: flowSource.title }
   if (!text) return fail(s(args.assetId) ? '这个素材还没有转写：先 transcribe_media' : '没给 text 也没给 assetId')
@@ -146,7 +174,7 @@ async function tidyTranscript(args: Raw): Promise<AgentToolResult> {
     if (parsed && Array.isArray(parsed.terms)) for (const t of parsed.terms.slice(0, 20)) if (s(t)) glossary.add(s(t).slice(0, 40))
   }
   const full = done.join('\n\n')
-  lastTidy = { text: full, changes, unsure }
+  data.tidy = { text: full, changes, unsure }
   const MAX = 30_000
   return json({
     ok: true,
@@ -164,14 +192,14 @@ const safeStem = (name: string): string => name.replace(/[\\/:*?"<>|\r\n]+/g, ' 
 const pad = (n: number): string => String(n).padStart(2, '0')
 
 export type SavedArticle = { dir: string; paths: string[]; title: string; script?: string; body: string }
-let lastSaved: SavedArticle | null = null
-export function lastSavedArticle(): SavedArticle | null {
-  return lastSaved
+export function lastSavedArticle(taskId: string): SavedArticle | null {
+  return flowData(taskId).saved ?? null
 }
 /** 快捷工作流每条任务的文章重制版开始前清掉：上一条的校对稿、存下的文章不能串过来 */
-export function resetArticleState(): void {
-  lastSaved = null
-  lastTidy = null
+export function resetArticleState(taskId: string): void {
+  const data = flowData(taskId)
+  data.saved = null
+  data.tidy = null
 }
 
 function creditLine(src: Raw | null): string {
@@ -195,7 +223,8 @@ async function saveArticle(args: Raw): Promise<AgentToolResult> {
   const lead = s(args.lead).trim()
   const md = [`# ${title}`, lead ? `> ${lead}` : '', body, credit ? `---\n${credit}` : ''].filter(Boolean).join('\n\n')
   const refs = Array.isArray(args.references) ? args.references.map(s).filter(Boolean).slice(0, 60) : []
-  const tidy = lastTidy
+  const data = flowData()
+  const tidy = data.tidy
   const proofread = s(args.proofread).trim() || tidy?.text || ''
   const changes =
     s(args.changes).trim() ||
@@ -220,7 +249,7 @@ async function saveArticle(args: Raw): Promise<AgentToolResult> {
   }
   const res = await window.desktop.quickFlowWriteFiles({ dir, files })
   if (!res.ok) return fail(res.message)
-  lastSaved = { dir: res.dir ?? dir, paths: res.paths ?? [], title, ...(script ? { script } : {}), body }
+  data.saved = { dir: res.dir ?? dir, paths: res.paths ?? [], title, ...(script ? { script } : {}), body }
   return json({ ok: true, message: `文章存好了：${res.paths?.length ?? 0} 个文件`, 文件夹: res.dir, 文件: res.paths, 出处: credit || '（原视频是用户自己的，没写出处）' })
 }
 
@@ -228,8 +257,9 @@ export async function runQuickFlowTool(name: string, args: Raw): Promise<AgentTo
   if (name === 'tidy_transcript') return tidyTranscript(args)
   if (name === 'save_article') return saveArticle(args)
   if (name === 'finish_flow_step') {
-    if (!expecting) return fail('现在没有快捷工作流在等结果（只有消息开头写着「【快捷工作流】」时才调它）')
-    stepResult = { ok: args.ok === true, summary: s(args.summary).slice(0, 600) || (args.ok === true ? '做完了' : '没做成'), ...(s(args.text).trim() ? { text: s(args.text).trim().slice(0, 60_000) } : {}) }
+    const data = flowData()
+    if (!toolSession()?.workflowId || !data.expecting) return fail('现在没有快捷工作流在等结果（只有消息开头写着「【快捷工作流】」时才调它）')
+    data.result = { ok: args.ok === true, summary: s(args.summary).slice(0, 600) || (args.ok === true ? '做完了' : '没做成'), ...(s(args.text).trim() ? { text: s(args.text).trim().slice(0, 60_000) } : {}) }
     return json({ ok: true, message: '已交回给快捷工作流。这一步到此为止：不要再做别的，直接用一两句话收尾。' })
   }
   return null

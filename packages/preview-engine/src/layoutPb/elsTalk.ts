@@ -462,51 +462,55 @@ function themeBg(o: O, th: Theme): void {
   }
   const light = pnum(o, 'bgGlow', '底色光晕', 1, 0, 2, 0.01)
   if (light <= 0) return
-  c.save()
-  c.globalAlpha *= Math.min(1, light)
-  if (th === 'navy') {
-    glow(o.w * 0.5, o.h * 0.3, M * 0.55, 'rgba(70,110,175,0.22)')
-    glow(o.w * 0.08, o.h * 0.02, M * 0.35, 'rgba(120,150,200,0.12)')
-  } else if (th === 'deep') {
-    glow(o.w * 0.5, o.h * 0.35, M * 0.6, 'rgba(60,110,190,0.2)')
-    // 左上斜向两道淡光
+  // One normal pass preserves the existing design at 1. Reapply only
+  // the extra fraction above 1 since globalAlpha cannot exceed 1.
+  for (let strength = light; strength > 0; strength -= 1) {
     c.save()
-    c.translate(o.w * 0.1, 0)
-    c.rotate(-0.5)
-    for (const [x, w, a] of [
-      [0, 0.05, 0.05],
-      [0.09, 0.025, 0.04]
-    ] as Array<[number, number, number]>) {
-      const lg2 = c.createLinearGradient(0, 0, 0, M * 0.7)
-      lg2.addColorStop(0, `rgba(150,190,255,${a})`)
-      lg2.addColorStop(1, 'rgba(150,190,255,0)')
-      c.fillStyle = lg2
-      c.fillRect(x * M, 0, w * M, M * 0.7)
+    c.globalAlpha *= Math.min(1, strength)
+    if (th === 'navy') {
+      glow(o.w * 0.5, o.h * 0.3, M * 0.55, 'rgba(70,110,175,0.22)')
+      glow(o.w * 0.08, o.h * 0.02, M * 0.35, 'rgba(120,150,200,0.12)')
+    } else if (th === 'deep') {
+      glow(o.w * 0.5, o.h * 0.35, M * 0.6, 'rgba(60,110,190,0.2)')
+      // 左上斜向两道淡光
+      c.save()
+      c.translate(o.w * 0.1, 0)
+      c.rotate(-0.5)
+      for (const [x, w, a] of [
+        [0, 0.05, 0.05],
+        [0.09, 0.025, 0.04]
+      ] as Array<[number, number, number]>) {
+        const lg2 = c.createLinearGradient(0, 0, 0, M * 0.7)
+        lg2.addColorStop(0, `rgba(150,190,255,${a})`)
+        lg2.addColorStop(1, 'rgba(150,190,255,0)')
+        c.fillStyle = lg2
+        c.fillRect(x * M, 0, w * M, M * 0.7)
+      }
+      c.restore()
+    } else if (th === 'mist') {
+      glow(o.w * 0.85, o.h * 0.12, M * 0.35, 'rgba(255,255,255,0.9)')
+      glow(o.w * 0.1, o.h * 0.55, M * 0.4, 'rgba(214,226,246,0.55)')
+      glow(o.w * 0.9, o.h * 0.85, M * 0.35, 'rgba(206,220,246,0.5)')
+    } else if (th === 'abyss') {
+      glow(o.w * 0.5, o.h * 0.32, M * 0.55, 'rgba(66,112,190,0.2)')
+      glow(o.w * 0.92, o.h * 0.06, M * 0.3, 'rgba(110,150,215,0.1)')
+    } else if (th === 'night') {
+      glow(o.w * 0.5, o.h * 0.4, M * 0.6, 'rgba(40,80,150,0.14)')
+    } else if (th === 'pale') {
+      glow(o.w * 0.8, o.h * 0.1, M * 0.4, 'rgba(255,255,255,0.75)')
+      glow(o.w * 0.15, o.h * 0.8, M * 0.4, 'rgba(196,212,238,0.5)')
+    } else if (th === 'marine') {
+      glow(o.w * 0.55, o.h * 0.3, M * 0.55, 'rgba(78,124,198,0.18)')
+      glow(o.w * 0.1, o.h * 0.95, M * 0.4, 'rgba(60,110,190,0.1)')
+    } else if (th === 'ink') {
+      glow(o.w * 0.5, o.h * 0.35, M * 0.6, 'rgba(52,92,160,0.13)')
+      glow(o.w * 0.5, o.h * 1.05, M * 0.5, 'rgba(40,96,200,0.12)')
+    } else {
+      glow(o.w * 0.2, o.h * 0.15, M * 0.4, 'rgba(255,255,255,0.85)')
+      glow(o.w * 0.85, o.h * 0.7, M * 0.4, 'rgba(222,231,248,0.6)')
     }
     c.restore()
-  } else if (th === 'mist') {
-    glow(o.w * 0.85, o.h * 0.12, M * 0.35, 'rgba(255,255,255,0.9)')
-    glow(o.w * 0.1, o.h * 0.55, M * 0.4, 'rgba(214,226,246,0.55)')
-    glow(o.w * 0.9, o.h * 0.85, M * 0.35, 'rgba(206,220,246,0.5)')
-  } else if (th === 'abyss') {
-    glow(o.w * 0.5, o.h * 0.32, M * 0.55, 'rgba(66,112,190,0.2)')
-    glow(o.w * 0.92, o.h * 0.06, M * 0.3, 'rgba(110,150,215,0.1)')
-  } else if (th === 'night') {
-    glow(o.w * 0.5, o.h * 0.4, M * 0.6, 'rgba(40,80,150,0.14)')
-  } else if (th === 'pale') {
-    glow(o.w * 0.8, o.h * 0.1, M * 0.4, 'rgba(255,255,255,0.75)')
-    glow(o.w * 0.15, o.h * 0.8, M * 0.4, 'rgba(196,212,238,0.5)')
-  } else if (th === 'marine') {
-    glow(o.w * 0.55, o.h * 0.3, M * 0.55, 'rgba(78,124,198,0.18)')
-    glow(o.w * 0.1, o.h * 0.95, M * 0.4, 'rgba(60,110,190,0.1)')
-  } else if (th === 'ink') {
-    glow(o.w * 0.5, o.h * 0.35, M * 0.6, 'rgba(52,92,160,0.13)')
-    glow(o.w * 0.5, o.h * 1.05, M * 0.5, 'rgba(40,96,200,0.12)')
-  } else {
-    glow(o.w * 0.2, o.h * 0.15, M * 0.4, 'rgba(255,255,255,0.85)')
-    glow(o.w * 0.85, o.h * 0.7, M * 0.4, 'rgba(222,231,248,0.6)')
   }
-  c.restore()
 }
 
 /** 没放素材的格子露出来的占位块（底层画，跟着格子的形状 / 圆角 / 斜度；淡入同格子）。mat：拍立得格先画一圈白边 */
@@ -2265,7 +2269,7 @@ export function slantPath(c: CanvasRenderingContext2D, x: number, y: number, w: 
 }
 
 /** VS 圆章（深底白字白边） */
-export function vsBadge(g: G, x: number, y: number, r: number, bg: string, ink = '#FFFFFF', k = 1): void {
+export function vsBadge(g: G, x: number, y: number, r: number, bg: string, ink = '#FFFFFF', k = 1, text = 'VS'): void {
   popAt(g, k, x, y, () => {
     const c = g.c
     c.save()
@@ -2277,7 +2281,7 @@ export function vsBadge(g: G, x: number, y: number, r: number, bg: string, ink =
     noShadow(c)
     strokeIt(c, ink, Math.max(1, r * 0.09 * g.u))
     c.restore()
-    line(g, 'VS', x, y + r * 0.04 * g.u, { size: r * 0.86, family: FONT.en, weight: 900, color: ink, align: 'center' })
+    line(g, text, x, y + r * 0.04 * g.u, { size: r * 0.86, family: FONT.en, weight: 900, color: ink, align: 'center', maxW: r * 1.7 * g.u })
   })
 }
 

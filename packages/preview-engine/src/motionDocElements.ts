@@ -104,7 +104,7 @@ function range(key: string, label: string, section: string, min: number, max: nu
  * 副本是深拷贝（文档就是 JSON，结构化克隆最稳），原始文档对象不会被改。
  * 文档自己声明的参数 key 和自动生成的撞了：文档优先，自动那一项跳过（并记一次警告）。
  */
-export function motionDocElements<L extends LayerLike, D extends DocLike<L>>(doc: D): { doc: D; params: MotionParamDef[] } {
+export function motionDocElements<L extends LayerLike, D extends DocLike<L>>(doc: D, exposeAnonymous = false): { doc: D; params: MotionParamDef[] } {
   const copy = structuredClone(doc) as D
   const declared = new Set(doc.params.map((item) => item.key))
   const params: MotionParamDef[] = []
@@ -122,9 +122,13 @@ export function motionDocElements<L extends LayerLike, D extends DocLike<L>>(doc
     return true
   }
 
+  // The alias is only for the parameter panel. Mutating layer.id would
+  // restart seeded particles and expressions on an extracted clip.
+  let anonymous = 0
   const visit = (layers: LayerLike[] | undefined): void => {
     for (const layer of layers ?? []) {
-      const id = typeof layer.id === 'string' ? layer.id.trim() : ''
+      let id = typeof layer.id === 'string' ? layer.id.trim() : ''
+      if (!id && exposeAnonymous && layer.type !== 'group') id = 'part_' + (++anonymous)
       // 同一个 id 出现两次：只给第一次那层生成参数（第二层不登记，免得一组滑块同时推两个元件还看不出来）
       if (id && !seen.has(id)) {
         seen.add(id)

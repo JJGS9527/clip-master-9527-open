@@ -10,7 +10,7 @@
 import type { AgentToolResult } from './agentTools'
 import { fileEntry } from './sfxCatalog'
 import { placeSfx } from './sfxPlace'
-import { playheadOf, useEditor } from '../store'
+import { playheadOf, toolEditor as useEditor } from '../store'
 import { useSfx } from '../store/sfxStore'
 import { previewLog } from '@kb/preview-engine'
 import { getTimeline } from '@kb/project-schema'

@@ -31,6 +31,12 @@ async function check(win,url,p,runId){
     fs.writeFileSync(path.join(p.temp,name+'.png'),img.toPNG())
   }
   const at=async expr=>{
+    // A tall properties panel can put the select below the timeline separator.
+    // Bring the real control into view before calculating the click coordinates.
+    if (expr.includes('.prop-text')) {
+      const moved=await editor('(()=>{const el=('+expr+');if(!el)return false;const r=el.getBoundingClientRect();if(el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)))return false;el.scrollIntoView({behavior:"instant",block:"center",inline:"nearest"});return true})()')
+      if(moved)await wait(80)
+    }
     const value=await editor('(()=>{const r=('+expr+')?.getBoundingClientRect(); return r&&[(r.x+r.width/2)/innerWidth,(r.y+r.height/2)/innerHeight]})()')
     if(!value)throw Error('未找到 '+expr)
     return browser('(()=>{const r=document.querySelector("canvas").getBoundingClientRect();return {x:Math.round(r.x+r.width*'+value[0]+'),y:Math.round(r.y+r.height*'+value[1]+')}})()')

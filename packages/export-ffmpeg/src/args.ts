@@ -1,5 +1,6 @@
 import {
   audioCodecInfo,
+  supportsFullChroma,
   videoCodecInfo,
   type ExportSettings,
   type RateMode,
@@ -40,16 +41,17 @@ function even(value: number): number {
  * `setsar=1` 不能省：有些素材带非 1:1 的像素比，缩放后不重置 SAR，
  * 播放器会按原 SAR 再拉一次，画面比例是错的。
  */
-export function buildScaleFilter(mode: ScaleMode, width: number, height: number): string {
+export function buildScaleFilter(mode: ScaleMode, width: number, height: number, pixelFormat?: ExportSettings['pixelFormat']): string {
+  const filter = pixelFormatFilter(pixelFormat)
   const w = even(width)
   const h = even(height)
-  if (mode === 'stretch') return `scale=${w}:${h},setsar=1,${PIXEL_FORMAT_FILTER}`
+  if (mode === 'stretch') return `scale=${w}:${h},setsar=1,${filter}`
   if (mode === 'fill') {
     // 先放大到至少铺满，再从中心裁掉多出来的部分
-    return `scale=${w}:${h}:force_original_aspect_ratio=increase,crop=${w}:${h},setsar=1,${PIXEL_FORMAT_FILTER}`
+    return `scale=${w}:${h}:force_original_aspect_ratio=increase,crop=${w}:${h},setsar=1,${filter}`
   }
   // fit：缩到装得下，四周补黑边
-  return `scale=${w}:${h}:force_original_aspect_ratio=decrease,pad=${w}:${h}:-1:-1:color=black,setsar=1,${PIXEL_FORMAT_FILTER}`
+  return `scale=${w}:${h}:force_original_aspect_ratio=decrease,pad=${w}:${h}:-1:-1:color=black,setsar=1,${filter}`
 }
 
 /**
@@ -63,6 +65,8 @@ export function buildScaleFilter(mode: ScaleMode, width: number, height: number)
  * 只做格式转换、不做空间重采样，所以即便尺寸一致插进来也没有画质代价。
  */
 export const PIXEL_FORMAT_FILTER = 'format=yuv420p'
+export const pixelFormatFilter = (format?: ExportSettings['pixelFormat']): string =>
+  format === 'yuv444p' ? 'format=yuv444p' : PIXEL_FORMAT_FILTER
 
 /**
  * 色彩元数据参数。
@@ -144,6 +148,7 @@ function isNvenc(codec: VideoCodecId): boolean {
 
 function rateArgs(codec: VideoCodecId, mode: RateMode, bitrate: string, quality: number): string[] {
   if (isNvenc(codec)) {
+    if (mode === 'constqp') return ['-rc', 'constqp', '-qp', String(Math.round(Math.min(51,Math.max(0,quality))))]
     if (mode === 'cbr') {
       return ['-rc', 'cbr', '-b:v', bitrate, '-maxrate', bitrate, '-bufsize', scaleBitrate(bitrate, 2)]
     }
@@ -202,7 +207,10 @@ export function buildVideoArgs(settings: ExportSettings, resolved: ResolvedOutpu
   if (!isNvenc(settings.videoCodec)) args.push('-keyint_min', String(gop))
   if (settings.videoCodec === 'libopenh264') args.push('-profile:v', 'constrained_baseline')
   // 10bit 之类的输入要压回 8bit，否则很多播放器不认
-  args.push('-pix_fmt', 'yuv420p')
+  if (settings.pixelFormat === 'yuv444p' && !supportsFullChroma(settings.videoCodec)) {
+    throw new Error('当前编码器不支持 4:4:4，请切换编码器或改用 4:2:0')
+  }
+  args.push('-pix_fmt', settings.pixelFormat === 'yuv444p' ? 'yuv444p' : 'yuv420p')
   // 色彩矩阵与标签。不给的话 RGB→YUV 走 BT.601、输出无标签、播放器按 709 解 → 全片发灰
   args.push(...buildColorMetadataArgs())
   return args
@@ -224,7 +232,7 @@ export function buildExportArgs(
   resolved: ResolvedOutput
 ): { filter: string; videoArgs: string[]; audioArgs: string[]; fps: number } {
   return {
-    filter: buildScaleFilter(settings.scaleMode, resolved.width, resolved.height),
+    filter: buildScaleFilter(settings.scaleMode, resolved.width, resolved.height, settings.pixelFormat),
     videoArgs: buildVideoArgs(settings, resolved),
     audioArgs: buildAudioArgs(settings),
     fps: resolved.fps

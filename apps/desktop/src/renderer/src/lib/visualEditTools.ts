@@ -22,7 +22,7 @@
  */
 
 import { clipDurationFrames, clipEndFrame, folderPathLabel, getTimeline, type Asset, type Clip, type Project, type Timeline } from '@kb/project-schema'
-import { useEditor } from '../store'
+import { toolEditor as useEditor } from '../store'
 import type { AgentToolResult, AutoFillOutcome } from './agentTools'
 import { anchorContext, anchorQuotes, isPackagingRole, planPackaging, type PackagingItemInput, type PackagingRole } from './agentPlanTools'
 import { genrePreset } from './genrePresets'
@@ -53,7 +53,7 @@ export type VisualEditToolDeps = WebMediaToolDeps & {
   /** inspect_assets 看过的素材画面描述（assetId → 描述） */
   inspectedDescriptions: () => Map<string, string>
   /** 本机能用的抠像效果（装了哪个模型就用哪个），一个都没装返回 null */
-  mattingEffect: () => Promise<'fx-modnet' | 'fx-birefnet' | null>
+  mattingEffect: () => Promise<import('../../../shared/matting').AiMattingEffectId | null>
 }
 
 type Raw = Record<string, unknown>

@@ -1,3 +1,4 @@
+import { TRACK_SCROLL_STEP, trackAtOffset, trackOffsets, trackWindow } from '../lib/trackWindow'
 import {
   canDetachClipAudio,
   canRelinkClipAudio,
@@ -8,7 +9,6 @@ import {
   getTimeline,
   clipHiddenByTrackFx,
   isEffectChainAsset,
-  isOverlayAssetKind,
   trackGapSpans,
   trackLaneHeight,
   visualTrackKind,
@@ -60,7 +60,7 @@ import { findSfxEntry, placeSfx } from '../lib/sfxPlace'
 import { relinkSelectedAudioOrSound, unlinkSelectedAudioOrSound } from '../lib/motionSound'
 import { fitMusicClip, restoreMusicFit } from '../lib/musicFit'
 import { useSfx } from '../store/sfxStore'
-import { ingestImported } from '../lib/ingestMedia'
+import { captureImportTarget, ingestImported } from '../lib/ingestMedia'
 import { isSubtitleFileAsset, placeSubtitleFile } from '../lib/subtitleFile'
 import { isSynthesizedAsset, machineCutClip, synthesizedSkipMessage } from '../lib/machineCut'
 import { collectSnapFrames, snapClipPlacement, snapFrame, snapThresholdFrames } from '../lib/timelineSnap'
@@ -382,8 +382,17 @@ export function Timeline({ timelineId }: { timelineId?: string }) {
    * 转场条上的名字（transitionAssetById）对插件转场查的是模块级注册表：插件装载完 / 启用 / 停用之后要跟着刷新，
    * 插件重载会敲 customAssetsRev。原来靠 App 跟着插件菜单变化重画停靠区顺带刷新。
    */
-  useEditor((s) => s.customAssetsRev)
   const project = useEditor((s) => s.project)
+  const epoch = useEditor((s) => s.projectEpoch)
+  const timeline = project.timelines.find(t => t.id === (timelineId ?? project.activeTimelineId))
+  // An obsolete tab cannot render, handle input or drop media on a different
+  // timeline while the dock is being rebound after a project switch.
+  if (!timeline) return null
+  return <TimelineView key={epoch+'-'+timeline.id} project={project} timeline={timeline} epoch={epoch}/>
+}
+
+function TimelineView({project,timeline,epoch}: { project: Project; timeline:TimelineModel; epoch:number }) {
+  useEditor((s) => s.customAssetsRev)
   const selectedClipId = useEditor((s) => s.selectedClipId)
   const selectedTrackId = useEditor((s) => s.selectedTrackId)
   const pixelsPerFrame = useEditor((s) => s.pixelsPerFrame)
@@ -439,22 +448,11 @@ export function Timeline({ timelineId }: { timelineId?: string }) {
   const moveClipMarker = useEditor((s) => s.moveClipMarker)
   const removeClipMarker = useEditor((s) => s.removeClipMarker)
   const clearClipMarkers = useEditor((s) => s.clearClipMarkers)
-  const timeline = getTimeline(project, timelineId ?? project.activeTimelineId)
-  /**
-   * 所有写操作（播放头、选中、放素材、切割…）都用这个 id。
-   *
-   * 刻意从 `timeline.id` 取，而不是直接用页签上绑的那个 id ——
-   * `getTimeline` 对失效 id 会**静默退回 timelines[0]**，两者于是会分叉：
-   * 界面画的是 timelines[0]，而播放头被写到那个已经不存在的 id 上。
-   *
-   * 页签绑的 timelineId 存在 flexlayout 布局里（localStorage，和工程文件分开持久化），
-   * 换工程后完全可能指向一条不存在的时间线 —— 这就是「拖播放头预览没反应、
-   * 一按播放又从 0 开始」的另一半根因：播放头进了 `playheads[失效id]` 和总线的失效 key，
-   * 而预览只认 `activeTimelineId`，两边永远碰不上（Preview 里那条
-   * `scrub-timeline-mismatch` 打点就是为这件事准备的）。
-   * 从 `timeline.id` 取，就保证「写进去的 key」永远等于「画出来的那条」。
-   */
   const resolvedId = timeline.id
+  const ownsTimeline = () => {
+    const live = useEditor.getState()
+    return live.projectEpoch === epoch && live.project.timelines.some(t => t.id === resolvedId)
+  }
   /**
    * 播放头**不再是响应式状态**。
    *
@@ -538,6 +536,8 @@ export function Timeline({ timelineId }: { timelineId?: string }) {
   const scrollX = useEditor((s) => s.timelineScrollX)
   const setScrollX = useEditor((s) => s.setTimelineScrollX)
   const [viewW, setViewW] = useState(800)
+  const [viewH, setViewH] = useState(800)
+  const [scrollBucket, setScrollBucket] = useState(0)
   const [markerColor, setMarkerColor] = useState('#fe2c55')
   // 工具栏「旁白」按钮录音中变红：只订阅「是不是在录」这一个布尔，计时刷新不会让时间线重渲染
   const narrationLive = useNarration((s) => s.phase === 'countdown' || s.phase === 'recording')
@@ -650,14 +650,6 @@ export function Timeline({ timelineId }: { timelineId?: string }) {
 
   const duration = getTimelineDurationFrames(project, resolvedId)
   const width = Math.max(viewW, duration * pixelsPerFrame + 200, 800)
-  const laneKinds = useMemo(
-    () => timeline.tracks.map((track) => visualTrackKind(track, timeline.clips)),
-    [timeline.clips, timeline.tracks]
-  )
-  const lanesHeight = timeline.tracks.reduce(
-    (sum, track, index) => sum + trackLaneHeight(laneKinds[index], track.audioFolded),
-    0
-  )
   /**
    * 渲染用的两张索引表。
    *
@@ -680,6 +672,20 @@ export function Timeline({ timelineId }: { timelineId?: string }) {
     }
     return map
   }, [timeline.clips])
+  const laneKinds = useMemo(
+    () => timeline.tracks.map((track) => visualTrackKind(track, clipsByTrack.get(track.id) ?? [])),
+    [clipsByTrack, timeline.tracks]
+  )
+  const offsets = useMemo(
+    () => trackOffsets(timeline.tracks.map((track, i) => trackLaneHeight(laneKinds[i], track.audioFolded))),
+    [laneKinds, timeline.tracks]
+  )
+  const offsetsRef = useRef(offsets)
+  offsetsRef.current = offsets
+  const lanesHeight = offsets[offsets.length - 1]
+  // 轨头和内容共用同一高度表。可视区外不生成缩略图、波形和成千上万个交互节点。
+  const rows = trackWindow(offsets, scrollBucket, viewH)
+  const visibleTracks = timeline.tracks.slice(rows.start, rows.end)
   /**
    * 横向虚拟化：片段多时只画可视区左右各一段（帧号区间）里的片段。
    *
@@ -711,9 +717,12 @@ export function Timeline({ timelineId }: { timelineId?: string }) {
    */
   const gapsByTrack = useMemo(() => {
     const map = new Map<string, TrackGapSpan[]>()
-    for (const track of timeline.tracks) map.set(track.id, trackGapSpans(timeline, track.id))
+    for (const track of timeline.tracks) {
+      const clips = clipsByTrack.get(track.id)
+      if (clips?.length) map.set(track.id, trackGapSpans({ ...timeline, clips }, track.id))
+    }
     return map
-  }, [timeline])
+  }, [timeline, clipsByTrack])
   /** 指针下面那段空隙（按未取整的帧位判，贴着片段边缘点也不会算错） */
   const gapAtClientX = (trackId: string, clientX: number): TrackGapSpan | null => {
     const content = lanesContentRef.current
@@ -744,6 +753,7 @@ export function Timeline({ timelineId }: { timelineId?: string }) {
   const speedWindows = useMemo(() => speedWindowsForTimeline(project, resolvedId), [project, resolvedId])
 
   const activate = (): void => {
+    if (!ownsTimeline()) return
     setActiveTimeline(resolvedId)
     /**
      * 顺手把焦点收进面板里（见 `rootRef` 的说明）。
@@ -803,6 +813,7 @@ export function Timeline({ timelineId }: { timelineId?: string }) {
    * 平移用 transform，只走合成器，不触发回流。
    */
   const syncHeadScroll = (top: number): void => {
+    setScrollBucket(Math.max(0, Math.floor(top / TRACK_SCROLL_STEP)))
     const content = headsRef.current?.firstElementChild as HTMLElement | null
     if (content) content.style.transform = `translate3d(0,${-top}px,0)`
   }
@@ -961,7 +972,7 @@ export function Timeline({ timelineId }: { timelineId?: string }) {
       } catch (error) {
         setStatus(uiFail('timeline', `音效「${entry.name}」放入失败`, error, { sfxId, frame }))
       } finally {
-        setBusy(false)
+        if (useEditor.getState().projectEpoch === epoch) setBusy(false)
       }
     })()
   }
@@ -1010,6 +1021,7 @@ export function Timeline({ timelineId }: { timelineId?: string }) {
 
   const dropOnTrack = (event: DragEvent<HTMLElement>, trackId: string, lane: HTMLElement): void => {
     event.preventDefault()
+    if (!ownsTimeline()) return
     activate()
     const frame = frameFromEvent(event, lane)
     const sfxId = readSfxId(event.dataTransfer)
@@ -1062,30 +1074,36 @@ export function Timeline({ timelineId }: { timelineId?: string }) {
     const external = readExternalDrag(event.dataTransfer)
     const paths = external.length ? [] : droppedFilePaths(event.dataTransfer)
     if (!external.length && !paths.length) return
+    const current = captureImportTarget(resolvedId, trackId)
     void (async () => {
       try {
         setBusy(true)
         const imported = external.length
-          ? await ensureExternalAssets(external)
-          : await ingestImported(await window.desktop.importMediaPaths(paths, project.fps), project.fps, addAssets, setStatus)
+          ? await ensureExternalAssets(external, current)
+          : await ingestImported(await window.desktop.importMediaPaths(paths, project.fps), project.fps,
+            addAssets, setStatus, undefined, current)
         let at = frame
         for (const asset of imported) {
+          if (!current()) return
           // 从资源管理器直接拖进来的 .srt / .ass：展开成字幕条，从落点开始
           if (isSubtitleFileAsset(asset)) {
             await placeSubtitleFile(asset.id, { startFrame: frame, trackId, timelineId: resolvedId })
             continue
           }
+          // Inactive timelines deliberately don't change the foreground selection.
+          const before = getTimeline(useEditor.getState().project, resolvedId).clips
           addAssetToTrack(asset.id, trackId, at, resolvedId)
-          const placedId = useEditor.getState().selectedClipId
-          const placed = placedId
-            ? getTimeline(useEditor.getState().project, resolvedId).clips.find((item) => item.id === placedId)
-            : null
-          at = placed ? clipEndFrame(placed) : at + Math.max(1, asset.durationFrames)
+          const clips = getTimeline(useEditor.getState().project, resolvedId).clips
+          if (clips.length <= before.length) continue
+          const last = clips.at(-1)
+          const placed = last?.assetId === asset.id && !before.some(c => c.id === last.id) ? last
+            : clips.find(c => c.assetId === asset.id && !before.some(old => old.id === c.id))
+          if (placed) at = clipEndFrame(placed)
         }
       } catch (error) {
-        setStatus(uiFail('timeline', '拖入时间线的素材导入失败', error))
+        if (current()) setStatus(uiFail('timeline', '拖入时间线的素材导入失败', error))
       } finally {
-        setBusy(false)
+        if (useEditor.getState().projectEpoch === epoch) setBusy(false)
       }
     })()
   }
@@ -1331,6 +1349,7 @@ export function Timeline({ timelineId }: { timelineId?: string }) {
     // 挂载这一下只量宽度、不广播滚动位置：此刻 DOM 还是 0，而 store 里可能存着上次的位置，
     // 广播出去就把它清掉了。位置的恢复交给下面那个 [scrollX] effect（它在本 effect 之后跑）。
     setViewW(el.clientWidth)
+    setViewH(el.clientHeight || 800)
     syncRulerScroll(el.scrollLeft)
     syncHeadScroll(el.scrollTop)
     /**
@@ -1345,6 +1364,7 @@ export function Timeline({ timelineId }: { timelineId?: string }) {
     const sync = (): void => {
       raf = 0
       const w = el.clientWidth
+      if (el.clientHeight > 0) setViewH(el.clientHeight)
       if (w > 0) setViewW((prev) => (prev === w ? prev : w))
       // 布局一变浏览器可能把 scrollLeft 夹小，按 DOM 的真实值重新对齐并同步出去（没变就不写 store）
       if (Math.abs(el.scrollLeft - storePushRef.current) > 0.5) commitScrollX(el.scrollLeft)
@@ -1868,6 +1888,7 @@ export function Timeline({ timelineId }: { timelineId?: string }) {
   const transitionsByTrack = useMemo(() => {
     const map = new Map<string, AttachedTransition[]>()
     for (const item of listAttachedTransitions(timeline.clips, project.assets, project.fps)) {
+      if(item.strip)continue
       const list = map.get(item.junction.trackId)
       if (list) list.push(item)
       else map.set(item.junction.trackId, [item])
@@ -1889,20 +1910,11 @@ export function Timeline({ timelineId }: { timelineId?: string }) {
   useEffect(() => {
     const laneTrackId = (clientY: number): string | null => {
       const root = lanesRef.current
-      const tracks = getTimeline(useEditor.getState().project, resolvedId).tracks
+      const tracks = useEditor.getState().project.timelines.find(t => t.id === resolvedId)?.tracks ?? []
       if (!root || !tracks.length) return null
-      const lanes = root.querySelectorAll('.tl-lane')
-      for (let i = 0; i < tracks.length; i += 1) {
-        const el = lanes[i] as HTMLElement | undefined
-        if (!el) continue
-        const rect = el.getBoundingClientRect()
-        if (clientY >= rect.top && clientY < rect.bottom) return tracks[i].id
-      }
-      const first = (lanes[0] as HTMLElement | undefined)?.getBoundingClientRect()
-      const last = (lanes[lanes.length - 1] as HTMLElement | undefined)?.getBoundingClientRect()
-      if (first && clientY < first.top) return tracks[0].id
-      if (last && clientY >= last.bottom) return tracks[tracks.length - 1].id
-      return null
+      const y = clientY - root.getBoundingClientRect().top - root.clientTop + root.scrollTop
+      const index = trackAtOffset(offsetsRef.current, y)
+      return tracks[index]?.id ?? null
     }
     /**
      * 拖播放头：总线即时广播（预览出图、播放头显示都跟它），store 按 SCRUB_COMMIT_MS 节流跟上，
@@ -1915,7 +1927,7 @@ export function Timeline({ timelineId }: { timelineId?: string }) {
         scrubCommit.timer = 0
       }
       scrubCommit.last = performance.now()
-      if (scrubCommit.frame >= 0) useEditor.getState().setPlayhead(scrubCommit.frame, resolvedId)
+      if (scrubCommit.frame >= 0 && ownsTimeline()) useEditor.getState().setPlayhead(scrubCommit.frame, resolvedId)
     }
     const scrubTo = (frame: number): void => {
       publishPlayhead(resolvedId, frame)
@@ -1934,6 +1946,7 @@ export function Timeline({ timelineId }: { timelineId?: string }) {
     }
     /** 按「指针现在在哪」推进一次拖动。边缘自动滚动没有事件可用，也走这里 */
     const applyPointer = (clientX: number, clientY: number): void => {
+      if (!ownsTimeline()) return
       const editor = useEditor.getState()
       if (scrubRef.current) {
         scrubTo(scrubFrameAt(clientX))
@@ -2184,6 +2197,7 @@ export function Timeline({ timelineId }: { timelineId?: string }) {
     return () => {
       stopEdgeScroll()
       if (scrubCommit.timer) window.clearTimeout(scrubCommit.timer)
+      if (scrubRef.current && useEditor.getState().projectEpoch === epoch) useEditor.getState().setScrubbing(false)
       window.removeEventListener('pointermove', onMove)
       window.removeEventListener('pointerup', onUp)
       window.removeEventListener('pointercancel', onUp)
@@ -2251,9 +2265,6 @@ export function Timeline({ timelineId }: { timelineId?: string }) {
   const menuAsset = menuClip ? project.assets.find((asset) => asset.id === menuClip.assetId) : null
   const canUnlink = menuClip ? canDetachClipAudio(menuClip, menuAsset) || Boolean(menuClip.sound?.path && !menuClip.hasAudio) : false
   const canRelink = menuClip ? canRelinkClipAudio(menuClip, timeline.clips) : false
-  const canHideOverlay = Boolean(
-    menuAsset && (isOverlayAssetKind(menuAsset.kind) || isEffectChainAsset(menuAsset))
-  )
   /** 「移除分割」：同一条片段切出来、还紧挨着的前一段 / 后一段 */
   const menuJoin = menuClip ? splitJoinNeighbors(timeline.clips, menuClip.id) : { prev: null, next: null }
   const menuIsCompound = Boolean(menuAsset && menuAsset.kind === 'compound')
@@ -2267,7 +2278,7 @@ export function Timeline({ timelineId }: { timelineId?: string }) {
 
   // tabIndex=-1：能用代码聚焦、但不进 Tab 键序列（Tab 该在按钮之间走，不该停在整块面板上）
   return (
-    <section className="tl" ref={rootRef} tabIndex={-1} onPointerDown={activate}>
+    <section className="tl" data-timeline-id={resolvedId} ref={rootRef} tabIndex={-1} onPointerDown={activate}>
       {marquee ? (
         <div
           className="tl-marquee"
@@ -2593,8 +2604,9 @@ export function Timeline({ timelineId }: { timelineId?: string }) {
             内容层。高度和右侧 .tl-lanes 取同一个 lanesHeight，纵向由 syncHeadScroll 平移
             （见那里的注释：不能用 scrollTop 同步，会被滚动条尺寸差夹出几像素错位）。
           */}
-          <div className="tl-heads" style={{ height: lanesHeight }}>
-            {timeline.tracks.map((track, index) => {
+          <div className="tl-heads" style={{ height: lanesHeight, paddingTop: rows.top, boxSizing: 'border-box' }}>
+            {visibleTracks.map((track, offset) => {
+              const index = rows.start + offset
               const kind = laneKinds[index]
               return (
                 <TrackHead
@@ -2628,11 +2640,12 @@ export function Timeline({ timelineId }: { timelineId?: string }) {
           <div
             className="tl-lanes"
             ref={lanesContentRef}
-            style={{ width, height: lanesHeight }}
+            style={{ width, height: lanesHeight, paddingTop: rows.top, boxSizing: 'border-box' }}
             // 片段、转场自己的右键菜单都 stopPropagation 了，能冒泡到这里的只有空白处
             onContextMenu={onLanesContextMenu}
           >
-            {timeline.tracks.map((track, index) => {
+            {visibleTracks.map((track, offset) => {
+              const index = rows.start + offset
               const kind = laneKinds[index]
               const folded = kind === 'mixed' && Boolean(track.audioFolded)
               const laneH = trackLaneHeight(kind, track.audioFolded)
@@ -2800,7 +2813,7 @@ export function Timeline({ timelineId }: { timelineId?: string }) {
                             会盖在裸文本之上，只有成为可定位元素才能靠 z-index 压回最上面。
                           */}
                           <span className="clip-label">
-                            {asset?.name ?? clip.id}
+                            {clip.element?.label ?? asset?.name ?? clip.id}
                             {clip.hasAudio && audioSummary(clip) ? (
                               <em className="clip-audio-badge"> {audioSummary(clip)}</em>
                             ) : null}
@@ -3312,12 +3325,12 @@ export function Timeline({ timelineId }: { timelineId?: string }) {
               还原原曲（{menuAsset.musicFit.sourceName ?? '适配前'}）
             </button>
           ) : null}
-          {canHideOverlay ? (
+          {menuClip ? (
             <button
               type="button"
               className="tl-menu-item"
               onClick={() => {
-                toggleSelectedClipHidden()
+                toggleSelectedClipHidden(menuClip.id, resolvedId)
                 setMenu(null)
               }}
             >

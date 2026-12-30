@@ -17,6 +17,8 @@
  */
 
 import { boolParam, numParam as wnum, strParam as wstr, type MotionValues } from './motionParams'
+import { EffectMembers } from './effectMembers'
+import type { ObjectChange, ObjectDescriptor } from './objectLayers'
 import { effectFont } from './effectFonts'
 import type { Eb3EffectDef, Eb3Painter } from './fxEb3'
 import { B, I, R, Sel, T, clamp, clamp01, faceRect, frameOf, hash, isMatted, pictOf, sec, timeOf, type Box, type Ctx, type FxItem } from './fxWgKit'
@@ -508,7 +510,7 @@ function stretchText(g: Ctx, text: string, b: Box, color: string, k: number): vo
 }
 
 /** 一个标题（/ 换行）画进框：出场先放大砸下来，头几帧闪烁 */
-function drawTitle(g: Ctx, text: string, style: TStyle, b: Box, color: string, lt: number, t: number, seed: number, frame: number): void {
+function drawTitle(g: Ctx, text: string, style: TStyle, b: Box, color: string, lt: number, t: number, seed: number, frame: number, part?: {line:number; text?:string}): void {
   const lines = text.split('/').map((s) => s.trim()).filter(Boolean).slice(0, 3)
   if (!lines.length) return
   if (lt < 0.1 && frame % 2) return
@@ -519,6 +521,8 @@ function drawTitle(g: Ctx, text: string, style: TStyle, b: Box, color: string, l
   g.translate(-(b.x + b.w / 2), -(b.y + b.h / 2))
   const lh = b.h / lines.length
   lines.forEach((ln0, i) => {
+    if (part && part.line!==i) return
+    ln0 = part?.text ?? ln0
     const ln = isCjk(ln0) ? ln0 : ln0.toUpperCase()
     const lb: Box = { x: b.x, y: b.y + lh * i, w: b.w, h: lh }
     if (style === 'liquid') liquid(g, ln, 'unbounded', lb, color, t * 2.2 + seed + i, 0.08)
@@ -554,54 +558,24 @@ const strideOf = (n: number): number => {
   return [3, 5, 7, 1].find((s) => gcd(s, n) === 1 && (n === 1 || s % n !== 0)) ?? 1
 }
 
-function paintFrenzy(work: HTMLCanvasElement, ctx: Ctx, box: Box, item: FxItem, v: MotionValues, tools: Tools): void {
-  if (typeof document === 'undefined') return
-  const { W, H, S, land } = frameOf(work)
-  const t = timeOf(item)
-  const dur = Math.max(0.5, item.duration ?? 5)
-  const fdur = clamp(item.frameSec ?? 1 / 30, 1 / 120, 0.2)
-  const frame = Math.floor(t / fdur + 1e-4)
-  const matted = isMatted(work, ctx, box, item)
-  const snap = tools.snapshot('eb5-frenzy', work)
-  if (!snap) return
-  const orig = matted ? pictOf(tools.image(wstr(v, '__orig', '')) ?? null) : null
-  const seed = Math.round(wnum(v, 'seed', 7))
-  const shake = clamp01(wnum(v, 'shake', 0.6))
+function frenzyPlan(v: MotionValues,dur: number,fdur: number) {
+  const seed = Math.max(0,Math.round(wnum(v, 'seed', 7)))
   const hold = clamp(wnum(v, 'hold', 2), 0.3, 20)
   const tHold = clamp(wnum(v, 'titleHold', 1.6), 0.3, 20)
-
-  // ── 标题表 ──
   const titles: Array<{ t: number; text: string }> = []
   const t0 = wstr(v, 'title', '').trim()
   if (t0) titles.push({ t: 0, text: t0 })
   for (const part of wstr(v, 'titles', '').split('|')) {
-    // 秒可以是负的：标题在前一段画面里就出来了，这一段接着显示（不再频闪、不再砸一次）
     const m = part.trim().match(/^(-?\d+(?:\.\d+)?)\s+(.+)$/)
     if (m && parseFloat(m[1]) < dur) titles.push({ t: parseFloat(m[1]), text: m[2].trim() })
   }
   titles.sort((a, b) => a.t - b.t)
-  let ti = -1
-  titles.forEach((x, i) => {
-    if (x.t <= t + 1e-6 && t < x.t + tHold) ti = i
-  })
-  const title = ti >= 0 ? titles[ti] : null
-
-  // ── 换背景素材 ──
-  const matAt = wstr(v, '__materialAt', '')
-    .split(',')
-    .map((s) => (s.trim() ? parseFloat(s) : Number.NaN))
-  let bgPict: { img: CanvasImageSource; iw: number; ih: number } | null = null
-  let best = -1
-  matAt.forEach((at, k) => {
-    if (!Number.isFinite(at) || at > t + 1e-6 || t >= at + hold || at < best) return
-    const p = pictOf(tools.image(wstr(v, k ? `img${k + 1}` : 'img', '')) ?? null)
-    if (p) {
-      bgPict = p
-      best = at
-    }
-  })
-
-  // ── 切点 ──
+  function titleAt(t:number) {
+    let index=-1
+    for (const [i,x] of titles.entries()) if (x.t <= t + 1e-6 && t < x.t + tHold) index = i
+    return index
+  }
+  const matAt = wstr(v, '__materialAt','').split(',').map(s=>s.trim()?parseFloat(s):Number.NaN)
   const rate = clamp(wnum(v, 'rate', 0.5), 0.1, 5)
   let grid = parseTimes(wstr(v, 'cuts', ''), dur)
   if (!grid.length) {
@@ -611,208 +585,370 @@ function paintFrenzy(work: HTMLCanvasElement, ctx: Ctx, box: Box, item: FxItem, 
       x += Math.max(0.12, rate * mult[Math.floor(hash(seed * 0.31 + i * 1.37) * mult.length)])
     }
   }
-  grid = [0, ...grid, ...titles.map((x) => x.t).filter((x) => x > 0), ...matAt.filter((x) => Number.isFinite(x) && x < dur)].sort((a, b) => a - b)
+  grid = [0, ...grid, ...titles.map(x=>x.t).filter(x=>x>0), ...matAt.filter(x=>Number.isFinite(x)&&x<dur)].sort((a,b)=>a-b)
   const cuts: number[] = []
   for (const x of grid) if (!cuts.length || x - cuts[cuts.length - 1] > 0.06) cuts.push(x)
-  let ci = 0
-  for (let i = 0; i < cuts.length; i += 1) if (cuts[i] <= t + 1e-6) ci = i
-  const start = cuts[ci] ?? 0
-  const lt = t - start
-  const key = Math.round(start * 1000) / 1000
+  const looks = pickList(wstr(v,'looks',LOOKS.join(',')),LOOKS)
+  const extras = pickList(wstr(v,'extras',EXTRAS.join(',')),EXTRAS)
+  const flLen = Math.max(2 * fdur, 0.06)
+  const first = boolParam(v,'firstFlash',true)
+  const strobeN = Math.round(clamp(wnum(v,'strobe',6),0,24))
+  const burstN = Math.round(clamp(wnum(v,'burst',0),0,24))
+  function indexAt(t:number) {
+    let lo=0,hi=cuts.length
+    while (lo<hi) {
+      const mid=(lo+hi)>>>1
+      if(cuts[mid]<=t+1e-6) lo=mid+1
+      else hi=mid
+    }
+    return Math.max(0,lo-1)
+  }
+  function at(t:number,ci=indexAt(t)) {
+    const start=cuts[ci] ?? 0
+    const lt=t-start
+    const frame=Math.floor(t/fdur+1e-4)
+    const key=Math.round(start*1000)/1000
+    const ti=titleAt(t)
+    const title=titles[ti]
+    const look=looks[(ci*strideOf(looks.length)+seed)%looks.length]
+    const look2=looks.length>1?looks[(ci*strideOf(looks.length)+seed+1+Math.floor(hash(key+5.5)*(looks.length-1)))%looks.length]:look
+    const withExtra = hash(key*3.7+seed) < clamp01(wnum(v,'extra',.6))
+    const extra:ExtraName|null = withExtra ? extras[(ci*strideOf(extras.length)+seed*3)%extras.length] : null
+    const flashed=(ci===0&&first)||hash(key*.731+seed*.17)<clamp01(wnum(v,'flash',.6))
+    let flash:FlashKind|null=null
+    if (title && t-title.t<strobeN*fdur)flash=FLASHES[frame%FLASHES.length]
+    else if (burstN && t<burstN*fdur)flash=FLASHES[(frame+seed)%FLASHES.length]
+    else if (flashed && lt<flLen)flash=ci===0&&first&&t<flLen?'white':FLASHES[Math.floor(hash(key*1.37+seed)*FLASHES.length)]
+    return {ci,lt,key,frame,ti,look,look2,extra,flashed,flash}
+  }
+  return {at,cuts,titles,matAt,tHold,hold,flLen,seed}
+}
 
-  const [out, og] = cv('out', W, H)
-  // 背景：原画（或换背景素材），原样，不加任何滤镜
-  if (bgPict) {
-    const p = bgPict as { img: CanvasImageSource; iw: number; ih: number }
-    coverDraw(og, p.img, p.iw, p.ih, { x: 0, y: 0, w: W, h: H })
-  } else if (orig) og.drawImage(orig.img, box.x, box.y, box.w, box.h)
+const decorationNames = {
+  echo:['剪影回声 4','剪影回声 3','剪影回声 2','剪影回声 1'], outline:['外描边影','内描边影'],
+  strip:['细节条窗','条窗选框'], select:['局部换色','主体选框','细节选框'],
+  split:['错位条 1','错位条 2','错位条 3','错位条 4'], stars:['左星芒','右星芒']
+}
 
-  const titleStyles = TSTYLES
-  const tsel = wstr(v, 'tstyle', 'auto')
-  const tstyle: TStyle = (titleStyles as readonly string[]).includes(tsel) ? (tsel as TStyle) : titleStyles[(Math.max(0, ti) + seed) % titleStyles.length]
-  // 主体外框：抠出来的不一定是人，排版都按透明通道里主体的范围
-  const sb: Box = (matted ? subjectBox(snap) : null) ?? { x: W * 0.2, y: H * 0.25, w: W * 0.6, h: H * 0.7 }
-  // 写过人脸框（set_clip_face）才有眼睛；没有就用主体上部那一块当「细节」（物体 / 动物 / 车）
-  const face: Box | null = item.face && item.face.w > 0.01 ? faceRect(item, box) : null
-  const { box: tb, roomy } = titleBox(W, H, S, land, sb)
-  const behind = wstr(v, 'tlayer', 'behind') !== 'front' && roomy
+export function frenzyElements(v:MotionValues,total:number,fps:number):ObjectDescriptor[] {
+  const p=frenzyPlan(v,Math.max(.5,total/fps),clamp(1/fps,1/120,.2))
+  const nodes:ObjectDescriptor[]=[]
+  const frame=(x:number)=>clamp(Math.ceil((x-1e-6)*fps-.5),0,total)
+  const add=(key:string,name:string,from:number,to:number,kind:ObjectDescriptor['kind']='image',text?:string)=>{
+    if (from>=to) return
+    if (nodes.length>=20000) throw Error('快闪对象过多，请按分镜分段')
+    nodes.push({key,name,kind,text,startFrame:from,endFrame:to,children:[]})
+  }
+  add('fz-back','原画背景',0,total)
+  p.matAt.forEach((at,i)=>{
+    if (Number.isFinite(at))add('fz-plate/'+i,'替换背景 '+(i+1),frame(at),frame(Math.min(at+p.hold,p.matAt.find(x=>x>at)??Infinity)))
+  })
+  const titles=()=>{
+    p.titles.forEach(({t,text},i)=>{
+      const end=frame(Math.min(t+p.tHold,p.titles[i+1]?.t??Infinity))
+      text.split('/').map(s=>s.trim()).filter(Boolean).slice(0,3).forEach((value,j)=>{
+        add('fz-title/'+i+'/'+j,value,frame(t),end,'text',value)
+      })
+    })
+  }
+  if (v.tlayer!=='front')titles()
+  for (const [i,t] of p.cuts.entries()) {
+    const begin=frame(t),end=frame(p.cuts[i+1]??Infinity)
+    if (end<=begin) continue
+    const name='第 '+(i+1)+' 刀 · '
+    const cut=p.at((begin+.5)/fps,i)
+    const fromBack=cut.extra==='echo'||cut.extra==='outline'
+    let firstVisible=end,lastVisible=-1,firstFlash=end,lastFlash=-1,firstGlow=end,lastGlow=-1,lastRgb=-1
+    for (let f=begin;f<end;f++) {
+      const e=p.at((f+.5)/fps,i)
+      if (e.flash) { firstFlash=Math.min(f,firstFlash); lastFlash=f }
+      else {
+        firstVisible=Math.min(f,firstVisible)
+        lastVisible=f
+        if (e.flashed && e.lt<p.flLen+.14){firstGlow=Math.min(firstGlow,f);lastGlow=f}
+      }
+      if(e.lt<.14 || e.flash)lastRgb=f
+    }
+    const extras=()=>{
+      if (!cut.extra) return
+      decorationNames[cut.extra].forEach((label,j)=>{
+        const colourable = cut.extra==='echo'||cut.extra==='stars'||cut.extra==='outline'||
+          ((cut.extra==='select'||cut.extra==='strip')&&j>0)
+        add('fz-extra/'+i+'/'+j,name+label,firstVisible,lastVisible+1,colourable?'shape':'image')
+      })
+    }
+    if (fromBack) extras()
+    add('fz-body/'+i,name+'主体',begin,end)
+    add('fz-look/'+i,name+'主体调色',begin,end)
+    add('fz-flash/'+i,name+'频闪',firstFlash,lastFlash+1)
+    if (wnum(v,'rgb',.6)>0)add('fz-rgb/'+i,name+'RGB 错位',begin,lastRgb+1)
+    add('fz-glow/'+i,name+'余光',firstGlow,lastGlow+1,'shape')
+    if (!fromBack)extras()
+    if (wnum(v,'shake',.6)>0)add('fz-camera/'+i,name+'冲击镜头',begin,end)
+  }
+  if (v.tlayer==='front')titles()
+  return nodes
+}
 
-  if (!matted) {
-    // 没抠像：分不出人，原样画面 + 标题
-    og.drawImage(snap, 0, 0)
-    if (title) drawTitle(og, title.text, tstyle, tb, '#ffffff', t - title.t, t, seed, frame)
-    blit(ctx, out, W, H, 0, 0, 0, 0)
+function paintFrenzy(work: HTMLCanvasElement, ctx: Ctx, box: Box, item: FxItem, v: MotionValues, tools: Tools): void {
+  if (typeof document === 'undefined') return
+  const { W,H,S,land } = frameOf(work)
+  const t = timeOf(item)
+  const dur = Math.max(.5,item.duration ?? 5)
+  const fdur = clamp(item.frameSec ?? 1/30,1/120,.2)
+  const matted = isMatted(work,ctx,box,item)
+  const snap = tools.snapshot('eb5-frenzy',work)
+  if (!snap) return
+  const orig = matted ? pictOf(tools.image(wstr(v,'__orig','')) ?? null) : null
+  const plan = frenzyPlan(v,dur,fdur)
+  const {seed,matAt,hold,flLen,titles}=plan
+  const current = plan.at(t)
+  const {ci,ti,frame}=current
+  const [out,og] = cv('out',W,H)
+  const parts = new EffectMembers({...v,__sampleCenter:(item.frameSec ?? 0)/2})
+  const controlled = parts.keys.has('fz-back')
+  const live = new Map<string,ObjectChange[]>()
+  if (controlled) for(const e of parts.state?.items ?? []) {
+    const family = e.key.split('/')[0]
+    const list = live.get(family) ?? []
+    list.push(e)
+    live.set(family,list)
+  }
+  const get=(kind:string,keys:string[]):ObjectChange[]=>controlled ?
+    (live.get('fz-'+kind) ?? []) : keys.map(key=>({key:'fz-'+kind+key,time:t}))
+  const control=(kind:string)=>get(kind,['/'+ci])[0]
+  const tasks: {e:ObjectChange; paint:()=>void}[]=[]
+  function add(e:ObjectChange,paint:()=>void) {
+    if (e.alpha !== 0) tasks.push({e,paint})
+  }
+  function flush() {
+    if (parts.state?.reordered) tasks.sort((a,b)=>(parts.order.get(a.e) ?? 0)-(parts.order.get(b.e) ?? 0))
+    for (const {e,paint} of tasks) {
+      og.save()
+      try {
+        og.globalAlpha *= clamp01(e.alpha ?? 1)
+        if (e.x || e.y || e.size != null || e.angle) {
+          og.translate(W*(.5+(e.x ?? 0)),H*(.5+(e.y ?? 0)))
+          og.rotate((e.angle ?? 0)*Math.PI/180)
+          og.scale(e.size ?? 1,e.size ?? 1)
+          og.translate(-W/2,-H/2)
+        }
+        paint()
+      } finally {og.restore()}
+    }
+  }
+
+  const backgrounds=get('plate',matAt.flatMap((at,i)=>
+    Number.isFinite(at)&&at<=t+1e-6&&t<at+hold?['/'+i]:[]))
+  const plates=backgrounds.flatMap(e=>{
+    const index=Number(e.key.split('/')[1])
+    const picture=pictOf(tools.image(wstr(v,index?'img'+(index+1):'img',''))??null)
+    return picture?[{e,picture}]:[]
+  })
+  if(orig && (!plates.length || plates.some(({e})=>e.alpha!=null||e.size!=null||e.x||e.y||e.angle))){
+    for (const e of get('back',[''])) add(e,()=>og.drawImage(orig.img,box.x,box.y,box.w,box.h))
+  }
+  for(const {e,picture} of plates) add(e,()=>coverDraw(og,picture.img,picture.iw,picture.ih,{x:0,y:0,w:W,h:H}))
+
+  const sb:Box = (matted ? subjectBox(snap) : null) ?? {x:W*.2,y:H*.25,w:W*.6,h:H*.7}
+  const face:Box|null = item.face && item.face.w>.01 ? faceRect(item,box) : null
+  const {box:tb,roomy} = titleBox(W,H,S,land,sb)
+  const behind = wstr(v,'tlayer','behind')!=='front' && roomy
+  const tsel = wstr(v,'tstyle','auto')
+  const lookEdit = control('look')
+  const lookValue = lookEdit && plan.at(lookEdit.time).look
+  const look:LookName = lookEdit?.filter && (LOOKS as readonly string[]).includes(lookEdit.filter)
+    ? lookEdit.filter as LookName : lookValue ?? current.look
+  const LD=LOOK_DEFS[look]
+  const addTitles=()=>{
+    const visible=ti<0?[]:titles[ti].text.split('/').map(s=>s.trim()).filter(Boolean).slice(0,3).map((_,i)=>'/'+ti+'/'+i)
+    for(const e of get('title',visible)){
+      const [,id,line]=e.key.split('/').map(Number)
+      const title=titles[id]
+      if(!title)continue
+      const style=(TSTYLES as readonly string[]).includes(tsel)?tsel as TStyle:TSTYLES[(id+seed)%TSTYLES.length]
+      add(e,()=>drawTitle(og,title.text,style,tb,e.tint ?? (matted?LD.acc:'#ffffff'),e.time-title.t,
+        e.time,matted?seed+id:seed,Math.floor(e.time/fdur+1e-4),{line,text:e.text}))
+    }
+  }
+  const bodies=get('body',['/'+ci])
+  if(!matted){
+    for(const e of bodies)add(e,()=>og.drawImage(snap,0,0))
+    addTitles()
+    flush()
+    blit(ctx,out,W,H,0,0,0,0)
     return
   }
 
-  const C: Ctx2 = { W, H, S, land, q: Math.min(1, 760 / S), frame, person: snap, grain: clamp01(wnum(v, 'grain', 0.5)) }
+  const C:Ctx2={W,H,S,land,q:Math.min(1,760/S),frame,person:snap,grain:clamp01(wnum(v,'grain',.5)*(lookEdit?.grain ?? 1))}
+  const flashEdit = control('flash')
+  const pulse = flashEdit && plan.at(flashEdit.time)
+  const flash:FlashKind|null = flashEdit && pulse?.flash && flashEdit.alpha!==0 ?
+    ((FLASHES as readonly string[]).includes(flashEdit.filter ?? '') ? flashEdit.filter as FlashKind : pulse.flash) : null
+  const scx=sb.x+sb.w/2
+  const fcx=face?face.x+face.w/2:scx
+  const fcy=face?face.y+face.h/2:sb.y+sb.h*.4
+  const detailY=face?fcy-face.h*EYE_K:sb.y+sb.h*.28
+  const detailW=face?face.w:Math.max(S*.08,sb.w*.55)
+  if(behind)addTitles()
 
-  // ── 这一刀：人的滤镜 + 元素 ──
-  const looks = pickList(wstr(v, 'looks', LOOKS.join(',')), LOOKS)
-  const look = looks[(ci * strideOf(looks.length) + seed) % looks.length]
-  const look2 = looks.length > 1 ? looks[(ci * strideOf(looks.length) + seed + 1 + Math.floor(hash(key + 5.5) * (looks.length - 1))) % looks.length] : look
-  const LD = LOOK_DEFS[look]
-  const extras = pickList(wstr(v, 'extras', EXTRAS.join(',')), EXTRAS)
-  const withExtra = hash(key * 3.7 + seed) < clamp01(wnum(v, 'extra', 0.6))
-  const extra: ExtraName | null = withExtra ? extras[(ci * strideOf(extras.length) + seed * 3) % extras.length] : null
-
-  // ── 白闪 / 频闪 ──
-  const flLen = Math.max(2 * fdur, 0.06)
-  const first = boolParam(v, 'firstFlash', true)
-  const flashed = (ci === 0 && first) || hash(key * 0.731 + seed * 0.17) < clamp01(wnum(v, 'flash', 0.6))
-  const strobeN = Math.round(clamp(wnum(v, 'strobe', 6), 0, 24))
-  const burstN = Math.round(clamp(wnum(v, 'burst', 0), 0, 24))
-  let flash: FlashKind | null = null
-  if (title && t - title.t < strobeN * fdur) flash = FLASHES[frame % FLASHES.length]
-  else if (burstN && t < burstN * fdur) flash = FLASHES[(frame + seed) % FLASHES.length]
-  else if (flashed && lt < flLen) flash = ci === 0 && first && t < flLen ? 'white' : FLASHES[Math.floor(hash(key * 1.37 + seed) * FLASHES.length)]
-
-  const tcolor = LD.acc
-  if (title && behind) drawTitle(og, title.text, tstyle, tb, tcolor, t - title.t, t, seed + ti, frame)
-
-  // 锚点：有人脸用脸，没有用主体上部
-  const scx = sb.x + sb.w / 2
-  const fcx = face ? face.x + face.w / 2 : scx
-  const fcy = face ? face.y + face.h / 2 : sb.y + sb.h * 0.4
-  /** 「细节」的中心高度和宽度：人 = 眼睛那一条；物体 = 主体上部 */
-  const detailY = face ? fcy - face.h * EYE_K : sb.y + sb.h * 0.28
-  const detailW = face ? face.w : Math.max(S * 0.08, sb.w * 0.55)
-
-  // 主体后面的元素
-  if (!flash && extra === 'echo') {
-    // 剪影回声：四圈剪影绕着主体往外扩、渐淡，颜色轮换
-    const cols = [LD.acc, LOOK_DEFS[look2].acc, '#ffffff', LD.ink]
-    for (let k = 3; k >= 0; k -= 1) {
-      const ph = (lt * 1.6 + k / 4) % 1
-      const s = 1 + 0.08 + ph * 0.75
-      const sil = silOf(C, `echo${k}`, cols[k % cols.length])
-      og.save()
-      og.globalAlpha = (1 - ph) * 0.9
-      og.translate(fcx, fcy)
-      og.scale(s, s)
-      og.translate(-fcx, -fcy)
-      og.drawImage(sil, 0, 0)
-      og.restore()
+  const extraKeys = current.extra ? decorationNames[current.extra].map((_,i)=>'/'+ci+'/'+i) : []
+  const details=get('extra',extraKeys)
+  function decorations(back:boolean){
+    for(const e of details){
+      const [,index,j]=e.key.split('/').map(Number)
+      const {extra,look2,lt,key,frame}=plan.at(e.time,index)
+      if (!extra || flash || (extra==='echo'||extra==='outline')!==back)continue
+      add(e,()=>{
+        if(extra==='echo'){
+          const k=3-j
+          const ph=(lt*1.6+k/4)%1
+          const s=1+.08+ph*.75
+          const color=e.tint ?? [LD.acc,LOOK_DEFS[look2].acc,'#ffffff',LD.ink][k]
+          const sil=silOf(C,'echo',color)
+          og.globalAlpha*=(1-ph)*.9
+          og.translate(fcx,fcy)
+          og.scale(s,s)
+          og.translate(-fcx,-fcy)
+          og.drawImage(sil,0,0)
+        }else if(extra==='outline'){
+          const d=S*.022
+          const ink=e.tint ?? (j?LD.acc:LD.ink)
+          og.drawImage(silOf(C,'outline',ink),j?d:d*1.9,j?d*1.1:d*2.2)
+        }else if(extra==='strip'){
+          const sh=(land?H*.2:H*.11)*easeOut(lt/.12)
+          const cy=clamp(sb.y-sh*.7,sh/2+S*.04,H*.55)
+          const wb:Box={x:W*.05,y:cy-sh/2,w:W*.9,h:sh}
+          if(wb.h<=2)return
+          if(j)selectBox(og,wb,S,e.tint ?? '#ffffff',lt,false)
+          else {
+            const zoom=(wb.w*.95)/Math.max(1,detailW)
+            const p2=treat(C,'detail',look2)
+            og.beginPath()
+            og.rect(wb.x,wb.y,wb.w,wb.h)
+            og.clip()
+            og.fillStyle=LOOK_DEFS[look2].ink
+            og.fillRect(wb.x,wb.y,wb.w,wb.h)
+            og.translate(W/2,cy)
+            og.scale(zoom,zoom)
+            og.translate(-fcx,-detailY)
+            og.drawImage(p2,0,0)
+          }
+        }else if(extra==='select'){
+          const k=easeOut(lt/.14)
+          const pad=S*.02
+          const grow=1+.22*(1-k)
+          const ow=(sb.w+pad*2)*grow
+          const oh=(sb.h+pad*2)*grow
+          const m=S*.03
+          const ox0=Math.max(m,scx-ow/2)
+          const oy0=Math.max(m,sb.y+sb.h/2-oh/2)
+          const outer:Box={x:ox0,y:oy0,w:Math.min(W-m,scx+ow/2)-ox0,h:Math.min(H-m,sb.y+sb.h/2+oh/2)-oy0}
+          const dw=detailW*(face?1.3:1)
+          const dh=face?face.h*.34:Math.max(S*.06,sb.h*.22)
+          const inner:Box={x:fcx-dw/2,y:detailY-dh/2,w:dw,h:dh}
+          if(j===0){
+            const p2=treat(C,'detail',look2)
+            og.beginPath()
+            og.rect(inner.x,inner.y,inner.w,inner.h)
+            og.clip()
+            og.drawImage(p2,0,0)
+          }else if(j===1)selectBox(og,outer,S,e.tint ?? '#ffffff',lt,false)
+          else if(k>.6)selectBox(og,inner,S,e.tint ?? (LOOK_DEFS[look2].acc==='#ffffff'?'#7dfa3c':LOOK_DEFS[look2].acc),lt,true)
+        }else if(extra==='split'){
+          const p2=treat(C,'detail',look2)
+          const i=j*2
+          const bh=sb.h/7
+          const dx=(hash(key+i*3.1+Math.floor(frame/2)*.7)-.5)*S*.08
+          og.beginPath()
+          og.rect(0,sb.y+i*bh,W,bh)
+          og.clip()
+          og.drawImage(p2,dx,0)
+        }else if(extra==='stars'){
+          const r=clamp(sb.w*.12,S*.04,S*.12)
+          if(!j)star(og,clamp(sb.x-r*.4,r,W-r),clamp(sb.y+sb.h*.12,r,H-r),r,e.tint ?? LD.acc,lt*2)
+          else star(og,clamp(sb.x+sb.w+r*.3,r,W-r),clamp(sb.y+sb.h*.36,r,H-r),r*.7,e.tint ?? LD.acc,-lt*2+.4)
+        }
+      })
     }
-  } else if (!flash && extra === 'outline') {
-    // 贴纸描边影：一层强调色、一层墨色，往右下错开
-    const d = S * 0.022
-    og.drawImage(silOf(C, 'ol1', LD.ink), d * 1.9, d * 2.2)
-    og.drawImage(silOf(C, 'ol2', LD.acc), d, d * 1.1)
   }
+  decorations(true)
 
-  // 人
-  const person = flash ? flashPerson(C, flash, LD.acc) : treat(C, 'p', look)
-  const split = clamp01(wnum(v, 'rgb', 0.6)) * S * 0.022 * (lt < 0.14 ? 1 - lt / 0.14 : flash ? 0.7 : 0)
-  if (split > 0.6) {
-    // RGB 撕裂只在人身上：先垫一层不透明的人（盖住原画里的人），再叠红 / 青两份错开
-    og.drawImage(person, 0, 0)
-    const [rc, rg] = cv('chR', W, H)
-    rg.drawImage(person, 0, 0)
-    rg.globalCompositeOperation = 'source-in'
-    rg.fillStyle = '#ff1a3c'
-    rg.fillRect(0, 0, W, H)
-    const [cc, cg] = cv('chC', W, H)
-    cg.drawImage(person, 0, 0)
-    cg.globalCompositeOperation = 'source-in'
-    cg.fillStyle = '#00e5ff'
-    cg.fillRect(0, 0, W, H)
-    og.save()
-    og.globalAlpha = 0.75
-    og.globalCompositeOperation = 'screen'
-    og.drawImage(rc, split, split * 0.2)
-    og.drawImage(cc, -split, -split * 0.2)
-    og.restore()
-    og.drawImage(person, 0, 0)
-  } else og.drawImage(person, 0, 0)
-
-  // 白闪之后人身上的白色余光
-  if (!flash && flashed) {
-    const k = 1 - clamp01((lt - flLen) / 0.14)
-    if (k > 0) {
-      og.save()
-      og.globalAlpha = k * 0.7
-      og.drawImage(silOf(C, 'glow', '#ffffff'), 0, 0)
-      og.restore()
-    }
+  function blend(name:string,base:HTMLCanvasElement,layer:HTMLCanvasElement,alpha:number){
+    if (alpha>=1) return layer
+    if (alpha<=0) return base
+    const [canvas,c]=cv(name,W,H)
+    c.globalAlpha=1-alpha
+    c.drawImage(base,0,0)
+    c.globalCompositeOperation='lighter'
+    c.globalAlpha=alpha
+    c.drawImage(layer,0,0)
+    return canvas
   }
-
-  // 人前面的元素
-  if (!flash && extra === 'strip') {
-    // 细节条窗：一条横窗从中间撑开，里面是放大的细节（人 = 眼睛，物体 = 主体上部；换一种滤镜），套一个选区框
-    const sh = (land ? H * 0.2 : H * 0.11) * easeOut(lt / 0.12)
-    const cy = clamp(sb.y - sh * 0.7, sh / 2 + S * 0.04, H * 0.55)
-    const wb: Box = { x: W * 0.05, y: cy - sh / 2, w: W * 0.9, h: sh }
-    if (wb.h > 2) {
-      const zoom = (wb.w * 0.95) / Math.max(1, detailW)
-      const p2 = treat(C, 'st', look2)
-      og.save()
-      og.beginPath()
-      og.rect(wb.x, wb.y, wb.w, wb.h)
-      og.clip()
-      og.fillStyle = LOOK_DEFS[look2].ink
-      og.fillRect(wb.x, wb.y, wb.w, wb.h)
-      og.translate(W / 2, cy)
-      og.scale(zoom, zoom)
-      og.translate(-fcx, -detailY)
-      og.drawImage(p2, 0, 0)
-      og.restore()
-      selectBox(og, wb, S, '#ffffff', lt, false)
+  const rgb=control('rgb')
+  for(const e of bodies)add(e,()=>{
+    const grade=()=>{
+      if(!lookEdit || lookEdit.alpha===0 || lookEdit.filter==='original')return snap
+      return blend('grade',snap,treat({...C,frame:plan.at(lookEdit.time).frame},'p',look),clamp01(lookEdit.alpha ?? 1))
     }
-  } else if (!flash && extra === 'select') {
-    // 选区框：主体外面一个自由变换框（从大一圈「吸」到主体上），里面再框出细节、换一种滤镜（蚂蚁线）
-    const k = easeOut(lt / 0.14)
-    const pad = S * 0.02
-    const grow = 1 + 0.22 * (1 - k)
-    const ow = (sb.w + pad * 2) * grow
-    const oh = (sb.h + pad * 2) * grow
-    // 主体撑满画面时框会出画：控制点要看得见，框收在画面里
-    const m = S * 0.03
-    const ox0 = Math.max(m, scx - ow / 2)
-    const oy0 = Math.max(m, sb.y + sb.h / 2 - oh / 2)
-    const outer: Box = { x: ox0, y: oy0, w: Math.min(W - m, scx + ow / 2) - ox0, h: Math.min(H - m, sb.y + sb.h / 2 + oh / 2) - oy0 }
-    const dw = detailW * (face ? 1.3 : 1)
-    const dh = face ? face.h * 0.34 : Math.max(S * 0.06, sb.h * 0.22)
-    const inner: Box = { x: fcx - dw / 2, y: detailY - dh / 2, w: dw, h: dh }
-    const p2 = treat(C, 'fr', look2)
-    og.save()
-    og.beginPath()
-    og.rect(inner.x, inner.y, inner.w, inner.h)
-    og.clip()
-    og.drawImage(p2, 0, 0)
-    og.restore()
-    selectBox(og, outer, S, '#ffffff', lt, false)
-    if (k > 0.6) selectBox(og, inner, S, LOOK_DEFS[look2].acc === '#ffffff' ? '#7dfa3c' : LOOK_DEFS[look2].acc, lt, true)
-  } else if (!flash && extra === 'split') {
-    // 横切错位：主体切成几条横带，隔一条换另一种滤镜、左右错开
-    const p2 = treat(C, 'sp', look2)
-    const n = 7
-    const top = sb.y
-    const bh = sb.h / n
-    for (let i = 0; i < n; i += 2) {
-      const dx = (hash(key + i * 3.1 + Math.floor(frame / 2) * 0.7) - 0.5) * S * 0.08
+    let person:HTMLCanvasElement
+    if(flash){
+      const faded=flashPerson(C,flash,flashEdit?.filter==='color'?(flashEdit.tint ?? '#ffffff'):LD.acc)
+      const amount=clamp01(flashEdit?.alpha ?? 1)
+      person=amount===1?faded:blend('flashBlend',grade(),faded,amount)
+    }else person=grade()
+    const lt=rgb ? plan.at(rgb.time).lt : 0
+    const split=rgb ? clamp01(wnum(v,'rgb',.6))*S*.022*(lt<.14?1-lt/.14:flash ? .7 : 0)*(rgb.size ?? 1) : 0
+    if (split > .6) {
+      og.drawImage(person,0,0)
+      const [rc,rg]=cv('chR',W,H)
+      rg.drawImage(person,0,0)
+      rg.globalCompositeOperation='source-in'
+      rg.fillStyle='#ff1a3c'
+      rg.fillRect(0,0,W,H)
+      const [cc,cg]=cv('chC',W,H)
+      cg.drawImage(person,0,0)
+      cg.globalCompositeOperation='source-in'
+      cg.fillStyle='#00e5ff'
+      cg.fillRect(0,0,W,H)
       og.save()
-      og.beginPath()
-      og.rect(0, top + i * bh, W, bh)
-      og.clip()
-      og.drawImage(p2, dx, 0)
+      og.globalAlpha*=.75*clamp01(rgb?.alpha ?? 1)
+      og.globalCompositeOperation='screen'
+      og.drawImage(rc,split,split*.2)
+      og.drawImage(cc,-split,-split*.2)
       og.restore()
     }
-  } else if (!flash && extra === 'stars') {
-    const r = clamp(sb.w * 0.12, S * 0.04, S * 0.12)
-    star(og, clamp(sb.x - r * 0.4, r, W - r), clamp(sb.y + sb.h * 0.12, r, H - r), r, LD.acc, lt * 2)
-    star(og, clamp(sb.x + sb.w + r * 0.3, r, W - r), clamp(sb.y + sb.h * 0.36, r, H - r), r * 0.7, LD.acc, -lt * 2 + 0.4)
+    og.drawImage(person,0,0)
+  })
+  for(const e of get('glow',['/'+ci])){
+    const c=plan.at(e.time)
+    if(flash||!c.flashed)continue
+    const k=1-clamp01((c.lt-flLen)/.14)
+    if(k>0)add(e,()=>{
+      og.globalAlpha*=k*.7
+      og.drawImage(silOf(C,'glow',e.tint ?? '#ffffff'),0,0)
+    })
   }
+  decorations(false)
+  if(!behind)addTitles()
+  flush()
 
-  if (title && !behind) drawTitle(og, title.text, tstyle, tb, tcolor, t - title.t, t, seed + ti, frame)
+  const camera=control('camera')
+  const shake=camera ? clamp01(wnum(v,'shake',.6))*(camera.size ?? 1)*(camera.alpha ?? 1) : 0
+  const shot=camera?plan.at(camera.time):current
+  const punch=shake*(1-easeOut(shot.lt/.2))
+  const rot=(hash(shot.key*4.1+seed)-.5)*.05*shake*(.35+punch)
+  const jig=punch>.05 ? 1 : .15
+  const jx=(hash(shot.frame*1.31+shot.key)-.5)*S*.014*shake*jig
+  const jy=(hash(shot.frame*2.17+shot.key)-.5)*S*.014*shake*jig
+  blit(ctx,out,W,H,punch,rot,jx,jy)
+}
 
-  // ── 合成：整幅画面一起冲击推近 + 歪斜 + 抖动（镜头动，不改颜色） ──
-  const punch = shake * (1 - easeOut(lt / 0.2))
-  const rot = (hash(key * 4.1 + seed) - 0.5) * 0.05 * shake * (0.35 + punch)
-  const jig = punch > 0.05 ? 1 : 0.15
-  const jx = (hash(frame * 1.31 + key) - 0.5) * S * 0.014 * shake * jig
-  const jy = (hash(frame * 2.17 + key) - 0.5) * S * 0.014 * shake * jig
-  blit(ctx, out, W, H, punch, rot, jx, jy)
+export function disposeFrenzy(){
+  for(const canvas of pool.values())canvas.width=canvas.height=0
+  pool.clear()
+  lutCache.clear()
+  NOISE=null
 }
 
 /**

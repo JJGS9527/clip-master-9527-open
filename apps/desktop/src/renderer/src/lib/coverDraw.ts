@@ -1034,9 +1034,10 @@ function parsedPath(d: string): Path2D | null {
   return path
 }
 
+type CoverBitmap = HTMLImageElement | HTMLCanvasElement
 function drawFitted(
   ctx: CanvasRenderingContext2D,
-  image: HTMLImageElement,
+  image: CoverBitmap,
   x: number,
   y: number,
   w: number,
@@ -1048,8 +1049,8 @@ function drawFitted(
     ctx.drawImage(image, x, y, w, h)
     return
   }
-  const iw = image.naturalWidth
-  const ih = image.naturalHeight
+  const iw = 'naturalWidth' in image ? image.naturalWidth : image.width
+  const ih = 'naturalHeight' in image ? image.naturalHeight : image.height
   if (fit === 'cover') {
     // 取景：框中心对准图片上的 (focusX, focusY)，但图片始终盖满整个框（不露底）
     const zoom = Math.max(1, Math.min(4, num(framing?.zoom, 1)))
@@ -1071,7 +1072,7 @@ function drawFitted(
 
 type EdgedSheet = { canvas: HTMLCanvasElement; pad: number }
 /** 按图片对象分开缓存（同一个地址的图是同一个对象），每张图只留最近几种尺寸 / 参数 */
-const edgedCache = new WeakMap<HTMLImageElement, Map<string, EdgedSheet>>()
+const edgedCache = new WeakMap<CoverBitmap, Map<string, EdgedSheet>>()
 
 /**
  * 带「贴纸白边」的图：先把图按框裁好（圆角、取景都算上），再把它不透明的轮廓往外扩 e 像素、涂成边的颜色垫在下面。
@@ -1079,7 +1080,7 @@ const edgedCache = new WeakMap<HTMLImageElement, Map<string, EdgedSheet>>()
  * 结果按「图 + 参数」缓存：拖动 / 播放时不用每帧重算
  */
 function edgedImage(
-  image: HTMLImageElement,
+  image: CoverBitmap,
   layer: CoverImageLayer,
   bw: number,
   bh: number,
@@ -1136,7 +1137,7 @@ function edgedImage(
   return out
 }
 
-function drawImageLayer(ctx: CanvasRenderingContext2D, layer: CoverImageLayer, W: number, H: number): void {
+function drawImageLayer(ctx: CanvasRenderingContext2D, layer: CoverImageLayer, W: number, H: number, bitmap?: CoverBitmap): void {
   const k = Math.min(W, H) / COVER_REF
   const w = layer.w * W
   const h = layer.h * H
@@ -1144,7 +1145,7 @@ function drawImageLayer(ctx: CanvasRenderingContext2D, layer: CoverImageLayer, W
   ctx.translate(layer.x * W, layer.y * H)
   ctx.rotate((num(layer.rotate, 0) * Math.PI) / 180)
   if (layer.flipX) ctx.scale(-1, 1)
-  const image = coverImage(layer.src)
+  const image = bitmap ?? coverImage(layer.src)
   const shadow = num(layer.shadow, 0) * k
   const bw = Math.max(2, Math.round(Math.abs(w)))
   const bh = Math.max(2, Math.round(Math.abs(h)))
@@ -1523,7 +1524,7 @@ function drawBackground(ctx: CanvasRenderingContext2D, spec: CoverSpec, W: numbe
  *
  * @param time 动画时刻（秒）。不给 = 静帧：贴纸 / 动效取各自的静帧时刻
  */
-function drawLayer(ctx: CanvasRenderingContext2D, layer: CoverSpecLayer, W: number, H: number, time?: number): void {
+export function drawCoverLayer(ctx: CanvasRenderingContext2D, layer: CoverSpecLayer, W: number, H: number, time?: number, bitmap?: CoverBitmap): void {
   if (layer.visible === false) return
   const opacity = Math.max(0, Math.min(1, num(layer.opacity, 1)))
   if (opacity <= 0) return
@@ -1551,7 +1552,7 @@ function drawLayer(ctx: CanvasRenderingContext2D, layer: CoverSpecLayer, W: numb
         break
       case 'image':
         ctx.globalAlpha = opacity
-        drawImageLayer(ctx, layer, W, H)
+        drawImageLayer(ctx, layer, W, H, bitmap)
         break
       case 'text':
         ctx.globalAlpha = opacity
@@ -1629,7 +1630,7 @@ export function drawCoverSpec(
   ctx.globalCompositeOperation = 'source-over'
   ctx.clearRect(0, 0, W, H)
   drawBackground(ctx, spec, W, H)
-  for (const layer of spec.layers) drawLayer(ctx, layer, W, H, options.time)
+  for (const layer of spec.layers) drawCoverLayer(ctx, layer, W, H, options.time)
   const selectedKey = options.withSelection
   if (selectedKey) {
     const layer = spec.layers.find((item) => item.key === selectedKey)

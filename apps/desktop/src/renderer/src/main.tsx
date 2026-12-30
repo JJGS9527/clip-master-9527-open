@@ -1,3 +1,4 @@
+import './lib/nativeSceneFactory'
 import { installGlobalErrorHooks, previewLog, setHandGlyphProvider, setLipAudioReader, setLiveLipReader } from '@kb/preview-engine'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'

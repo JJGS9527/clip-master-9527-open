@@ -70,8 +70,9 @@ import {
   type TalkPickHint,
   type TalkTopicKey
 } from '@kb/preview-engine'
-import { useEditor } from '../store'
-import { installedModels } from '../../../shared/apiSettings'
+import { toolEditor as useEditor } from '../store'
+import { aiMattingPreferences } from '../../../shared/matting'
+import { availableMattingTarget } from './mattingPolicy'
 import { applyMattingPreferPreset, withPresetMatteEffect } from './presetMatte'
 import type { AgentToolResult } from './agentTools'
 import { anchorContext, anchorQuotes, autoKeyword, sentencesOf, type Sentence } from './agentPlanTools'
@@ -806,23 +807,16 @@ async function detectFace(asset: Asset, clip: Clip, fps: number, from: number, t
   }
 }
 
-/** 本机能用的视频抠像：MODNet 优先（快），没有再用 BiRefNet；现扫一遍模型目录 */
-async function mattingEffect(): Promise<'fx-modnet' | 'fx-birefnet' | null> {
-  const listed = await window.desktop.listApiModels('matting').catch(() => null)
-  const settings = listed?.models?.length ? null : await window.desktop.getApiSettings().catch(() => null)
-  const models = listed?.models?.length ? listed.models : settings?.providers.matting?.models ?? []
-  const ids = installedModels(models).map((m) => m.id.toLowerCase())
-  if (ids.some((id) => id.includes('modnet'))) return 'fx-modnet'
-  if (ids.some((id) => id.includes('birefnet'))) return 'fx-birefnet'
-  // 没装模型：时间线上的角色主播自带透明版，照样能「抠」（见 presetMatte.ts）
-  return withPresetMatteEffect(null)
+/** 效果条标明范围，统一执行当前的 AI 抠像偏好。 */
+async function mattingEffect(): Promise<import('../../../shared/matting').AiMattingEffectId | null> {
+  return withPresetMatteEffect(await availableMattingTarget())
 }
 
 /** 抠好的（按素材 + 入出点缓存）：同一次会话里重做不重抠 */
 const matteCache = new Map<string, Asset>()
 
-async function cutPerson(effectId: 'fx-modnet' | 'fx-birefnet', asset: Asset, inFrame: number, frames: number, fps: number): Promise<{ asset: Asset; cached: boolean } | { error: string }> {
-  const key = `${effectId}|${asset.path}|${asset.kind === 'image' ? 0 : inFrame}|${asset.kind === 'image' ? 0 : frames}|${fps}`
+async function cutPerson(effectId: import('../../../shared/matting').AiMattingEffectId, asset: Asset, inFrame: number, frames: number, fps: number): Promise<{ asset: Asset; cached: boolean } | { error: string }> {
+  const key = `${useEditor.getState().projectEpoch}|${JSON.stringify(aiMattingPreferences())}|${effectId}|${asset.path}|${asset.kind === 'image' ? 0 : inFrame}|${asset.kind === 'image' ? 0 : frames}|${fps}`
   const hit = matteCache.get(key)
   if (hit) return { asset: hit, cached: true }
   if (asset.kind === 'image') {
@@ -1351,7 +1345,7 @@ async function makeTool(args: Raw): Promise<AgentToolResult> {
   const cutouts: Array<{ host: Clip; asset: Asset; start: number; end: number; fresh: boolean; id: string }> = []
   if (person === 'cutout') {
     const effectId = await mattingEffect()
-    if (!effectId) return fail('本机没装视频抠像模型（MODNet / BiRefNet）：设置 → AI 模型 → 抠像 下载一个，或者 person:"window" 用遮罩窗口')
+    if (!effectId) return fail('本机没装视频抠像模型（SAM 2.1 / MODNet / BiRefNet）：设置 → AI 模型 → 抠像 下载一个，或者 person:"window" 用遮罩窗口')
     const assetOf = (c: Clip): Asset | undefined => project0.assets.find((a) => a.id === c.assetId)
     let k = 0
     for (const c of host.clips) {

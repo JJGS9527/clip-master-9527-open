@@ -1,3 +1,6 @@
+import { MAX_OBJECT_KEYS, validObjectKeys } from './objectKeys'
+import { graphicSchema } from './graphic'
+import { pictureSchema } from './picture'
 import { z } from 'zod'
 import { normalizeFolders } from './folders'
 import { createId } from './ids'
@@ -195,6 +198,11 @@ export const CompoundRoleSchema = z.enum(['composition', 'effect'])
 export const AssetOriginSchema = z.enum(['tts', 'music', 'sfx', 'image', 'video'])
 
 export const AssetSchema = z.object({
+  graphic: graphicSchema.optional(),
+  /** A portable motion document with one independently editable layer. */
+  layerDoc: z.string().max(524288).optional(),
+  embeddedDoc: z.object({type:z.enum(['motion','effect','animation']),sourceId:z.string().min(1).max(196),json:z.string().max(33554432)}).optional(),
+  stagePart: z.enum(['source','matte','object']).optional(),
   /** 已编译的 GSmotion 声画快照。重开工程无需再装风格包。 */
   gsDesign: z.string().max(131072).optional(),
   id: z.string(),
@@ -232,6 +240,18 @@ export const AssetSchema = z.object({
    * 这条视频是 MG 场景（AI 写的 HTML 动画）渲染出来的：场景 id + 渲染时的场景版本。
    * 改了场景代码之后按它找到时间线上的片段，重渲染替换（render_mg_scene replace）。
    */
+  // Embedded built-in scene data. Media are resolved by project asset id only.
+  ballRig:z.object({ref:z.string().regex(/^(?:stage|[0-9a-f]{64})$/),wide:z.boolean(),
+    rate:z.number().min(.8).max(1.25),first:z.number().int().nonnegative()}).optional(),
+  ballTemplate:z.object({title:z.string().max(100),rate:z.number().min(.8).max(1.25),wide:z.boolean()}).optional(),
+  nativeScene: z.object({
+    sourceAssetId:z.string().max(160).optional(),
+    params:z.string().max(524288),
+    inputs:z.array(z.object({id:z.string().max(160),from:z.number().finite().nonnegative()})).max(128),
+    nodes:z.array(z.object({key:z.string().max(100),name:z.string().max(100),kind:z.string().max(32),
+      startFrame:z.number().int().nonnegative().optional(),endFrame:z.number().int().positive().optional(),
+      text:z.string().max(4096).optional(),color:z.string().max(32).optional(),children:z.array(z.string().max(100))})).max(20000)
+  }).optional(),
   mgScene: z.object({ id: z.string(), version: z.number().int().nonnegative(), name: z.string().optional() }).optional(),
   /**
    * 这条效果素材来自第三方插件：插件 id、放上时间线时的插件版本、插件名。
@@ -256,6 +276,8 @@ export const AssetSchema = z.object({
    * 这类素材不生成预览代理（代理是 H.264，透明会被压成黑底），预览和导出都解原文件。
    */
   alpha: z.boolean().optional(),
+  /** 透明资产使用的实际算法。改变 AI 默认值不会更改已生成的资产。 */
+  mattingMethod: z.enum(['custom', 'algorithm', 'modnet', 'birefnet']).optional(),
   /**
    * 这段视频已经有现成的透明版（同长度、同一条时间轴逐帧对齐，带同一段声音）：角色主播（make_character_talk）渲染时
    * 一次出两份 —— 带背景的这份当口播主画面，透明的那份挂在这里。抠像（apply_matting、抠出一层、抠素材）
@@ -369,11 +391,48 @@ export const ClipTransitionEdgeSchema = z.object({
   params: z.record(z.union([z.number(), z.string(), z.boolean()])).optional()
 })
 
+// Older MV background nodes saved Canvas rgb(r,g,b) while the parameter
+// panel expects #rrggbb. Keep valid old projects editable and reject bad values.
+const ObjectColorSchema = z.string().transform(value => {
+  const rgb = /^rgb\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*\)$/i.exec(value)
+  if (!rgb || rgb.slice(1).some(component => Number(component) > 255)) return value
+  return '#' + rgb.slice(1).map(c => Number(c).toString(16).padStart(2, '0')).join('')
+}).pipe(z.string().regex(/^#[0-9a-f]{6}$/i))
+
 export const ClipSchema = z.object({
+  // Retain the source mapping on the picture too. Removing an applied matte
+  // must not leave its baked, transparent result permanently enabled.
+  matteSource: z.object({
+    effectClipId: z.string(), mattedAssetId: z.string(), sourceAssetId: z.string(),
+    sourceInFrame: z.number().int().nonnegative()
+  }).optional(),
+  /** Source clock for extracted shots and layers. inFrame/outFrame crop this interval. */
+  element: z.object({
+    label: z.string().max(128), totalFrames: z.number().int().positive(),
+    /** 自动复用轨道时保留组内绘制顺序。拖到其他轨后，该对象改按用户选择的层级合成。 */
+    layoutTrackId: z.string().optional(),
+    /** 拆分对象在素材内的有效帧区间 [first, end)。延长时保持边界，参数关键帧继续。 */
+    sampleRange: z.tuple([z.number().int().nonnegative(), z.number().int().positive()])
+      .refine(([first, end]) => first < end).optional(),
+    node:z.object({
+      group:z.string().min(1).max(100), key:z.string().max(128), kind:z.string().max(32), order:z.number().int().nonnegative(),
+      keys:z.array(z.string().max(128)).max(MAX_OBJECT_KEYS).refine(validObjectKeys), text:z.string().max(4096).optional(),
+      color:ObjectColorSchema.optional()
+    }).optional(),
+    part: z.string().max(64).optional(), field: z.string().max(64).optional(), row: z.number().int().nonnegative().optional()
+  }).optional(),
   gsOrigin: z.object({ key: z.string(), digest: z.string(), source: z.string(), rule: z.string() }).optional(),
   // 配音风格重排只替换同一旁白创建的片段，跨保存及撤销保留归属。
+  /** Origin of an editable keyword intro. Each page, drawing and its sound
+   * retain the same edit target after splitting and saving. */
+  matchIntro: z.object({
+    id: z.string().min(1), mode: z.enum(['insert', 'overlay']), hostId: z.string().optional(),
+    role: z.enum(['picture', 'sound']), trackId: z.string().optional(), memberId: z.string().optional()
+  }).optional(),
   editor11VoiceId: z.string().optional(),
   // 按配乐片段隔离同一时间线上的多次快剪。
+  // Remember which narration generated a caption so replacing a voice never removes unrelated text.
+  subtitleSourceClipId: z.string().optional(),
   editor11MusicId: z.string().optional(),
   /** 上一次自动配乐曲线的帧、值对。只移除仍与生成时相同的曲线。 */
   editor11Envelope: z.string().optional(),
@@ -416,6 +475,9 @@ export const ClipSchema = z.object({
       pan: z.number().min(-1).max(1).default(0),
       fadeInFrames: z.number().int().nonnegative().default(0),
       fadeOutFrames: z.number().int().nonnegative().default(0),
+      /** Elapsed portion of a fade when a split falls inside its ramp. */
+      fadeInOffsetFrames: z.number().int().nonnegative().optional(),
+      fadeOutOffsetFrames: z.number().int().nonnegative().optional(),
       /** 降噪强度 0~1（0=关）。导出走 afftdn 频域降噪，只在导出生效 */
       denoise: z.number().min(0).max(1).default(0).optional(),
       /** 噪声门阈值 dB，-100=关。低于阈值的段落压掉，用来清掉句子之间的底噪。只在导出生效 */
@@ -469,12 +531,14 @@ export const ClipSchema = z.object({
            * 写入口（store 的 setParamKeyframeEase / setParamKeyframes）会按
            * `PARAM_EASES` 校验，所以正常路径不会写进非法值。
            */
-          ease: z.string().optional()
+          ease: z.string().optional(),
+          easeRange: z.tuple([z.number().min(0).max(1), z.number().min(0).max(1)]).optional()
         })
       )
     )
     .optional(),
   opacity: z.number().min(0).max(1).default(1),
+  picture: pictureSchema.optional(),
   hasVideo: z.boolean(),
   hasAudio: z.boolean(),
   motion: ClipMotionSchema.optional(),
@@ -491,6 +555,11 @@ export const ClipSchema = z.object({
   transitionOut: ClipTransitionEdgeSchema.optional(),
   /** 这条片段**入点**上的转场，只在前面没有紧邻画面时成立。见 ClipTransitionEdgeSchema。 */
   transitionIn: ClipTransitionEdgeSchema.optional(),
+  /** Independent transition control. The original pictures stay on their track. */
+  transitionStrip:z.object({
+    id:z.string().min(1),targetTrackId:z.string(),anchorId:z.string(),
+    edge:z.enum(['in','out']),paired:z.boolean(),offset:z.number().int()
+  }).optional(),
   subtitle: ClipSubtitleSchema.optional(),
   hidden: z.boolean().optional(),
   detachedFromClipId: z.string().optional(),
@@ -505,6 +574,14 @@ export const ClipSchema = z.object({
    * 只是一个标签，不参与渲染；老工程没有这个字段，那时切开的片段不能「移除分割」（无从确认）。
    */
   splitOrigin: z.string().optional(),
+  /** 已经制作的延时或末帧定格的最远出点（素材坐标）。缩短后仍可拉回，不给新片段增加时长。 */
+  extendedOutFrame: z.number().int().positive().optional(),
+  // Local source cursor after a non-destructive trim/split of a speed effect.
+  retimeSource: z.object({
+    totalFrames: z.number().int().positive(),
+    offsetFrames: z.number().int().nonnegative(),
+    sourceDelta: z.number().finite()
+  }).optional(),
   /**
    * 动效 / 贴纸自带的声音：动效文档 `sounds` 声明的音效，按这条片段的长度混成的一段 wav
    * （桌面端 lib/motionSound.ts 合成并挂上来）。
@@ -617,6 +694,11 @@ export const TimelineSchema = z.object({
   tracks: z.array(TrackSchema),
   clips: z.array(ClipSchema),
   // Local editorial provenance. Optional for old projects. No paths, prompts or transcript copies.
+  // Saved identities are local to this timeline. [] distinguishes a cleared batch from legacy data.
+  styleRuns: z.array(z.object({
+    from: z.number().int().nonnegative(), to: z.number().int().positive(),
+    clips: z.array(z.string()), tracks: z.array(z.string())
+  })).optional(),
   filmSources: z.array(z.object({
     skill: z.string(), style: z.string(), tool: z.string(),
     clips: z.array(z.object({ id: z.string(), assetId: z.string() }))
@@ -864,6 +946,7 @@ function clipsOverlap(a: Clip, b: Clip): boolean {
 }
 
 export function findDetachedAudioClips(videoClip: Clip, clips: Clip[]): Clip[] {
+  if (!videoClip.hasVideo) return []
   const tagged = clips.filter(
     (item) => item.detachedFromClipId === videoClip.id && item.hasAudio && !item.hasVideo
   )
@@ -871,6 +954,7 @@ export function findDetachedAudioClips(videoClip: Clip, clips: Clip[]): Clip[] {
   return clips.filter(
     (item) =>
       item.id !== videoClip.id &&
+      !item.detachedFromClipId &&
       item.assetId === videoClip.assetId &&
       item.hasAudio &&
       !item.hasVideo &&
@@ -911,9 +995,12 @@ export function canRestoreAudio(clip: Clip, asset: Asset | undefined, clips: Cli
   return false
 }
 
-export function visualTrackKind(track: Track, clips: Clip[]): TrackKind {
+export function visualTrackKind(track: Track, clips: Clip[] | ReadonlySet<string>): TrackKind {
   if (track.kind === 'audio' || track.kind === 'subtitle') return track.kind
-  return clips.some((clip) => clip.trackId === track.id && clip.hasAudio) ? 'mixed' : 'video'
+  const hasAudio = Array.isArray(clips)
+    ? clips.some((clip) => clip.trackId === track.id && clip.hasAudio)
+    : clips.has(track.id)
+  return hasAudio ? 'mixed' : 'video'
 }
 
 export function trackLaneHeight(kind: TrackKind, audioFolded = false): number {
@@ -1009,8 +1096,9 @@ export function ensureTrackLayout(timeline: Timeline): Timeline {
 export function syncTimelineTracks(timeline: Timeline): Timeline {
   let changed = false
   const flips: string[] = []
+  const audioTracks = new Set(timeline.clips.filter(clip => clip.hasAudio).map(clip => clip.trackId))
   const tracks = timeline.tracks.map((track) => {
-    const kind = visualTrackKind(track, timeline.clips)
+    const kind = visualTrackKind(track, audioTracks)
     if (kind === track.kind) return track
     changed = true
     // 「轨道高度突然变了 / 多出一层音频波形」= 轨道在 video 和 mixed 之间切换
@@ -1172,15 +1260,32 @@ export function syncSpecIndices(timeline: Timeline): Timeline {
   const changes = new Map<Clip, string>()
   for (const clips of groups.values()) {
     if (clips.some(c => locked.has(c.trackId))) continue
+    // A tag can occupy several tracks. Renumber the logical tag once and
+    // propagate that number to its children, including trimmed or split nodes.
+    const tags = new Map<string, Clip[]>()
     clips.sort((a,b) => a.startFrame - b.startFrame)
+    for (const clip of clips) {
+      const group = clip.element?.node?.group
+      const key = group ? 'node/' + group : 'clip/' + clip.id
+      const tag = tags.get(key)
+      if (tag) tag.push(clip)
+      else tags.set(key, [clip])
+    }
     let number = 0
     let previous: Clip | undefined
-    for (const clip of clips) {
-      const old = clip.motion!.params?.index
-      if (!previous || previous.motion!.params?.index !== old ||
-          previous.outFrame !== clip.inFrame || !clip.inFrame) number++
+    for (const tag of tags.values()) {
+      const clip = tag[0]
+      const continuous = previous && !previous.element?.node && !clip.element?.node &&
+        previous.trackId === clip.trackId && clipEndFrame(previous) === clip.startFrame &&
+        previous.outFrame === clip.inFrame && clip.inFrame > 0 &&
+        (previous.splitOrigin || clip.splitOrigin
+          ? previous.splitOrigin === clip.splitOrigin
+          : previous.motion!.params?.index === clip.motion!.params?.index)
+      if (!continuous) number++
       const next = String(number).padStart(2, '0')
-      if (old !== next) changes.set(clip, next)
+      for (const child of tag) {
+        if (child.motion!.params?.index !== next) changes.set(child, next)
+      }
       previous = clip
     }
   }
@@ -1201,7 +1306,7 @@ export function mapTimeline(
     if (timeline.id !== timelineId) return timeline
     hit = true
     const next = mapper(timeline)
-    return next.clips !== timeline.clips && next.clips.length < timeline.clips.length
+    return next.clips !== timeline.clips || next.tracks !== timeline.tracks
       ? syncSpecIndices(next) : next
   })
   if (!hit) {
@@ -1214,8 +1319,24 @@ export function mapTimeline(
   return { ...project, timelines }
 }
 
+export function elementSourceFrame(clip: Clip, local: number): number {
+  const source = local + clip.inFrame
+  const range = clip.element?.sampleRange
+  return range ? Math.max(range[0], Math.min(range[1] - 1, source)) : source
+}
+
+export function elementPlaybackFrame(clip: Clip, local: number): number {
+  return clip.element ? elementSourceFrame(clip, local) : local
+}
+
 export function clipDurationFrames(clip: Clip): number {
   return Math.max(0, clip.outFrame - clip.inFrame)
+}
+
+export function clipMediaLimit(clip: Clip, asset: Asset): number {
+  return asset.kind === 'video'
+    ? Math.max(asset.durationFrames, clip.outFrame, clip.extendedOutFrame ?? 0)
+    : asset.durationFrames
 }
 
 export function clipEndFrame(clip: Clip): number {
@@ -1244,11 +1365,40 @@ function clampVolume(value: number): number {
 }
 
 /** 片段在时间线 frame 处的音量（含关键帧包络；无关键帧时用固定 volume）。 */
+/** Keep the original linear gain on both sides of any cut. An endpoint
+ * outside the kept range still affects the gain at the boundary. */
+export function sliceVolumeKeyframes(clip:Clip, offset:number, duration:number):NonNullable<Clip['volumeKeyframes']> {
+  if(!clip.volumeKeyframes?.length)return []
+  const end=offset+duration
+  const keys=[...new Map(clip.volumeKeyframes.map(k=>[k.frame,k])).values()].sort((a,b)=>a.frame-b.frame)
+  const result=keys.filter(k=>k.frame>=offset&&k.frame<=end).map(k=>({...k,frame:k.frame-offset}))
+  const at=(frame:number)=>clipVolumeAt({...clip,volumeKeyframes:keys},clip.startFrame+frame)
+  if(keys[0].frame<offset&&result[0]?.frame!==0)result.unshift({frame:0,value:at(offset)})
+  if(keys[keys.length-1].frame>end&&result.at(-1)?.frame!==duration)result.push({frame:duration,value:at(end)})
+  return result
+}
+
+/** Keep the fade clock continuous when splitting. An interior clip must
+ * not start its own second fade-in or prematurely fade out at the cut. */
+export function sliceAudioFades(clip:Clip, offset:number, duration:number):Clip['audio'] {
+  const audio=clip.audio
+  if(!audio||(!audio.fadeInFrames&&!audio.fadeOutFrames))return audio
+  const begin=Math.max(0,(audio.fadeInOffsetFrames??0)+offset)
+  const end=Math.max(0,(audio.fadeOutOffsetFrames??0)+clipDurationFrames(clip)-offset-duration)
+  const fadeInFrames=begin<audio.fadeInFrames?audio.fadeInFrames:0
+  const fadeOutFrames=end<audio.fadeOutFrames?audio.fadeOutFrames:0
+  return {...audio,fadeInFrames,fadeOutFrames,
+    fadeInOffsetFrames:fadeInFrames&&begin||undefined,
+    fadeOutOffsetFrames:fadeOutFrames&&end||undefined}
+}
+
 export function clipVolumeAt(clip: Clip, frame: number): number {
   const keys = clip.volumeKeyframes
   if (!keys || keys.length === 0) return clampVolume(clip.volume)
   const local = frame - clip.startFrame
   const sorted = [...keys].sort((a, b) => a.frame - b.frame)
+  // Keep the most recent write for duplicate points in older projects.
+  for(let i=sorted.length-1;i>0;i--)if(sorted[i].frame===sorted[i-1].frame)sorted.splice(i-1,1)
   if (local <= sorted[0].frame) return clampVolume(sorted[0].value)
   const last = sorted[sorted.length - 1]
   if (local >= last.frame) return clampVolume(last.value)

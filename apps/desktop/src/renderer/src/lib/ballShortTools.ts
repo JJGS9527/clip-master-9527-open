@@ -55,6 +55,8 @@ export async function runBallShort(style:BallStyle, args:Record<string,unknown>,
     const resolved=paths.map((path,k)=>k===1&&replace?voice:assets.find(a=>norm(a.path)===norm(path)))
     if(resolved.some((a,i)=>!a&&!(i===1&&replace&&!voice)))throw Error('素材导入失败 '+raw.errors.join('，'))
     if(width!==st().project.width||height!==st().project.height||fps!==st().project.fps)throw Error('画幅或帧率已变化，请重新执行。')
+    if(style<7)resolved[0]!.ballTemplate={title:result.title,rate:req.rate??1,wide:!!req.wide}
+    if(result.rigRef)resolved[0]!.ballRig={ref:result.rigRef,rate:req.rate??1,wide:!!req.wide,first:style===7?((req.startBar??1)-1)*64:0}
     st().addAssets(assets)
     const tl=st().createTimeline(str(args.title)||result.title)
     const video=tl.tracks.find(t=>t.kind==='video')?.id||st().addTrack('video',tl.id)

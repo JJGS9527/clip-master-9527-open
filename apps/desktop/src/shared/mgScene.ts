@@ -13,6 +13,8 @@ export type MgSceneMeta = {
   name: string
   width: number
   height: number
+  /** 内置模板缩小输出时保留排版坐标，旧工程与自由 HTML 使用实际画布。 */
+  designSize?: { width: number; height: number }
   fps: number
   /** 秒 */
   duration: number
@@ -166,6 +168,8 @@ export type MgSceneSaveRequest = {
   html: string
   width?: number
   height?: number
+  /** 内置模板缩小输出时保留排版坐标，旧工程与自由 HTML 使用实际画布。 */
+  designSize?: { width: number; height: number }
   fps?: number
   duration: number
   transparent?: boolean
@@ -285,6 +289,28 @@ export type MgFrameAudit = {
   ok?: string[]
   ms?: number
 }
+
+/** Object discovery and edited frames always run in the existing sandboxed MG process. */
+export type MgObjectRequest = {
+  id: string
+  version: number
+  session: string
+  action: 'inspect' | 'draw' | 'release'
+  seconds?: number
+  maxSide?: number
+  state?: string
+}
+export type MgObjectNode = {
+  key: string
+  kind: string
+  name: string
+  text?: string
+  color?: string
+  children: string[]
+}
+export type MgObjectResult =
+  | {ok:true; nodes?: MgObjectNode[]; images?: string[]; truncated?: boolean}
+  | {ok:false; message:string}
 
 export type MgFramesRequest = {
   id: string

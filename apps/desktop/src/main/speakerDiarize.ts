@@ -3,10 +3,10 @@
  * 见 shared/speakers.ts。只有 find_other_speakers 工具会调，平常转写不跑。
  *
  * 实测（2026-12-10，Video 9 6 分 20 秒，CPU 8 线程）：约 67 秒；CUDA 反而更慢（这两个模型太小，搬数据比算还贵），所以固定用 CPU。
- * sherpa 按系统代码页读命令行：模型和 wav 都放 / 镜像到纯英文路径（和转写同一套）。
+ * sherpa 按系统代码页读命令行：使用独立临时目录作为工作目录，只传英文相对文件名。
  */
 import { existsSync, readdirSync, statSync } from 'node:fs'
-import { mkdir, rm } from 'node:fs/promises'
+import { copyFile, link, mkdtemp, rm } from 'node:fs/promises'
 import { cpus } from 'node:os'
 import { dirname, join } from 'node:path'
 import { SPEAKER_DIARIZE_BIN, SPEAKER_EMB_DIR, SPEAKER_SEG_DIR, type SpeakerDiarizeRequest, type SpeakerDiarizeResult, type SpeakerSegment } from '../shared/speakers'
@@ -14,7 +14,7 @@ import { loadApiSettings } from './apiSettingsStore'
 import { runFfmpeg } from './ffmpeg'
 import { mainLog } from './fileLog'
 import { downloadToFile } from './localModelDownload'
-import { asciiMirrorFile, asciiSafeOutDir, resolveLibRoot, resolveSherpaRuntime } from './localRuntime'
+import { resolveLibRoot, resolveSherpaRuntime } from './localRuntime'
 import { tempWorkDir } from './paths'
 import { runLogged } from './runLog'
 
@@ -101,9 +101,8 @@ export async function speakerDiarize(request: SpeakerDiarizeRequest): Promise<Sp
   if (!seg || !emb) {
     return { ok: false, missing: 'model', message: `模型目录（${modelRoot}）里缺${!seg ? '说话人切分模型' : ''}${!seg && !emb ? '和' : ''}${!emb ? '声纹模型' : ''}：在「设置 → 一键下载模型」里装「旁人说话检测」那一档` }
   }
-  const workDir = join(asciiSafeOutDir(tempWorkDir('kb-asr'), 'kb-asr'), `${request.assetId}-speakers`.replace(/[^\x20-\x7E]/g, '_'))
+  const workDir = await mkdtemp(join(tempWorkDir('kb-asr'), 'speakers-'))
   const wav = join(workDir, 'audio.wav')
-  await mkdir(workDir, { recursive: true })
   try {
     await runFfmpeg(['-y', '-i', request.path, '-vn', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', wav], undefined, { 阶段: '说话人分离抽音频', assetId: request.assetId })
     const bytes = existsSync(wav) ? statSync(wav).size : 0
@@ -112,17 +111,23 @@ export async function speakerDiarize(request: SpeakerDiarizeRequest): Promise<Sp
     // 线程数取物理核心数左右（逻辑核数的一半，最多 8）：开满逻辑核反而慢好几倍（2026-12-10 实测 16 线程 394 秒、8 线程 67 秒），看嘴的识别还要同时用 CPU
     const threads = Math.max(2, Math.min(8, Math.floor((cpus().length || 4) / 2)))
     const th = Number.isFinite(request.threshold) ? Math.min(0.99, Math.max(0.3, Number(request.threshold))) : 0.9
+    // 进程使用相对路径，中文目录也不必把音频移到盘根。同素材并发检测各有各的目录。
+    for (const [from, file] of [[seg, 'segments.onnx'], [emb, 'voice.onnx']] as const) {
+      const dest = join(workDir, file)
+      await link(from, dest).catch(() => copyFile(from, dest))
+    }
     const args = [
-      `--segmentation.pyannote-model=${asciiMirrorFile(seg)}`,
-      `--embedding.model=${asciiMirrorFile(emb)}`,
+      '--segmentation.pyannote-model=segments.onnx',
+      '--embedding.model=voice.onnx',
       `--segmentation.num-threads=${threads}`,
       `--embedding.num-threads=${threads}`,
       `--clustering.cluster-threshold=${th}`,
-      wav
+      'audio.wav'
     ]
     let stdout = ''
     const tail: string[] = []
     const res = await runLogged('sherpa:diarize', exe, args, {
+      spawn: { cwd: workDir },
       timeoutMs: 2 * 60 * 60 * 1000,
       slowMs: 5 * 60 * 1000,
       captureStdout: false,

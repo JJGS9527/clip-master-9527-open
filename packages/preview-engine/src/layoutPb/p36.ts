@@ -291,7 +291,7 @@ talk({
     const { g } = d
     personEdge(o, d, { ...RING, w: 1 })
     edge(o, d, 1, '#FFFFFF', 1, cellIn(o, 1), 'rgba(40,70,130,0.22)', 3)
-    mod(o, 'vs', 'VS 圆章', () => vsBadge(g, d.x(72.5), d.y(47), 5.2, '#FFFFFF', INK, kAt(o, 0.5, 0, 0, 0.5)))
+    mod(o, 'vs', 'VS 圆章', () => vsBadge(g, d.x(72.5), d.y(47), 5.2, '#FFFFFF', INK, kAt(o, 0.5, 0, 0, 0.5), t('vs')))
     titleBlock(o, t, d, 4, 60, 6.4, 40, 33)
     mod(o, 'pills', '两颗胶囊', () => {
       items(t('pills'), 2).forEach((s, i) => {

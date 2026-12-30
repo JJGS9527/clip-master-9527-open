@@ -16,12 +16,10 @@
  * 再调一次（同一个 clipId，或者效果条 / 定格的 id）= 修改：只传要改的，定格长度按新节奏重算、后面的内容跟着挪，不会叠第二层。
  */
 import {
-  clipConflictsLane,
   clipDurationFrames,
   clipEndFrame,
   createId,
   getTimeline,
-  isPassthroughAsset,
   mapTimeline,
   syncTimelineTracks,
   type Asset,
@@ -48,7 +46,9 @@ import {
   type MotionValues
 } from '@kb/preview-engine'
 import type { MgSoundCue } from '../../../shared/mgScene'
-import { useEditor } from '../store'
+import { assetOf, bookMembers, bookRoot, introOf, isPicture, isStill, laneClash, pictureUnder, rippleClips,
+  STILL_PREFIX, trackIndex, updateBookParts, type Intro } from './bookTiming'
+import { toolEditor as useEditor } from '../store'
 import { shiftFilmEdits } from './craft/insert'
 import type { AgentToolResult } from './agentTools'
 import { projectDirFromFile } from './aiMatting'
@@ -61,7 +61,6 @@ type ClipSound = NonNullable<Clip['sound']>
 export const BOOK_TOOL_NAMES: ReadonlySet<string> = new Set(['make_book_intro'])
 
 /** 定格素材的名字前缀：再调一次工具时靠它认出「上次垫的那张定格」 */
-const STILL_PREFIX = '书本开场定格'
 
 const json = (value: unknown): AgentToolResult => ({ content: JSON.stringify(value) })
 const fail = (message: string, extra?: Raw): AgentToolResult => json({ ok: false, message, ...(extra ?? {}) })
@@ -163,23 +162,6 @@ const labelOf = (options: ReadonlyArray<readonly [string, string]>, id: string):
 
 // ── 时间线上找东西 ──────────────────────────────────────────────────
 
-const assetOf = (project: Project, clip: Clip): Asset | undefined => project.assets.find((a) => a.id === clip.assetId)
-const nameOf = (project: Project, clip: Clip): string => assetOf(project, clip)?.name ?? clip.id
-
-/** 一段画面（视频 / 图片，不是效果、动效、贴纸、字幕、纯音频） */
-function isPicture(project: Project, clip: Clip): boolean {
-  const asset = assetOf(project, clip)
-  return Boolean(asset && clip.hasVideo && !isPassthroughAsset(asset) && (asset.kind === 'video' || asset.kind === 'image'))
-}
-
-function isStill(project: Project, clip: Clip): boolean {
-  const asset = assetOf(project, clip)
-  return asset?.kind === 'image' && asset.name.startsWith(STILL_PREFIX)
-}
-
-function trackIndex(timeline: Timeline): Map<string, number> {
-  return new Map(timeline.tracks.map((track, i) => [track.id, i]))
-}
 
 function findClip(project: Project, id: string): { timeline: Timeline; clip: Clip } | null {
   for (const timeline of project.timelines) {
@@ -202,28 +184,6 @@ function earliestPicture(project: Project, timeline: Timeline): Clip | null {
   return best
 }
 
-type Intro = { bar: Clip; still: Clip | null }
-
-/** 这段正片上已经做过的书本开场（效果条 + 前面那张定格） */
-function introOf(project: Project, timeline: Timeline, video: Clip): Intro | null {
-  const idx = trackIndex(timeline)
-  const still =
-    timeline.clips.find((c) => c.trackId === video.trackId && clipEndFrame(c) === video.startFrame && isStill(project, c)) ?? null
-  const start = still ? still.startFrame : video.startFrame
-  const hostIdx = idx.get(video.trackId) ?? 0
-  const bar = timeline.clips.find((c) => c.effect?.id === BOOK_EFFECT_ID && c.startFrame === start && (idx.get(c.trackId) ?? 0) <= hostIdx)
-  return bar ? { bar, still } : null
-}
-
-/** 书本效果条压着的那段画面（从效果条起点开始、在它下面最近的一条轨上） */
-function pictureUnder(project: Project, timeline: Timeline, bar: Clip): Clip | null {
-  const idx = trackIndex(timeline)
-  const barIdx = idx.get(bar.trackId) ?? 0
-  const hits = timeline.clips
-    .filter((c) => c.startFrame === bar.startFrame && isPicture(project, c) && (idx.get(c.trackId) ?? 0) >= barIdx)
-    .sort((a, b) => (idx.get(a.trackId) ?? 0) - (idx.get(b.trackId) ?? 0))
-  return hits[0] ?? null
-}
 
 type Target = { timeline: Timeline; video: Clip; asset: Asset; intro: Intro | null }
 
@@ -247,7 +207,7 @@ function resolveTarget(args: Raw): Target | { error: string } {
   const { timeline } = hit
   let clip = hit.clip
   if (clip.effect?.id === BOOK_EFFECT_ID) {
-    const under = pictureUnder(project, timeline, clip)
+    const under = pictureUnder(project, timeline, bookRoot(timeline, clip))
     if (!under) return { error: '这条书本效果条下面没有画面' }
     clip = under
   }
@@ -283,97 +243,6 @@ function runFrom(project: Project, timeline: Timeline, video: Clip): Clip[] {
   return out
 }
 
-// ── 顺延（涟漪插入）────────────────────────────────────────────────
-
-const hasKeyframes = (clip: Clip): boolean =>
-  Boolean(clip.paramTracks && Object.values(clip.paramTracks).some((track) => Array.isArray(track) && track.length > 0))
-
-function stretch(clip: Clip, delta: number): Clip {
-  const len = Math.max(1, clipDurationFrames(clip) + delta)
-  return { ...clip, outFrame: clip.inFrame + len, ...(clip.effect ? { effect: { ...clip.effect, durationFrames: len } } : {}) }
-}
-
-type Ripple = { clips: Clip[]; moved: Set<string>; extended: string[]; untouched: string[]; locked: string[] }
-
-/**
- * 在 at 帧插入 / 抽掉 delta 帧：at 及以后开始的全部往后挪（所有轨：字幕、配音、B-roll、音效一起走）。
- * 作用在正片上的效果条（宿主轨或它上面、中间没有隔着别的画面、没有关键帧）：正好从 at 开始的、跨过 at 的都拉长 delta ——
- * 它们原来盖着正片开头，现在也要盖住定格（调色 / 填满没盖到定格的话，开播那一下画面会跳）。
- * 其它跨过 at 的片段（比如从更早就开始的配乐）不动，记下来告诉模型。
- */
-function rippleClips(project: Project, timeline: Timeline, at: number, delta: number, hostTrackId: string, skip: ReadonlySet<string>): Ripple {
-  const idx = trackIndex(timeline)
-  const hostIdx = idx.get(hostTrackId) ?? 0
-  const moved = new Set<string>()
-  const extended: string[] = []
-  const untouched: string[] = []
-  const locked = new Set<string>()
-  const lockedTrack = (clip: Clip): boolean => Boolean(timeline.tracks.find((t) => t.id === clip.trackId)?.locked)
-  /** 效果条在 frame 这一刻作用的是不是宿主轨上的画面（它和宿主轨之间没有别的画面挡着） */
-  const actsOnHost = (fx: Clip, frame: number): boolean => {
-    const fxIdx = idx.get(fx.trackId) ?? Number.POSITIVE_INFINITY
-    if (fxIdx > hostIdx) return false
-    return !timeline.clips.some((c) => {
-      const i = idx.get(c.trackId) ?? 0
-      return i > fxIdx && i < hostIdx && c.startFrame <= frame && clipEndFrame(c) > frame && isPicture(project, c)
-    })
-  }
-  const clips = timeline.clips.map((clip) => {
-    if (delta === 0 || skip.has(clip.id)) return clip
-    const asset = assetOf(project, clip)
-    const passthrough = isPassthroughAsset(asset) || (!asset && Boolean(clip.effect || clip.motion || clip.sticker))
-    const end = clipEndFrame(clip)
-    const hostFx = passthrough && Boolean(clip.effect) && !hasKeyframes(clip)
-    if (clip.startFrame >= at) {
-      if (lockedTrack(clip)) locked.add(timeline.tracks.find((t) => t.id === clip.trackId)?.name ?? clip.trackId)
-      if (hostFx && delta > 0 && clip.startFrame === at && actsOnHost(clip, at)) {
-        extended.push(nameOf(project, clip))
-        moved.add(clip.id)
-        return stretch(clip, delta)
-      }
-      moved.add(clip.id)
-      return { ...clip, startFrame: Math.max(0, clip.startFrame + delta) }
-    }
-    if (end > at) {
-      if (hostFx && actsOnHost(clip, at)) {
-        if (lockedTrack(clip)) locked.add(timeline.tracks.find((t) => t.id === clip.trackId)?.name ?? clip.trackId)
-        extended.push(nameOf(project, clip))
-        moved.add(clip.id)
-        return stretch(clip, delta)
-      }
-      untouched.push(nameOf(project, clip))
-    }
-    return clip
-  })
-  return { clips, moved, extended, untouched, locked: [...locked] }
-}
-
-/** 挪完之后有没有撞车（只看挪过的；效果 / 动效 / 贴纸不占轨道空间，不算） */
-function laneClash(project: Project, clips: Clip[], moved: ReadonlySet<string>): string | null {
-  const byTrack = new Map<string, Clip[]>()
-  for (const clip of clips) {
-    if (isPassthroughAsset(assetOf(project, clip))) continue
-    const list = byTrack.get(clip.trackId) ?? []
-    list.push(clip)
-    byTrack.set(clip.trackId, list)
-  }
-  for (const list of byTrack.values()) {
-    list.sort((a, b) => a.startFrame - b.startFrame)
-    for (let i = 0; i < list.length; i += 1) {
-      for (let j = i + 1; j < list.length && list[j].startFrame < clipEndFrame(list[i]); j += 1) {
-        const a = list[i]
-        const b = list[j]
-        if (!moved.has(a.id) && !moved.has(b.id)) continue
-        for (const lane of ['video', 'audio'] as const) {
-          if (clipConflictsLane(a, assetOf(project, a), lane) && clipConflictsLane(b, assetOf(project, b), lane)) {
-            return `「${nameOf(project, a)}」和「${nameOf(project, b)}」`
-          }
-        }
-      }
-    }
-  }
-  return null
-}
 
 // ── 首帧定格 ────────────────────────────────────────────────────────
 
@@ -819,7 +688,11 @@ async function makeBookIntro(args: Raw): Promise<AgentToolResult> {
     return fail('取帧期间时间线被挪动过，书本开场没做：再调一次')
   }
   const delta = firstRun ? stillFrames : stillFrames - oldStill
-  const skip = new Set<string>([intro?.bar.id, intro?.still?.id].filter((id): id is string => Boolean(id)))
+  const group = intro ? bookMembers(tlNow, intro.bar) : []
+  const locked = new Set(tlNow.tracks.filter(t=>t.locked).map(t=>t.id))
+  if (group.some(c=>locked.has(c.trackId))) return fail('书本有锁定的对象，请先解锁')
+  const skip = new Set(group.map(c=>c.id))
+  if (intro?.still) skip.add(intro.still.id)
   const rip = rippleClips(before, tlNow, videoNow.startFrame, delta, videoNow.trackId, skip)
   if (rip.locked.length) return fail(`要顺延的片段在锁着的轨道上（${rip.locked.join('、')}）：先解锁再做`)
   let clips = rip.clips
@@ -862,24 +735,19 @@ async function makeBookIntro(args: Raw): Promise<AgentToolResult> {
     assets = assets.map((a) => (a.id === stillAssetId ? { ...a, durationFrames: stillFrames, durationSec: stillFrames / fps } : a))
   }
   const params = compactEffectParams(def, values)
-  if (intro) {
-    clips = clips.map((c) =>
-      c.id === intro.bar.id
-        ? { ...c, outFrame: c.inFrame + barFrames, effect: { id: BOOK_EFFECT_ID, durationFrames: barFrames, params: { ...params } } }
-        : c
-    )
-  }
   // 往前收（定格改短）才可能撞车：从开场之前就开始、跨过开场点的片段（比如配乐）不跟着挪，后面的往前挪会压上去。
   // 定格已经按新长度收好了再查（不然它自己会和挪过来的正片「撞」在一起）
   if (delta < 0) {
     const clash = laneClash(before, clips, rip.moved)
     if (clash) return fail(`改短定格会让 ${clash} 撞在一起：先挪开，或者 undo_edit 撤掉上一次 make_book_intro 再重做`)
   }
-  useEditor.setState({
-    project: { ...mapTimeline(before, timeline.id, item => syncTimelineTracks({
-      ...item, clips, filmEdits: shiftFilmEdits(item, videoNow.startFrame, delta, rip.moved)
-    })), assets }
+  const edited = mapTimeline(before, timeline.id, item => {
+    const next = {...item, clips, filmEdits: shiftFilmEdits(item, videoNow.startFrame, delta, rip.moved)}
+    if (!intro) return syncTimelineTracks(next)
+    const aspect = asset.width && asset.height ? asset.width/asset.height : before.width/before.height
+    return updateBookParts(next, intro.bar, params, barFrames, true, aspect, before)
   })
+  useEditor.setState({ project: {...edited, assets} })
 
   // ⑥ 第一次：放效果条（落点由 store 按占用找叠加轨）
   let barId = intro?.bar.id ?? ''

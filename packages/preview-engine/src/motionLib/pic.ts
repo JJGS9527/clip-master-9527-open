@@ -298,7 +298,7 @@ const PIC_A: MotionAssetDef[] = [
       })
       const ky = cy + ch * 0.62 + u * 4
       const k1 = m.k(1.0, 0.5, E.out3)
-      text(c, m.s('text'), z.cx, ky + (1 - k1) * u * 2, { size: u * (m.P ? 4.4 : 3.9), weight: 900, fam: 'sans', color: '#FFFFFF', a: k1, shadow: HALO, blur: u * 1.2, maxW: z.W })
+      text(c, m.s('text'), z.cx, ky + (1 - k1) * u * 2, { size: u * (m.P ? 4.4 : 3.9), weight: 900, fam: 'sans', color: m.col('accent', '#FFFFFF'), a: k1, shadow: HALO, blur: u * 1.2, maxW: z.W })
       const k2 = m.k(1.2, 0.5, E.out3)
       if (m.s('sub')) text(c, m.s('sub'), z.cx, ky + u * 4.6, { size: u * 2, weight: 600, fam: 'sans', color: 'rgba(255,255,255,0.8)', a: k2, shadow: HALO, blur: u, maxW: z.W })
     }

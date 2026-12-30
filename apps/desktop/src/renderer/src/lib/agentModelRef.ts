@@ -1,3 +1,4 @@
+import { toolSession } from './toolSession'
 /**
  * 「当前这轮对话用的是哪个厂商 / 哪个模型」的一个模块级引用。
  *
@@ -37,5 +38,5 @@ export function setCurrentAgentModel(ref: AgentModelRef | null): void {
  * 调用方应当能在 null 下继续工作（退回按 API 配置里的默认厂商挑）。
  */
 export function currentAgentModel(): AgentModelRef | null {
-  return current
+  return toolSession()?.model ?? current
 }

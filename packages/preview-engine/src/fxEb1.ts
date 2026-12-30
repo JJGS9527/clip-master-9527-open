@@ -1,3 +1,4 @@
+import { withPaintObjects } from './paintObjects'
 /**
  * 视频效果「人物聚焦」分类（fx-eb1-*）：按工作区《剪辑技巧整理》文档里的口播 / vlog / 网感 / 剧情手法做的画面效果。
  * 都在 work 阶段改写本层画面（预览、缩略图、导出同一条管线）；人像按人脸框取景（AppliedEffect.face，没有就按口播构图猜）。
@@ -2456,70 +2457,74 @@ export function applyEb1Work(work: HTMLCanvasElement, ctx: Ctx, box: Box, effect
     const v = tools.values(item)
     ctx.save()
     try {
-      switch (item.id) {
-        case 'fx-eb1-focus':
-          eb1Focus(work, ctx, box, item, v, tools)
-          break
-        case 'fx-eb1-dimword':
-          eb1DimWord(work, ctx, box, item, v, tools)
-          break
-        case 'fx-eb1-spot':
-          eb1Spot(work, ctx, box, item, v, tools)
-          break
-        case 'fx-eb1-vignette':
-          eb1Vignette(work, ctx, box, item, v, tools)
-          break
-        case 'fx-eb1-sink':
-          eb1Sink(work, ctx, box, item, v, tools)
-          break
-        case 'fx-eb1-suspense':
-          eb1Suspense(work, ctx, box, item, v, tools)
-          break
-        case 'fx-eb1-reaction':
-          eb1Reaction(work, ctx, box, item, v, tools)
-          break
-        case 'fx-eb1-quad':
-          eb1Quad(work, ctx, box, item, v, tools)
-          break
-        case 'fx-eb1-parallel':
-          eb1Parallel(work, ctx, box, item, v, tools)
-          break
-        case 'fx-eb1-heart':
-          eb1Heart(work, ctx, box, item, v, tools)
-          break
-        case 'fx-eb1-dv':
-          eb1Dv(work, ctx, box, item, v, tools)
-          break
-        case 'fx-eb1-memory':
-          eb1Memory(work, ctx, box, item, v, tools)
-          break
-        case 'fx-eb1-rewind':
-          eb1Rewind(work, ctx, box, item, v, tools)
-          break
-        case 'fx-eb1-jdrama':
-          eb1Jdrama(work, ctx, box, item, v, tools)
-          break
-        case 'fx-eb1-tiny':
-          eb1Tiny(work, ctx, box, item, v, tools)
-          break
-        case 'fx-eb1-surround':
-          eb1Surround(work, ctx, box, item, v, tools)
-          break
-        case 'fx-eb1-lightleak':
-          eb1LightLeak(work, ctx, box, item, v, tools)
-          break
-        case 'fx-eb1-bokeh':
-          eb1Bokeh(work, ctx, box, item, v, tools)
-          break
-        case 'fx-eb1-scrapbook':
-          eb1Scrapbook(work, ctx, box, item, v, tools)
-          break
-        case 'fx-eb1-crayon':
-          eb1Crayon(work, ctx, box, item, v)
-          break
-        default:
-          break
-      }
+      withPaintObjects(ctx,v,(surface,at)=>{
+        const ctx=surface
+        const timed=at==null?item:{...item,time:at,progress:at/Math.max(.001,item.duration??1)}
+        switch (timed.id) {
+          case 'fx-eb1-focus':
+            eb1Focus(work, ctx, box, timed, v, tools)
+            break
+          case 'fx-eb1-dimword':
+            eb1DimWord(work, ctx, box, timed, v, tools)
+            break
+          case 'fx-eb1-spot':
+            eb1Spot(work, ctx, box, timed, v, tools)
+            break
+          case 'fx-eb1-vignette':
+            eb1Vignette(work, ctx, box, timed, v, tools)
+            break
+          case 'fx-eb1-sink':
+            eb1Sink(work, ctx, box, timed, v, tools)
+            break
+          case 'fx-eb1-suspense':
+            eb1Suspense(work, ctx, box, timed, v, tools)
+            break
+          case 'fx-eb1-reaction':
+            eb1Reaction(work, ctx, box, timed, v, tools)
+            break
+          case 'fx-eb1-quad':
+            eb1Quad(work, ctx, box, timed, v, tools)
+            break
+          case 'fx-eb1-parallel':
+            eb1Parallel(work, ctx, box, timed, v, tools)
+            break
+          case 'fx-eb1-heart':
+            eb1Heart(work, ctx, box, timed, v, tools)
+            break
+          case 'fx-eb1-dv':
+            eb1Dv(work, ctx, box, timed, v, tools)
+            break
+          case 'fx-eb1-memory':
+            eb1Memory(work, ctx, box, timed, v, tools)
+            break
+          case 'fx-eb1-rewind':
+            eb1Rewind(work, ctx, box, timed, v, tools)
+            break
+          case 'fx-eb1-jdrama':
+            eb1Jdrama(work, ctx, box, timed, v, tools)
+            break
+          case 'fx-eb1-tiny':
+            eb1Tiny(work, ctx, box, timed, v, tools)
+            break
+          case 'fx-eb1-surround':
+            eb1Surround(work, ctx, box, timed, v, tools)
+            break
+          case 'fx-eb1-lightleak':
+            eb1LightLeak(work, ctx, box, timed, v, tools)
+            break
+          case 'fx-eb1-bokeh':
+            eb1Bokeh(work, ctx, box, timed, v, tools)
+            break
+          case 'fx-eb1-scrapbook':
+            eb1Scrapbook(work, ctx, box, timed, v, tools)
+            break
+          case 'fx-eb1-crayon':
+            eb1Crayon(work, ctx, box, timed, v)
+            break
+          default:
+            break
+        }
+      },item.time??0)
     } finally {
       ctx.restore()
     }

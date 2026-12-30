@@ -260,7 +260,10 @@ const running = new Map<string, () => void>()
 
 const finite = (v: unknown, d: number): number => (typeof v === 'number' && Number.isFinite(v) ? v : d)
 
+import { localInference, modelResult } from './modelResources'
+
 export function lipSyncCancel(jobId: string): boolean {
+  if (localInference.cancelKey('lipsync:' + jobId.slice(0,80))) return true
   const cancel = running.get(String(jobId ?? ''))
   if (!cancel) return false
   mainLog(CAT, 'info', '取消对口型', { jobId })
@@ -269,6 +272,10 @@ export function lipSyncCancel(jobId: string): boolean {
 }
 
 export async function lipSyncRun(req: LipSyncRequest, onProgress?: (p: LipSyncProgress) => void, opts?: { outDir?: string }): Promise<LipSyncResult> {
+  return modelResult('lipsync', () => runLipSyncWorker(req, onProgress, opts), req?.jobId, req?.videoPath)
+}
+
+async function runLipSyncWorker(req: LipSyncRequest, onProgress?: (p: LipSyncProgress) => void, opts?: { outDir?: string }): Promise<LipSyncResult> {
   const jobId = typeof req?.jobId === 'string' && req.jobId ? req.jobId.slice(0, 80) : `lipsync-${Date.now()}`
   const engine = req?.engine === 'latentsync' ? 'latentsync' : req?.engine === 'tbdub' ? 'tbdub' : 'musetalk'
   const path = typeof req?.videoPath === 'string' ? req.videoPath : ''

@@ -6,8 +6,9 @@
  * 每次重开工程都重抽一遍是这个功能最大的浪费。
  */
 
+import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { runFfmpeg, runFfprobeJson } from './ffmpeg'
 import { mainCount, mainError, mainLog, mainSpan } from './fileLog'
@@ -58,11 +59,12 @@ async function probeForStrip(filePath: string): Promise<Probed | null> {
     }
     const video = (raw.streams ?? []).find((stream) => stream.codec_type === 'video')
     if (!video) return null
-    const duration = Number(video.duration ?? raw.format?.duration ?? 0)
+    const streamDuration = Number(video.duration)
+    const duration = streamDuration > 0 && Number.isFinite(streamDuration) ? streamDuration : Number(raw.format?.duration)
     const width = Number(video.width ?? 0)
     const height = Number(video.height ?? 0)
     if (!Number.isFinite(duration) || duration <= 0) return null
-    if (width <= 0 || height <= 0) return null
+    if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) return null
     return { durationSec: duration, width, height }
   } catch (error) {
     mainLog('filmstrip', 'warn', 'ffprobe 失败，无法决定采样密度', {
@@ -86,6 +88,9 @@ function planGrid(durationSec: number, maxCells: number): { intervalSec: number;
   return { intervalSec: Number(interval.toFixed(4)), cells }
 }
 
+const pending = new Map<string, Promise<FilmstripSheetResult>>()
+let generation = 0
+
 export async function buildFilmstripSheet(request: FilmstripSheetRequest): Promise<FilmstripSheetResult> {
   const filePath = request.filePath
   if (!filePath || !existsSync(filePath)) {
@@ -105,6 +110,19 @@ export async function buildFilmstripSheet(request: FilmstripSheetRequest): Promi
   }
   const key = cacheKey(filePath, mtimeMs, cellH, maxCells)
   const dir = cacheDir()
+  const identity = JSON.stringify([dir, key, filePath, generation])
+  const existing = pending.get(identity)
+  if (existing) return existing
+  const job = buildSheet(filePath, cellH, maxCells, dir, key, generation)
+  pending.set(identity, job)
+  try {
+    return await job
+  } finally {
+    pending.delete(identity)
+  }
+}
+
+async function buildSheet(filePath: string, cellH: number, maxCells: number, dir: string, key: string, epoch: number): Promise<FilmstripSheetResult> {
   const sheetPath = join(dir, `${key}.jpg`)
   const metaPath = join(dir, `${key}.json`)
 
@@ -112,7 +130,9 @@ export async function buildFilmstripSheet(request: FilmstripSheetRequest): Promi
   if (existsSync(sheetPath) && existsSync(metaPath)) {
     try {
       const meta = JSON.parse(await readFile(metaPath, 'utf8')) as FilmstripSheetResult
-      if (meta.cells > 0 && meta.cellW > 0) {
+      if (Number.isInteger(meta.cells) && meta.cells > 0 && meta.cells <= maxCells && meta.cellW > 0 && meta.cellH === cellH &&
+        meta.cols > 0 && meta.rows > 0 && meta.cols * meta.rows >= meta.cells && meta.intervalSec > 0 && meta.durationSec > 0 &&
+        (await stat(sheetPath)).size > 0) {
         mainCount('filmstrip.cacheHit')
         mainLog('filmstrip', 'debug', '命中磁盘缓存', { file: basename(filePath), 格数: meta.cells })
         return { ...meta, ok: true, path: sheetPath, message: '' }
@@ -150,23 +170,32 @@ export async function buildFilmstripSheet(request: FilmstripSheetRequest): Promi
        */
       // Transparent VP9 cut-outs can decode to limited-range YUV. MJPEG expects
       // full range. Convert before tiling and keep odd cell widths pixel-accurate.
-      const filter = `fps=1/${intervalSec},scale=${cellW}:${cellH}:out_range=full,format=yuvj444p,tile=${cols}x${rows}`
+      // The fps filter rounds very short streams down to zero frames. A single
+      // cell only needs the first decoded frame, regardless of source timebase.
+      const sample = cells === 1 ? '' : `fps=1/${intervalSec},`
+      const filter = `${sample}scale=${cellW}:${cellH}:out_range=full,format=yuvj444p,tile=${cols}x${rows}`
+      const scratch = join(dir, `${key}-${randomUUID()}`)
+      const jpg = scratch + '.jpg'
+      const json = scratch + '.json'
       try {
         await runFfmpeg(
-          ['-v', 'error', '-i', filePath, '-vf', filter, '-frames:v', '1', '-q:v', '5', '-y', sheetPath],
+          ['-v', 'error', '-i', filePath, '-vf', filter, '-frames:v', '1', '-q:v', '5', '-y', jpg],
           undefined,
           { file: basename(filePath), filter }
         )
+        if (generation !== epoch) return { ...EMPTY_FILMSTRIP_SHEET, message: '缓存已清空' }
+        if (!(await stat(jpg).catch(() => null))?.size) {
+          mainCount('filmstrip.noOutput')
+          mainLog('filmstrip', 'warn', 'ffmpeg 没报错但没产出图', { file: basename(filePath), filter })
+          return { ...EMPTY_FILMSTRIP_SHEET, message: '没有产出缩略图' }
+        }
+        await rename(jpg, sheetPath)
       } catch (error) {
         mainCount('filmstrip.ffmpegFailed')
         mainError('filmstrip', '抽取雪碧图失败', error, { file: basename(filePath), filter })
-        await rm(sheetPath, { force: true }).catch(() => undefined)
         return { ...EMPTY_FILMSTRIP_SHEET, message: '抽取缩略图失败' }
-      }
-      if (!existsSync(sheetPath)) {
-        mainCount('filmstrip.noOutput')
-        mainLog('filmstrip', 'warn', 'ffmpeg 没报错但没产出图', { file: basename(filePath), filter })
-        return { ...EMPTY_FILMSTRIP_SHEET, message: '没有产出缩略图' }
+      } finally {
+        await rm(jpg, { force: true }).catch(() => undefined)
       }
       const meta: FilmstripSheetResult = {
         ok: true,
@@ -181,12 +210,17 @@ export async function buildFilmstripSheet(request: FilmstripSheetRequest): Promi
         durationSec: probed.durationSec
       }
       // 元信息和图一起落盘：下次开工程直接用，不再跑 ffprobe 也不再抽帧
-      await writeFile(metaPath, JSON.stringify(meta), 'utf8').catch((error: unknown) => {
+      try {
+        await writeFile(json, JSON.stringify(meta), 'utf8')
+        if (epoch === generation) await rename(json, metaPath)
+      } catch (error) {
         mainLog('filmstrip', 'warn', '缓存元信息写入失败，下次会重抽', {
           file: basename(filePath),
           detail: error instanceof Error ? error.message : String(error)
         })
-      })
+      } finally {
+        await rm(json, { force: true }).catch(() => undefined)
+      }
       let bytes = 0
       try {
         bytes = (await stat(sheetPath)).size
@@ -211,6 +245,7 @@ export async function buildFilmstripSheet(request: FilmstripSheetRequest): Promi
 
 /** 清空胶片条缓存，返回删掉的文件数。设置页「清理缓存」用 */
 export async function clearFilmstripCache(): Promise<number> {
+  generation++
   const dir = cacheDir()
   if (!existsSync(dir)) return 0
   try {

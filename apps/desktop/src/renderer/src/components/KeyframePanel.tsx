@@ -1,6 +1,8 @@
 import { paramTrackAt, type ParamKeyframe } from '@kb/composition-graph'
 import {
   effectAssetById,
+  objectControls,
+  visualControls,
   effectControls,
   effectIdFromPath,
   motionAssetById,
@@ -96,7 +98,7 @@ function paramLabels(clip: Clip, project: Project): Record<string, string> {
   const motionId = clip.motion?.id ?? (asset ? motionIdFromPath(asset.path) : null)
   const motionDef = motionId ? motionAssetById(motionId) : undefined
   if (motionDef) for (const spec of motionControls(motionDef)) labels[spec.key] = spec.label
-  // 转场不在这里：它挂在两段画面的交接点上，不是片段，参数也不打关键帧
+  for (const spec of [...objectControls(clip), ...visualControls(clip, asset)]) labels[spec.key] = spec.label
   return labels
 }
 

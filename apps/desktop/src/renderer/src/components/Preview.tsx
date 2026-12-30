@@ -183,6 +183,9 @@ export function Preview() {
     })
     // 首帧：让总线也有初值，否则时间码和播放头会先空一拍
     const first = livePlayhead(state.project.activeTimelineId, playheadOf(state))
+    // The panel can mount after the user has already scrubbed. Late image,
+    // font and video callbacks redraw clock.frame, even before the first play.
+    engine.clock.frame = first
     publishPlayhead(state.project.activeTimelineId, first)
     void engine.drawFrame(first)
     return () => {

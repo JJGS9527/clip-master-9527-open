@@ -15,8 +15,15 @@ module.exports=async function runLogic(t){
     results.push(data);log(name,data)
   }
   const disk=()=>JSON.parse(fs.readFileSync(project,'utf8'))
-  const savedName=()=>disk().assets.find(a=>a.kind==='subtitle')?.name
-  const subName=()=>state('s.project.assets.find(a=>a.kind==="subtitle")?.name')
+  // Splitting or duplicating a subtitle can leave its original asset in the bin.
+  // Verify the subtitle actually referenced on the active timeline, including on disk.
+  const activeSubtitleName=project=>{
+    const current=project.timelines.find(item=>item.id===project.activeTimelineId)
+    const clips=new Set(current?.clips.map(c=>c.assetId))
+    return project.assets.find(asset=>asset.kind==='subtitle'&&clips.has(asset.id))?.name
+  }
+  const savedName=()=>activeSubtitleName(disk())
+  const subName=()=>state('('+activeSubtitleName.toString()+')(s.project)')
   const dirty=async()=>JSON.parse((await call('app_status',{})).content[0].text).工程.有未保存修改
   const len=()=>state('t.clips.length')
   const selectSub=async()=>mouse(await at('document.querySelector(".clip.subtitle")'))

@@ -30,7 +30,7 @@
 import { motionAssetById, stickerAssetById, type MotionSoundCue } from '@kb/preview-engine'
 import { clipDurationFrames, compoundAssetOfTimeline, getTimeline, mapTimeline, type Clip, type Project } from '@kb/project-schema'
 import type { MgSoundCue } from '../../../shared/mgScene'
-import { useEditor } from '../store'
+import { toolEditor as useEditor } from '../store'
 import { completeAssets } from './completeAsset'
 import { historyGroup, skipNextHistory } from './history'
 import { renderSceneSound, resolveSfx, type SceneSoundReport } from './mgSound'

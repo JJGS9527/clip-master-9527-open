@@ -1,3 +1,4 @@
+import { buildSync } from 'esbuild'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -93,7 +94,14 @@ export default defineConfig(({ command, mode }): ElectronViteConfig => {
     },
     renderer: {
       server: { host: 'localhost', port: 5178, strictPort: true },
-      define,
+      // Graphics workers have opaque origins and no module/network access. Bundle local libraries once.
+      define: {
+        ...define,
+        __KB_GRAPHICS_LIBS__: JSON.stringify(buildSync({
+          stdin: { contents: "import * as THREE from 'three'; import Matter from 'matter-js'; self.THREE=THREE; self.Matter=Matter", resolveDir: __dirname },
+          write: false, bundle: true, minify: true, format: 'iife', platform: 'browser', target: 'chrome140'
+        }).outputFiles[0].text)
+      },
       resolve: {
         alias: {
           '@': resolve(__dirname, 'src/renderer/src'),

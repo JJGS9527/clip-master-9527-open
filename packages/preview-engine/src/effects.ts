@@ -1,3 +1,4 @@
+import { ProjectIndex } from './projectIndex'
 import {
   boolParam,
   numParam,
@@ -492,6 +493,14 @@ export type EffectImageLookup = (path: string) => CanvasImageSource | null
 
 let effectImageLookup: EffectImageLookup = () => null
 
+import { withMotionImageProbe } from './motionImages'
+export function withEffectImageProbe<T>(sample:HTMLCanvasElement,paint:()=>T):T{
+  const previous=effectImageLookup
+  // Existing kb-material tokens and local paths also need a placeholder:
+  // at inspection time their live frame has usually not been decoded yet.
+  effectImageLookup=key=>key?.trim()?sample:null
+  try{return withMotionImageProbe(sample,paint)}finally{effectImageLookup=previous}
+}
 export function setEffectImageLookup(lookup: EffectImageLookup): void {
   effectImageLookup = lookup
 }
@@ -1764,9 +1773,51 @@ function colorSiblingWhenOf(list: MotionParamDef[]): MotionParamDef[] {
   return changed ? params : list
 }
 
+/** Keep optional layout controls in sync with the branches that draw them. */
+function splitConditions(def: EffectAssetDef): EffectAssetDef {
+  if (!def.id.startsWith('fx-split-')) return def
+  const id = def.id.slice(9)
+  const keys = new Set(def.params.map(p => p.key))
+  const params = def.params.map(spec => {
+    const extra: NonNullable<MotionParamDef['when']> = []
+    const key = spec.key
+    if (keys.has('phaseMode')) {
+      if (key === 'inRatio' || key === 'outRatio') extra.push({ key: 'phaseMode', is: ['ratio'] })
+      if (key === 'inSec' || key === 'outSec') extra.push({ key: 'phaseMode', is: ['seconds'] })
+    }
+    if (key === 'aspectRatio' && keys.has('aspectMode')) extra.push({ key: 'aspectMode', is: ['custom'] })
+    if (id === 'card-scale') {
+      if (spec.group === 'top' && key !== 'topMode') extra.push({ key: 'topMode', not: ['off'] })
+      if (key === 'topRatio') extra.push({ key: 'topAspect', is: ['custom'] })
+      if (key === 'topDir') extra.push({ key: 'topMode', is: ['pan', 'scan'] })
+      if (key === 'holdSec' || key === 'moveSec') extra.push({ key: 'topMode', is: ['pan', 'drop', 'scan'] })
+      if (key === 'scanW' || key === 'scanGlow') extra.push({ key: 'topMode', is: ['scan'] })
+      if (key.startsWith('topTitle') && key !== 'topTitleMode') extra.push({ key: 'topTitleMode', not: ['off'] })
+    }
+    if (id === 'pull-cards') {
+      if (key === 'baseIndex') extra.push({ key: 'baseMode', is: ['index'] })
+      if (key === 'cardRatio') extra.push({ key: 'cardAspect', is: ['custom'] })
+    }
+    if ((id === 'slide-cards' || id === 'cursor-click') && key.startsWith('title') && key !== 'titleMode') {
+      extra.push({ key: 'titleMode', not: ['off'] })
+    }
+    if (id === 'slide-cards') {
+      if (key === 'floatSec') extra.push({ key: 'holdAnim', not: ['none'] })
+      if (key === 'floatAmp') extra.push({ key: 'holdAnim', is: ['updown', 'leftright', 'updown+spin'] })
+      if (key === 'floatDeg') extra.push({ key: 'holdAnim', is: ['spin', 'updown+spin'] })
+    }
+    if (id === 'matrix-zoom' && key === 'stagger') extra.push({ key: 'layout', is: ['stagger'] })
+    if (id === 'circle-open' && key === 'ringGlow') extra.push({ key: 'ringWidth', not: [0] })
+    if (id === 'page-flip' && /^back(Shade|Blur|Bend)$/.test(key)) extra.push({ key: 'mode', is: ['fold'] })
+    if (!extra.length) return spec
+    return { ...spec, when: [...(spec.when ?? []), ...extra] }
+  })
+  return { ...def, params }
+}
+
 function finalizeEffectDef(def0: EffectAssetDef): EffectAssetDef {
   const def = withColorSiblingWhen(withBgColorWhen(withDrawnInput(withAreaControls(withSubFxParam(def0)))))
-  const pruned = pruneDeadSplitParams(applySplitGeometry(def))
+  const pruned = splitConditions(pruneDeadSplitParams(applySplitGeometry(def)))
   const fades = (def.category === 'viral' && !VIRAL_OWN_TIMING_IDS.has(def.id)) || CINEMA_FADE_IDS.has(def.id)
   if (!fades || !pruned.params.some((p) => p.key in FADE_TIME_KEYS)) return pruned
   FADE_ENVELOPE_IDS.add(def.id)
@@ -1800,6 +1851,39 @@ export const EFFECT_ASSETS: EffectAssetDef[] = ([
       range('gamma', '遮罩伽马', 'look', 0.4, 2.4, 0.01, 1),
       toggle('invert', '反转抠像', 'look', false),
       toggle('quality', '3×3 平滑', 'look', true)
+    ]
+  },
+  {
+    id: 'fx-auto-matte',
+    name: '自动抠像（跟随 AI 剪辑设置）',
+    category: 'key',
+    durationFrames: 150,
+    params: MATTING_REFINE_PARAMS
+  },
+  {
+    id: 'fx-algorithm-matte',
+    name: '纯算法抠像（无需模型）',
+    category: 'key',
+    durationFrames: 150,
+    params: [
+      select('mode', '分离方式', 'look', 'auto', [
+        { value: 'auto', label: '自动分离' },
+        { value: 'portrait', label: '口播人像' },
+        { value: 'color', label: '指定背景色' },
+        { value: 'grabcut', label: 'OpenCV GrabCut · 图割' },
+        { value: 'mog2', label: 'OpenCV MOG2 · 首帧空景' },
+        { value: 'knn', label: 'KNN 近邻法 · 首帧空景' }
+      ]),
+      { ...color('keyColor', '背景色', '#00ff00'), when: [{ key: 'mode', is: ['color'] }] },
+      range('tolerance', '背景容差', 'look', 0, 1, 0.01, 0.18),
+      range('softness', '边缘柔和', 'look', 0, 1, 0.01, 0.12),
+      { ...range('despill', '去溢色', 'look', 0, 1, 0.01, 0.65), when: [{ key: 'mode', is: ['color'] }] },
+      range('stability', '视频稳定性', 'look', 0, 1, 0.01, 0.5),
+      range('insetLeft', '选区 · 左侧排除比例', 'look', 0, 0.98, 0.01, 0),
+      range('insetRight', '选区 · 右侧排除比例', 'look', 0, 0.98, 0.01, 0),
+      range('insetTop', '选区 · 顶部排除比例', 'look', 0, 0.98, 0.01, 0),
+      range('insetBottom', '选区 · 底部排除比例', 'look', 0, 0.98, 0.01, 0),
+      ...MATTING_REFINE_PARAMS
     ]
   },
   {
@@ -2902,7 +2986,7 @@ export const EFFECT_ASSETS: EffectAssetDef[] = ([
       { ...range('slideSec', '滑出用时', 'anim', 0.1, 1.5, 0.05, 0.45), unit: '秒' },
       toggle('fitDuration', '超出片段时长时自动压缩（跟随卡点时不压缩）', 'anim', true),
       select('afterMode', '全部展示完后', 'anim', 'keep', [
-        { value: 'keep', label: '保留展示框和一摞（默认）' },
+        { value: 'keep', label: '保留最后一张和标题（默认）' },
         { value: 'clear', label: '淡出，只剩主画面' }
       ]),
       // 底层 a-roll + 叠放排版
@@ -6363,11 +6447,9 @@ export const EFFECT_ASSETS: EffectAssetDef[] = ([
   ...ROTO_MASK_ASSETS
 ] as EffectAssetDef[]).map(finalizeEffectDef)
 
-export const AI_MATTING_IDS = ['fx-modnet', 'fx-birefnet'] as const
-
-export function isAiMattingEffect(id: string): boolean {
-  return (AI_MATTING_IDS as readonly string[]).includes(id)
-}
+import { AI_MATTING_EFFECT_IDS, isMattingEffectId } from '../../project-schema/src/matting'
+export const AI_MATTING_IDS = AI_MATTING_EFFECT_IDS
+export const isAiMattingEffect = isMattingEffectId
 
 // ---------------------------------------------------------------------------
 // 自定义效果（对话里定义的分屏等，见 effectDoc.ts）
@@ -6378,6 +6460,7 @@ export function isAiMattingEffect(id: string): boolean {
  * - 不许和内置 id 撞（撞了拒绝，免得一份用户文档把内置效果顶掉）
  * - 自定义之间同 id 替换（「更新」就是这么实现的）
  */
+export const projectEffects = new ProjectIndex<EffectAssetDef>()
 const customEffects = new Map<string, EffectAssetDef>()
 
 export function registerCustomEffect(def: EffectAssetDef): { ok: boolean; message: string } {
@@ -6434,7 +6517,7 @@ export function customSplitEffectParams(
 }
 
 export function effectAssetById(id: string): EffectAssetDef | undefined {
-  return EFFECT_ASSETS.find((item) => item.id === id) ?? customEffects.get(id)
+  return EFFECT_ASSETS.find((item) => item.id === id) ?? projectEffects.get(id) ?? customEffects.get(id)
 }
 
 export function effectPath(id: string): string {
@@ -6458,6 +6541,7 @@ export function compactEffectParams(def: EffectAssetDef, values: MotionValues): 
   const defaults = mergeEffectParams(def)
   const next: MotionValues = {}
   for (const [key, value] of Object.entries(values)) {
+    if (key.startsWith('obj') && value!==undefined) {next[key]=value;continue}
     if (value === undefined || sameMotionValue(value, defaults[key] ?? (typeof value === 'string' ? '' : 0))) {
       continue
     }
@@ -7618,7 +7702,7 @@ function scratchCanvas(
     canvas = document.createElement('canvas')
     scratchPool.set(key, canvas)
   }
-  const ctx = canvas.getContext('2d')
+  const ctx = canvas.getContext('2d',{willReadFrequently:slot==='eb3-duotone'||slot==='eb3-caution'||slot==='eb3-envelope'||slot==='eb3-snackbox'})
   if (!ctx) return null
   if (canvas.width !== width || canvas.height !== height) {
     // 改尺寸本身就会清空画布并重置全部状态，不必再 clear
@@ -12973,7 +13057,7 @@ function warnIfOpaque(id: string, work: HTMLCanvasElement, box: DrawBox): void {
     if (allOpaque) {
       previewLog.warnOnce(`layer-style-opaque:${id}`, 'effects', `「${id}」画在主体外侧，这一层没有透明区，看不到效果`, {
         原因: '投影 / 描边是沿剪影外缘绘制的，满屏不透明画面会把它整个盖住',
-        怎么用: '先抠像（fx-modnet / fx-birefnet）、加遮罩，或把画面缩小成画中画',
+        怎么用: '先抠像（fx-auto-matte）、加遮罩，或把画面缩小成画中画',
         想要整片发光: '用「发光」fx-glow 或「高光辉光」fx-hl-bloom'
       })
     }
@@ -13391,7 +13475,7 @@ function blitWithEffectsInner(
     workCtx.scale(mirror.h ? -1 : 1, mirror.v ? -1 : 1)
   }
   const lens = effects.find(effect => effect.id === LAB_LENS.id)
-  if (lens) drawLabLens(workCtx, box, lens.progress ?? 0, valuesOf(lens), drawSource)
+  if (lens) drawLabLens(workCtx, box, lens.progress ?? 0, valuesOf(lens), drawSource, lens.duration || 1)
   else drawSource(workCtx, box)
   workCtx.restore()
   applyReflectMirror(work, workCtx, box, effects)
@@ -14018,10 +14102,10 @@ export function paintEffectThumb(ctx: CanvasRenderingContext2D, id: string, widt
     ctx.fillRect(pad + 6, height * 0.55, width - pad * 2 - 12, 6)
     return
   }
-  if (id === 'fx-modnet') {
+  if (id === 'fx-auto-matte' || id === 'fx-algorithm-matte' || id === 'fx-modnet') {
     ctx.fillStyle = '#1e293b'
     ctx.fillRect(pad, pad, width - pad * 2, height - pad * 2)
-    ctx.fillStyle = '#38bdf8'
+    ctx.fillStyle = id === 'fx-auto-matte' ? '#45dbad' : id === 'fx-algorithm-matte' ? '#fbbf24' : '#38bdf8'
     ctx.beginPath()
     ctx.ellipse(width * 0.5, height * 0.42, width * 0.16, height * 0.18, 0, 0, Math.PI * 2)
     ctx.fill()

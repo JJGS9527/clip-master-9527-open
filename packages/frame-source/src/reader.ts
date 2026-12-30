@@ -28,7 +28,7 @@ import {
   type InputVideoTrack,
   type VideoSample
 } from 'mediabunny'
-import type { CachedFrame } from './cache'
+import { release, type CachedFrame } from './cache'
 import { frameBytes, frameProbeSec, indexOfTimestamp, planAccess } from './policy'
 
 /** 一个素材文件的事实，探测一次就记住。 */
@@ -41,6 +41,8 @@ export type MediaFacts = {
   width: number
   height: number
   durationSec: number
+  /** 容器中首个有效媒体包的正偏移。时间线和缓存用从 0 开始的帧号。 */
+  originSec?: number
   /** 这台机器能不能解这个编码。false 时调用方要退回旧路径。 */
   decodable: boolean
   /** 编码（avc / hevc / vp9 / av1…），诊断用。 */
@@ -95,18 +97,24 @@ export class MediaHandle {
        */
       const metrics = await track.computeFrameRateMetrics()
       const fps = metrics.bestGuessFrameRate > 0 ? metrics.bestGuessFrameRate : 30
-      const durationSec = await track.computeDuration()
+      // computeDuration 给出末包的结束时间戳。封装器可能让首帧从正数开始，
+      // 同时调整寻址与回读的原点。音频先开始时保留其领先时间，负时间的预卷包不计入。
+      const first = await track.getFirstTimestamp()
+      const earliest = first > 0 ? await input.getFirstTimestamp().catch(() => 0) : 0
+      const originSec = Number.isFinite(earliest) ? Math.max(0, Math.min(first, earliest)) : 0
+      const durationSec = Math.max(0, (await track.computeDuration()) - originSec)
       /**
        * 帧数向上取整。向下取整会让「最后一帧」这个合法请求被 clamp 掉一帧，
        * 表现是片段结尾少一帧画面。
        */
-      const frameCount = durationSec > 0 ? Math.max(1, Math.ceil(durationSec * fps)) : null
+      const frameCount = durationSec > 0 ? Math.max(1, Math.ceil(durationSec * fps - 1e-7)) : null
       return new MediaHandle(url, input, track, {
         fps,
         frameCount,
         width: await track.getDisplayWidth(),
         height: await track.getDisplayHeight(),
         durationSec,
+        originSec,
         decodable,
         codec: await track.getCodec().catch(() => null)
       })
@@ -128,8 +136,8 @@ export class MediaHandle {
     let result: number | null = null
     try {
       this.keySink ??= new EncodedPacketSink(this.track)
-      const packet = await this.keySink.getKeyPacket(frameProbeSec(index, fps), { metadataOnly: true })
-      result = packet ? indexOfTimestamp(packet.timestamp, fps) : null
+      const packet = await this.keySink.getKeyPacket((this.facts.originSec ?? 0) + frameProbeSec(index, fps), { metadataOnly: true })
+      result = packet ? indexOfTimestamp(packet.timestamp - (this.facts.originSec ?? 0), fps) : null
     } catch {
       result = null
     }
@@ -185,6 +193,8 @@ export type PullOptions = {
    * 解码器位置仍然有效（下一个请求从这里接着往前解，路上的工作不白做）。
    */
   shouldYield?: () => boolean
+  /** 素材已经替换，连第一张返回的帧也不应再交付。 */
+  cancelled?: () => boolean
   /**
    * 长距离前滚时，每隔这么多毫秒把路上一张「时间线会取到」的帧也转换缓存（进度帧）。
    * 拖动 / 播放时画面可以先拿它顶上，而不是一直停在原地等解码器走到目标。导出不用。
@@ -207,7 +217,8 @@ class FrameConverter {
 
   constructor(
     private readonly width: number,
-    private readonly height: number
+    private readonly height: number,
+    private readonly readback: boolean
   ) { }
 
   private make(width: number, height: number): HTMLCanvasElement | OffscreenCanvas {
@@ -222,7 +233,7 @@ class FrameConverter {
 
   private context(canvas: HTMLCanvasElement | OffscreenCanvas): CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D {
     // alpha 必须开：抠像素材 / 透明 MG 场景是带透明通道的，不开会被压成黑底
-    const ctx = canvas.getContext('2d', { alpha: true }) as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null
+    const ctx = canvas.getContext('2d', { alpha: true, willReadFrequently: this.readback }) as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null
     if (!ctx) throw new Error('拿不到 2D 画布上下文，无法转换解码帧')
     return ctx
   }
@@ -309,10 +320,11 @@ export class LevelReader {
 
   constructor(
     private readonly handle: MediaHandle,
-    readonly level: { width: number; height: number }
+    readonly level: { width: number; height: number },
+    readback = false
   ) {
     this.sink = new VideoSampleSink(handle.track)
-    this.converter = new FrameConverter(level.width, level.height)
+    this.converter = new FrameConverter(level.width, level.height, readback)
   }
 
   /** 解码器现在停在哪（下一帧的帧号）。池子按它给请求挑读取器。 */
@@ -346,21 +358,25 @@ export class LevelReader {
    * 只在素材末尾发生（容器声明的时长比实际内容长），多一次 seek 无所谓 ——
    * 换来的是解码路上一帧都不用多压着（见 convertAndClose）。
    */
-  private async grabTail(index: number, asIndex: number, stats: PullStats): Promise<CachedFrame | null> {
+  private async grabTail(index: number, asIndex: number, stats: PullStats, cancelled: () => boolean): Promise<CachedFrame | null> {
     stats.seeked = true
     await this.restartAt(index)
     const iterator = this.iterator
-    if (!iterator) return null
+    if (!iterator || cancelled()) return null
     const waitAt = performance.now()
     const step = await iterator.next()
     stats.waitMs += performance.now() - waitAt
+    if (cancelled() || this.iterator !== iterator) {
+      if (!step.done) step.value.close()
+      return null
+    }
     if (step.done) {
       this.iterator = null
       this.nextIndex = null
       return null
     }
     const sample = step.value
-    this.nextIndex = indexOfTimestamp(sample.timestamp, this.handle.facts.fps) + 1
+    this.nextIndex = indexOfTimestamp(sample.timestamp - (this.handle.facts.originSec ?? 0), this.handle.facts.fps) + 1
     stats.decoded += 1
     return this.convertAndClose(sample, asIndex, stats)
   }
@@ -387,7 +403,8 @@ export class LevelReader {
       waitMs: 0,
       convertMs: 0
     }
-    if (this.closed) return { frame: null, stats }
+    const cancelled = (): boolean => this.closed || Boolean(opts.cancelled?.())
+    if (cancelled()) return { frame: null, stats }
     const fps = this.handle.facts.fps
     const access = planAccess(this.nextIndex, target, opts.keyIndex)
     if (access.kind === 'seek') {
@@ -403,13 +420,18 @@ export class LevelReader {
     for (; ;) {
       const iterator = this.iterator
       if (!iterator) break
-      if (stats.decoded > 0 && opts.shouldYield?.()) {
+      if (cancelled() || (stats.decoded > 0 && opts.shouldYield?.())) {
         stats.yielded = true
         break
       }
       const waitAt = performance.now()
       const step = await iterator.next()
       stats.waitMs += performance.now() - waitAt
+      if (cancelled() || this.iterator !== iterator) {
+        if (!step.done) step.value.close()
+        stats.yielded = true
+        break
+      }
       if (step.done) {
         // 迭代到流末尾：迭代器已自行清理，位置作废
         this.iterator = null
@@ -417,7 +439,7 @@ export class LevelReader {
         break
       }
       const sample = step.value
-      const index = indexOfTimestamp(sample.timestamp, fps)
+      const index = indexOfTimestamp(sample.timestamp - (this.handle.facts.originSec ?? 0), fps)
       this.nextIndex = index + 1
       stats.decoded += 1
       reached = index
@@ -448,6 +470,11 @@ export class LevelReader {
         continue
       }
       const frame = await this.convertAndClose(sample, index, stats)
+      if (cancelled()) {
+        release(frame)
+        stats.yielded = true
+        break
+      }
       lastConvertAt = performance.now()
       remember(frame)
       if (isTarget) {
@@ -460,9 +487,12 @@ export class LevelReader {
      * 最后一张真实帧就是答案，并且**按请求的帧号**也记一份 —— 这样停在素材末尾
      * 只花一次查表，不会每帧都重新 seek + 解码到末尾。
      */
-    if (!result && !stats.yielded && Number.isFinite(reached) && reached < target) {
-      const tail = await this.grabTail(reached, target, stats)
-      if (tail) {
+    if (!result && !cancelled() && !stats.yielded && Number.isFinite(reached) && reached < target) {
+      const tail = await this.grabTail(reached, target, stats, cancelled)
+      if (tail && cancelled()) {
+        release(tail)
+        stats.yielded = true
+      } else if (tail) {
         remember(tail)
         result = tail
       }
@@ -474,7 +504,8 @@ export class LevelReader {
     await this.stopIterator()
     // 从这一帧的展示区间中部开始。mediabunny 内部会 seek 到不晚于它的关键帧再解到这里，
     // 起点之前的帧在解码器里解完就丢，不会交给我们
-    this.iterator = this.sink.samples(frameProbeSec(index, this.handle.facts.fps))
+    if (this.closed) return
+    this.iterator = this.sink.samples((this.handle.facts.originSec ?? 0) + frameProbeSec(index, this.handle.facts.fps))
     this.nextIndex = null
   }
 

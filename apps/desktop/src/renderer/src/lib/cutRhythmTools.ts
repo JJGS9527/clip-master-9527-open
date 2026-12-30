@@ -6,7 +6,7 @@
  */
 import type { AgentToolResult } from './agentTools'
 import { analyzeCutRhythm } from './cutRhythm'
-import { useEditor } from '../store'
+import { toolEditor as useEditor } from '../store'
 
 export const CUT_RHYTHM_TOOL_NAMES = new Set(['check_cut_rhythm'])
 

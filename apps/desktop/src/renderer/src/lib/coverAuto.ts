@@ -12,7 +12,7 @@
  * export_video 在比例版本没做齐时拦一次（用户说不要封面时传 skipCover:true）。
  */
 import { useEditor } from '../store'
-import { COVER_VARIANT_RATIOS, isCoverVariantRatio, useCover, type CoverVariantRatio } from '../store/coverStore'
+import { COVER_VARIANT_RATIOS, hasVisibleCoverContent, isCoverVariantRatio, savedCoverVariants, useCover, type CoverVariantRatio } from '../store/coverStore'
 import { parseCoverFavoriteId, useFavorites } from '../store/favoriteStore'
 import { useSettings } from '../store/settingsStore'
 import { useTemplates } from '../store/templateStore'
@@ -28,7 +28,7 @@ import { uiAction } from './uiLog'
 export const AUTO_COVER_TOOL_NAMES: ReadonlySet<string> = new Set(['auto_cover'])
 
 /** 自动封面开着时，每次请求都带上的工具（做封面要用的那几个） */
-export const AUTO_COVER_REQUEST_TOOLS: readonly string[] = ['auto_cover', 'get_cover', 'edit_cover', 'render_cover']
+export const AUTO_COVER_REQUEST_TOOLS: readonly string[] = ['auto_cover', 'get_cover', 'edit_cover', 'render_cover', 'place_cover_layers']
 
 /** 开着且至少勾了一个比例时，要做的比例（按固定顺序）；没开返回空数组 */
 export function autoCoverRatios(): CoverVariantRatio[] {
@@ -39,7 +39,7 @@ export function autoCoverRatios(): CoverVariantRatio[] {
 
 /** 还没做的比例版本 */
 function missingRatios(): CoverVariantRatio[] {
-  const variants = useCover.getState().variants
+  const variants = savedCoverVariants(useCover.getState().variants)
   return autoCoverRatios().filter((ratio) => !variants[ratio])
 }
 
@@ -99,7 +99,7 @@ async function plan(): Promise<AgentToolResult> {
     })
   }
   const { list, stale } = await favoriteCovers()
-  const variants = useCover.getState().variants
+  const variants = savedCoverVariants(useCover.getState().variants)
   const done = ratios.filter((ratio) => variants[ratio])
   const favorites = list.map((item) =>
     item.kind === 'preset'
@@ -211,7 +211,7 @@ function save(args: Record<string, unknown>): AgentToolResult {
     ratio = COVER_VARIANT_RATIOS.find((item) => Math.abs((COVER_ASPECTS.find((a) => a.id === item)?.ratio ?? 0) - ar) < 0.01) ?? null
   }
   if (!ratio) return reply({ ok: false, message: `当前封面的比例是「${cover.aspect}」，不是 ${COVER_VARIANT_RATIOS.join(' / ')} 之一：传 ratio 指定存成哪个比例` })
-  if (!cover.layers.length && !cover.bgSrc && !cover.bgDataUrl) return reply({ ok: false, message: '封面还是空的，先 apply 套模板、edit_cover 填好再存' })
+  if (!hasVisibleCoverContent(cover)) return reply({ ok: false, message: '封面还是空的，先 apply 套模板、edit_cover 填好再存' })
   // 模板自带的示意图（剪影 / 示意插画）还没换就存，导出视频时会原样写进「视频名-4x3.png」
   const gate = coverPlaceholderGate(args.keepPlaceholders === true, `存成 ${ratio} 版本`)
   if (gate) {
@@ -229,13 +229,13 @@ function save(args: Record<string, unknown>): AgentToolResult {
     message:
       `已存成 ${ratio} 的封面版本（随工程保存；导出视频时写成「视频名-${ratio.replace(':', 'x')}.png」）。` +
       (missing.length ? `还缺 ${missing.join('、')}：接着 apply 下一个比例` : '要求的比例都做齐了，可以 export_video'),
-    已做: COVER_VARIANT_RATIOS.filter((item) => useCover.getState().variants[item]),
+    已做: COVER_VARIANT_RATIOS.filter((item) => hasVisibleCoverContent(useCover.getState().variants[item])),
     还缺: missing
   })
 }
 
 function list(): AgentToolResult {
-  const variants = useCover.getState().variants
+  const variants = savedCoverVariants(useCover.getState().variants)
   return reply({
     ok: true,
     要做的比例: autoCoverRatios(),
@@ -326,7 +326,7 @@ export function autoCoverExportBlock(): string | null {
 
 /** 优先交付工程里已设计的封面。关闭自动设计时也保留用户自己制作的封面。 */
 export async function exportAutoCoverSidecars(outputs: string[]): Promise<string> {
-  if (autoCoverRatios().length && Object.keys(useCover.getState().variants).length) {
+  if (autoCoverRatios().length && Object.values(useCover.getState().variants).some(hasVisibleCoverContent)) {
     return exportVariantSidecars(outputs, 'png')
   }
   return exportCoverSidecars(outputs, 'png')

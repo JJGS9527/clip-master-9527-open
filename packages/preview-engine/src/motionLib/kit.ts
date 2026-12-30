@@ -18,6 +18,7 @@ import type { MotionParamDef, MotionParamValue, MotionValues } from '../motionPa
 import { fontFamilyOf } from '../fontKit'
 import { drawPhotoCover } from '../motionImages'
 import { ICON_FILLED, ICON_OUTLINE } from './icons'
+import { registerPaintViewport } from '../paintObjects'
 
 export type C = CanvasRenderingContext2D
 export type Pt = [number, number]
@@ -1375,6 +1376,7 @@ function iconPath(key: string, d: string): Path2D | null {
   let p = iconCache.get(key)
   if (!p) {
     p = new Path2D(d)
+    registerPaintViewport(p,[0,0,24,24])
     iconCache.set(key, p)
   }
   return p

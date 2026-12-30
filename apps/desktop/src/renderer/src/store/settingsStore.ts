@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { AI_SETTINGS_KEY, normalizeAlgorithm, type AlgorithmMatting, normalizeMattingMethod, normalizeMattingQuality, type AiMattingMethod, type CustomMattingQuality } from '../../../shared/matting'
 import { normalizeFrameSize } from '@kb/project-schema'
 import {
   DEFAULT_PROXY_SETTINGS,
@@ -182,6 +183,10 @@ export type AiEditSettings = {
   musicSource: MusicSource
   /** 钢琴卷帘怎么编：`compose` = AI 逐音编曲（和弦、贝斯、鼓、旋律都由对话模型用钢琴卷帘工具写，默认）；`template` = 按风格模板秒出 */
   musicRollMethod: MusicRollMethod
+  /** 所有 AI 剪辑入口共用。 */
+  mattingMethod: AiMattingMethod
+  algorithmMatting: AlgorithmMatting
+  customMattingQuality: CustomMattingQuality
   /** 默认配乐风格：`auto` = AI 按片子内容挑；其余是 shared/mgMusicStyles.ts 的风格 id（对话里另有要求时听对话的） */
   musicStyle: string
   /** 钢琴卷帘用哪套音色：`auto` = 装了 GM 全套采样音色库就用它（更像真乐器），`builtin` = 只用内置自研音色（可商用、不用署名） */
@@ -414,7 +419,7 @@ type SettingsState = {
 }
 
 const STORAGE_KEY = 'kb.settings.v1'
-const AI_STORAGE_KEY = 'kb.settings.ai.v1'
+const AI_STORAGE_KEY = AI_SETTINGS_KEY
 const PROXY_STORAGE_KEY = 'kb.settings.proxy.v1'
 const TIMELINE_STORAGE_KEY = 'kb.settings.timeline.v1'
 const PROJECT_STORAGE_KEY = 'kb.settings.project.v1'
@@ -468,6 +473,9 @@ export const DEFAULT_AI_EDIT: AiEditSettings = {
   musicAuto: true,
   musicSource: 'pianoRoll',
   musicRollMethod: 'compose',
+  mattingMethod: normalizeMattingMethod(undefined),
+  algorithmMatting: normalizeAlgorithm(),
+  customMattingQuality: normalizeMattingQuality(undefined),
   musicStyle: 'auto',
   musicBank: 'auto',
   musicVolumeVoice: 0.25,
@@ -525,6 +533,9 @@ function sanitizeAi(ai: AiEditSettings): AiEditSettings {
     // 老存档的 musicSource:'off'（不自动配乐）→ musicAuto:false + 钢琴卷帘
     musicAuto: (ai.musicSource as string) === 'off' ? false : ai.musicAuto !== false,
     musicSource: ai.musicSource === 'model' ? 'model' : 'pianoRoll',
+    mattingMethod: normalizeMattingMethod(ai.mattingMethod),
+    algorithmMatting: normalizeAlgorithm(ai.algorithmMatting),
+    customMattingQuality: normalizeMattingQuality(ai.customMattingQuality),
     musicRollMethod: ai.musicRollMethod === 'template' ? 'template' : 'compose',
     musicStyle: style && MG_MUSIC_STYLES.some((item) => item.id === style) ? style : 'auto',
     musicBank: ai.musicBank === 'builtin' ? 'builtin' : 'auto',

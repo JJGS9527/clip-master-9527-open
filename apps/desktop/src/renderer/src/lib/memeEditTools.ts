@@ -40,7 +40,7 @@ import {
   type ExternalAssetListing,
   type ExternalAssetTab
 } from '../../../shared/externalAssets'
-import { useEditor } from '../store'
+import { toolEditor as useEditor } from '../store'
 import { anchorContext, anchorQuotes, sentencesOf } from './agentPlanTools'
 import type { AgentToolResult } from './agentTools'
 import { ensureEffectAsset } from './colorSplitTools'

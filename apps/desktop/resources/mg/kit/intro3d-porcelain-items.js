@@ -878,18 +878,24 @@ function metalSurface(key, seed, w, h, draw) {
 
 /**
  * 金属单独用一张亮的柔光箱反射环境：金属几乎全靠反射，暗场 / 红场的环境太暗，金子会发褐、银子发灰。
- * useMetalEnv 在建道具之前调；setMetalLevel 跟着灯（熄灯换装时一起暗下去）。
+ * 预览和导出可以同时创建场景，PMREM 属于创建它的 WebGL 上下文。
  */
-let metalEnv = null
-const metalMats = new Set()
-export function useMetalEnv(tex) {
-  metalEnv = tex
-}
-export function setMetalLevel(k) {
-  for (const m of metalMats) m.envMapIntensity = (m.userData.envI ?? 1.5) * k
+export function createMetalLighting(tex) {
+  const materials = new Set()
+  const yuanbao = new Map()
+  return {
+    tex, materials, yuanbao,
+    setLevel(k) {
+      for (const m of materials) m.envMapIntensity = (m.userData.envI ?? 1.5) * k
+    },
+    dispose() {
+      materials.clear()
+      yuanbao.clear()
+    }
+  }
 }
 
-function metalMaterial(surf, o = {}) {
+function metalMaterial(surf, metal, o = {}) {
   const M = surf.M
   const m = new THREE.MeshPhysicalMaterial({
     map: K.canvasTex(surf.col),
@@ -905,9 +911,9 @@ function metalMaterial(surf, o = {}) {
   })
   // 金属自己挂反射环境（场景的 environment / environmentIntensity 只管没挂 envMap 的材质）
   m.userData.envI = M.oxide ? 1.1 : 1.35
-  if (metalEnv) m.envMap = metalEnv
+  if (metal?.tex) m.envMap = metal.tex
   m.envMapIntensity = m.userData.envI
-  metalMats.add(m)
+  metal?.materials.add(m)
   if (M.irid) {
     m.iridescence = M.anod ? 0.55 : 1
     m.iridescenceIOR = 1.7
@@ -1022,8 +1028,8 @@ function toxicSticker(g, pg, x, y, s) {
  * 金属锭：前视梯形（下宽上窄）+ 倒角挤出；正面刻字（铅锭贴有毒警示）。
  * stand = 立起来的大锭（像一块碑，2.3 米高，比站在前面的人高）：字刻在上面那一截（人挡不住的地方）。
  */
-export function makeIngot(slot, seed, scale = 1, stand = false) {
-  if (stand) return makeStele(slot, seed)
+export function makeIngot(slot, seed, scale = 1, stand = false, metal) {
+  if (stand) return makeStele(slot, seed, metal)
   const key = slot.id
   const wb = 0.86
   const wt = 0.68
@@ -1066,8 +1072,8 @@ export function makeIngot(slot, seed, scale = 1, stand = false) {
     if (toxic) toxicSticker(g, pg, w * 0.72, hh * 0.44, hh * 0.5)
   })
   const plain = metalSurface(key, seed + 2, 512, 256, null)
-  const mFront = metalMaterial(front)
-  const mPlain = metalMaterial(plain)
+  const mFront = metalMaterial(front, metal)
+  const mPlain = metalMaterial(plain, metal)
   const mesh = new THREE.Mesh(geo, [mFront, mPlain, mPlain])
   mesh.castShadow = true
   mesh.receiveShadow = true
@@ -1078,7 +1084,7 @@ export function makeIngot(slot, seed, scale = 1, stand = false) {
 }
 
 /** 立着的大金属锭（碑形，下宽上窄）：上面那一截竖着刻名字、符号、序号，有毒的贴警示（人站在前面挡住下半截） */
-function makeStele(slot, seed) {
+function makeStele(slot, seed, metal) {
   const key = slot.id
   const wb = 1.15
   const wt = 0.92
@@ -1117,8 +1123,8 @@ function makeStele(slot, seed) {
     if (toxic) toxicSticker(g, pg, w * 0.7, hh * 0.13, w * 0.24)
   })
   const plain = metalSurface(key, seed + 5, 512, 512, null)
-  const mFront = metalMaterial(front, { bump: 2.6 })
-  const mPlain = metalMaterial(plain)
+  const mFront = metalMaterial(front, metal, { bump: 2.6 })
+  const mPlain = metalMaterial(plain, metal)
   const mesh = new THREE.Mesh(geo, [mFront, mPlain, mPlain])
   mesh.castShadow = true
   mesh.receiveShadow = true
@@ -1247,12 +1253,12 @@ function yuanbaoGeometry() {
   return { geo, h: yv + hd, w: a * 1.2 }
 }
 let ybGeo = null
-const ybTexCache = new Map()
 /** 金元宝 / 银元宝：圆顶正面刻「金 / 银」，身子正面刻符号；small = 元宝雨里的小元宝（不刻字） */
-export function makeYuanbao(slot, seed, scale = 1.15, small = false) {
+export function makeYuanbao(slot, seed, scale = 1.15, small = false, metal) {
+  const ybTexCache = metal?.yuanbao ?? new Map()
   if (!ybGeo) ybGeo = yuanbaoGeometry()
   const key = slot.id
-  const ck = `${key}|${small ? 's' : 'b'}`
+  const ck = JSON.stringify(small ? [key] : [key, slot.short, slot.symbol])
   let mat = ybTexCache.get(ck)
   if (!mat) {
     const W = 2048
@@ -1273,7 +1279,7 @@ export function makeYuanbao(slot, seed, scale = 1.15, small = false) {
       engrave(g, eg, slot.short, (0.25 + 0.085) * W, (1 - 0.3) * H, H * 0.075, 'serif', { sx: -0.62, ink: 'rgba(90,50,0,0.5)' })
       engrave(g, eg, slot.symbol || fine, (0.25 - 0.085) * W, (1 - 0.3) * H, H * 0.06, 'plate', { sx: -0.62, ink: 'rgba(90,50,0,0.5)' })
     })
-    mat = metalMaterial(surf, { bump: 1.6 })
+    mat = metalMaterial(surf, metal, { bump: 1.6 })
     ybTexCache.set(ck, mat)
   }
   const mesh = new THREE.Mesh(ybGeo.geo, mat)
@@ -1288,10 +1294,10 @@ export function makeYuanbao(slot, seed, scale = 1.15, small = false) {
 /** 一对里的元宝放多大：高 ≈ 2 米、宽 ≈ 6 米，比站在前面的人还高还宽 */
 const YB_PAIR = 4.8
 /** 台上的一件东西（瓷器 / 元宝 / 锭）。pair = 前面要站人：金属换成比人大的样子（巨型元宝、立着的大锭） */
-export function makeItem(slot, seed, o = {}) {
+export function makeItem(slot, seed, o = {}, metal) {
   if (slot.itemKind === 'vase') return makeVase(slot.id, seed)
-  if (slot.itemKind === 'yuanbao') return makeYuanbao(slot, seed, o.scale ?? (o.pair ? YB_PAIR : 1.5), Boolean(o.small))
-  return makeIngot(slot, seed, o.scale ?? 1.2, Boolean(o.pair))
+  if (slot.itemKind === 'yuanbao') return makeYuanbao(slot, seed, o.scale ?? (o.pair ? YB_PAIR : 1.5), Boolean(o.small), metal)
+  return makeIngot(slot, seed, o.scale ?? 1.2, Boolean(o.pair), metal)
 }
 
 /**
@@ -1299,9 +1305,9 @@ export function makeItem(slot, seed, o = {}) {
  * 东西放在圆台中心稍靠后，人站在东西前面一点；返回 { group（原点 = 台面中心）, item, person, holder（东西的位置，碎片挂这里）,
  * spinGroup（能自己转的那一层：只有瓶子在有人时也转，大元宝 / 立锭有人时不转免得扫到人）, h 最高, w 最宽的半宽, foot 占地半径 }。
  */
-export function makePair(slot, seed, pm) {
+export function makePair(slot, seed, pm, metal) {
   const pair = Boolean(pm)
-  const item = makeItem(slot, seed, { pair })
+  const item = makeItem(slot, seed, { pair }, metal)
   const group = new THREE.Group()
   const holder = new THREE.Group()
   group.add(holder)
@@ -1743,7 +1749,7 @@ export function starTexture() {
 
 // ── 摄影棚反射环境（金属、釉面里倒映的柔光箱）─────────────────────────
 
-export function studioEnv(renderer, tone = '#55524e', gain = 1) {
+export function studioEnv(renderer, tone = '#55524e', gain = 1, targets) {
   const s = new THREE.Scene()
   const c = K.mkCanvas(64, 256)
   const g = c.getContext('2d')
@@ -1772,9 +1778,18 @@ export function studioEnv(renderer, tone = '#55524e', gain = 1) {
   box(10, 3.5, 0, 2.5, 13, 1.1) // 正面补光
   box(7, 2.2, 0, 5, -13, 1.6) // 后面轮廓光
   const pm = new THREE.PMREMGenerator(renderer)
-  const tex = pm.fromScene(s, 0.02).texture
-  pm.dispose()
-  return tex
+  try {
+    const target = pm.fromScene(s, 0.02)
+    targets?.push(target)
+    return target.texture
+  } finally {
+    pm.dispose()
+    roomTex.dispose()
+    for (const mesh of s.children) {
+      mesh.material.dispose()
+      mesh.geometry.dispose()
+    }
+  }
 }
 
 // ── 贴图：台面 / 屏风 / 元素牌 / 标签 ─────────────────────────────────

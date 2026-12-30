@@ -1,7 +1,7 @@
 import { CraftBar } from './CraftBar'
 import { matchesOption, optionsOf, type Scope } from '../lib/craft/recipe'
 import { filmProfile, utilityProfile } from '../lib/craft/profiles'
-import { selectionLine } from '../lib/craft/selection'
+import { selectionLine, styleLine } from '../lib/craft/selection'
 /**
  * 技能效果预览 → 点开一个技能：这个技能每种风格各一段小样片，铺成一屏一起放（静音循环）。
  * 没分风格的技能（口播清理、自检导出这类只有一套流程的）就把卡片上那段放大了放。
@@ -64,13 +64,7 @@ export function galleryStyles(skill: AgentSkill, item?: SkillPreviewItem): Skill
  * 按配方编号的风格（id = styleN）在括号开头带上编号：AI 那边按编号直接认配方和编排工具（见 lib/pickedStyle.ts），
  * 只靠中文名会认错（「背后素材」的配方标题里没有这四个字）。
  */
-export function styleLine(style: { id?: string; name: string; hint?: string; desc?: string }): string {
-  const extra = style.hint || style.desc
-  // 插件风格的编号是 style-<风格 id>（见 lib/pluginTools.ts 的 pluginStyleRef），一样带上
-  const id = !style.hint && style.id && /^style(\d+|-[a-z0-9][a-z0-9_-]*)$/.test(style.id) ? style.id : ''
-  const inner = [id, extra].filter(Boolean).join(' · ')
-  return `风格：${style.name}${inner ? `（${inner}）` : ''}`
-}
+export { styleLine } from '../lib/craft/selection'
 
 function GalleryTile({
   clip,

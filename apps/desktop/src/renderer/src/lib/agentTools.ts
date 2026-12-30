@@ -1,3 +1,9 @@
+import { survivingElement } from './elementParams'
+import { objectControls, visualControls, hasPictureControls, hasOpacityControl } from '@kb/preview-engine'
+import { pictureFields, type PictureKey } from '@kb/project-schema'
+import { stripAt } from './transitionStrips'
+import { expandNewElements, timelineElements } from './timelineElements'
+import { editGraphic } from './graphicTools'
 import { editFilm } from './craft/compose'
 import { recordNative } from './craft/native'
 import { pointsMatch, validatedParamPoints } from './validatedParamPoints'
@@ -17,6 +23,7 @@ import {
   clipConflictsLane,
   clipDurationFrames,
   clipEndFrame,
+  clipMediaLimit,
   clipStreamsForAsset,
   getTimeline,
   gradeConsistencyScore,
@@ -131,7 +138,7 @@ import { planGradeForAssets } from './autoGradeSample'
 import { beginHistoryGroup, endHistoryGroup } from './history'
 import { TAINT_SOURCE_TOOLS, confirmGatedTool, markTainted, taintGateFor, type TaintChannel } from './agentTaint'
 import { completeAssets } from './completeAsset'
-import { pendingMattingAt, projectDirFromFile } from './aiMatting'
+import { mattingConflict, pendingMattingAt, projectDirFromFile } from './aiMatting'
 import { setAgentPlan } from './agentPlan'
 import { detectScenes, pickVisionModel } from './sceneDetect'
 import { planBroll } from './brollPlan'
@@ -143,7 +150,8 @@ import { SUBTITLE_MAX_CHARS, SUBTITLE_MIN_CHARS, alignTextToWords, splitTextToCu
 import { SFX_ASSETS, SFX_CATEGORIES, presetItem, sfxMatches, type SfxEntry } from './sfxCatalog'
 import { findSfxEntry, placeSfx } from './sfxPlace'
 import { favoriteSfxFor, isFavoriteSfx } from './favoritePicks'
-import { mattingRefineFromParams } from '../../../shared/matting'
+import { availableMattingTarget } from './mattingPolicy'
+import { algorithmParams, MATTING_NAMES, mattingRefineFromParams, normalizeAlgorithm } from '../../../shared/matting'
 import { favoriteIdSet, favoritesPreferred, favoritesReason } from './favoritePrefs'
 import { FREE_SFX_PREFIX } from '../../../shared/freeSfx'
 import { EXTERNAL_SFX_PREFIX, findExternalSfx, isExternalSfxId } from './externalSfx'
@@ -171,7 +179,8 @@ import { SFX_CHANNEL_LABEL, SFX_ROLES, isSfxChannel, sfxLengthOf, sfxRoleLabel, 
 import { useSfx } from '../store/sfxStore'
 import { useSfxPresets } from '../store/sfxPresetStore'
 import { formatTimecode } from './time'
-import { playheadOf, useEditor } from '../store'
+import { playheadOf, toolEditor as useEditor, visualPatch } from '../store'
+import { ensureGpuStatus } from './gpuStatus'
 import { seekActiveTimeline } from './shortcuts/editorCommands'
 import {
   collectSilenceRanges,
@@ -306,11 +315,12 @@ import { TRACK_TOOL_NAMES, runTrackTool } from './cv/trackTool'
 import { ensureHostFaceSpans } from './faceSpans'
 import { isVideoMaterial, reelMediaPolicy, reelVideoRefusal } from './reelSession'
 import { realFirstCheck } from './realFirst'
-import { toolSession } from './toolSession'
+import { toolSession, type ToolSession } from './toolSession'
 import { rankLibrary } from './visualEditPlan'
 import { RESEARCH_TOOL_NAMES, builtinWebSearch, runResearchTool } from './researchTools'
 import { WEB_SFX_TOOL_NAMES, runWebSfxTool } from './webSfxTools'
 import { CRAFT_TOOL_NAMES, runCraftTool } from './craftTools'
+import { missingSubtitleCues } from './subtitlePlacement'
 import { SMART_PAUSE_TOOL_NAMES, runSmartPauseTool } from './smartPauseTools'
 import { CUT_RHYTHM_TOOL_NAMES, runCutRhythmTool } from './cutRhythmTools'
 import { runMusicBedTool } from './musicBedTool'
@@ -447,7 +457,7 @@ function packagingOfClip(clip: Clip, project: { assets: Asset[] }): { kind: Pack
   if (stickerId) return { kind: 'sticker', id: stickerId }
   const motionId = clip.motion?.id ?? (asset ? motionIdFromPath(asset.path) : null)
   if (motionId) return { kind: 'motion', id: motionId }
-  // 转场不在这里：它不是片段，而是挂在两段画面交接点上的东西（见 transitionOfClip）
+  // 旧工程两端的转场另见 transitionOfClip，独立轨道的转场有自己的 effect。
   return null
 }
 
@@ -462,7 +472,8 @@ function transitionOfClip(clip: Clip): { slot: TransitionSlot; id: string } | nu
 function paramSpecsOfClip(clip: Clip, project: { assets: Asset[] }): Map<string, MotionParamDef> {
   const found = packagingOfClip(clip, project)
   const specs = found ? paramSpecsById(found.kind, found.id) : []
-  return new Map(specs.map((spec) => [spec.key, spec]))
+  const asset = project.assets.find(a => a.id === clip.assetId)
+  return new Map([...specs, ...objectControls(clip), ...visualControls(clip, asset)].map((spec) => [spec.key, spec]))
 }
 
 /** 片段各参数的中文名（效果 / 动效 / 贴纸 / 转场），关键帧工具用来回报可读名字 */
@@ -592,7 +603,7 @@ type ParamApplyReport = {
 function applyParamsWith(
   specs: Map<string, MotionParamDef>,
   raw: unknown,
-  write: (key: string, value: MotionParamValue) => void
+  write: (key: string, value: MotionParamValue) => void | string
 ): ParamApplyReport {
   const report: ParamApplyReport = { applied: {}, clamped: [], rejected: [] }
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return report
@@ -607,7 +618,11 @@ function applyParamsWith(
       report.rejected.push({ key, reason: coerced.message })
       continue
     }
-    write(key, coerced.value)
+    const error = write(key, coerced.value)
+    if (error) {
+      report.rejected.push({key,reason:error})
+      continue
+    }
     report.applied[key] = coerced.value
     if (coerced.clampedFrom !== undefined) {
       report.clamped.push({ key, from: coerced.clampedFrom, to: coerced.value })
@@ -618,19 +633,35 @@ function applyParamsWith(
   return report
 }
 
+function objectControlsForId(project: { timelines: { clips: Clip[] }[] }, clipId: string) {
+  for(const tl of project.timelines){
+    const clip=tl.clips.find(c=>c.id===clipId)
+    if(clip)return objectControls(clip)
+  }
+  return []
+}
+
 function applyPackagingParams(
   clipId: string,
   kind: 'motion' | 'effect' | 'sticker',
   assetId: string,
-  raw: unknown
+  raw: unknown,
+  original?: Clip
 ): ParamApplyReport {
   const store = useEditor.getState()
   const setter =
     kind === 'motion' ? store.setMotionParam : kind === 'effect' ? store.setEffectParam : store.setStickerParam
   return applyParamsWith(
-    new Map(paramSpecsById(kind, assetId).map((spec) => [spec.key, spec])),
+    new Map([...paramSpecsById(kind, assetId),...objectControlsForId(store.project,clipId)].map((spec) => [spec.key, spec])),
     raw,
-    (key, value) => setter(clipId, key, value)
+    (key, value) => {
+      const before=useEditor.getState().project
+      const surviving=original?.element?.node ? survivingElement(before.timelines.flatMap(t=>t.clips),original) : undefined
+      if(surviving&&surviving.id!==clipId&&/^obj[A-Z]/.test(key))return '原对象已随文案或数量变化移除，请选中其他对象'
+      setter(surviving?.id??clipId,key,value)
+      const now=useEditor.getState()
+      if(now.project===before)return now.status||'参数未写入，请检查锁定状态和可编辑范围'
+    }
   )
 }
 
@@ -899,8 +930,16 @@ export async function importAndPlaceAudio(
    */
   placeOptions: { fit?: 'full' | 'shrink' | 'none'; /** 配音念的语种（写进 Asset.spokenLanguage，转写 / 字幕按它识别） */ spokenLanguage?: string } = {}
 ): Promise<Record<string, unknown>> {
+  const entered = useEditor.getState()
+  const destination = typeof args.timelineId === 'string' ? args.timelineId : entered.project.activeTimelineId
+  const anchor = playheadOf(entered, destination)
   const raw = await window.desktop.importMediaPaths([path], fps)
   const completed = await completeAssets(raw.assets, fps)
+  const latest = useEditor.getState()
+  const timeline = latest.project.timelines.find(t => t.id === destination)
+  if (!timeline || latest.projectEpoch !== entered.projectEpoch || latest.project.fps !== fps) {
+    return { ok: false, message: '生成期间工程、帧率或目标时间线已变，未落轨', path }
+  }
   if (!completed.length) {
     return { ok: false, message: `${what}生成成功但导入素材失败：${raw.errors[0] ?? path}` }
   }
@@ -929,13 +968,11 @@ export async function importAndPlaceAudio(
     }
   }
   const role: TrackRole = origin === 'tts' ? 'voice' : origin === 'music' ? 'music' : 'sfx'
-  const state = useEditor.getState()
-  const timeline = getTimeline(state.project)
   const startFrame = Number.isFinite(Number(args.startFrame))
     ? Math.max(0, Math.round(Number(args.startFrame)))
     : origin === 'music'
       ? 0
-      : playheadOf(state)
+      : anchor
   const durationFrames = Math.max(1, asset.durationFrames || Math.round((asset.durationSec ?? 0) * fps))
   const lane = pickAudioLane(timeline, role, wanted, startFrame, startFrame + durationFrames)
   if (!lane.trackId) {
@@ -950,7 +987,7 @@ export async function importAndPlaceAudio(
   const fitMode = origin === 'music' ? (placeOptions.fit ?? 'none') : 'none'
   const fitted = fitMode !== 'none' ? await fitMusicClip(placed.clipId, { allowExtend: fitMode === 'full' }) : null
   const trackName = landedTrackName(placed.clipId)
-  const landed = getTimeline(useEditor.getState().project).clips.find((clip) => clip.id === placed.clipId)
+  const landed = useEditor.getState().project.timelines.find(t => t.id === destination)?.clips.find(clip => clip.id === placed.clipId)
   if (!fitted?.changed) useEditor.getState().setStatus(`已生成${what}并放到音频轨 ${trackName ?? ''}：${asset.name}`)
   return {
     assetId: landed?.assetId ?? asset.id,
@@ -1148,8 +1185,8 @@ export function resolveTargetTrack(
     explicit === 'new' || explicit === '__new__'
       ? undefined
       : wantKind === 'subtitle'
-        ? timeline.tracks.find((item) => item.kind === 'subtitle')
-        : [...timeline.tracks].reverse().find((item) => item.kind === 'mixed' || item.kind === 'video')
+        ? timeline.tracks.find((item) => item.kind === 'subtitle' && !item.locked && !item.muted && !item.solo)
+        : [...timeline.tracks].reverse().find((item) => (item.kind === 'mixed' || item.kind === 'video') && !item.locked && !item.muted && !item.solo && !item.fxHidden)
   if (existing) return { trackId: existing.id, created: false }
 
   // 没有合适的轨道（或显式要求新建）→ 建一条。addTrack 不返回 id，但会把它设成选中轨。
@@ -1401,8 +1438,10 @@ function trimShortfallReason(
     }
     const generated = asset && ['image', 'motion', 'effect', 'sticker', 'subtitle'].includes(asset.kind)
     if (!generated && asset) {
-      const mediaEnd = clip.startFrame + (asset.durationFrames - clip.inFrame)
+      const mediaLimit = clipMediaLimit(clip, asset)
+      const mediaEnd = clip.startFrame + (mediaLimit - clip.inFrame)
       if (wanted > mediaEnd) {
+        if (mediaLimit > asset.durationFrames) return `${head}，已到这段视频原有的延时或定格末尾，出点最多到 ${sec(mediaEnd)}s`
         return `${head}：素材只有 ${sec(asset.durationFrames)} 秒（这段从素材第 ${sec(clip.inFrame)} 秒开始用），出点最多到 ${sec(mediaEnd)}s`
       }
     }
@@ -1625,8 +1664,24 @@ function resolveAsset(args: Record<string, unknown>): { asset: Asset; clip?: Cli
  * 气口剪辑之后一条口播是几十段，第一段沿用原来的 clipId —— 只认传进来的那一段，后面各段的词就全丢了。
  * 只取同一轨：抠像层 / 分离音频是同一素材的副本，算进来字幕会出两遍。
  */
-function speechRunOf(clip: Clip): Clip[] {
-  const timeline = getTimeline(useEditor.getState().project)
+function subtitleDestination(project: Project, args: Record<string, unknown>, inferSource = false): Timeline | { error: string } {
+  const sourceId = inferSource && typeof args.clipId === 'string' ? args.clipId : undefined
+  const owners = sourceId !== undefined ? project.timelines.filter(t => t.clips.some(c => c.id === sourceId)) : []
+  if (sourceId !== undefined && !owners.length) return { error: '找不到指定的原声片段，请用 read_timeline 重新核对' }
+  if (owners.length > 1 && args.timelineId === undefined) return { error: '片段 ID 重复，请指定 timelineId' }
+  const id = args.timelineId === undefined ? owners[0]?.id ?? project.activeTimelineId : args.timelineId
+  const target = project.timelines.find(t => t.id === id)
+  if (!target) return { error: '目标时间线不存在或已删除，请用 read_timeline 核对' }
+  if (owners.length && !owners.includes(target)) return { error: '指定的原声片段和目标时间线不匹配' }
+  if (args.trackId !== undefined) {
+    const track = target.tracks.find(t => t.id === args.trackId)
+    if (!track || track.kind !== 'subtitle') return { error: '指定字幕轨不属于目标时间线' }
+    if (track.locked) return { error: '指定的字幕轨已锁定' }
+  }
+  return target
+}
+
+function speechRunOf(clip: Clip, timeline = getTimeline(useEditor.getState().project)): Clip[] {
   return timeline.clips
     .filter((item) => item.assetId === clip.assetId && item.trackId === clip.trackId)
     .sort((a, b) => a.startFrame - b.startFrame)
@@ -1643,7 +1698,7 @@ function speechRunCues(
   fps: number,
   maxChars?: number,
   minChars?: number
-): Array<{ text: string; startFrame: number; durationFrames: number }> {
+): Array<{ text: string; startFrame: number; durationFrames: number; sourceClipId?: string }> {
   // 旁人说的（find_other_speakers 标成 other 的词）不出字幕
   const words = (asset.transcript?.words ?? []).filter((w) => w.speaker !== 'other')
   const toTimelineMs = (ms: number, clip: Clip): number => ((clip.startFrame + (ms / 1000) * fps - clip.inFrame) / fps) * 1000
@@ -1676,7 +1731,11 @@ function speechRunCues(
   const cues = english
     ? splitEnglishTranscriptToCues(onTimeline, maxChars)
     : groupTranscriptPhrases(onTimeline, maxChars, minChars, breaks.length ? breaks : undefined)
-  return cuesAcrossClips([{ cues, clip: { startFrame: 0, inFrame: 0 } }], fps)
+  let cursor = 0
+  return cuesAcrossClips([{ cues, clip: { startFrame: 0, inFrame: 0 } }], fps).map(cue => {
+    while (cursor + 1 < run.length && run[cursor + 1].startFrame <= cue.startFrame) cursor++
+    return { ...cue, sourceClipId: run[cursor]?.id }
+  })
 }
 
 function formatTranscript(asset: Asset, clip?: Clip, options: { sentencesOnly?: boolean } = {}): string {
@@ -1803,11 +1862,14 @@ function formatTranscript(asset: Asset, clip?: Clip, options: { sentencesOnly?: 
     .join('\n')
 }
 
-export function timelineSnapshot(): string {
+export function timelineSnapshot(timelineId?: string): string {
   const state = useEditor.getState()
-  const { project, selectedClipId, selectedTrackId } = state
-  const timeline = getTimeline(project)
-  const playhead = playheadOf(state)
+  const { project } = state
+  const timeline = project.timelines.find(t => t.id === (timelineId ?? project.activeTimelineId))
+  if (!timeline) return JSON.stringify({ ok: false, message: '时间线不存在或已被删除' })
+  const selectedClipId = timeline.id === project.activeTimelineId ? state.selectedClipId : null
+  const selectedTrackId = timeline.id === project.activeTimelineId ? state.selectedTrackId : null
+  const playhead = playheadOf(state, timeline.id)
   const tracks = timeline.tracks.map((track) => {
     const clips = timeline.clips
       .filter((clip) => clip.trackId === track.id)
@@ -1904,6 +1966,9 @@ async function probeEnvironment(need: string): Promise<Record<string, unknown>> 
   }
   out.AI剪辑设置 = {
     画面识别方式: ai.visionMode === 'frames' ? `抽帧（${aiFrameRuleText(ai)}）` : '直接识别视频',
+    抠像方式: MATTING_NAMES[ai.mattingMethod],
+    ...(ai.mattingMethod === 'algorithm' ? { 纯算法抠像参数: ai.algorithmMatting } : {}),
+    自定义抠像质量: ai.customMattingQuality === 'precise' ? '逐帧精细' : '自适应',
     机剪静默阈值秒: ai.silenceSec,
     语境剪辑: ai.semanticCut ? '开启' : '关闭',
     缺素材自动生成: ai.assetGenerateMode,
@@ -2436,17 +2501,9 @@ function listedAnalysis(asset: Asset): Record<string, unknown> {
   }
 }
 
-/**
- * 本机能用哪个抠像效果：装了 BiRefNet 系列就用成片档（fx-birefnet），只有 MODNet 就用预览档（fx-modnet）。
- * 「装了」只认扫盘真看见文件的（和 check_environment 同一个口径）；一个都没有返回 null。
- */
-async function availableMattingEffect(): Promise<'fx-modnet' | 'fx-birefnet' | null> {
-  const settings = await window.desktop.getApiSettings().catch(() => null)
-  const installed = installedModels(settings?.providers.matting?.models ?? []).map((item) => item.id.toLowerCase())
-  if (installed.some((id) => id.includes('birefnet'))) return 'fx-birefnet'
-  if (installed.some((id) => id.includes('modnet'))) return 'fx-modnet'
-  // 没装模型：时间线上的角色主播自带透明版，照样能「抠」
-  return withPresetMatteEffect(null)
+/** 已安装的抠像能力与现成的透明版均可让 AI 进入同一套流程。 */
+async function availableMattingEffect(): Promise<import('../../../shared/matting').AiMattingEffectId | null> {
+  return withPresetMatteEffect(await availableMattingTarget())
 }
 
 /**
@@ -2494,10 +2551,10 @@ const LOCAL_ENGINE_PURPOSE: Partial<Record<ApiProviderId, string>> = {
   matting: 'AI 抠像。apply_matting 走它'
 }
 
-function resolveVideoClip(clipId?: string): { clip: Clip; asset: Asset } | { error: string } {
+function resolveVideoClip(clipId?: string, target?: Timeline): { clip: Clip; asset: Asset } | { error: string } {
   const state = useEditor.getState()
-  const timeline = getTimeline(state.project)
-  const id = clipId || state.selectedClipId
+  const timeline = target ?? getTimeline(state.project)
+  const id = clipId || (state.project.activeTimelineId === timeline.id ? state.selectedClipId : null)
   const clip = id ? timeline.clips.find((item) => item.id === id) : undefined
   const asset = clip ? state.project.assets.find((item) => item.id === clip.assetId) : undefined
   if (!clip || !asset) {
@@ -2574,7 +2631,7 @@ function activateTimeline(timelineId: string): { id: string; name: string } | nu
   if (!target) return null
   state.setActiveTimeline(timelineId)
   // reveal 失败（布局模型还没挂上）就当成没切成功：界面上确实没切，不能骗模型
-  if (!revealTimeline({ id: target.id, name: target.name })) return null
+  if (!toolSession()?.timelineId && !revealTimeline({ id: target.id, name: target.name })) return null
   return { id: target.id, name: target.name }
 }
 
@@ -2657,7 +2714,8 @@ type AttachedOverlays = { timelineId: string; host: Clip; overlays: Clip[] }
  * 认「是它的」：在它上方的轨、起止帧和它一致（±1 帧：秒数取两位小数带来的误差），
  * 而且中间没隔着别的画面（隔着的话效果作用的是那一层，不是它）。
  */
-function attachedOverlays(clipId: string): AttachedOverlays | null {
+function attachedOverlays(clipId: string, follow?: unknown): AttachedOverlays | null {
+  if (follow === false) return null
   const found = locateAgentClip(clipId)
   if (!found) return null
   const state = useEditor.getState()
@@ -2682,6 +2740,9 @@ function attachedOverlays(clipId: string): AttachedOverlays | null {
   const overlays = timeline.clips.filter((clip) => {
     // 动效也算：纯旁白片子里新闻配图卡（kb-news-photo）压在它自己那层虚化背景上，两者同起同止
     if (clip.id === host.id || (!clip.effect && !clip.sticker && !clip.motion)) return false
+    // A manually editable member may span the same interval by coincidence.
+    // Its siblings can start later. Never remove just this member implicitly.
+    if (clip.element && follow !== true) return false
     const at = order.get(clip.trackId) ?? -1
     if (at < 0 || at >= hostIndex) return false
     if (!near(clip.startFrame, start) || !near(clipEndFrame(clip), end)) return false
@@ -2786,7 +2847,7 @@ export function compactTracks(timelineId?: string): { moved: number; removed: nu
     return { moved: 0, removed: 0, trimmed: 0 }
   }
   const read = (): Timeline => getTimeline(useEditor.getState().project, id)
-  const visual = (track: Track | undefined): boolean => Boolean(track && !track.locked && (track.kind === 'video' || track.kind === 'mixed'))
+  const visual = (track: Track | undefined): boolean => Boolean(track && !track.locked && !track.muted && !track.solo && !track.fxHidden && (track.kind === 'video' || track.kind === 'mixed'))
   let moved = 0
   let removed = 0
   let trimmed = 0
@@ -2980,20 +3041,30 @@ function followHost(before: AttachedOverlays | null): number {
   const host = timelineOf().clips.find((clip) => clip.id === before.host.id)
   let changed = 0
   for (const overlay of before.overlays) {
-    const now = timelineOf().clips.find((clip) => clip.id === overlay.id)
-    if (!now) continue
+    const latest = () => timelineOf().clips.find((clip) => clip.id === overlay.id)
+    const now = latest()
+    if (!now || timelineOf().tracks.find(t => t.id === now.trackId)?.locked) continue
     if (!host) {
-      useEditor.getState().deleteClip(overlay.id)
-      changed += 1
+      if (useEditor.getState().deleteClip(overlay.id).ok) changed += 1
       continue
     }
     const start = host.startFrame
     const end = clipEndFrame(host)
     if (now.startFrame === start && clipEndFrame(now) === end) continue
-    // 包装片段不占轨道空间（不和别的片段冲突），平移一定成功；再把出点对齐（效果 / 贴纸可以任意拉长）
-    if (now.startFrame !== start) useEditor.getState().moveClips([now.id], start - now.startFrame, 0, before.timelineId, '包装跟随画面')
-    useEditor.getState().trimClip(now.id, 'out', end, before.timelineId)
-    changed += 1
+    const skip = host.inFrame - before.host.inFrame
+    // Trimming the host's head consumes the same local time on an attached
+    // effect. Moving it first would restart animations and reset retiming.
+    if (skip) useEditor.getState().trimClip(now.id, 'in', now.startFrame + skip, before.timelineId)
+    const trimmed = latest()
+    if (!trimmed) continue
+    if (trimmed.startFrame !== start) {
+      const move = useEditor.getState().moveClips([now.id], start - trimmed.startFrame, 0, before.timelineId, '包装跟随画面')
+      if (!move.ok) continue
+    }
+    const moved = latest()
+    if (moved && clipEndFrame(moved) !== end) useEditor.getState().trimClip(now.id, 'out', end, before.timelineId)
+    const result = latest()
+    if (result && result.startFrame === start && clipEndFrame(result) === end) changed += 1
   }
   return changed
 }
@@ -3146,7 +3217,7 @@ function capabilityMap(section: string): Record<string, unknown> {
       分类: countByCategory(TRANSITION_ASSETS, TRANSITION_CATEGORIES),
       入口: 'list_packaging kind=transition（建议带 category 或 query）→ add_transition',
       提示:
-        '转场挂在两段画面的交接点上，不是片段、不占轨道空间。add_transition 默认挂到指定片段的出点（它和下一段的剪切点）'
+        '转场根据交接点确定初始位置，生成后可在 timelineElements 找到独立转场条，用 timeline_elements 修改。add_transition 默认取指定片段的出点（它和下一段的剪切点）'
     }
   }
 
@@ -3164,7 +3235,8 @@ function capabilityMap(section: string): Record<string, unknown> {
     out.clipProps = {
       可改属性: {
         volume: '音量 0–2（set_clip_props）',
-        opacity: '不透明度 0–1（set_clip_props）',
+        opacity: '不透明度 0–1（set_clip_props），关键帧名为 clipOpacity',
+        画面变换: 'set_clip_props 可调 pictureX/Y、pictureScale、pictureScaleX/Y、pictureRotate。list_param_keyframes 查看每条片段可编辑的数值。',
         speed: '音速 0.25–4（set_clip_props）',
         pitch: '音调 -12–12 半音（set_clip_props）',
         pan: '音像 -1 左 ~ 1 右（set_clip_props）',
@@ -3299,8 +3371,8 @@ function capabilityMap(section: string): Record<string, unknown> {
       },
       抠像: {
         工具: 'apply_matting',
-        后端: '进程内 ONNX（onnxruntime-node）',
-        流程: '先 add_effect 加 fx-modnet（快）或 fx-birefnet（细）→ 再 apply_matting',
+        后端: '本地 ONNX，默认自定义抠像（SAM 2.1）',
+        流程: 'add_effect 用 fx-auto-matte 标记抠像区间，apply_matting 按 AI 剪辑设置执行，默认 SAM 2.1 自定义抠像',
         注意: '抠完下面一层会透出来，记得垫背景'
       },
       MG动画场景: {
@@ -3488,7 +3560,13 @@ function validateBatchOp(op: Record<string, unknown>): { ok: true } | { ok: fals
     }
   }
   const state = useEditor.getState()
-  const allClips = state.project.timelines.flatMap((item) => item.clips)
+  const scope = state.project.timelines.filter(t => op.timelineId === undefined || t.id === op.timelineId)
+  if (!scope.length) return { ok:false, message:'目标时间线不存在或已删除' }
+  if (['add_subtitle','add_subtitles_from_transcript','style_subtitles'].includes(name)) {
+    const target = subtitleDestination(state.project, op, name === 'add_subtitles_from_transcript')
+    if ('error' in target) return {ok:false,message:target.error}
+  }
+  const allClips = scope.flatMap(t => t.clips)
   const clipId = typeof op.clipId === 'string' ? op.clipId : ''
   if (clipId && !allClips.some((clip) => clip.id === clipId)) {
     return { ok: false, message: `找不到片段 ${clipId}（可能已删掉或切分后换了 id，先 read_timeline 查最新 id）` }
@@ -3561,10 +3639,15 @@ function validateBatchOp(op: Record<string, unknown>): { ok: true } | { ok: fals
  * 再默认遇错即停，把已完成/未完成分清楚报给模型。
  */
 async function batchEdit(args: Record<string, unknown>): Promise<AgentToolResult> {
+  const batchState = useEditor.getState()
+  const destination = args.timelineId ?? batchState.project.activeTimelineId
+  if (!batchState.project.timelines.some(t => t.id === destination)) return text(JSON.stringify({ok:false,message:'批量编辑目标时间线已删除'}))
   const rawOps = Array.isArray(args.ops) ? args.ops : []
   const ops = rawOps
     .map((item) => (item && typeof item === 'object' ? (item as Record<string, unknown>) : null))
     .filter((item): item is Record<string, unknown> => item !== null)
+    .map(item => item.timelineId === undefined && (args.timelineId !== undefined || item.op === 'add_subtitle' || item.op === 'style_subtitles')
+      ? { ...item, timelineId: destination } : item)
   if (!ops.length) return text(JSON.stringify({ ok: false, message: 'ops 为空' }))
   if (ops.length > 80) {
     return text(JSON.stringify({ ok: false, message: `一批最多 80 个操作，这次给了 ${ops.length} 个，请分批` }))
@@ -3623,6 +3706,11 @@ async function batchEdit(args: Record<string, unknown>): Promise<AgentToolResult
   /** 执行一个子操作；返回 false = 遇错即停 */
   const runOp = async (index: number, op: Record<string, unknown>): Promise<boolean> => {
     const opName = String(op.op ?? '')
+    if (batchState.projectEpoch !== useEditor.getState().projectEpoch) {
+      failed++
+      results.push({ index, op: opName, ok:false, message:'工程已切换，停止后续编辑' })
+      return false
+    }
     const check = validateBatchOp(op)
     if (!check.ok) {
       failed += 1
@@ -3635,7 +3723,7 @@ async function batchEdit(args: Record<string, unknown>): Promise<AgentToolResult
     let detail: Record<string, unknown> = {}
     // 同 runAgentTool：只出方案 / 纯读没改画面的子操作不记待核对
     let planOnly = false
-    const beforeOp = VISUAL_TOOLS.has(opName) ? snapshotClips() : null
+    const beforeOp = needsVisualSnapshot(opName, rest) ? snapshotClips() : null
     try {
       const output = await runAgentToolInner(opName, JSON.stringify(rest))
       try {
@@ -3662,7 +3750,7 @@ async function batchEdit(args: Record<string, unknown>): Promise<AgentToolResult
      * 模型用 batch_edit 一次加十个特效，视觉核对闸门收到的欠账是 **0 条**，
      * 整套自校验形同虚设。而 batch_edit 恰恰是提示词里推荐的批量加包装方式。
      */
-    if (ok && !planOnly) markVisualEdit(opName, message, beforeOp ? editSpansSince(beforeOp) : 'all')
+    if (ok && !planOnly && beforeOp) markVisualEdit(opName, message, editSpansSince(beforeOp))
     results.push({ index, op: opName, ok, message, ...detail })
     return ok || continueOnError
   }
@@ -3859,7 +3947,7 @@ export type AgentToolSource = {
  */
 function exportAutoRename(): boolean {
   const session = toolSession()
-  return session?.external ? session.autoRun === true : autoApproveOn()
+  return session?.external ? session.autoRun === true : session?.autoRun === true || (session?.approval?.() ?? autoApproveOn())
 }
 
 /**
@@ -3989,7 +4077,8 @@ export async function runAgentTool(
   beginSfxGapScope(gapSource)
   beginHistoryGroup(fromPlugin ? fromPlugin.label : pluginRoute ? pluginRoute.historyLabel(name, rawArgs) : `AI · ${name}`)
   // 画面类改动记下改了哪段时间（见 EditSpan）：capture_preview 只拿改动处的帧判断「变化 0%」
-  const beforeEdit = VISUAL_TOOLS.has(name) || FACE_SPAN_TOOL.test(name) || pluginRoute ? snapshotClips() : null
+  const mark = needsVisualSnapshot(name, preParsed.ok ? preParsed.args as Record<string, unknown> : {})
+  const beforeEdit = mark || FACE_SPAN_TOOL.test(name) || pluginRoute ? snapshotClips() : null
   // 广播「这个工具开始了」（水果助手挂件按它在对应窗口里做动作，见 agentToolBus.ts）
   const busToken = toolStarted(name, rawArgs, channel)
   // 开着水果助手：先等接活的角色走到要改的地方、摆好架势，再真的动手；关着时 stage 是 null，一步都不多等
@@ -4009,6 +4098,17 @@ export async function runAgentTool(
     }
     // 分段人脸取景（所有带小窗 / 主画面框的风格共用）：落了风格 / 效果之后，被效果盖住、还没量过的口播补量（同一步撤销）
     if (beforeEdit && (pluginRoute || FACE_SPAN_TOOL.test(name))) await autoFaceSpans(result, beforeEdit)
+    // Only expand material produced by this action. Never rewrite older projects on load.
+    if (!pluginRoute && /^(?:make_|compose_skill_film$|apply_visual_edit$|apply_reel_style$|gsmotion_apply$|add_motion$|add_effect$|add_sticker$|add_transition$|render_mg_scene$|batch_edit$)/.test(name)) {
+      let payload
+      try { payload = JSON.parse(result.content) } catch { /* text-only tools */ }
+      if (payload?.ok !== false && !payload?.dryRun) {
+        const expanded = await expandNewElements(nativeBefore)
+        if (expanded.length && payload && typeof payload === 'object' && !Array.isArray(payload)) {
+          result.content = JSON.stringify({ ...payload, timelineElements: expanded })
+        }
+      }
+    }
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
     previewLog.error('agent', '工具抛异常', error, { tool: name, args: rawArgs.slice(0, 400) })
@@ -4083,7 +4183,9 @@ export async function runAgentTool(
   }
   // 改了画面就记一笔待核对：这一轮结束前必须抓过帧，见 pendingVisualVerification
   // （用户自己从菜单 / 面板触发的插件改动不算 AI 的账）
-  if (ok && !planOnly && (!fromPlugin || fromPlugin.nested)) markVisualEdit(name, brief, beforeEdit ? editSpansSince(beforeEdit) : 'all')
+  if (ok && !planOnly && mark && beforeEdit && (!fromPlugin || fromPlugin.nested)) {
+    markVisualEdit(name, brief, editSpansSince(beforeEdit))
+  }
   toolEnded(busToken, name, channel, ok, brief)
   if (stage) await stageAfter(stage, busToken.id)
   const detail = { tool: name, ms, ok, message: brief, images: result.images?.length ?? 0 }
@@ -4112,7 +4214,16 @@ export async function runAgentTool(
  * add_room_tone）也不收：画面一帧都没变，抓回来只会是「变化 0%」的误报。
  * 收的是「参数填对了但画面上什么都没出现」这一类只能靠像素回答的改动。
  */
+const placementTools = new Set([
+  'make_lyric_motion', 'make_metahuman_talk', 'make_avatar_host', 'make_blender_singer', 'make_lipsync_talk'
+])
+
 export const VISUAL_TOOLS: ReadonlySet<string> = new Set([
+  ...placementTools,
+  'graphic_element',
+  'timeline_elements',
+  'scene_elements',
+  'place_cover_layers',
   'compose_skill_film',
   'gsmotion_apply',
   'make_visual_scene',
@@ -4263,10 +4374,29 @@ type EditSpan = { timelineId: string; startSec: number; endSec: number; clipIds:
 type PendingVisualEdit = { label: string; spans: EditSpan[] | 'all' }
 
 /** 已经改了画面、但还没抓帧核对的那些工具调用（带简述和时间段）。 */
-const pendingVisualEdits: PendingVisualEdit[] = []
+// 每次对话独立维护尚未看过的画面。外部调用没有会话时使用单独列表。
+const standaloneVisualEdits: PendingVisualEdit[] = []
+const sessionVisualEdits = new WeakMap<ToolSession, PendingVisualEdit[]>()
+function visualEdits(session = toolSession()): PendingVisualEdit[] {
+  if (!session) return standaloneVisualEdits
+  let list = sessionVisualEdits.get(session)
+  if (!list) sessionVisualEdits.set(session, list = [])
+  return list
+}
 
 /** 改动之前所有片段的引用（store 是不可变更新：没改的片段引用不变，比对很便宜） */
 type ClipSnapshot = Map<string, { clip: Clip; timelineId: string }>
+
+// Inspecting controls, testing a program or navigating a compound does not
+// alter pixels. Apply this to batch operations and individual calls alike.
+function needsVisualSnapshot(name: string, args: Record<string, unknown>): boolean {
+  if (!VISUAL_TOOLS.has(name)) return false
+  const op = String(args.action ?? '')
+  if (name === 'timeline_elements') return !['list','fields','controls','members','enter','exit'].includes(op)
+  if (name === 'graphic_element') return op !== 'read' && op !== 'test'
+  if (name === 'scene_elements') return !['catalog','list','controls'].includes(op)
+  return true
+}
 
 function snapshotClips(): ClipSnapshot {
   const map: ClipSnapshot = new Map()
@@ -4300,12 +4430,19 @@ function editSpansSince(before: ClipSnapshot): EditSpan[] | 'all' {
   if (!raw.length) return 'all'
   raw.sort((a, b) => (a.timelineId === b.timelineId ? a.startSec - b.startSec : a.timelineId < b.timelineId ? -1 : 1))
   const merged: EditSpan[] = []
+  let lastIds = new Set<string>()
   for (const span of raw) {
     const last = merged[merged.length - 1]
     if (last && last.timelineId === span.timelineId && span.startSec <= last.endSec + 0.05) {
       last.endSec = Math.max(last.endSec, span.endSec)
-      for (const id of span.clipIds) if (!last.clipIds.includes(id)) last.clipIds.push(id)
-    } else merged.push({ ...span, clipIds: [...span.clipIds] })
+      for (const id of span.clipIds) if (!lastIds.has(id)) {
+        lastIds.add(id)
+        last.clipIds.push(id)
+      }
+    } else {
+      lastIds = new Set(span.clipIds)
+      merged.push({ ...span, clipIds: [...span.clipIds] })
+    }
   }
   return merged
 }
@@ -4335,7 +4472,10 @@ async function autoFaceSpans(result: AgentToolResult, before: ClipSnapshot): Pro
 }
 
 function markVisualEdit(name: string, brief: string, spans: EditSpan[] | 'all' = 'all'): void {
-  if (!VISUAL_TOOLS.has(name)) return
+  // These generators can also write to the library or queue a background job.
+  // Require an actual clip change before asking the agent to capture the result.
+  if (!VISUAL_TOOLS.has(name) || placementTools.has(name) && spans === 'all') return
+  const pendingVisualEdits = visualEdits()
   pendingVisualEdits.push({ label: brief ? `${name}（${brief.slice(0, 40)}）` : name, spans })
   // 只留最近若干条：提示语里列不下更多，而「有没有待核对」才是关键信号
   if (pendingVisualEdits.length > 12) pendingVisualEdits.splice(0, pendingVisualEdits.length - 12)
@@ -4343,6 +4483,7 @@ function markVisualEdit(name: string, brief: string, spans: EditSpan[] | 'all' =
 
 /** 取出并清空待核对清单（独立审片看过整条片子，全部算核对过）。 */
 function consumePendingVisualEdits(): string[] {
+  const pendingVisualEdits = visualEdits()
   return pendingVisualEdits.splice(0, pendingVisualEdits.length).map((item) => item.label)
 }
 
@@ -4360,6 +4501,7 @@ function spanHas(span: EditSpan, timelineId: string, timeSec: number): boolean {
 function takeCoveredVisualEdits(timelineId: string, times: number[]): { covered: PendingVisualEdit[]; remaining: PendingVisualEdit[] } {
   const covered: PendingVisualEdit[] = []
   const remaining: PendingVisualEdit[] = []
+  const pendingVisualEdits = visualEdits()
   for (const edit of pendingVisualEdits) {
     if (edit.spans === 'all') {
       covered.push(edit)
@@ -4395,8 +4537,8 @@ function spanText(edit: PendingVisualEdit, timelineId: string): string {
 }
 
 /** 还没核对的改动建议抓的时间点（agentRun 顶回去核对时写进提示） */
-export function pendingVisualTimes(max = 6): number[] {
-  return captureTimesFor(pendingVisualEdits, useEditor.getState().project.activeTimelineId, max)
+export function pendingVisualTimes(max = 6, session = toolSession(), currentTimeline?: string): number[] {
+  return captureTimesFor(visualEdits(session), session?.timelineId ?? currentTimeline ?? useEditor.getState().project.activeTimelineId, max)
 }
 
 /**
@@ -4406,13 +4548,13 @@ export function pendingVisualTimes(max = 6): number[] {
  * 就再推它一轮去抓帧。在这之前「必须抓帧核对」只写在提示词里 —— 模型完全可以
  * 跳过它然后回一句「已添加，效果不错」，而那正是「效果压根没生效」能一路蒙过去的原因。
  */
-export function pendingVisualVerification(): string[] {
-  return pendingVisualEdits.map((item) => item.label)
+export function pendingVisualVerification(session = toolSession()): string[] {
+  return visualEdits(session).map((item) => item.label)
 }
 
 /** 清空待核对清单（开新一轮对话时调，免得把上一轮的欠账带过来）。 */
-export function resetVisualVerification(): void {
-  pendingVisualEdits.length = 0
+export function resetVisualVerification(session = toolSession()): void {
+  visualEdits(session).length = 0
 }
 
 /**
@@ -4520,7 +4662,7 @@ function liftAboveCovers(clipId: string, hostAssetId?: string, tracksBefore?: Re
   if (!covers.length) return undefined
   const topLane = Math.min(...covers.map((item) => order.get(item.trackId) ?? 0))
   const free = (track: Track | undefined): track is Track =>
-    Boolean(track && !track.locked && (track.kind === 'video' || track.kind === 'mixed')) &&
+    Boolean(track && !track.locked && !track.muted && !track.solo && !track.fxHidden && (track.kind === 'video' || track.kind === 'mixed')) &&
     !timeline.clips.some((other) => other.id !== clipId && other.trackId === track?.id && other.startFrame < end && start < clipEndFrame(other))
   let targetId = ''
   let created = ''
@@ -4947,6 +5089,12 @@ async function runAgentToolInnerRaw(name: string, rawArgs: string): Promise<Agen
   const editor = useEditor.getState()
   const fps = editor.project.fps
 
+  if (name === 'scene_elements') {
+    const { editSceneElements } = await import('./scene3dElementTools')
+    return text(JSON.stringify(editSceneElements(args)))
+  }
+  if (name === 'timeline_elements') return text(JSON.stringify(await timelineElements(args)))
+  if (name === 'graphic_element') return text(JSON.stringify(await editGraphic(args)))
   if (name === 'compose_skill_film') {
     const edit = editFilm(editor.project, args)
     if (edit.project) {
@@ -5317,6 +5465,11 @@ async function runAgentToolInnerRaw(name: string, rawArgs: string): Promise<Agen
   if (name === 'configure_settings') {
     const settings = useSettings.getState()
     const patch: Partial<AiEditSettings> = {}
+    if (args.algorithmMatting && typeof args.algorithmMatting === 'object' && !Array.isArray(args.algorithmMatting)) {
+      patch.algorithmMatting = normalizeAlgorithm({ ...settings.ai.algorithmMatting, ...args.algorithmMatting })
+    }
+    if (args.mattingMethod === 'algorithm' || args.mattingMethod === 'custom' || args.mattingMethod === 'modnet' || args.mattingMethod === 'birefnet') patch.mattingMethod = args.mattingMethod
+    if (args.customMattingQuality === 'adaptive' || args.customMattingQuality === 'precise') patch.customMattingQuality = args.customMattingQuality
     if (args.visionMode === 'frames' || args.visionMode === 'video') patch.visionMode = args.visionMode
     // 识别素材的抽帧规则（范围由 setAi 入口的 sanitizeAi 统一夹）
     if (args.analysisMode === 'auto' || args.analysisMode === 'interval' || args.analysisMode === 'sentence') patch.analysisMode = args.analysisMode
@@ -5371,7 +5524,10 @@ async function runAgentToolInnerRaw(name: string, rawArgs: string): Promise<Agen
       settings.setAi(patch)
       // 报入口夹过范围之后的真实值（比如 analysisMaxFrames 给 500 实际是 120）
       const now = useSettings.getState().ai as Record<string, unknown>
-      for (const key of Object.keys(patch)) changed.push(`${key} → ${String(now[key])}`)
+      for (const key of Object.keys(patch)) {
+        const value = now[key]
+        changed.push(`${key} → ${typeof value === 'object' ? JSON.stringify(value) : String(value)}`)
+      }
     }
 
     /**
@@ -5542,7 +5698,9 @@ async function runAgentToolInnerRaw(name: string, rawArgs: string): Promise<Agen
   }
 
   if (name === 'style_subtitles') {
-    const items = subtitleItems(editor.project, {
+    const timeline = subtitleDestination(editor.project, args)
+    if ('error' in timeline) return text(JSON.stringify({ ok: false, message: timeline.error }))
+    const items = subtitleItems({ ...editor.project, activeTimelineId: timeline.id }, {
       clipIds: stringList(args.clipIds),
       trackId: typeof args.trackId === 'string' ? args.trackId : undefined
     })
@@ -5560,7 +5718,9 @@ async function runAgentToolInnerRaw(name: string, rawArgs: string): Promise<Agen
     if (!Object.keys(patch).length) {
       return text(JSON.stringify({ ok: false, message: '没有可改的参数', 参数被拒: checked.rejected }))
     }
-    if (args.dryRun !== true) editor.applySubtitleParamsToClips(items.map((item) => item.clip.id), patch)
+    const locked = new Set(timeline.tracks.filter(t => t.locked).map(t => t.id))
+    if (items.some(item => locked.has(item.clip.trackId))) return text(JSON.stringify({ ok: false, message:'字幕轨已锁定，请指定可编辑的轨道' }))
+    if (args.dryRun !== true) editor.applySubtitleParamsToClips(items.map((item) => item.clip.id), patch, timeline.id)
     return text(
       JSON.stringify({
         ok: true,
@@ -5820,6 +5980,8 @@ async function runAgentToolInnerRaw(name: string, rawArgs: string): Promise<Agen
       )
     }
     const shots = await captureCompositeFrames({
+      project: editor.project,
+      timelineId: editor.project.activeTimelineId,
       frames: times.map((sec) => Math.round(sec * fps)),
       maxSide: 720,
       mime: 'image/jpeg',
@@ -6025,7 +6187,7 @@ async function runAgentToolInnerRaw(name: string, rawArgs: string): Promise<Agen
     )
   }
 
-  if (name === 'read_timeline') return text(timelineSnapshot())
+  if (name === 'read_timeline') return text(timelineSnapshot(typeof args.timelineId === 'string' ? args.timelineId : undefined))
 
   if (name === 'select_clip') {
     const clipId = String(args.clipId ?? '')
@@ -6057,57 +6219,34 @@ async function runAgentToolInnerRaw(name: string, rawArgs: string): Promise<Agen
   }
 
   if (name === 'add_subtitle') {
+    const timeline = subtitleDestination(editor.project, args)
+    if ('error' in timeline) return text(JSON.stringify({ ok: false, message: timeline.error }))
     const caption = String(args.text ?? '').trim()
     if (!caption) return text(JSON.stringify({ ok: false, message: '缺少字幕文案' }))
-    const start = framesOf(fps, args.startFrame, args.startSeconds) ?? playheadOf(useEditor.getState())
-    const duration = framesOf(fps, args.durationFrames, args.durationSeconds) ?? Math.round(fps * 3)
-    /**
-     * 模型经常一条塞进一整句二十几个字（日志里 47 条手写字幕就是这样），落成一条之后
-     * 渲染时折成两行。这里按同一套断句规则切开（每条 5–11 字、不拆词），
-     * 时长按字数比例分给每一条。
-     */
-    const cues = splitTextToCues(caption, 0, (duration / fps) * 1000)
-    if (cues.length <= 1) {
-      return text(
-        JSON.stringify(
-          useEditor.getState().addSubtitleClip({
-            text: cues[0]?.text || caption,
-            startFrame: start,
-            durationFrames: duration
-          })
-        )
-      )
-    }
-    const added: string[] = []
-    for (const cue of cues) {
-      const cueStart = start + Math.round((cue.startMs / 1000) * fps)
-      const cueEnd = start + Math.round((cue.endMs / 1000) * fps)
-      const result = useEditor.getState().addSubtitleClip({
-        text: cue.text,
-        startFrame: cueStart,
-        durationFrames: Math.max(1, cueEnd - cueStart)
-      })
-      if (result.ok) added.push(cue.text)
-    }
-    return text(
-      JSON.stringify({
-        ok: added.length > 0,
-        message: `文案超过 ${SUBTITLE_MAX_CHARS} 字，已按词断成 ${added.length} 条字幕`,
-        字幕: added,
-        提示: '有配音/原声转写时直接用 add_subtitles_from_transcript，时间点是按真实语音对齐的，比手写准'
-      })
-    )
+    const start = Math.max(0, framesOf(fps, args.startFrame, args.startSeconds ?? args.startSec) ?? playheadOf(editor, timeline.id))
+    const duration = framesOf(fps, args.durationFrames, args.durationSeconds ?? args.durationSec) ?? Math.round(fps * 3)
+    const split = splitTextToCues(caption, 0, (duration / fps) * 1000)
+    const cues = split.length ? split : [{ text: caption, endMs: duration / fps * 1000 }]
+    if (duration < cues.length) return text(JSON.stringify({ok:false,message:'字幕片段时长过短，每句至少需要一帧',minFrames:cues.length}))
+    let cursor = start
+    const placements = cues.map((cue,index) => {
+      const startFrame = cursor
+      const latestEnd = start + duration - (cues.length - index - 1)
+      cursor = index === cues.length-1 ? latestEnd :
+        Math.min(latestEnd,Math.max(cursor+1,start+Math.round((cue.endMs/1000)*fps)))
+      return { text: cue.text, startFrame, durationFrames: cursor - startFrame }
+    })
+    const added = editor.addSubtitleClips(placements, {
+      timelineId: timeline.id, trackId: typeof args.trackId === 'string' ? args.trackId : undefined,
+      newTrackIfBusy: args.newTrackIfBusy === true
+    })
+    return text(JSON.stringify({
+      ...added, timelineId: timeline.id, ...(added.clipIds.length === 1 ? { clipId: added.clipIds[0] } : {}),
+      ...(added.ok && placements.length > 1 ? { 字幕: placements.map(c => c.text),
+        提示: '有配音或原声转写时用 add_subtitles_from_transcript 逐词对齐' } : {})
+    }))
   }
 
-  /**
-   * 修剪 / 移动：**按真实结果回报**。
-   *
-   * 以前这两个工具调完 store 就回 ok:true「已修剪 / 已移动」，不看结果：
-   * - store.moveClip 在目标位置被占时**整组不动**（只改一句 status），工具照样说「已移动」；
-   * - store.trimClip 出点拉不过后一段的头、也拉不过素材长度，工具照样说「已修剪」。
-   * 2026-10-14 那次模型一批 15 个 move + trim 排底片，回来全是成功，实际一半没动 ——
-   * 它说「底片轨道被上一批移动打乱了」，其实是它以为挪了的根本没挪。
-   */
   if (name === 'trim_clip') {
     const clipId = String(args.clipId ?? '')
     const edge = args.edge === 'out' ? 'out' : args.edge === 'in' ? 'in' : ''
@@ -6121,7 +6260,7 @@ async function runAgentToolInnerRaw(name: string, rawArgs: string): Promise<Agen
     const beforeClip = beforeTl.clips.find((item) => item.id === clipId)
     if (!beforeClip) return text(JSON.stringify({ ok: false, message: `找不到片段 ${clipId}` }))
     // 画面上挂着的变换 / 缓推 / 角标跟着一起改（不跟的话会套到相邻的画面上，见 attachedOverlays）
-    const attached = attachedOverlays(clipId)
+    const attached = attachedOverlays(clipId, args.followOverlays)
     beginHistoryGroup('修剪片段')
     let followed = 0
     let rippleNote = ''
@@ -6200,7 +6339,7 @@ async function runAgentToolInnerRaw(name: string, rawArgs: string): Promise<Agen
       )
     }
     const dur = clipDurationFrames(clip)
-    const attached = attachedOverlays(clipId)
+    const attached = attachedOverlays(clipId, args.followOverlays)
     beginHistoryGroup('移动片段')
     let followed = 0
     let createdTrack = ''
@@ -6284,7 +6423,7 @@ async function runAgentToolInnerRaw(name: string, rawArgs: string): Promise<Agen
     if (clipId && !locateAgentClip(clipId)) {
       return text(JSON.stringify({ ok: false, message: `找不到片段 ${clipId}（可能已经删掉了，或切分后换了 id，先 read_timeline 查最新 id）` }))
     }
-    const attached = target ? attachedOverlays(target) : null
+    const attached = target ? attachedOverlays(target, args.followOverlays) : null
     const rippleMode = args.ripple === 'track' || args.ripple === 'timeline' ? args.ripple : null
     // 涟漪删除要在删之前记下它占的位置
     const where = target ? locateAgentClip(target) : null
@@ -6309,7 +6448,9 @@ async function runAgentToolInnerRaw(name: string, rawArgs: string): Promise<Agen
   }
 
   if (name === 'add_subtitles_from_transcript') {
-    const found = resolveVideoClip(typeof args.clipId === 'string' ? args.clipId : undefined)
+    const timeline = subtitleDestination(editor.project, args, true)
+    if ('error' in timeline) return text(JSON.stringify({ ok: false, message: timeline.error }))
+    const found = resolveVideoClip(typeof args.clipId === 'string' ? args.clipId : undefined, timeline)
     if ('error' in found) return text(JSON.stringify({ ok: false, message: found.error }))
     // 用户要求每条 5–11 字：模型传更大的值也夹回 11，太小也不低于 5
     const english = (found.asset.transcript?.language ?? found.asset.spokenLanguage ?? '').toLowerCase().split(/[-_]/, 1)[0] === 'en'
@@ -6318,43 +6459,29 @@ async function runAgentToolInnerRaw(name: string, rawArgs: string): Promise<Agen
     // 气口剪辑后一条口播是很多段：同一轨同一素材的每一段都落字幕，每段按自己换算到时间线。
     // 断句带上识别器的分句：没标点、停顿又短的口播，只靠停顿切会把几句话拼成一条（见 subtitleSplit 的 breaksMs）
     // onlyClip=true：只落这一段（编排工具按自己的范围逐段落时用，不然每段都会把整条口播落一遍）
-    const run = args.onlyClip === true ? [found.clip] : speechRunOf(found.clip)
+    const run = args.onlyClip === true ? [found.clip] : speechRunOf(found.clip, timeline)
     // 短字幕风格（每条 3–8 字，地图讲解、快节奏解说）要把下限一起放低，不然「价格是」这种三个字的短句会被硬拼到邻句上
     const minChars = Math.min(maxChars, Math.max(2, numberOf(args.minChars) ?? SUBTITLE_MIN_CHARS))
-    const cues = speechRunCues(found.asset, run, fps, maxChars, minChars)
-    if (!cues.length) return text(JSON.stringify({ ok: false, message: '这段没有转写，先 transcribe_media' }))
-    let count = 0
-    // 一段几分钟的口播能出上百条字幕，同步落完再重绘就是「卡一下，字幕全出现」
-    const subChunk = yieldEvery(cues.length)
-    for (const [index, cue] of cues.entries()) {
-      const result = useEditor.getState().addSubtitleClip({
-        text: cue.text,
-        startFrame: cue.startFrame,
-        durationFrames: cue.durationFrames
-      })
-      if (result.ok) count += 1
-      if ((index + 1) % subChunk === 0) {
-        useEditor.getState().setStatus(`正在落字幕：${count}/${cues.length} 条`)
-        await yieldToUi()
-      }
-    }
-    return text(
-      JSON.stringify({
-        ok: true,
-        message: `已从转写落下 ${count} 条字幕（每条 ${minChars}–${maxChars} 字，按词断句）`,
-        count,
-        示例: cues.slice(0, 6).map((cue) => cue.text)
-      })
-    )
+    const allCues = speechRunCues(found.asset, run, fps, maxChars, minChars)
+    if (!allCues.length) return text(JSON.stringify({ ok: false, message: '这段没有转写，先 transcribe_media' }))
+    const cues = args.fillMissing === true ? missingSubtitleCues(timeline, allCues) : allCues
+    if (!cues.length) return text(JSON.stringify({
+      ok:true, timelineId:timeline.id, count:0, message:'这条口播已有完整字幕，保留原有编辑'
+    }))
+    const result = editor.addSubtitleClips(cues, {
+      timelineId: timeline.id, trackId: typeof args.trackId === 'string' ? args.trackId : undefined,
+      newTrackIfBusy: args.newTrackIfBusy === true, label: '从转写生成字幕'
+    })
+    return text(JSON.stringify({
+      ...result, timelineId: timeline.id, count: result.clipIds.length,
+      ...(result.ok ? { 示例: cues.slice(0,6).map(c => c.text) } : {})
+    }))
   }
 
-  /**
-   * 按句子重切已有字幕：删掉这段配音 / 口播范围里的旧字幕，用转写（TTS 配音是按文案对齐过的，带标点）重新切，
-   * 保留原来的字幕样式。旧版切分会跨句拼接、把词拆开（「斗 1929年的大萧条」「夺走了数｜千万人」），老工程用它一键修。
-   */
   if (name === 'resplit_subtitles') {
     const state = useEditor.getState()
-    const timeline = getTimeline(state.project)
+    const timeline = subtitleDestination(state.project, args, true)
+    if ('error' in timeline) return text(JSON.stringify({ ok: false, message: timeline.error }))
     const assetOf = (clip: Clip): Asset | undefined => state.project.assets.find((item) => item.id === clip.assetId)
     const explicit = typeof args.clipId === 'string' ? timeline.clips.find((clip) => clip.id === args.clipId) : undefined
     const voiced = timeline.clips.filter((clip) => clip.hasAudio && (assetOf(clip)?.transcript?.words?.length ?? 0) > 0)
@@ -6367,10 +6494,10 @@ async function runAgentToolInnerRaw(name: string, rawArgs: string): Promise<Agen
     if (!voiceAsset) return text(JSON.stringify({ ok: false, message: '找不到这段配音的素材' }))
     const maxChars = Math.min(SUBTITLE_MAX_CHARS, Math.max(SUBTITLE_MIN_CHARS, numberOf(args.maxChars) ?? SUBTITLE_MAX_CHARS))
     // 气口剪辑后一条口播是很多段：同一轨同一素材的每一段一起重切，范围也按整条口播算
-    const run = speechRunOf(voice)
+    const run = speechRunOf(voice, timeline)
     const cues = speechRunCues(voiceAsset, run, fps, maxChars)
     if (!cues.length) return text(JSON.stringify({ ok: false, message: '这段配音在时间线上的范围里没有转写词' }))
-    const subtitleTracks = new Set(timeline.tracks.filter((track) => track.kind === 'subtitle').map((track) => track.id))
+    const subtitleTracks = new Set(timeline.tracks.filter(track => track.kind === 'subtitle' && (args.trackId === undefined || args.trackId === track.id)).map(track => track.id))
     const from = run[0].startFrame
     const to = clipEndFrame(run[run.length - 1])
     const old = timeline.clips
@@ -6380,31 +6507,24 @@ async function runAgentToolInnerRaw(name: string, rawArgs: string): Promise<Agen
       return text(JSON.stringify({ ok: true, dryRun: true, message: `会把 ${old.length} 条旧字幕换成 ${cues.length} 条`, 新字幕: cues.map((cue) => cue.text) }))
     }
     // 样式取第一条旧字幕的（关键词强调是逐条的，重切后要重新 emphasize_keywords）
-    const style = old.find((clip) => clip.subtitle?.params && Object.keys(clip.subtitle.params).length)?.subtitle?.params
-    const trackId = old[0]?.trackId
-    const added: string[] = []
-    beginHistoryGroup('按句子重切字幕')
-    try {
-      for (const clip of old) useEditor.getState().deleteClip(clip.id)
-      for (const cue of cues) {
-        const result = useEditor.getState().addSubtitleClip({ text: cue.text, startFrame: cue.startFrame, durationFrames: cue.durationFrames, ...(trackId ? { trackId } : {}) })
-        if (result.ok && result.clipId) added.push(result.clipId)
-      }
-      if (style && added.length) {
-        const { emphasis: _emphasis, keyword: _keyword, keywords: _keywords, ...rest } = style as Record<string, MotionParamValue>
-        useEditor.getState().applySubtitleParamsToClips(added, rest)
-      }
-    } finally {
-      endHistoryGroup()
+    const trackId = typeof args.trackId === 'string' ? args.trackId : old[0]?.trackId
+    if (old.some(c => c.trackId !== trackId)) {
+      return text(JSON.stringify({ ok: false, message: '该时段有多条字幕轨，请指定要重切的 trackId，保留其他轨道' }))
     }
-    return text(
-      JSON.stringify({
-        ok: added.length > 0,
-        message: `已按句子重切：删掉 ${old.length} 条旧字幕，落下 ${added.length} 条（不跨句、不拆词，${SUBTITLE_MIN_CHARS}–${maxChars} 字）`,
-        示例: cues.slice(0, 8).map((cue) => cue.text),
-        ...(style ? { 样式: '沿用了原来的字幕样式；关键词强调要重新 emphasize_keywords' } : {})
-      })
-    )
+    const style = old.find(c => c.subtitle?.params && Object.keys(c.subtitle.params).length)?.subtitle?.params
+    const { emphasis: _emphasis, keyword: _keyword, keywords: _keywords, ...params } = style ?? {}
+    const added = state.addSubtitleClips(cues, {
+      timelineId: timeline.id, trackId, label: '按句子重切字幕',
+      replaceClipIds: old.map(c => c.id), ...(style ? { params } : {})
+    })
+    return text(JSON.stringify({
+      ...added, timelineId: timeline.id,
+      ...(added.ok ? {
+        message: `重切了 ${old.length} 条旧字幕，写入 ${added.clipIds.length} 条字幕`,
+        示例: cues.slice(0, 8).map(c => c.text),
+        ...(style ? { 样式: '沿用原来的样式，需要重新设定关键词强调' } : {})
+      } : {})
+    }))
   }
 
   if (name === 'extract_clip_frames') {
@@ -7105,7 +7225,7 @@ async function runAgentToolInnerRaw(name: string, rawArgs: string): Promise<Agen
               '真要生成透明图，先告诉用户要下多大再装：install_model({ provider: "sd", modelId: "qwen-image-2.1-turbo" })，整包约 9.9GB（主模型 4.2GB + Qwen3-VL-8B 编码器 5GB + VAE 0.7GB），' +
               '还要 1d0a58a 版出图引擎（「API 配置 → Stable Diffusion.cpp → 引擎配置 → 下载引擎」）。' +
               '注意它是 Qwen Research 许可：只许研究 / 评估，商用要另签授权。' +
-              '不想装的话：不传 transparent 出普通图，place_asset 上轨后加 fx-birefnet 再 apply_matting 去背景。'
+              '不想装的话：不传 transparent 出普通图，place_asset 上轨后加 fx-auto-matte 再 apply_matting 去背景。'
           })
         )
       }
@@ -7560,9 +7680,15 @@ async function runAgentToolInnerRaw(name: string, rawArgs: string): Promise<Agen
     if (!content) return text(JSON.stringify({ ok: false, message: '缺少 text（要念的文字）' }))
     const state = useEditor.getState()
     const fps = state.project.fps
-    const timedAnchor = timing ? playheadOf(state) : undefined
-    // 合成要几十秒，期间当前时间线可能被别处切走；落轨前切回这条（见下面「重配 = 替换」前）
-    const startTimelineId = state.project.activeTimelineId
+    const startTimelineId = typeof args.timelineId === 'string' ? args.timelineId : state.project.activeTimelineId
+    const originalTimeline = state.project.timelines.find(t => t.id === startTimelineId)
+    if (!originalTimeline) return text(JSON.stringify({ ok:false, message:'找不到目标时间线' }))
+    const timedAnchor = playheadOf(state, startTimelineId)
+    const targetTimeline = () => {
+      const now = useEditor.getState()
+      if (state.projectEpoch !== now.projectEpoch || now.project.fps !== fps) return undefined
+      return now.project.timelines.find(t => t.id === startTimelineId)
+    }
     // 参考音频用素材库里的音频，AI 只需要给 assetId
     const refAsset =
       typeof args.referenceAssetId === 'string' && args.referenceAssetId
@@ -7738,29 +7864,20 @@ async function runAgentToolInnerRaw(name: string, rawArgs: string): Promise<Agen
       `${String(voiceReport.回复里写 ?? '')}${voiceNote ? `（${voiceNote}）` : ''}`,
       [usedCode, typeof voiceReport.名字 === 'string' ? voiceReport.名字 : '']
     )
-    {
-      const nowId = useEditor.getState().project.activeTimelineId
-      if (startTimelineId && nowId !== startTimelineId && useEditor.getState().project.timelines.some((tl) => tl.id === startTimelineId)) {
-        previewLog.warn('agent', '配音合成期间当前时间线被切走，切回原来那条', { 原来: startTimelineId, 现在: nowId })
-        activateTimeline(startTimelineId)
-      }
-    }
-    /**
-     * 重配 = 替换：要落轨的位置上已经有一条 TTS 配音时，先把它（连同剪开的各段）和它那段时间里的字幕撤掉，
-     * 新配音放回原来的起点。
-     *
-     * 以前重配一次就多叠一条：2026-11-15 那次 AI 配了 11 遍，每遍都落在第 0 帧（A1 占着就开 A2）、
-     * 每遍再铺 31 条字幕，然后它自己拿几十个 delete_clip 去删，删漏的就成了「两条配音叠在一起、字幕重复」，
-     * 最后干脆新建时间线重来。keepPrevious:true 才保留旧的（真要两条配音叠着时）。
-     */
+    const voiceTimeline = targetTimeline()
+    if (!voiceTimeline) return text(JSON.stringify({ ok:false, message:'工程、帧率或目标时间线已经更换，未放置配音', path:result.path }))
+    let replacedClips: Clip[] = []
     let replaced: { 配音段: number; 字幕: number; 起点秒: number } | undefined
     const laneWanted = typeof args.trackId === 'string' ? args.trackId.trim() : ''
     if (laneWanted && laneWanted !== 'none' && args.keepPrevious !== true) {
       const now = useEditor.getState()
-      const tl = getTimeline(now.project)
+      const tl = voiceTimeline
       const assetOf = (id: string): Asset | undefined => now.project.assets.find((item) => item.id === id)
-      const at = Number.isFinite(Number(args.startFrame)) ? Math.max(0, Math.round(Number(args.startFrame))) : timedAnchor ?? playheadOf(now)
+      const at = Number.isFinite(Number(args.startFrame)) ? Math.max(0, Math.round(Number(args.startFrame))) : timedAnchor
       const explicit = typeof args.replaceClipId === 'string' && args.replaceClipId ? tl.clips.find((clip) => clip.id === args.replaceClipId) : undefined
+      if (args.replaceClipId && (!explicit || assetOf(explicit.assetId)?.synthesized !== 'tts')) {
+        return text(JSON.stringify({ ok:false, message:'指定配音片段已删除或不属于目标时间线', path:result.path }))
+      }
       const hit =
         explicit ??
         tl.clips.find((clip) => assetOf(clip.assetId)?.synthesized === 'tts' && clip.startFrame <= at && at < clipEndFrame(clip)) ??
@@ -7769,10 +7886,12 @@ async function runAgentToolInnerRaw(name: string, rawArgs: string): Promise<Agen
         // 气口剪过的配音是同一素材的好几段：一起撤
         const olds = tl.clips.filter((clip) => clip.assetId === hit.assetId && clip.trackId === hit.trackId)
         const from = Math.min(...olds.map((clip) => clip.startFrame))
-        const to = Math.max(...olds.map((clip) => clipEndFrame(clip)))
-        const subtitleTracks = new Set(tl.tracks.filter((track) => track.kind === 'subtitle').map((track) => track.id))
-        const subs = tl.clips.filter((clip) => subtitleTracks.has(clip.trackId) && clip.startFrame >= from - 1 && clipEndFrame(clip) <= to + Math.round(fps * 0.6))
-        for (const clip of [...olds, ...subs]) useEditor.getState().deleteClip(clip.id)
+        const oldIds = new Set(olds.map(c => c.id))
+        const subs = tl.clips.filter(c => c.subtitleSourceClipId && oldIds.has(c.subtitleSourceClipId))
+        if ([...olds,...subs].some(c => tl.tracks.find(t => t.id === c.trackId)?.locked)) {
+          return text(JSON.stringify({ ok:false, message:'原配音或对应字幕轨已锁定，未替换', path:result.path }))
+        }
+        replacedClips = [...olds,...subs]
         if (!Number.isFinite(Number(args.startFrame))) args.startFrame = from
         replaced = { 配音段: olds.length, 字幕: subs.length, 起点秒: Number((from / fps).toFixed(2)) }
         previewLog.log('agent', 'info', '重配配音：替换了原来那条', replaced)
@@ -7780,7 +7899,8 @@ async function runAgentToolInnerRaw(name: string, rawArgs: string): Promise<Agen
     }
     // 念的是哪种语言：转写拿时间戳、铺字幕都按它识别（英语配音按中文听，whisper 会直接译成中文，字幕就成了中文）
     const spokenLanguage = effectiveTtsLanguage(fitted.request.language, content).id
-    const placeArgs = timedAnchor !== undefined && !Number.isFinite(Number(args.startFrame)) ? { ...args, startFrame: timedAnchor } : args
+    const placeArgs = { ...args, timelineId: startTimelineId,
+      startFrame: Number.isFinite(Number(args.startFrame)) ? args.startFrame : timedAnchor }
     const placed = await importAndPlaceAudio(result.path, fps, placeArgs, '配音', 'tts', { spokenLanguage })
 
     /**
@@ -7794,6 +7914,9 @@ async function runAgentToolInnerRaw(name: string, rawArgs: string): Promise<Agen
      * 排画面只能均分，节奏必然对不上人声；而本地 whisper 是免费的，
      * 一段几十秒的配音转写很快。转写失败不影响配音本身，只是少了时间戳。
      */
+    if (placed.ok !== false && placed.clipId && targetTimeline()) {
+      for (const clip of replacedClips) useEditor.getState().deleteClip(clip.id)
+    } else replaced = undefined
     const wantAlign = args.align !== false
     let alignment: Record<string, unknown> | undefined
     let subtitleInfo: Record<string, unknown> | undefined
@@ -7811,6 +7934,9 @@ async function runAgentToolInnerRaw(name: string, rawArgs: string): Promise<Agen
         if (!result.timing) throw error
         return { ok: false, message: String(error), transcript: undefined }
       })
+      if (!targetTimeline() || (placed.clipId && !targetTimeline()?.clips.some(c => c.id === placed.clipId && c.assetId === placedAssetId))) {
+        return text(JSON.stringify({ ok:false, message:'配音对齐期间目标工程或片段发生变化，未插入字幕', path:result.path }))
+      }
       const words = transcribed.transcript?.words ?? []
       const segments = transcribed.transcript?.segments ?? []
       if (result.timing) {
@@ -7823,11 +7949,12 @@ async function runAgentToolInnerRaw(name: string, rawArgs: string): Promise<Agen
           逐句: measured.segments.slice(0, 40).map((s) => ({ startSec: s.startMs / 1000, endSec: s.endMs / 1000, text: s.text })),
           说明: '时间相对配音文件起点。没有可靠词级识别的行使用实测句界，句内字幕按文案估时。'
         }
-        const clip = getTimeline(useEditor.getState().project).clips.find((c) => c.id === placed.clipId)
+        const clip = targetTimeline()?.clips.find(c => c.id === placed.clipId)
         if (args.subtitles !== false && clip) {
           const cues = timedCueFrames(measured.cues, clip, fps)
-          let laid = 0
-          for (const cue of cues) if (useEditor.getState().addSubtitleClip(cue).ok) laid++
+          const laid = useEditor.getState().addSubtitleClips(cues.map(c => ({ ...c, sourceClipId: clip.id })), {
+            timelineId: startTimelineId, label: '生成定时配音字幕'
+          }).clipIds.length
           subtitleInfo = {
             已自动落字幕: laid, 示例: cues.slice(0, 5).map((cue) => cue.text),
             未铺: measured.cues.length - laid, 说明: '按实测句界分段，配音留白处不铺字。'
@@ -7868,20 +7995,14 @@ async function runAgentToolInnerRaw(name: string, rawArgs: string): Promise<Agen
          */
         const voiceClipId = typeof placed.clipId === 'string' ? placed.clipId : ''
         const voiceClip = voiceClipId
-          ? getTimeline(useEditor.getState().project).clips.find((clip) => clip.id === voiceClipId)
+          ? targetTimeline()?.clips.find(c => c.id === voiceClipId)
           : undefined
         if (args.subtitles !== false && voiceClip && words.length) {
           // 按文案对齐过的带标点，以标点为准；对不上文案退回转写原文时，用识别器的分句帮着断
           const cues = cuesToFrames(splitTranscriptToCues(aligned ?? words, { breaksMs: transcriptBreaks(segments) }), voiceClip, fps)
-          let laid = 0
-          for (const cue of cues) {
-            const added = useEditor.getState().addSubtitleClip({
-              text: cue.text,
-              startFrame: cue.startFrame,
-              durationFrames: cue.durationFrames
-            })
-            if (added.ok) laid += 1
-          }
+          const laid = useEditor.getState().addSubtitleClips(cues.map(c => ({ ...c, sourceClipId: voiceClip.id })), {
+            timelineId: startTimelineId, label: '生成配音字幕'
+          }).clipIds.length
           subtitleInfo = {
             已自动落字幕: laid,
             示例: cues.slice(0, 5).map((cue) => cue.text),
@@ -8325,13 +8446,24 @@ async function runAgentToolInnerRaw(name: string, rawArgs: string): Promise<Agen
       return text(
         JSON.stringify({
           ok: false,
-          message: `第 ${frame} 帧没有待应用的抠像效果。先用 add_effect 把 fx-modnet 或 fx-birefnet 加到要抠的画面片段上，再调这个工具。`
+          message: `第 ${frame} 帧没有待应用的抠像效果。先用 add_effect 把 fx-auto-matte 加到要抠的画面片段上，再调这个工具。`
         })
       )
     }
     // 角色主播这类自带透明版的素材直接用透明版（见 presetMatte.ts），其余照常跑模型
+    const conflict=mattingConflict(state.project,pending)
+    if(conflict)return text(JSON.stringify({ok:false,message:conflict}))
+    const params = algorithmParams(pending.effectId, pending.effectClip.effect?.params)
+    const oneOff = args.algorithm && typeof args.algorithm === 'object' && !Array.isArray(args.algorithm)
+      ? normalizeAlgorithm({ ...useSettings.getState().ai.algorithmMatting, ...params.algorithm, ...args.algorithm }) : undefined
+    if ((params.algorithm || oneOff) && args.method !== undefined && args.method !== 'algorithm') {
+      return text(JSON.stringify({ ok: false, message: '纯算法效果或参数与指定的模型冲突，请使用 method="algorithm"。' }))
+    }
     const result = await applyMattingPreferPreset({
       effectId: pending.effectId,
+      ...params,
+      ...(oneOff ? { algorithm: oneOff, aiMethod: 'algorithm' as const } : {}),
+      ...(args.method === 'algorithm' || args.method === 'custom' || args.method === 'modnet' || args.method === 'birefnet' ? { aiMethod: args.method } : {}),
       ...(args.__depthOcclusion===true?{depthOcclusion:true}:{}),
       sourcePath: pending.sourcePath,
       startSec: pending.startSec,
@@ -8346,14 +8478,19 @@ async function runAgentToolInnerRaw(name: string, rawArgs: string): Promise<Agen
     if (!result.ok || !result.asset) {
       return text(JSON.stringify({ ok: false, message: result.message || '抠像失败' }))
     }
-    useEditor.getState().applyMattingResult(pending, result.asset)
+    if(!useEditor.getState().applyMattingResult(pending, result.asset,state.projectEpoch)){
+      return text(JSON.stringify({ok:false,message:useEditor.getState().status}))
+    }
     return text(
       JSON.stringify({
         ok: true,
-        effect: pending.effectName,
+        effect: result.method ? MATTING_NAMES[result.method] : '素材自带透明版',
+        method: result.method ?? 'preset',
+        cacheHit: result.cacheHit === true,
+        ...(result.fallback ? { fallback: result.fallback } : {}),
         被抠片段: pending.targetClip.id,
         产物: result.asset.name,
-        message: `已用「${pending.effectName}」抠掉背景，覆盖段已换成带透明通道的素材。下面一层会透出来 —— 如果下面是空的就是黑底，记得垫一层背景。`
+        message: `已用「${result.method ? MATTING_NAMES[result.method] : '素材自带透明版'}」抠掉背景，覆盖段已换成带透明通道的素材。下面一层会透出来 —— 如果下面是空的就是黑底，记得垫一层背景。`
       })
     )
   }
@@ -9131,7 +9268,6 @@ async function runAgentToolInnerRaw(name: string, rawArgs: string): Promise<Agen
   if (name === 'capture_preview') {
     const state = useEditor.getState()
     const fpsv = Math.max(1, state.project.fps)
-    const raw = document.getElementById('kb-preview-canvas') as HTMLCanvasElement | null
     const times = (Array.isArray(args.timesSec) ? args.timesSec : [])
       .map((item) => Number(item))
       .filter((item) => Number.isFinite(item) && item >= 0)
@@ -9153,7 +9289,10 @@ async function runAgentToolInnerRaw(name: string, rawArgs: string): Promise<Agen
      * 一条片子白跑十几轮。离屏渲染慢几百毫秒，换来的是帧号对得上、变化量可信，
      * 而且不会让用户看见播放头乱跳。
      */
+    const timelineId = state.project.activeTimelineId
     const rendered = await captureCompositeFrames({
+      project: state.project,
+      timelineId,
       frames: times.map((sec) => Math.round(sec * fpsv)),
       maxSide: 720,
       mime: 'image/jpeg',
@@ -9173,51 +9312,18 @@ async function runAgentToolInnerRaw(name: string, rawArgs: string): Promise<Agen
       }
       shots.push({ timeSec: Number(timeSec.toFixed(3)), mime: shot.mime, data: shot.data, delta })
     }
-    if (!shots.length && !raw) {
+    // The common renderer can fall back only to the same playhead frame.
+    // Never scrub the visible editor or claim a result from an unrelated canvas.
+    if (!shots.length) {
       const why = rendered.find((shot) => !shot.ok)
-      return text(JSON.stringify({ ok: false, message: `离屏合成失败：${why && !why.ok ? why.message : '未知原因'}` }))
+      return text(JSON.stringify({ ok: false, message: why && !why.ok ? why.message : '没有合成画面' }))
     }
-    // 离屏一张都没出来（显存不够建不了引擎之类）才退回读预览画布
-    if (!shots.length && raw) {
-      const restore = playheadOf(state)
-      const nextFrame = (): Promise<void> =>
-        new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
-      for (const timeSec of times) {
-        const frame = Math.max(0, Math.round(timeSec * fpsv))
-        state.setPlayhead(frame)
-        // 等引擎 seek + 解码 + 重绘（远跳需要解码，多等一会儿）
-        await nextFrame()
-        await new Promise((resolve) => window.setTimeout(resolve, 260))
-        await nextFrame()
-        // 缩到 720 宽并转 JPEG，别把几 MB 的 PNG 塞进上下文
-        const scale = Math.min(1, 720 / Math.max(1, raw.width))
-        const small = document.createElement('canvas')
-        small.width = Math.max(2, Math.round(raw.width * scale))
-        small.height = Math.max(2, Math.round(raw.height * scale))
-        const ctx = small.getContext('2d')
-        if (!ctx) continue
-        ctx.drawImage(raw, 0, 0, small.width, small.height)
-        // 量一下这一帧和上次同一时间点抓到的画面差多少（见 compareVisualSignature 的说明）
-        const delta = compareVisualSignature(timeSec, small)
-        const url = small.toDataURL('image/jpeg', 0.72)
-        const comma = url.indexOf(',')
-        if (comma < 0) continue
-        shots.push({
-          timeSec: Number(timeSec.toFixed(3)),
-          mime: 'image/jpeg',
-          data: url.slice(comma + 1),
-          delta
-        })
-      }
-      state.setPlayhead(restore)
+    const now = useEditor.getState()
+    if (now.projectEpoch !== state.projectEpoch || now.project.activeTimelineId !== timelineId ||
+        now.project.timelines !== state.project.timelines || now.project.assets !== state.project.assets) {
+      return text(JSON.stringify({ ok: false, message: '抓帧过程中工程或时间线已有改动，请再次核对画面' }))
     }
-    if (!shots.length) return text(JSON.stringify({ ok: false, message: '抓帧失败（离屏合成和预览画布都读不出画面）' }))
-    /**
-     * 抓到了改动所在时间点才算核对过（见 EditSpan）。没抓到的改动留着，告诉模型该抓哪几秒 ——
-     * 原来抓哪儿都清空待核对，改在 50 秒、抓 12 秒也算「核对过」，出画 / 被分屏收走的卡片一路蒙到导出。
-     */
-    const timelineId = useEditor.getState().project.activeTimelineId
-    const hadPending = pendingVisualEdits.length > 0
+    const hadPending = visualEdits().length > 0
     const { covered, remaining } = takeCoveredVisualEdits(timelineId, shots.map((shot) => shot.timeSec))
     const verified = covered.map((item) => item.label)
     const changedSpans = covered.flatMap((item) => (item.spans === 'all' ? [] : item.spans.filter((span) => span.timelineId === timelineId)))
@@ -9313,6 +9419,8 @@ async function runAgentToolInnerRaw(name: string, rawArgs: string): Promise<Agen
       .find((item) => item.id === (String(args.clipId ?? '') || state.selectedClipId))
     if (!clip) return text(JSON.stringify({ ok: false, message: '找不到片段（传 clipId 或先选中）' }))
     const labels = paramLabelsOf(clip, state.project)
+    const available = [...paramSpecsOfClip(clip, state.project).values()].filter(v => v.type === 'range' && !v.hidden)
+      .map(({key, label, min, max, step, default: fallback}) => ({key, label, min, max, step, default: fallback}))
     const tracks = Object.entries(clip.paramTracks ?? {}).map(([key, points]) => ({
       key,
       label: labels[key] ?? key,
@@ -9331,6 +9439,7 @@ async function runAgentToolInnerRaw(name: string, rawArgs: string): Promise<Agen
           clipId: clip.id,
           startFrame: clip.startFrame,
           durationFrames: clipDurationFrames(clip),
+          available,
           note: 'frameInClip 是相对片段起点的帧（关键帧存的就是它）；ease 控制到下一个关键帧的过渡：ease/linear/easeIn/easeOut/hold',
           tracks
         },
@@ -9363,9 +9472,9 @@ async function runAgentToolInnerRaw(name: string, rawArgs: string): Promise<Agen
           ok: false,
           message: packaging
             ? `「${packaging.id}」没有参数「${key}」`
-            : '这个片段不是动效/效果/贴纸/转场，没有可打关键帧的参数',
+            : '当前片段没有此数值参数，请用 list_param_keyframes 查看可用字段',
           可用参数: [...specs.values()].filter((item) => item.type === 'range').map((item) => item.key),
-          提示: '只有数值型（range）参数能打关键帧；用 describe_effect 或 list_packaging withParams=true 看参数表'
+          提示: '只有数值型参数能打关键帧。用 list_param_keyframes 查看当前片段的 available 列表。'
         })
       )
     }
@@ -9379,6 +9488,9 @@ async function runAgentToolInnerRaw(name: string, rawArgs: string): Promise<Agen
       )
     }
     const parsed = validatedParamPoints(args, state.project.fps, clipDurationFrames(clip))
+    if (parsed.ok && parsed.points.length && clip.effect?.id==='fx-book-open' && (key==='lead'||key==='flips')) {
+      return text(JSON.stringify({ok:false,message:'开播接点和翻页数量决定时间线片段，请通过 set_packaging_params 修改'}))
+    }
     if (!parsed.ok) return text(JSON.stringify(parsed))
     const finalPoints = parsed.points
     // 值也按参数规格裁剪：超范围的关键帧在渲染时会被各自的 clamp 吃掉，
@@ -9395,7 +9507,7 @@ async function runAgentToolInnerRaw(name: string, rawArgs: string): Promise<Agen
     const updated = useEditor.getState().project.timelines.find(t => t.id === timeline.id)
       ?.clips.find(c => c.id === clip.id)
     if (!updated || !pointsMatch(updated.paramTracks?.[key], safePoints)) {
-      return text(JSON.stringify({ ok: false, message: '关键帧写入后核对失败，请检查目标片段和轨道' }))
+      return text(JSON.stringify({ ok: false, message: useEditor.getState().project===state.project&&useEditor.getState().status||'关键帧写入后核对失败，请检查目标片段和轨道' }))
     }
     if (!safePoints.length) {
       return text(JSON.stringify({ ok: true, clipId: clip.id, key, message: '已清空该参数的关键帧，恢复静态值' }))
@@ -9518,6 +9630,20 @@ async function runAgentToolInnerRaw(name: string, rawArgs: string): Promise<Agen
   }
 
   if (name === 'export_video') {
+    if (args.pixelFormat !== undefined && (args.mode === 'fast' || !['yuv420p','yuv444p'].includes(String(args.pixelFormat)))) {
+      return text(JSON.stringify({ok:false,message:'pixelFormat 仅用于完整合成，请选 yuv420p 或 yuv444p'}))
+    }
+    const qp = args.qp
+    if (qp !== undefined && (args.mode === 'fast' || args.encoder === 'software' ||
+        typeof qp !== 'number' || !Number.isInteger(qp) || qp < 0 || qp > 51 ||
+        args.quality !== undefined || args.videoBitrate !== undefined)) {
+      return text(JSON.stringify({ok:false,message:'qp 仅用于硬件完整合成，请单独传 0–51 的整数，不可同时传 quality 或 videoBitrate'}))
+    }
+    const quality = args.quality
+    if (quality !== undefined && (args.mode === 'fast' || typeof quality !== 'number' || !Number.isInteger(quality) ||
+        quality < 1 || quality > 51 || args.videoBitrate !== undefined)) {
+      return text(JSON.stringify({ok:false,message:'quality 仅用于完整合成，取 1–51 的整数，不能同时传 videoBitrate'}))
+    }
     const soundRate = args.audioBitrate
     if (soundRate !== undefined && (args.mode === 'fast' || typeof soundRate !== 'string' || !AUDIO_BITRATES.includes(soundRate))) {
       return text(JSON.stringify({ ok: false, message: 'audioBitrate 仅用于完整合成，请选 ' + AUDIO_BITRATES.join(' / ') }))
@@ -9642,7 +9768,12 @@ async function runAgentToolInnerRaw(name: string, rawArgs: string): Promise<Agen
       const settings = defaultExportSettings()
       if (typeof soundRate === 'string') settings.audioBitrate = soundRate
       // 没有 N 卡（或明确要软编）就换成本机 ffmpeg 真有的软件编码器，和导出弹窗的收敛规则一样
-      if (encoder === 'software' || state.gpu?.hasNvenc !== true) {
+      // The editor snapshot may predate the boot probe, even after codec enumeration.
+      const gpu = encoder === 'software' ? null : await ensureGpuStatus().catch((error: unknown) => {
+        previewLog.log('agent', 'warn', '导出前无法读取显卡状态，改用可用的软编码器', { error:String(error) })
+        return null
+      })
+      if (!gpu?.hasNvenc) {
         const soft = VIDEO_CODECS.find((item) => !item.hardware && item.containers.includes(settings.container) && (codecs.length === 0 || codecs.includes(item.id)))
         if (soft) settings.videoCodec = soft.id
       }
@@ -9661,7 +9792,22 @@ async function runAgentToolInnerRaw(name: string, rawArgs: string): Promise<Agen
         const plan = tl ? planTailTrim(tl, state.project.assets, state.project.fps) : null
         return plan?.summary ? [`${ids.length > 1 ? `「${tl?.name}」` : ''}${plan.summary}`] : []
       })
+      if (args.pixelFormat === 'yuv444p') settings.pixelFormat = 'yuv444p'
+      if (typeof quality === 'number') settings.quality = quality
+      if (typeof qp === 'number') {
+        settings.rateMode = 'constqp'
+        settings.quality = qp
+      }
       const finalSettings = reconcileSettings(settings, codecs)
+      if (settings.pixelFormat === 'yuv444p' && finalSettings.pixelFormat !== 'yuv444p') {
+        return text(JSON.stringify({ok:false,message:'当前编码器不支持 4:4:4，未导出。请换编码器或选择 yuv420p'}))
+      }
+      if (qp !== undefined && (finalSettings.rateMode !== 'constqp' || finalSettings.quality !== qp)) {
+        return text(JSON.stringify({ok:false,message:'当前编码器不支持固定量化模式，未导出。请选择其他码率模式'}))
+      }
+      if (quality !== undefined && (finalSettings.rateMode !== 'quality' || finalSettings.quality !== quality)) {
+        return text(JSON.stringify({ok:false,message:'当前编码器不支持所选恒定质量档，未导出。可改用 videoBitrate'}))
+      }
       // 和导出窗口一样写进导出目录（文件名 = 时间线名）；目录里有同名文件时主进程会弹框问用户覆盖还是改名。
       // 不弹框、直接加序号（「-2」「-3」…，旧文件不动）：外部 AI 开着「自动执行」，或者内置对话开着「自动审批」（2026-12-10 用户要求）
       const targets = await window.desktop.exportTargets({
@@ -9681,6 +9827,9 @@ async function runAgentToolInnerRaw(name: string, rawArgs: string): Promise<Agen
           outputs: result.outputs,
           count: result.outputs.length,
           方式: '完整合成（画面逐帧按预览渲染 + 全部音轨混音）',
+          videoCodec: finalSettings.videoCodec, pixelFormat: finalSettings.pixelFormat,
+          qp: finalSettings.rateMode === 'constqp' ? finalSettings.quality : undefined,
+          quality: finalSettings.rateMode === 'quality' ? finalSettings.quality : undefined,
           ...(result.loudness?.length ? { 响度: result.loudness.length === 1 ? result.loudness[0] : result.loudness } : {}),
           ...(tails.length ? { 画面结束后的声音: trimAudioTail ? tails : tails.map((item) => `${item}（这次没裁，成品末尾是黑屏配声音）`) } : {}),
           提醒: result.notes.length ? result.notes.slice(0, 8) : undefined,
@@ -11751,11 +11900,15 @@ async function runAgentToolInnerRaw(name: string, rawArgs: string): Promise<Agen
       return text(JSON.stringify({ ok: false, message: placed.message, transitionId, trackId }))
     }
     const slot = placed.slot
-    const report = applyTransitionParams(slot, transitionId, args.params)
+    const report = placed.stripId
+      ? applyPackagingParams(placed.stripId, 'effect', 'fx-transition-strip-'+transitionId, args.params)
+      : applyTransitionParams(slot, transitionId, args.params)
     return text(
       JSON.stringify({
         ok: true,
         message: placed.message,
+        stripId: placed.stripId,
+        timelineElements: placed.stripId ? [{clipId:slot.clipId,elements:[placed.stripId]}] : undefined,
         transitionId,
         trackId,
         交接点: `片段 ${slot.clipId} 的${slot.edge === 'out' ? '出' : '入'}点`,
@@ -11817,8 +11970,31 @@ async function runAgentToolInnerRaw(name: string, rawArgs: string): Promise<Agen
     const found = resolveVideoClip(typeof args.clipId === 'string' ? args.clipId : undefined)
     if ('error' in found) return text(JSON.stringify({ ok: false, message: found.error }))
     const store = useEditor.getState()
-    const patch: Partial<Clip> = {}
-    if (typeof args.opacity === 'number') patch.opacity = Math.min(1, Math.max(0, args.opacity))
+    const tl = getTimeline(store.project)
+    if (tl.tracks.find(t => t.id === found.clip.trackId)?.locked) {
+      return text(JSON.stringify({ ok: false, message: '轨道已锁定，未修改片段' }))
+    }
+    const values: Partial<Record<PictureKey | 'clipOpacity', number>> = {}
+    const opacity = args.opacity ?? args.clipOpacity
+    if (opacity !== undefined) {
+      if (!hasOpacityControl(found.clip, found.asset) && !found.clip.element?.node) {
+        return text(JSON.stringify({ ok: false, message: '这条片段没有独立画面，请查看 list_param_keyframes 中的可调参数' }))
+      }
+      if (typeof opacity !== 'number' || !Number.isFinite(opacity)) return text(JSON.stringify({ ok: false, message: 'opacity 必须为数值' }))
+      values.clipOpacity = Math.min(1, Math.max(0, opacity))
+    }
+    for (const spec of pictureFields) {
+      const value = args[spec.key]
+      if (value === undefined) continue
+      if (!hasPictureControls(found.clip, found.asset)) {
+        return text(JSON.stringify({ ok: false, message: '画面变换适用于视频、图片和画面复合片段。其他元素用 list_param_keyframes 查询自身的参数。' }))
+      }
+      if (typeof value !== 'number' || !Number.isFinite(value) || value < spec.min || value > spec.max) {
+        return text(JSON.stringify({ ok: false, message: spec.key + ' 超出范围 ' + spec.min + '～' + spec.max }))
+      }
+      values[spec.key] = value
+    }
+    const patch = visualPatch(found.clip, values, playheadOf(store, tl.id))
     if (typeof args.volume === 'number') {
       store.setClipVolume(found.clip.id, Math.min(2, Math.max(0, args.volume)))
     }
@@ -11878,6 +12054,7 @@ async function runAgentToolInnerRaw(name: string, rawArgs: string): Promise<Agen
             : `没有可应用的属性（volume/opacity/speed/pitch/pan/fadeInSeconds/fadeOutSeconds/hidden，或人声处理 ${AUDIO_FX_FIELDS.map(([key]) => key).join('/')} 至少要给一个）`,
         clipId: found.clip.id,
         ...patch,
+        ...(values.clipOpacity !== undefined ? { opacity: values.clipOpacity } : {}),
         volume: typeof args.volume === 'number' ? Math.min(2, Math.max(0, args.volume)) : undefined,
         ...audioPatch,
         ...(Object.keys(fxPatch).length ? { 人声处理: fxPatch, 提示: 'denoise（降噪）/ gateDb（噪声门）/ loudnessLufs（响度标准化）只在导出时生效，预览里听不出来' } : {}),
@@ -11890,14 +12067,20 @@ async function runAgentToolInnerRaw(name: string, rawArgs: string): Promise<Agen
   if (name === 'set_packaging_params') {
     const state = useEditor.getState()
     const clipId = String(args.clipId ?? '') || state.selectedClipId
-    const clip = state.project.timelines.flatMap((item) => item.clips).find((item) => item.id === clipId)
-    if (!clip) return text(JSON.stringify({ ok: false, message: '找不到片段（传 clipId 或先选中）' }))
-    const packaging = packagingOfClip(clip, state.project)
-    /**
-     * 转场不是片段，它挂在这条片段的某一端上：目标是 slot 而不是 clipId。
-     * 两端都挂着转场时默认改出点那个；要改入点那个传 edge='in'（以前没有这个参数，入点转场永远改不到）。
-     */
+    const requested = state.project.timelines.flatMap((item) => item.clips).find((item) => item.id === clipId)
+    if (!requested) return text(JSON.stringify({ ok: false, message: '找不到片段（传 clipId 或先选中）' }))
     const edgeArg = args.edge === 'in' || args.edge === 'out' ? args.edge : null
+    const parent = state.project.timelines.find(t => t.clips.includes(requested))!
+    const resolveStrip = (edge:'in'|'out') => stripAt(state.project,parent,{clipId:requested.id,edge})
+    const clip = requested.transitionStrip ? requested : edgeArg ? resolveStrip(edgeArg) ?? requested
+      : !requested.transitionIn && !requested.transitionOut && !packagingOfClip(requested,state.project)
+        ? resolveStrip('out') ?? resolveStrip('in') ?? requested : requested
+    if ((args.params || args.reset === true) && state.project.timelines.some(t =>
+      t.tracks.some(track => track.id === clip.trackId && track.locked) && t.clips.includes(clip))) {
+      return text(JSON.stringify({ ok:false, message:'轨道已锁定' }))
+    }
+    const packaging = packagingOfClip(clip, state.project)
+    // 独立转场已定位到控制片段，旧工程继续按交接点读写。
     if (!packaging && edgeArg && !(edgeArg === 'in' ? clip.transitionIn : clip.transitionOut)) {
       return text(JSON.stringify({ ok: false, message: `片段 ${clip.id} 的${edgeArg === 'in' ? '入' : '出'}点没有挂转场` }))
     }
@@ -11920,7 +12103,7 @@ async function runAgentToolInnerRaw(name: string, rawArgs: string): Promise<Agen
     }
     const kind: PackagingKind = packaging?.kind ?? 'transition'
     const id = packaging?.id ?? transition?.id ?? ''
-    const specs = paramSpecsById(kind, id)
+    const specs = packaging ? [...paramSpecsOfClip(clip,state.project).values()] : paramSpecsById(kind, id)
     const paramsOf = (target: Clip | undefined): Record<string, unknown> => {
       if (!target) return {}
       if (transition) {
@@ -11943,13 +12126,16 @@ async function runAgentToolInnerRaw(name: string, rawArgs: string): Promise<Agen
       else if (kind === 'motion') st.resetMotionParams(clip.id)
       else if (kind === 'effect') st.resetEffectParams(clip.id)
       else st.resetStickerParams(clip.id)
+      if (!transition && useEditor.getState().project===st.project) {
+        return text(JSON.stringify({ok:false,message:useEditor.getState().status||'没有重置参数'}))
+      }
     }
     // 不传 params 就是纯读：把参数表和当前值一起给模型，它据此推理该改哪个
     const report = !args.params
       ? null
       : transition
         ? applyTransitionParams(transition.slot, transition.id, args.params)
-        : applyPackagingParams(clip.id, kind as 'motion' | 'effect' | 'sticker', id, args.params)
+        : applyPackagingParams(clip.id, kind as 'motion' | 'effect' | 'sticker', id, args.params,clip)
     /**
      * 动效：量一下实际占位（见 faceAvoid.checkOffscreen）。改了参数之后出画太多就拉回来，纯读只报告不改。
      * 顺带把默认位置写给模型 —— 日志里它把 y 当成「从画面中心算」，给本来就在上部的卡片 y=-0.22，整张卡出了画面。
@@ -11959,7 +12145,7 @@ async function runAgentToolInnerRaw(name: string, rawArgs: string): Promise<Agen
     let pulledBack = false
     if (kind === 'motion') {
       const project = useEditor.getState().project
-      const latest = project.timelines.flatMap((item) => item.clips).find((item) => item.id === clip.id)
+      const latest = survivingElement(project.timelines.flatMap((item) => item.clips),clip)
       const params = latest?.motion?.params ?? {}
       const scaleBefore = typeof params.scale === 'number' ? params.scale : 1
       const checked = checkOffscreen(id, params, project.width / Math.max(1, project.height))
@@ -11967,9 +12153,9 @@ async function runAgentToolInnerRaw(name: string, rawArgs: string): Promise<Agen
         defaultPlacement = describeDefaultPlacement(checked.base)
         if (report && checked.placement) {
           const set = useEditor.getState().setMotionParam
-          set(clip.id, 'x', checked.placement.x)
-          set(clip.id, 'y', checked.placement.y)
-          if (Math.abs(checked.placement.scale - scaleBefore) > 1e-3) set(clip.id, 'scale', checked.placement.scale)
+          set(latest?.id??clip.id, 'x', checked.placement.x)
+          set(latest?.id??clip.id, 'y', checked.placement.y)
+          if (Math.abs(checked.placement.scale - scaleBefore) > 1e-3) set(latest?.id??clip.id, 'scale', checked.placement.scale)
           offscreenNote = describeOffscreenFix(checked, scaleBefore, true)
           pulledBack = true
         } else if (checked.placement || isOffscreen(checked)) {
@@ -11983,7 +12169,7 @@ async function runAgentToolInnerRaw(name: string, rawArgs: string): Promise<Agen
      */
     const unknownKeys = report?.rejected.filter((item) => item.reason === UNKNOWN_PARAM_REASON).map((item) => item.key) ?? []
     const invalid = report?.rejected.filter((item) => item.reason !== UNKNOWN_PARAM_REASON) ?? []
-    const after = useEditor.getState().project.timelines.flatMap((item) => item.clips).find((item) => item.id === clip.id)
+    const after = survivingElement(useEditor.getState().project.timelines.flatMap((item) => item.clips),clip)
     // 纯读、或者一个参数都没写进去：画面没变，不记「待核对」（不然导出闸门和收尾提醒会为一次只读顶回去抓帧）
     const changed = Boolean(report && Object.keys(report.applied).length) || pulledBack || didReset
     return text(
@@ -11999,14 +12185,17 @@ async function runAgentToolInnerRaw(name: string, rawArgs: string): Promise<Agen
                 ? ''
                 : args.reset === true
                   ? `「${id}」本来就是默认参数，没有可重置的`
-                  : `「${id}」的参数表与当前值`),
-          clipId: clip.id,
-          kind,
-          id,
+                  : `「${id}」的参数表与当前值`) +
+            (invalid.length ? '。'+invalid.map(i=>i.key+' '+i.reason).join('，') : ''),
+          clipId: after?.id??clip.id,
+          ...(after&&after.id!==clip.id?{previousClipId:clip.id}:{}),
+          kind: clip.transitionStrip ? 'transition' : kind,
+          id: clip.transitionStrip?.id ?? id,
           ...(transition
             ? { 交接点: `片段 ${transition.slot.clipId} 的${transition.slot.edge === 'out' ? '出' : '入'}点` }
             : {}),
           ...(otherEdge ? { 另一端: `入点还挂着转场「${otherEdge}」，要读 / 改它传 edge='in'` } : {}),
+          ...(clip.element?.node ? { 编辑范围:'对象控件只改当前片段，原效果参数由同组对象共用' } : {}),
           ...(unknownKeys.length ? { 警告: unknownParamWarning(unknownKeys, specs, Object.keys(report?.applied ?? {}).length) } : {}),
           ...(offscreenNote ? { 出画修正: offscreenNote } : {}),
           ...(defaultPlacement ? { 默认位置: defaultPlacement } : {}),
@@ -12025,11 +12214,13 @@ async function runAgentToolInnerRaw(name: string, rawArgs: string): Promise<Agen
   if (name === 'add_motion' || name === 'add_effect' || name === 'add_sticker') {
     const found = resolveVideoClip(typeof args.clipId === 'string' ? args.clipId : undefined)
     if ('error' in found) return text(JSON.stringify({ ok: false, message: found.error }))
-    const offsetSec = typeof args.startOffsetSeconds === 'number' ? args.startOffsetSeconds : 0
-    const startFrame = found.clip.startFrame + Math.round(offsetSec * fps)
-    const durationSec =
-      typeof args.durationSeconds === 'number' ? args.durationSeconds : clipDurationFrames(found.clip) / fps
-    // 请求落在宿主同轨；被占时 store 会自动往上找/建叠加轨（见 resolveFxLane）
+    const offset = numberOf(args.startOffsetSeconds ?? args.startOffsetSec)
+    const absolute = framesOf(fps, args.startFrame, args.startSec ?? args.startSeconds)
+    const startFrame = offset == null && absolute != null ? absolute :
+      Math.max(0, found.clip.startFrame + Math.round((offset ?? 0) * fps))
+    const specified = framesOf(fps, args.durationFrames, args.durationSeconds ?? args.durationSec)
+    const overlayFrames = specified !== null ? Math.max(1, specified) :
+      (wantedFramesOf(fps, args, startFrame) ?? Math.max(1, clipEndFrame(found.clip) - startFrame))
     const lane = hostTrackId(found.clip)
     if ('error' in lane) return text(JSON.stringify({ ok: false, message: lane.error }))
     const trackId = lane.trackId
@@ -12058,28 +12249,17 @@ async function runAgentToolInnerRaw(name: string, rawArgs: string): Promise<Agen
         })
       )
     }
-    let overlayFrames = durationSec > 0 ? Math.max(1, Math.round(durationSec * fps)) : undefined
-    /**
-     * 动效标题最短 1.2 秒。日志里有 0.8 秒（24 帧）的「括号重点」——入场动画还没播完就结束了，
-     * 用户看到的就是「时间线上有这段包装、画面上什么都没有」。
-     */
-    const minMotionFrames = Math.round(fps * 1.2)
-    const stretchedMotion = kind === 'motion' && overlayFrames !== undefined && overlayFrames < minMotionFrames
-    if (stretchedMotion) overlayFrames = minMotionFrames
     const tracksBefore = new Set(getTimeline(store.project).tracks.map((track) => track.id))
     const clipIdsBefore = clipIdSet()
-    if (kind === 'motion') store.addMotionToTrack(packagingId, trackId, startFrame)
+    if (kind === 'motion') store.addMotionToTrack(packagingId, trackId, startFrame, undefined, { durationFrames: overlayFrames })
     if (kind === 'effect') store.addEffectToTrack(packagingId, trackId, startFrame, undefined, { durationFrames: overlayFrames })
-    if (kind === 'sticker') store.addStickerToTrack(packagingId, trackId, startFrame)
+    if (kind === 'sticker') store.addStickerToTrack(packagingId, trackId, startFrame, undefined, { durationFrames: overlayFrames })
     /**
      * 新包装片段的 id：只认这一步**新出现**的片段（见 landedOverlayId）。
      * 以前直接读 selectedClipId —— store 没加上（轨道锁定、落点冲突）时选中的还是上一个片段，
      * 后面的时长、人脸对齐、参数就全写到那个无关片段上，工具却回「已叠加包装」。
      */
     const overlayId = landedOverlayId(clipIdsBefore, packagingId)
-    if (overlayId && overlayFrames && kind !== 'effect') {
-      useEditor.getState().patchClip(overlayId, { outFrame: overlayFrames })
-    }
     // 落在分屏 / 整屏 B-roll 下面的卡片挪到它们上面（见 liftAboveCovers）；长度定了再判，按最终占的时间算
     const liftNote = overlayId && kind === 'motion' ? liftAboveCovers(overlayId, found.clip.assetId, tracksBefore) : undefined
     if (overlayId && found.clip.face) {
@@ -12183,16 +12363,13 @@ async function runAgentToolInnerRaw(name: string, rawArgs: string): Promise<Agen
           ? {
             警告:
               `「${packagingId}」沿主体外缘绘制，宿主是不透明的实拍画面，这一层**看不到任何效果**。` +
-              '要么先抠像（fx-modnet / fx-birefnet + apply_matting），要么删掉它换 fx-glow / fx-hl-bloom。'
+              '要么先抠像（fx-auto-matte + apply_matting），要么删掉它换 fx-glow / fx-hl-bloom。'
           }
           : {}),
         ...(overlayId && packagingId === 'kb-compliance-badge' && !useSettings.getState().ai.complianceBadge
           ? {
             合规角标: '设置里「合规角标」是关的（默认不自动加）：只有用户在对话里明确要了才放。不是用户要的就 undo_edit 撤掉，在汇报里提醒一句即可'
           }
-          : {}),
-        ...(stretchedMotion
-          ? { 时长调整: `动效短于 1.2 秒入场动画播不完、画面上等于看不见，已拉长到 1.2 秒` }
           : {}),
         ...(soundNote ? { 自带声音: soundNote } : {}),
         ...(suppress ? { 已停用自带音效点: soundCues?.length } : {}),

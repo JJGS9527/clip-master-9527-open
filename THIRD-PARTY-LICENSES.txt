@@ -244,7 +244,7 @@
   matcher@4.0.0  —  MIT
   mathjax@3.2.2  —  Apache-2.0
   matter-js@0.20.0  —  MIT
-  mediabunny@1.58.1  —  MPL-2.0
+  mediabunny@1.66.8  —  MPL-2.0
   object-keys@1.1.1  —  MIT
   onnxruntime-common@1.29.0  —  MIT
   onnxruntime-node@1.29.0  —  MIT
@@ -2971,7 +2971,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ------------------------------------------------------------------------------
-mediabunny@1.58.1　许可：MPL-2.0
+mediabunny@1.66.8　许可：MPL-2.0
 来源：https://mediabunny.dev/
 ------------------------------------------------------------------------------
 [LICENSE]

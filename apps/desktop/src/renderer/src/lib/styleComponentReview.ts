@@ -24,7 +24,7 @@
 import { clipEndFrame, getTimeline, type Clip, type Project } from '@kb/project-schema'
 import { motionAssetById, motionIdFromPath, previewLog, stickerAssetById, stickerIdFromPath } from '@kb/preview-engine'
 import type { AgentImagePart } from '../../../shared/agentChat'
-import { useEditor } from '../store'
+import { toolEditor as useEditor } from '../store'
 import { anchorContext } from './agentPlanTools'
 import type { AgentToolResult } from './agentTools'
 import { isCaption, resolveHost } from './editContext'

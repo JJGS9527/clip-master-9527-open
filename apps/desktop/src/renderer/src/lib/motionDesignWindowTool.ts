@@ -10,7 +10,7 @@
  * 问过用户再传 replace:true；窗口里的动效设计 AI 正在跑时一律拒绝。
  */
 import { MOTION_DOC_GUIDE } from '../../../shared/motionDesign'
-import { useEditor } from '../store'
+import { toolEditor as useEditor } from '../store'
 import { useMotionDesign } from '../store/motionDesignStore'
 import type { AgentToolResult } from './agentTools'
 import { runMotionDesignTool, type DocHost } from './motionDesignTools'

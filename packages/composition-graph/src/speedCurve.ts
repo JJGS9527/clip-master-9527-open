@@ -371,8 +371,9 @@ export function speedAt(points: SpeedPoint[], t: number, smooth = 0): number {
 const extraCache = new Map<string, { key: string; table: Float64Array }>()
 
 function curveKey(points: SpeedPoint[], totalFrames: number, smooth: number): string {
-  const shape = points.map((point) => `${point.t.toFixed(4)}:${point.v.toFixed(3)}`).join(',')
-  return `${totalFrames}|${smooth.toFixed(2)}|${shape}`
+  // Rounding any component here makes adjacent curves reuse the wrong integral on long clips.
+  const shape = points.map((point) => `${point.t}:${point.v}`).join(',')
+  return `${totalFrames}|${smooth}|${shape}`
 }
 
 /**
@@ -386,6 +387,9 @@ export function speedExtraFrames(
   smooth = 0
 ): number {
   const total = Math.max(1, Math.round(totalFrames))
+  const index = Math.min(total, Math.max(0, elapsed))
+  if (points.length === 0) return 0
+  if (points.length === 2 && points[0]!.v === points[1]!.v) return index * (points[0]!.v - 1)
   const key = curveKey(points, total, smooth)
   let entry = extraCache.get(key)
   if (!entry) {
@@ -403,7 +407,6 @@ export function speedExtraFrames(
       if (oldest !== undefined) extraCache.delete(oldest)
     }
   }
-  const index = Math.min(total, Math.max(0, elapsed))
   const lower = Math.floor(index)
   const upper = Math.min(total, lower + 1)
   const k = index - lower

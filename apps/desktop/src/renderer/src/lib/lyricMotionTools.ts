@@ -27,7 +27,7 @@ import {
   resolveLyricTheme,
   type LyricGroup
 } from '../../../shared/lyricCatalog'
-import { useEditor } from '../store'
+import { toolEditor as useEditor } from '../store'
 import type { AgentToolResult } from './agentTools'
 import { subtitleItems } from './agentPlanTools'
 import {

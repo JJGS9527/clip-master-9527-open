@@ -1,6 +1,6 @@
 # 许可与资源边界
 
-**剪辑高手9527 · 开源版 0.1.5**　[源码与构建](README.md) · [安装说明](docs/setup.md) · [介绍片来源](docs/media/SOURCES.md)
+**剪辑高手9527 · 开源版 0.1.6**　[源码与构建](README.md) · [安装说明](docs/setup.md) · [介绍片来源](docs/media/SOURCES.md)
 
 项目自有源码采用 **GPL-3.0-only**，许可全文见 [LICENSE](LICENSE)。根包、桌面应用和七个内部工作区包使用同一 SPDX 标识。保留各文件中的第三方署名、许可与上游声明。此处的代码许可不替代独立素材、字体、商标、第三方运行时、模型或云服务的条款。
 
@@ -29,7 +29,7 @@
 
 ## Windows x64 便携版
 
-[便携版](docs/portable.md)附原版 [FFmpeg](https://ffmpeg.org/) 8.1 LGPL 共享库构建和 FFprobe，以独立进程调用。二进制未经修改，许可见对应目录的 LICENSE.txt。[同版发布页](https://github.com/JJGS9527/clip-master-9527-open/releases/tag/v0.1.5)另列 FFmpeg 源码、上游构建脚本和校验清单。Electron 的许可证和 Chromium 第三方声明保留在程序目录。
+[便携版](docs/portable.md)附原版 [FFmpeg](https://ffmpeg.org/) 8.1 LGPL 共享库构建和 FFprobe，以独立进程调用。二进制未经修改，许可见对应目录的 LICENSE.txt。[采用同一 FFmpeg 版本的历史发布页](https://github.com/JJGS9527/clip-master-9527-open/releases/tag/v0.1.5)另列 FFmpeg 源码、上游构建脚本和校验清单。Electron 的许可证和 Chromium 第三方声明保留在程序目录。
 
 ## 单独取得的内容
 

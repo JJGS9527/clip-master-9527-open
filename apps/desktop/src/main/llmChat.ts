@@ -22,8 +22,10 @@ import type {
 } from '../shared/agentChat'
 import type { ThinkingEffort } from '../shared/thinking'
 import { providerAcceptsAudio, providerAcceptsVideo } from '../shared/visionVideo'
+import { parseToolArgs } from '../shared/toolArgs'
 import { mainCount, mainLog } from './fileLog'
 import { loadApiSettings } from './apiSettingsStore'
+import { withModel } from './modelResources'
 import { llamaDefaultModel, prepareLlama } from './llamaChat'
 
 function trimSlash(url: string): string {
@@ -151,45 +153,34 @@ export function chatBearerKey(id: ApiProviderId, fields: Record<string, string>)
   return fields.apiKey
 }
 
-/** Kimi《创建对话补全》ChatRequestBase.tools `maxItems: 128`（《工具调用》：function 不得超过 128 个），超了整个请求 400 */
-const KIMI_MAX_TOOLS = 128
-
-/**
- * 按厂商的工具数上限裁剪工具表（目前只有 Kimi 有硬上限）。
- *
- * AI 剪辑主循环每轮都带全部工具（130 多个），Kimi 直接 400、一轮都跑不起来。
- * 裁的时候先保住这段对话里**已经提到过名字**的工具 —— 调过的、load_skill 返回的技能工具清单里列着的、
- * 用户点名的 —— 剩下的名额按原顺序（常用的排在前面）补满。被裁掉的都在表尾（Vox2 / 回忆录 / 书本片头这类专用场景），
- * 真要用的时候先 load_skill，名字进了上下文，下一轮就会被保住。
- */
+/** Keep a bounded active set for OpenAI-compatible gateways. Search stays
+ * available and a result of the latest search outranks system prompt examples. */
 export function capToolsFor(
   id: ApiProviderId,
   tools: AgentToolDef[] | undefined,
-  messages: AgentChatMessage[]
+  messages: AgentChatMessage[],
+  limit = 128
 ): AgentToolDef[] | undefined {
-  if (!tools?.length || id !== 'kimi' || tools.length <= KIMI_MAX_TOOLS) return tools
-  const mentioned = new Set<string>()
-  const names = new Set(tools.map((tool) => tool.name))
-  for (const item of messages) {
-    for (const call of item.toolCalls ?? []) mentioned.add(call.name)
-    if (item.content) {
-      for (const hit of item.content.matchAll(/[a-z][a-z0-9_]{2,63}/g)) if (names.has(hit[0])) mentioned.add(hit[0])
+  if (!tools?.length || tools.length <= limit) return tools
+  const names = new Set(tools.map(tool => tool.name))
+  const keep = new Set<string>()
+  const include = (name: string) => {
+    if (keep.size < limit && names.has(name)) keep.add(name)
+  }
+  include('search_tools')
+  for (const role of ['user','tool','assistant'] as const) {
+    for (let i=messages.length-1;i>=0 && keep.size<limit;i--) {
+      const m=messages[i]
+      if (m.role!==role) continue
+      for(const call of m.toolCalls??[]) include(call.name)
+      for (const hit of m.content?.matchAll(/\b[a-zA-Z][a-zA-Z0-9_-]{2,63}\b/g)??[]) include(hit[0])
+      if (role==='user' && m.content.trim()) break
     }
   }
-  const keep = new Set<string>()
-  for (const tool of tools) if (mentioned.has(tool.name) && keep.size < KIMI_MAX_TOOLS) keep.add(tool.name)
-  for (const tool of tools) {
-    if (keep.size >= KIMI_MAX_TOOLS) break
-    keep.add(tool.name)
-  }
-  const kept = tools.filter((tool) => keep.has(tool.name))
-  mainCount('kimi.toolsCapped')
-  mainLog('agent:chat', 'warn', 'Kimi 一次最多收 128 个工具，这一轮裁掉了一部分', {
-    原有: tools.length,
-    保留: kept.length,
-    裁掉: tools.filter((tool) => !keep.has(tool.name)).map((tool) => tool.name)
-  })
-  return kept
+  for (const tool of tools) include(tool.name)
+  mainCount(id+'.toolsCapped')
+  mainLog('agent:chat','info','按对话和工具查询结果保留本轮工具',{provider:id,offered:tools.length,kept:keep.size})
+  return tools.filter(t=>keep.has(t.name))
 }
 
 export function openaiTools(tools?: AgentToolDef[]): unknown[] | undefined {
@@ -319,7 +310,8 @@ function vendorReasoning(
   if (id === 'kimi' && (/^kimi-k3/.test(m) || /^kimi-k2\.7-code/.test(m))) {
     return { reasoning_content: reasoning || DEEPSEEK_REASONING_PLACEHOLDER }
   }
-  if (id === 'doubao' && /^doubao-seed-(2-0|1-8)/.test(m)) {
+  if (id === 'kimi' && reasoning) return {reasoning_content:reasoning}
+  if (id === 'doubao' && (encrypted || /^doubao-seed-(2-0|1-8)/.test(m))) {
     /**
      * lite-260428 起默认只给思考摘要（reasoning_content）+ 加密原文（encrypted_content）。
      * 《深度思考》「回传思考内容」：两个都回传时以 encrypted_content 为准；多轮工具调用只回摘要会让推理效果下降。
@@ -389,6 +381,14 @@ export function stripImagesForTextModel(
   return out
 }
 
+function historyArguments(raw: string): string {
+  // Preserve the same arguments the editor actually ran. Invalid raw JSON
+  // from a previous failed call can make a gateway reject the next request.
+  const parsed = parseToolArgs(raw)
+  if (!parsed.ok) return JSON.stringify({ _invalid: '上轮参数错误，未执行' })
+  return parsed.fixes.length || !raw.trim() ? JSON.stringify(parsed.args) : raw
+}
+
 export function openaiMessages(messages: AgentChatMessage[], id?: ApiProviderId, model = ''): unknown[] {
   return messages.map((item) => {
     if (item.role === 'tool') {
@@ -409,7 +409,7 @@ export function openaiMessages(messages: AgentChatMessage[], id?: ApiProviderId,
           ...(id === 'qwen' ? { index } : {}),
           id: call.id,
           type: 'function',
-          function: { name: call.name, arguments: call.arguments }
+          function: { name: call.name, arguments: historyArguments(call.arguments) }
         }))
       }
     }
@@ -461,21 +461,18 @@ export function claudePayload(messages: AgentChatMessage[]): { system: string; m
     .map((item) => item.content)
     .join('\n\n')
   const converted: unknown[] = []
+  let replies: unknown[] | undefined
   for (const item of messages) {
     if (item.role === 'system') continue
     if (item.role === 'tool') {
-      converted.push({
-        role: 'user',
-        content: [
-          {
-            type: 'tool_result',
-            tool_use_id: item.toolCallId,
-            content: item.content
-          }
-        ]
-      })
+      if (!replies) {
+        replies = []
+        converted.push({ role: 'user', content:replies })
+      }
+      replies.push({ type:'tool_result', tool_use_id:item.toolCallId, content:item.content })
       continue
     }
+    replies = undefined
     if (item.role === 'assistant' && item.toolCalls?.length) {
       const content: unknown[] = []
       if (item.content.trim()) content.push({ type: 'text', text: item.content })
@@ -515,23 +512,26 @@ export function geminiContents(messages: AgentChatMessage[]): { system: string; 
     .map((item) => item.content)
     .join('\n\n')
   const contents: unknown[] = []
+  let pending: Map<string, AgentToolCall> | undefined
+  let responses: unknown[] | undefined
   for (const item of messages) {
     if (item.role === 'system') continue
     if (item.role === 'tool') {
-      contents.push({
-        role: 'user',
-        parts: [
-          {
-            functionResponse: {
-              name: item.name || 'tool',
-              response: { result: item.content }
-            }
-          }
-        ]
-      })
+      const call = item.toolCallId ? pending?.get(item.toolCallId) : undefined
+      if (!responses) {
+        responses = []
+        contents.push({role: 'user', parts:responses})
+      }
+      responses.push({functionResponse:{
+        ...(call?.gemini?.id ? {id:call.gemini.id} : {}),
+        name:call?.name || item.name || 'tool', response:{result:item.content}
+      }})
       continue
     }
+    responses = undefined
+    pending = undefined
     if (item.role === 'assistant' && item.toolCalls?.length) {
+      pending = new Map(item.toolCalls.map(call=>[call.id,call]))
       const parts: unknown[] = []
       if (item.content.trim()) parts.push({ text: item.content })
       for (const call of item.toolCalls) {
@@ -541,7 +541,10 @@ export function geminiContents(messages: AgentChatMessage[]): { system: string; 
         } catch {
           args = {}
         }
-        parts.push({ functionCall: { name: call.name, args } })
+        parts.push({
+          functionCall: { ...(call.gemini?.id ? { id:call.gemini.id } : {}), name: call.name, args },
+          ...(call.gemini?.thoughtSignature ? {thoughtSignature:call.gemini.thoughtSignature} : {})
+        })
       }
       contents.push({ role: 'model', parts })
       continue
@@ -605,11 +608,15 @@ function parseGemini(json: unknown): { text: string; toolCalls: AgentToolCall[] 
   for (const part of asArray(content?.parts)) {
     const record = asRecord(part)
     if (!record) continue
-    if (typeof record.text === 'string') text += record.text
+    if (typeof record.text === 'string' && !record.thought) text += record.text
     const call = asRecord(record.functionCall)
     if (call && typeof call.name === 'string') {
       toolCalls.push({
-        id: `tool-${toolCalls.length + 1}`,
+        id: typeof call.id==='string' && call.id ? call.id : 'tool-'+Date.now().toString(36)+'-'+(toolCalls.length+1),
+        gemini: {
+          id:typeof call.id==='string'?call.id:undefined,
+          thoughtSignature:typeof record.thoughtSignature==='string'?record.thoughtSignature:undefined
+        },
         name: call.name,
         arguments: JSON.stringify(call.args ?? {})
       })
@@ -1036,6 +1043,12 @@ function resolveModelRaw(settings: ApiSettings, id: ApiProviderId, requested?: s
 }
 
 export async function runAgentChat(input: AgentChatRequest): Promise<AgentChatResult> {
+  if (input.providerId !== 'llama') return chatOnce(input)
+  return withModel('llama', { model: input.modelId }, () => chatOnce(input))
+    .catch((error: unknown) => ({ ok: false, message: error instanceof Error ? error.message : String(error) }))
+}
+
+async function chatOnce(input: AgentChatRequest): Promise<AgentChatResult> {
   const settings = await loadApiSettings()
   const id = input.providerId
   if (id === 'kling' || (isLocalProvider(id) && id !== 'llama')) {

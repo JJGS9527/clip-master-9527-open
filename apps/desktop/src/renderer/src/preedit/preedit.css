@@ -230,3 +230,10 @@ button:disabled {
   color: var(--danger);
   max-width: 280px;
 }
+
+.pe-container { height: 100%; display: flex; flex-direction: column; }
+.pe-surface { flex: 1; min-height: 0; }
+.pe-switch { flex: none; display: flex; gap: 8px; padding: 10px 16px; overflow-x: auto; background: var(--panel); border-bottom: 1px solid var(--border); }
+.pe-switch button { white-space: nowrap; color: var(--muted); }
+.pe-switch button[aria-pressed="true"] { color: var(--text); background: #203657; border-color: var(--accent); }
+.pe-switch button b { font-variant-numeric: tabular-nums; margin-right: 4px; }

@@ -1,18 +1,18 @@
 /**
- * SAM 2.1 推理线程（主进程里的 worker_threads）。
+ * SAM 2.1 独立推理进程。
  *
  * 为什么不在主线程跑：onnxruntime-node 的 session.run 是同步的原生调用（JS 侧只是包了一层
  * setImmediate），一帧四个图加起来一两百毫秒，跟几百帧就是整个主进程卡住几分钟 ——
- * 窗口拖不动、IPC 全堵。放进 worker，主线程只转发消息。
+ * 窗口拖不动、IPC 全堵。由独立进程运行，主进程只转发消息。
  *
- * 这里碰不到 Electron（worker 里没有 app / BrowserWindow）：ffmpeg 路径、模型目录、输出文件都由主线程传进来，
- * 日志也发回主线程记。
+ * ffmpeg 路径、模型目录、输出文件都由主进程传进来，
+ * 日志也发回主进程记。
  *
  * 消息：segment（一帧 + 提示 → 遮罩，同一帧的图像特征缓存着，改提示只跑解码器）、
  * propose（一帧 + 一批点 → 画面里一个个完整物体的遮罩，色彩分割的候选区域用）、
  * track（参考帧往后、往前传播，逐帧遮罩写成 .kbroto）、cancel。
  */
-import { mkdirSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
+import { mkdirSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { parentPort, workerData } from 'node:worker_threads'
 import {
@@ -27,16 +27,20 @@ import {
   type VisionFeats
 } from './samCore'
 import { openFrames, type FrameStream, type RawFrame } from './samFrames'
+import { frameChange, motionSample, segmentVideo } from './samVideo'
 import { proposeObjects } from './samPropose'
-import type { ProposeJob, SamWorkerData, SegmentJob, TrackJob, WorkerIn, WorkerOut } from './samProtocol'
+import type { ProposeJob, VideoJob, SamWorkerData, SegmentJob, TrackJob, WorkerIn, WorkerOut } from './samProtocol'
 import { buildRotoFile, encodeRotoFrame, type RotoBox } from '../../../../../packages/preview-engine/src/rotoCodec'
 
 const port = parentPort
-const config = workerData as SamWorkerData
+// Electron 正式运行使用独立进程，Node 离线验证仍可通过 worker_threads 使用相同入口。
+const ipc = port ? undefined : process.parentPort
+let config = workerData as SamWorkerData
 const SIZE = 1024
 
 function send(msg: WorkerOut, transfer?: ArrayBuffer[]): void {
-  port?.postMessage(msg, transfer ?? [])
+  if (ipc) ipc.postMessage(msg)
+  else port?.postMessage(msg, transfer ?? [])
 }
 
 function log(level: 'info' | 'warn' | 'debug', message: string, data?: Record<string, unknown>): void {
@@ -100,8 +104,13 @@ async function readOneFrame(ffmpeg: string, file: string, time: number, fps: num
 }
 
 /** 这一帧的图像特征：和上一次是同一帧就直接用（只跑解码器），否则解帧 + 编码一遍 */
+function featureKey(file: string, time: number): string {
+  const s = statSync(file)
+  return file + '|' + s.size + '|' + s.mtimeMs + '|' + time.toFixed(5)
+}
+
 async function featuresOf(sam: SamEngine, job: SegmentJob | ProposeJob): Promise<{ cache: NonNullable<typeof featCache>; cached: boolean }> {
-  const key = `${job.file}|${job.time.toFixed(4)}`
+  const key = featureKey(job.file, job.time)
   if (featCache && featCache.key === key) return { cache: featCache, cached: true }
   const frame = await readOneFrame(job.ffmpeg, job.file, job.time, job.fps)
   const v = await sam.encode(rgbToPixelValues(frame.rgb, SIZE, sam.c.image_mean, sam.c.image_std))
@@ -117,6 +126,7 @@ async function segment(job: SegmentJob): Promise<void> {
   let guide = cache.guides.get(`${w}x${h}`)
   if (!guide) {
     guide = guideFromRgb(cache.rgb, SIZE, w, h)
+    if (cache.guides.size >= 3) cache.guides.clear()
     cache.guides.set(`${w}x${h}`, guide)
   }
   const d = await sam.decode(cache.v, cache.v.feats2NoMem, promptArrays(job.prompt, SIZE))
@@ -218,7 +228,7 @@ async function track(job: TrackJob): Promise<void> {
     }
     if (!seedFrame) throw new Error('参考帧解不出画面（素材损坏，或者时间超出了素材长度）')
     const tRef = seedFrame.time
-    const v0 = await encode(seedFrame)
+    const v0 = featCache?.key === featureKey(job.file, tRef) ? featCache.v : await encode(seedFrame)
     const d0 = await sam.decode(v0, v0.feats2NoMem, promptArrays(job.prompt, SIZE))
     if (d0.score <= 0) throw new Error('参考帧上没认出主体：在主体上点一下 / 画一笔前景，或者框选得紧一点')
     const cond = await sam.encodeMemory(v0, d0, true)
@@ -232,6 +242,53 @@ async function track(job: TrackJob): Promise<void> {
       const i = refPos + k / step
       return i >= 0 && i < total ? i : -1
     }
+    // 正、倒向各自保留最后一个真实分析帧，中间帧用原图修边。转场、快速运动、
+    // 遮挡或跟丢时立刻恢复密集分析。显式指定 step 的调用按调用者请求的网格逐帧推理。
+    const maxGap = job.adaptive ? Math.min(10, Math.max(1, Math.round(fps / step * 0.30))) : 1
+    const seed = { index: refPos, low: d0.lowRes, score: d0.score, sample: motionSample(seedFrame.rgb, SIZE, SIZE) }
+    let anchor = seed
+    let memoryIndex = refPos
+    let inferred = 1
+    const pending: Array<{ frame: RawFrame; index: number }> = []
+    const mixed = new Float32Array(256 * 256)
+    const analyze = async (frame: RawFrame, index: number, dir: 1 | -1, force = false): Promise<void> => {
+      check(job.id)
+      const sample = motionSample(frame.rgb, SIZE, SIZE)
+      const change = frameChange(anchor.sample, sample)
+      if (!force && anchor.score > 0 && Math.abs(index - anchor.index) < maxGap &&
+        !change.move && index !== 0 && index !== total - 1) {
+        pending.push({ frame, index })
+        return
+      }
+      if (change.cut && pending.length) await flush(dir)
+      const v = await encode(frame)
+      check(job.id)
+      memoryIndex += dir
+      const d = await mem.track(memoryIndex, dir, v)
+      mem.prune(memoryIndex, true)
+      inferred++
+      if (pending.length && d.score <= 0) {
+        // 目标消失时不要把空蒙版混入之前的画面。
+        for (const mid of pending) {
+          check(job.id)
+          store(mid.index, mid.frame.time, post(mid.frame, anchor.low), anchor.score)
+        }
+      } else {
+        for (const mid of pending) {
+          check(job.id)
+          const t = (mid.index - anchor.index) / (index - anchor.index)
+          for (let k = 0; k < mixed.length; k++) mixed[k] = anchor.low[k] + t * (d.lowRes[k] - anchor.low[k])
+          store(mid.index, mid.frame.time, post(mid.frame, mixed), anchor.score + t * (d.score - anchor.score))
+        }
+      }
+      pending.length = 0
+      store(index, frame.time, post(frame, d.lowRes), d.score)
+      anchor = { index, low: d.lowRes, score: d.score, sample }
+    }
+    const flush = async (dir: 1 | -1): Promise<void> => {
+      const tail = pending.pop()
+      if (tail) await analyze(tail.frame, tail.index, dir, true)
+    }
     let last = refPos
     while (last < total - 1) {
       check(job.id)
@@ -239,15 +296,15 @@ async function track(job: TrackJob): Promise<void> {
       if (!frame) break
       const i = indexOf(frame.time)
       if (i <= last) continue
-      const v = await encode(frame)
-      const d = await mem.track(i, 1, v)
-      store(i, frame.time, post(frame, d.lowRes), d.score)
-      mem.prune(i, true)
+      await analyze(frame, i, 1)
       last = i
       progress('forward')
     }
+    await flush(1)
     reader.close()
     reader = null
+    anchor = seed
+    memoryIndex = refPos
 
     // 倒向：参考帧前一帧 → 开头。分段正着解、段内倒着跑（ffmpeg 不会倒着解，整段倒放滤镜要把所有帧攒在内存里）
     const CHUNK = 32
@@ -274,15 +331,13 @@ async function track(job: TrackJob): Promise<void> {
         const frame = chunk.get(i)
         if (!frame) continue
         chunk.delete(i)
-        const v = await encode(frame)
-        const d = await mem.track(i, -1, v)
-        store(i, frame.time, post(frame, d.lowRes), d.score)
-        mem.prune(i, true)
+        await analyze(frame, i, -1)
         progress('backward')
       }
       hi = lo - 1
     }
 
+    await flush(-1)
     // 写文件：只收真解出来的帧（可变帧率 / 坏帧留的空洞由引擎按最近一帧兜）
     check(job.id)
     progress('write', true)
@@ -303,7 +358,7 @@ async function track(job: TrackJob): Promise<void> {
         asset: job.asset,
         source: job.source,
         key: job.key,
-        meta: { provider: sam.provider, ms: Date.now() - startedAt, step }
+        meta: { provider: sam.provider, ms: Date.now() - startedAt, step, inferred, adaptive: job.adaptive === true }
       },
       kept.map((slot) => slot.bytes)
     )
@@ -313,6 +368,7 @@ async function track(job: TrackJob): Promise<void> {
     renameSync(tmp, job.out)
     log('info', 'SAM 跟踪完成', {
       帧数: kept.length,
+      推理帧: inferred,
       主体不在的帧: lost,
       每帧毫秒: Math.round((Date.now() - startedAt) / Math.max(1, kept.length)),
       文件KB: Math.round(file.length / 1024),
@@ -342,11 +398,28 @@ async function track(job: TrackJob): Promise<void> {
 
 // ── 消息循环 ─────────────────────────────────────────────────────────
 
-const JOB_ZH: Record<(SegmentJob | TrackJob | ProposeJob)['t'], string> = { segment: '分割', track: '跟踪', propose: '找物体' }
+async function video(job: VideoJob): Promise<void> {
+  const started = Date.now()
+  const total = job.count
+  send({ t: 'progress', id: job.id, done: 0, total, lost: 0, phase: 'load' })
+  const sam = await engine()
+  check(job.id)
+  let last = 0
+  const stats = await segmentVideo(job, sam, () => check(job.id), done => {
+    if (Date.now() - last < 160 && done < total) return
+    last = Date.now()
+    send({ t: 'progress', id: job.id, done, total, lost: 0, phase: done === total ? 'write' : 'forward' })
+  })
+  send({ t: 'videoDone', id: job.id, count: total, provider: sam.provider, ms: Date.now() - started, ...stats })
+}
 
-async function run(job: SegmentJob | TrackJob | ProposeJob): Promise<void> {
+const JOB_ZH: Record<(VideoJob | SegmentJob | TrackJob | ProposeJob)['t'], string> = { video: '自定义抠像', segment: '分割', track: '跟踪', propose: '找物体' }
+
+async function run(job: VideoJob | SegmentJob | TrackJob | ProposeJob): Promise<void> {
   try {
-    if (job.t === 'segment') await segment(job)
+    check(job.id)
+    if (job.t === 'video') await video(job)
+    else if (job.t === 'segment') await segment(job)
     else if (job.t === 'propose') await propose(job)
     else await track(job)
   } catch (error) {
@@ -358,19 +431,37 @@ async function run(job: SegmentJob | TrackJob | ProposeJob): Promise<void> {
   }
 }
 
-port?.on('message', (msg: WorkerIn) => {
+const running = new Set<Promise<void>>()
+let disposing = false
+function receive(msg: WorkerIn | { t: 'init'; config: SamWorkerData }): void {
+  if (msg.t === 'init') {
+    config = msg.config
+    return
+  }
   if (msg.t === 'cancel') {
     cancelled.add(msg.id)
     return
   }
+  if (disposing) return
   if (msg.t === 'dispose') {
+    disposing = true
     void (async () => {
-      featCache = null
-      const made = enginePromise ? await enginePromise.catch(() => null) : null
-      await made?.release()
-      port?.close()
+      try {
+        await Promise.allSettled([...running])
+        featCache = null
+        const made = enginePromise ? await enginePromise.catch(() => null) : null
+        await made?.release()
+      } finally {
+        port?.close()
+        if (ipc) process.exit(0)
+      }
     })()
     return
   }
-  void run(msg)
-})
+  const promise = run(msg)
+  running.add(promise)
+  void promise.then(() => running.delete(promise), () => running.delete(promise))
+}
+
+port?.on('message', receive)
+ipc?.on('message', event => receive(event.data))

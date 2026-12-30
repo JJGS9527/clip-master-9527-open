@@ -12,7 +12,7 @@
  *
  * 产物放缓存目录的「AI测评」下，生成后登记成可读的媒体文件。
  */
-import { app } from 'electron'
+import { ailogosDir } from '../bundledLogos'
 import { existsSync, mkdirSync, statSync } from 'node:fs'
 import { readFile, writeFile } from 'node:fs/promises'
 import { basename, dirname, extname, join } from 'node:path'
@@ -35,17 +35,6 @@ function outDir(): string {
 
 function tag(parts: unknown[]): string {
   return createHash('sha1').update(JSON.stringify(parts)).digest('hex').slice(0, 12)
-}
-
-/** 随包的 AI 公司 logo 目录（resources/mg/assets/ailogos，@lobehub/icons MIT，见同目录 NOTICE.txt）：正式版在 resourcesPath，开发版在 app 目录 */
-function ailogosDir(): string | null {
-  const parts = ['mg', 'assets', 'ailogos']
-  const packaged = join(process.resourcesPath ?? '', ...parts)
-  const dev = [join(app.getAppPath(), 'resources', ...parts), join(__dirname, '..', '..', 'resources', ...parts)]
-  for (const dir of app.isPackaged ? [packaged, ...dev] : [...dev, packaged]) {
-    if (dir && existsSync(join(dir, 'index.json'))) return dir
-  }
-  return null
 }
 
 /**

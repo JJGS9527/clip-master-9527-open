@@ -1,10 +1,14 @@
 import type { ChildProcess } from 'node:child_process'
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { mkdir, readdir, rm, writeFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { PNG } from 'pngjs'
 import { buildRotoFile, encodeRotoFrame, ROTO_EXT, type RotoBox } from '../../../../packages/preview-engine/src/rotoCodec'
+import { resolveMattingRequest, MATTING_NAMES } from '../shared/matting'
+import { cancelSamVideo } from './samService'
+import { algorithmMatting, cancelAlgorithmMatting } from './algorithmMatting'
+import { customMatting } from './customMatting'
 import { loadApiSettings } from './apiSettingsStore'
 import { probeAsset } from './media'
 import { FfmpegCancelledError, runFfmpeg, resolveBinaries } from './ffmpeg'
@@ -12,6 +16,7 @@ import { industrialPosterMask } from './industrialPosterMask'
 import { resolveMattingModelWithFallback } from './localRuntime'
 import { mainCount, mainError, mainLog, mainSpan } from './fileLog'
 import { refineAlpha } from './mattingRefine'
+import { MatteInference } from './matting/inference'
 import { areaForModel, projectAlpha, refineOcclusion } from './occlusionEdge'
 import { tempWorkDir } from './paths'
 import { projectCacheDir } from './storage'
@@ -199,34 +204,16 @@ function rgbToNchw(data: Buffer, width: number, height: number, mode: 'modnet' |
   return out
 }
 
-function firstTensor(output: Record<string, { data: Float32Array | number[]; dims?: readonly number[] }>): Float32Array {
-  const preferred = ['alphas', 'output', 'output_image', 'pha', 'matte', 'mask']
-  const keys = Object.keys(output)
-  const key = preferred.find((name) => keys.includes(name)) ?? keys[0]
-  const raw = output[key]?.data
-  if (!raw) throw new Error('模型没有输出遮罩')
-  const data = raw instanceof Float32Array ? raw : Float32Array.from(raw)
-  const dims = output[key]?.dims
-  if (dims && dims.length >= 2) {
-    const h = Number(dims[dims.length - 2])
-    const w = Number(dims[dims.length - 1])
-    const plane = h * w
-    if (plane > 0 && data.length >= plane && data.length % plane === 0 && data.length > plane) {
-      return data.subarray(data.length - plane)
-    }
-  }
-  return data
-}
-
 function extractScale(effectId: string): number {
   return effectId === 'fx-modnet' ? 960 : 1280
 }
 
-let queue: Promise<unknown> = Promise.resolve()
-let mattingQueueDepth = 0
+import { localInference, withModel } from './modelResources'
 
 /** 叫停了的任务（matting:cancel，按 jobId）：拆帧的 ffmpeg 当场杀掉，推理在下一帧之前停下，还在排队的轮到了直接返回 */
 const cancelledJobs = new Set<string>()
+const queuedJobs = new Set<string>()
+const runningModels = new Map<string,MatteInference>()
 const runningFfmpeg = new Map<string, ChildProcess>()
 
 class MattingCancelled extends Error {
@@ -236,8 +223,12 @@ class MattingCancelled extends Error {
 }
 
 export function cancelMatting(jobId: unknown): boolean {
-  if (typeof jobId !== 'string' || !jobId) return false
+  if (typeof jobId !== 'string' || !jobId || !queuedJobs.has(jobId)) return false
+  if (localInference.cancelKey('matting:' + jobId)) return true
   cancelledJobs.add(jobId)
+  cancelAlgorithmMatting(jobId)
+  cancelSamVideo(jobId)
+  runningModels.get(jobId)?.cancel()
   const child = runningFfmpeg.get(jobId)
   if (child) {
     try {
@@ -274,26 +265,74 @@ export async function applyMattingQueued(
   request: MattingApplyRequest,
   onProgress?: ProgressFn
 ): Promise<MattingApplyResult> {
-  mattingQueueDepth += 1
-  if (mattingQueueDepth > 1) {
-    // 抠像很慢且串行，排队会让用户以为「点了没反应」
-    mainLog('matting', 'info', '抠像任务已排队', {
-      effectId: request.effectId,
-      source: basename(request.sourcePath),
-      队列深度: mattingQueueDepth
-    })
+  if (request.jobId) {
+    if (queuedJobs.has(request.jobId)) return {ok:false,message:'抠像任务标识重复'}
+    queuedJobs.add(request.jobId)
   }
-  const run = queue.then(() => applyMatting(request, onProgress), () => applyMatting(request, onProgress))
-  queue = run.catch(() => undefined)
-  void run.then(
-    () => {
-      mattingQueueDepth -= 1
-    },
-    () => {
-      mattingQueueDepth -= 1
+  const id = request.jobId
+  const options = resolveMattingRequest(request)
+  const notify = (p: MattingProgress): void => emit(onProgress, id ? { ...p, jobId: id } : p)
+  const check = (): void => {
+    if (id && cancelledJobs.has(id)) throw new MattingCancelled()
+  }
+  const queue = { key: id ? 'matting:' + id : undefined, detail: basename(request.sourcePath) }
+  try {
+    // 纯算法不读取模型目录、不检测人脸。即使用户画了笔迹，失败时也只报告结果。
+    if (options.aiMethod === 'algorithm') return await algorithmMatting(options, notify, check)
+    let fallback = ''
+    if (options.aiMethod === 'custom') {
+      try {
+        return await withModel('sam', queue, () => customMatting(options, notify, check))
+      } catch (error) {
+        check()
+        if (error instanceof Error && error.name === 'AbortError') throw error
+        const reason = error instanceof Error ? error.message : String(error)
+        // 点、笔画和框有明确的语义，不能在失败时偷偷换成另一位主角。
+        if (options.hints?.box || options.hints?.fg?.length || options.hints?.bg?.length) {
+          return { ok: false, message: '自定义抠像未能完成，已保留指定区域。' + reason }
+        }
+        if (options.explicitModel) return { ok: false, message: '指定的自定义抠像未完成。' + reason }
+        fallback = reason
+        mainLog('matting', 'warn', '自定义抠像不可用，检查本机人像模型', { reason })
+      }
     }
-  )
-  return run
+    check()
+    if (!options.explicitModel) {
+      const settings = await loadApiSettings()
+      const dir = settings.providers.matting.fields.modelDir?.trim() || ''
+      const preferred = options.effectId === 'fx-birefnet' ? 'fx-birefnet' : 'fx-modnet'
+      options.effectId = preferred
+      const other = preferred === 'fx-modnet' ? 'fx-birefnet' : 'fx-modnet'
+      if (!dir || !resolveMattingModelWithFallback(dir, modelIdsFor(preferred))) {
+        if (dir && resolveMattingModelWithFallback(dir, modelIdsFor(other))) {
+          fallback ||= '本机未安装所选人像模型'
+          options.effectId = other
+        } else if (options.aiMethod !== 'custom') {
+          check()
+          const result = await withModel('sam', queue, () => customMatting(options, notify, check))
+          return { ...result, fallback: '本机未安装所选人像模型', message: '已改用' + result.message }
+        } else {
+          return { ok: false, message: fallback + '，且未找到可用的人像模型。请在设置 → API 配置 → AI 抠像检查模型。' }
+        }
+      }
+    }
+    const method = options.effectId === 'fx-birefnet' ? 'birefnet' : 'modnet'
+    if (fallback) notify({ phase: 'extract', percent: 0, message: fallback + '，已切换至 ' + MATTING_NAMES[method] })
+    check()
+    const result = await withModel('matting', queue, () => applyMatting(options, onProgress))
+    if (result.asset) result.asset.mattingMethod = method
+    return { ...result, method, ...(fallback ? { fallback, message: fallback + '，切换至 ' + MATTING_NAMES[method] + '。' + result.message } : {}) }
+  } catch (error) {
+    return {
+      ok: false, cancelled: error instanceof MattingCancelled || (error instanceof Error && error.name === 'AbortError'),
+      message: error instanceof Error ? error.message : String(error)
+    }
+  } finally {
+    if (id) {
+      queuedJobs.delete(id)
+      cancelledJobs.delete(id)
+    }
+  }
 }
 
 /** 裁剪 RGBA 子图（用于 FocalClick 式局部推理）。 */
@@ -379,6 +418,13 @@ async function applyMatting(
     if (isCancelled()) throw new MattingCancelled()
   }
   let work = ''
+  const pendingOutputs: string[] = []
+  const ffmpegControl = {
+    onChild: (child: ChildProcess) => {
+      if (jobId) runningFfmpeg.set(jobId, child)
+    },
+    cancelled: isCancelled
+  }
   mainLog('matting', 'info', '收到抠像请求', {
     effectId: request.effectId,
     source: basename(request.sourcePath),
@@ -447,7 +493,7 @@ async function applyMatting(
     if (fps !== Math.round(request.fps || 30)) {
       mainLog('matting', 'info', '抠像帧率被夹到 8~30 区间', { 请求: request.fps, 实际: fps })
     }
-    work = tempWorkDir('kb-matting', `${Date.now()}`)
+    work = tempWorkDir('kb-matting', randomUUID())
     const framesIn = join(work, 'in')
     const framesOut = join(work, 'out')
     await mkdir(framesIn, { recursive: true })
@@ -476,16 +522,15 @@ async function applyMatting(
             request.sourcePath,
             '-vf',
             `fps=${fps},scale=w='min(iw,${cap})':h='min(ih,${cap})':force_original_aspect_ratio=decrease:flags=lanczos`,
+            // -t before -i stops on an input packet boundary. At fractional
+            // frame durations that can yield one extra frame from the next cut.
+            '-frames:v',
+            String(Math.max(1, Math.ceil(request.durationSec * fps - 1e-6))),
             join(framesIn, 'frame_%06d.png')
           ],
           undefined,
           { 阶段: '抠像拆帧', 源: request.sourcePath },
-          {
-            onChild: (child) => {
-              if (jobId) runningFfmpeg.set(jobId, child)
-            },
-            cancelled: isCancelled
-          }
+          ffmpegControl
         ),
       { slowMs: 120_000, data: { fps, cap } }
     )
@@ -517,27 +562,34 @@ async function applyMatting(
     })
 
     emit(onProgress, { phase: 'infer', percent: 12, message: `正在加载 ${basename(modelPath)}…` })
-    const ort = await loadOrt()
     // output = roto：逐帧遮罩攒在内存里（一帧十几 KB），推完一次写成一个文件
     const rotoFrames: Uint8Array[] = []
     const rotoBoxes: Array<RotoBox | null> = []
     let rotoW = 0
     let rotoH = 0
-    const session = await mainSpan(
-      'matting:createSession',
-      () =>
-        ort.InferenceSession.create(modelPath, {
-          executionProviders: ['cpu'],
-          ...(occlusion ? { intraOpNumThreads: 4, interOpNumThreads: 1 } : {})
-        }),
-      { slowMs: 20_000, data: { model: basename(modelPath) } }
-    )
+    const model = new MatteInference()
+    if (jobId) runningModels.set(jobId,model)
     try {
+      const session = await mainSpan(
+        'matting:createSession',
+        () => model.open(modelPath,occlusion),
+        { slowMs: 20_000, data: { model: basename(modelPath) } }
+      )
+      check()
       const inputName = session.inputNames[0] ?? 'input'
-      const info = session.inputMetadata?.[0]
+      const info = session
+      if (info.shape.length===4) {
+        const h=info.shape[2], w=info.shape[3]
+        const fixedH=typeof h==='number' && h>0 ? h : 0
+        const fixedW=typeof w==='number' && w>0 ? w : 0
+        if (fixedH && fixedW && fixedH!==fixedW) {
+          throw new Error(`抠像模型的固定输入为 ${fixedW}×${fixedH}，请选择方形输入的抠像模型`)
+        }
+        inferenceSide=fixedH||fixedW||size
+      }
       // Only raise resolution on a dynamic graph. Fixed-shape model packs
       // keep their declared dimensions and still use source-guided edges.
-      if (occlusion && /modnet-preview\.onnx$/i.test(modelPath) && info?.isTensor &&
+      if (occlusion && /modnet-preview\.onnx$/i.test(modelPath) &&
           info.shape.length === 4 && info.shape.slice(2).every(d => typeof d !== 'number' || d < 1)) {
         inferenceSide = 640
       }
@@ -552,7 +604,8 @@ async function applyMatting(
         使用输入名: inputName,
         归一化模式: mode,
         执行后端: 'cpu',
-        ...(occlusion ? { 细化模式: '原像素引导遮字', 实际推理边长: inferenceSide } : {})
+        实际推理边长: inferenceSide,
+        ...(occlusion ? { 细化模式: '原像素引导遮字' } : {})
       })
       const inferStart = Date.now()
 
@@ -583,22 +636,18 @@ async function applyMatting(
           }
         }
         const boxed = letterboxToSquare(inferData, inferW, inferH, inferenceSide, occlusion)
-        const tensor = new ort.Tensor('float32', rgbToNchw(boxed.square, inferenceSide, inferenceSide, mode), [1, 3, inferenceSide, inferenceSide])
-        const feeds: Record<string, typeof tensor> = { [inputName]: tensor }
-        const output = (await session.run(feeds)) as Record<
-          string,
-          { data: Float32Array | number[]; dims?: readonly number[] }
-        >
+        const output = await model.run(rgbToNchw(boxed.square,inferenceSide,inferenceSide,mode),inferenceSide)
+        check()
         if (occlusion) {
-          projectAlpha(inferData, inferW, inferH, firstTensor(output), inferenceSide,
+          projectAlpha(inferData, inferW, inferH, output, inferenceSide,
             boxed.padX, boxed.padY, boxed.dw, boxed.dh, mode === 'birefnet')
           edgeHistory = refineOcclusion(inferData, inferW, inferH, edgeHistory)
         } else applyLetterboxedAlpha(
           inferData,
-          firstTensor(output),
+          output,
           inferW,
           inferH,
-          size,
+          inferenceSide,
           boxed.padX,
           boxed.padY,
           boxed.dw,
@@ -660,7 +709,8 @@ async function applyMatting(
         平均单帧ms: Math.round((Date.now() - inferStart) / names.length)
       })
     } finally {
-      await session.release().catch((error: unknown) => {
+      if (jobId) runningModels.delete(jobId)
+      await model.release().catch((error: unknown) => {
         mainLog('matting', 'warn', 'ONNX 会话释放失败（可能泄漏内存）', {
           detail: error instanceof Error ? error.message : String(error)
         })
@@ -698,7 +748,10 @@ async function applyMatting(
         .digest('hex')
         .slice(0, 10)
       const outPath = join(outDir, `aimatte-${digest}-${Date.now().toString(36)}${ROTO_EXT}`)
+      pendingOutputs.push(outPath)
       await writeFile(outPath, file)
+      check()
+      pendingOutputs.length = 0
       mainLog('matting', 'info', 'AI 抠像逐帧遮罩已写好', {
         outPath,
         帧数: rotoFrames.length,
@@ -716,8 +769,10 @@ async function applyMatting(
     }
     const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)
     const tag = request.effectId === 'fx-modnet' ? 'MODNet' : 'BiRefNet'
-    const fileName = `${sanitizeName(request.sourceName)}-${tag}-${stamp}.webm`
+    const fileName = `${sanitizeName(request.sourceName)}-${tag}-${stamp}-${randomUUID().slice(0,8)}.webm`
     const outPath = join(outDir, fileName)
+    check()
+    pendingOutputs.push(outPath, outPath + '.json')
 
     emit(onProgress, { phase: 'encode', percent: 86, message: '正在合成透明视频…' })
     const encodeArgs = [
@@ -762,11 +817,12 @@ async function applyMatting(
     try {
       await mainSpan(
         'matting:encode',
-        () => runFfmpeg(encodeArgs, undefined, { 阶段: '抠像编码', 带音频: request.hasAudio, 输出: outPath }),
+        () => runFfmpeg(encodeArgs, undefined, { 阶段: '抠像编码', 带音频: request.hasAudio, 输出: outPath }, ffmpegControl),
         { slowMs: 180_000, data: { 帧数: names.length, hasAudio: request.hasAudio } }
       )
     } catch (error) {
-      if (!request.hasAudio) throw error
+      check()
+      if (error instanceof FfmpegCancelledError || !request.hasAudio) throw error
       // 带音频编码失败 → 退化成无音频重编。原来这一步完全静默，
       // 用户拿到的抠像素材莫名没有声音，根本不知道发生过降级。
       mainCount('matting.encode.audioDropped')
@@ -797,12 +853,15 @@ async function applyMatting(
               outPath
             ],
             undefined,
-            { 阶段: '抠像编码（无音频兜底）', 输出: outPath }
+            { 阶段: '抠像编码（无音频兜底）', 输出: outPath },
+            ffmpegControl
           ),
         { slowMs: 180_000 }
       )
     }
 
+    if (jobId) runningFfmpeg.delete(jobId)
+    check()
     const outBytes = existsSync(outPath) ? statSync(outPath).size : 0
     mainLog('matting', 'info', '透明视频已合成', {
       outPath,
@@ -822,7 +881,9 @@ async function applyMatting(
         {
           effectId: request.effectId,
           modelPath,
-          ...(occlusion ? { occlusion: 'source-guided-v2', inferenceSide, cap, crf: 17, fps } : {}),
+          inferenceSide,
+          ...(request.refine ? {refine:request.refine} : {}),
+          ...(occlusion ? { occlusion: 'source-guided-v2', cap, crf: 17, fps } : {}),
           sourcePath: request.sourcePath,
           createdAt: new Date().toISOString()
         },
@@ -831,13 +892,8 @@ async function applyMatting(
       ),
       'utf8'
     )
-    await rm(work, { recursive: true, force: true }).catch((error: unknown) => {
-      // 抠像的临时帧目录很大（几百 MB），清不掉必须报出来
-      mainLog('matting', 'warn', '抠像临时目录清理失败，磁盘上会残留大量 PNG', {
-        work,
-        detail: error instanceof Error ? error.message : String(error)
-      })
-    })
+    check()
+    pendingOutputs.length = 0
     mainLog('matting', 'info', '抠像完成', {
       outPath,
       fileName,
@@ -880,12 +936,24 @@ async function applyMatting(
     return { ok: false, message }
   } finally {
     if (jobId) {
+      queuedJobs.delete(jobId)
       cancelledJobs.delete(jobId)
       runningFfmpeg.delete(jobId)
     }
-    // 逐帧遮罩不留中间帧；透明视频成功时上面已经清过（失败的留着方便查）
-    if (roto && work) {
-      await rm(work, { recursive: true, force: true }).catch(() => undefined)
+    // Intermediate source frames can be very large. Discard them on every
+    // exit. Only the uniquely named output of this run may still be pending.
+    for (const output of pendingOutputs) {
+      await rm(output, {force:true}).catch((error: unknown) => {
+        mainLog('matting', 'warn', '未能移除未完成的抠像产物', {output, detail:String(error)})
+      })
+    }
+    if (work) {
+      await rm(work, {recursive:true, force:true, maxRetries:3, retryDelay:100}).catch((error: unknown) => {
+        mainLog('matting', 'warn', '抠像临时目录清理失败，磁盘上会残留大量 PNG', {
+          work,
+          detail: error instanceof Error ? error.message : String(error)
+        })
+      })
     }
   }
 }

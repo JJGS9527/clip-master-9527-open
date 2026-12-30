@@ -330,6 +330,8 @@ export function promptArrays(prompt: SamPrompt | null, size = 1024): { coords: F
  */
 export class SamMemory {
   private readonly frames = new Map<number, MemoryEntry>()
+  // 一次跟踪内串行复用，避免每分析一帧就分配两块大型记忆矩阵。
+  private buffers?: { memory: Float32Array; pos: Float32Array }
 
   constructor(
     readonly engine: SamEngine,
@@ -388,8 +390,7 @@ export class SamMemory {
 
     const split = c.hidden_dim / d
     const len = this.engine.memoryLength()
-    const memory = new Float32Array(len * d)
-    const pos = new Float32Array(len * d)
+    const { memory, pos } = this.buffers ??= { memory: new Float32Array(len * d), pos: new Float32Array(len * d) }
     blocks.forEach((block, i) => {
       const off = i * blockLen
       memory.set(block.e.tokens, off)

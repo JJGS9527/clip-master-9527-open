@@ -5,7 +5,7 @@
 import { motionAssetById, motionPath } from '@kb/preview-engine'
 import { createId, getTimeline, insertTrackOfKind, mapTimeline, syncTimelineTracks, type Clip, type Track } from '@kb/project-schema'
 import { useEditor } from '../store'
-import { ingestImported } from './ingestMedia'
+import { captureImportTarget, ingestImported } from './ingestMedia'
 
 type Raw = Record<string, unknown>
 
@@ -69,6 +69,7 @@ export async function playableRecording(path: string, fps = 30): Promise<{ path:
 export async function importTutFile(path: string, folderId: string | null): Promise<string> {
   const st = useEditor.getState()
   const fps = st.project.fps
+  const current = captureImportTarget(undefined, undefined, folderId)
   const raw = await window.desktop.importMediaPaths([path], fps)
   let msg = ''
   const added = await ingestImported(raw, fps, st.addAssets, (s) => (msg = s), {
@@ -79,7 +80,8 @@ export async function importTutFile(path: string, folderId: string | null): Prom
     assignAssetsToFolder: st.assignAssetsToFolder,
     ensureAssetFolderPath: st.ensureAssetFolderPath,
     targetFolderId: folderId
-  })
+  }, current)
+  if (!current()) throw new Error('导入期间工程或目标文件夹已变更')
   if (!added[0]) throw new Error(`导入 ${path} 没成：${msg || raw.errors[0] || ''}`)
   return added[0].id
 }

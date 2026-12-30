@@ -2364,7 +2364,7 @@ export const NODE_DEFS: readonly NodeDef[] = [
     type: 'aiMatte',
     label: 'AI 抠像',
     category: '2d',
-    desc: '不用绿幕：MODNet / BiRefNet 自动把人（主体）抠出来，整段逐帧',
+    desc: '跟随 AI 剪辑设置抠出人物，或为该节点单独指定算法。',
     inputs: [{ id: 'image', label: '图像', type: 'image' }],
     outputs: [{ id: 'image', label: '图像', type: 'image' }],
     params: [
@@ -2374,7 +2374,10 @@ export const NODE_DEFS: readonly NodeDef[] = [
         label: '模型',
         group: '抠像',
         options: [
-          { value: 'modnet', label: 'MODNet（快，人像）' },
+          { value: 'auto', label: '跟随 AI 剪辑设置（默认）' },
+          { value: 'custom', label: '自定义抠像（SAM 2.1）' },
+          { value: 'algorithm', label: '纯算法抠像（无需模型）' },
+          { value: 'modnet', label: 'MODNet（人像）' },
           { value: 'birefnet', label: 'BiRefNet（精细，人像 / 物体）' }
         ],
         default: AI_MATTE_DEFAULTS.model
@@ -2382,7 +2385,7 @@ export const NODE_DEFS: readonly NodeDef[] = [
       ...matteEdgeParams(AI_MATTE_DEFAULTS)
     ],
     note:
-      '接在素材输入后面（素材输入 → AI 抠像 → 平面），属性面板点「开始抠像」：整段素材逐帧推理（本机 CPU，MODNet 一帧零点一秒上下，BiRefNet 一两秒），' +
+      '接在素材输入后面（素材输入 → AI 抠像 → 平面），属性面板点「开始抠像」：默认使用「设置 → AI 剪辑」选定的方式，' +
       '抠好的遮罩存在工程缓存的「抠像」目录里，片段挪位置、变速都对得上；片段拉长了、换了素材要重新抠。没抠之前原样透过去。' +
       '模型在「设置 → API 配置 → AI 抠像」里装。中间可以隔着调色 / 模糊，但不能隔着合并（遮罩按素材的画面框对齐）'
   },
@@ -2787,6 +2790,8 @@ export function unexposePort(graph: Scene3d, groupId: string, dir: 'in' | 'out',
 
 /** 有出现时间段的节点（素材输入的时间跟着子时间线上的片段走） */
 export const TIMED_TYPES: ReadonlySet<string> = new Set([
+  'camera', 'cameraTrack', 'toonCard', 'merge3d', 'merge2d', 'layers2d',
+  'render3d', 'blur', 'color', 'key', 'aiMatte', 'customMatte', 'planarTrack', 'mask', 'rig',
   'geoMarker', 'geoAtlas',
   'schoolBoard',
   'scienceBoard',
@@ -3869,7 +3874,7 @@ function remapExposed(graph: Scene3d, map: (node: string, port: string) => PortR
  */
 export function reorderLayers(graph: Scene3d, nodeId: string, order: readonly number[]): Scene3d {
   const node = graph.nodes.find((item) => item.id === nodeId)
-  if (node?.type !== 'layers2d') return graph
+  if (!node || !nodeDef(node.type)?.multiInput) return graph
   const layers = layersOf(graph, nodeId)
   const slots = layers.map((entry) => entry.slot)
   const listed = order.filter((slot, i) => slots.includes(slot) && order.indexOf(slot) === i)

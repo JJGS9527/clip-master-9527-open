@@ -532,7 +532,7 @@ const SCHOOL_A: MotionAssetDef[] = [
     sec: 6,
     build: 2.6,
     note: '木框软木板「公告栏」，三张彩色便条一张张钉上去（图钉先按下、纸片带一点歪斜），每张写标题 + 一句话。班级通知 / 活动安排 / 校园公告用',
-    params: [P.text('text', '标题', '班级公告栏'), P.text('n1', '便条 1', '周五：秋季运动会报名截止'), P.text('n2', '便条 2', '下周一：第三单元测验'), P.text('n3', '便条 3', '本周值日：第 4 小组'), P.accent('#F59E0B')],
+    params: [P.text('text', '标题', '班级公告栏'), P.text('n1', '便条 1', '周五：秋季运动会报名截止'), P.text('n2', '便条 2', '下周一：第三单元测验'), P.text('n3', '便条 3', '本周值日：第 4 小组'), P.accent('#EF4444')],
     draw(m) {
       const { c, u } = m
       const z = zone(m)
@@ -556,7 +556,7 @@ const SCHOOL_A: MotionAssetDef[] = [
       text(c, m.s('text'), x + W / 2, y + u * 5, { size: m.P ? u * 4.2 : u * 3.6, weight: 900, color: '#3B2412', shadow: 'rgba(255,255,255,0.2)', blur: u * 0.3 })
       const notes = [m.s('n1'), m.s('n2'), m.s('n3')]
       const cols = ['#FEF08A', '#BAE6FD', '#FBCFE8']
-      const pins = ['#EF4444', '#3B82F6', '#22C55E']
+      const pins = [m.col('accent', '#EF4444'), '#3B82F6', '#22C55E']
       const nw = m.P ? W * 0.44 : W * 0.42
       const nh = nw * 0.62
       const spots: Pt[] = [

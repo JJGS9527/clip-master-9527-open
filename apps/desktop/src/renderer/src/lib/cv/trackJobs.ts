@@ -88,6 +88,8 @@ export function effectValuesOf(clip: Clip): MotionValues {
 
 export type TrackTarget = {
   effectClip: Clip
+  epoch: number
+  frame: number
   timelineId: string
   targetClip: Clip
   asset: Asset
@@ -104,13 +106,16 @@ export type TrackTarget = {
  * 效果片段作用在哪段视频上、播放头这一帧对应素材的第几秒、要跟踪的素材时间范围。
  * 作用目标优先用引擎这一帧实际画的那个（fxGeometryOf），引擎还没画过就按「下面最近的一层视频」找。
  */
-export function resolveTrackTarget(effectClipId: string): TrackTarget | { error: string } {
+export function resolveTrackTarget(effectClipId: string, atFrame?: number): TrackTarget | { error: string } {
   const state = useEditor.getState()
   const project = state.project
   const found = findClip(project, effectClipId)
   if (!found) return { error: '找不到这个效果片段' }
   const { clip: effectClip, timelineId } = found
-  const frame = playheadOf(state, timelineId)
+  const frame = atFrame ?? playheadOf(state, timelineId)
+  if(project.timelines.find(t=>t.id===timelineId)?.tracks.find(t=>t.id===effectClip.trackId)?.locked) {
+    return {error:'跟踪效果的轨道已锁定'}
+  }
   const start = effectClip.startFrame
   const end = clipEndFrame(effectClip)
   if (frame < start || frame >= end) return { error: '先把播放头移到这个效果片段上（停在要框选的那一帧）' }
@@ -151,6 +156,8 @@ export function resolveTrackTarget(effectClipId: string): TrackTarget | { error:
   }
   return {
     effectClip,
+    epoch:state.projectEpoch,
+    frame,
     timelineId,
     targetClip,
     asset,
@@ -165,6 +172,37 @@ export function resolveTrackTarget(effectClipId: string): TrackTarget | { error:
  * 素材画面的显示宽高比：优先用引擎这一帧真正画出来的比例（旋转过的手机素材 width/height 是反的），
  * 引擎还没画过就按素材记录的宽高。
  */
+// A solve can outlive a cut, a track lock or reopening another version of
+// the same file. Compare the actual input at the original frame. Merely moving
+// the playhead or editing an unrelated clip doesn't invalidate the result.
+export function assertTrackInput(target: TrackTarget, allowNewMask = false): void {
+  const state=useEditor.getState()
+  const moved='计算期间目标片段或跟踪选区已改变，已放弃过期结果'
+  if(state.projectEpoch!==target.epoch)throw Error(moved)
+  const next=resolveTrackTarget(target.effectClip.id,target.frame)
+  if('error' in next)throw Error(next.error)
+  const same=(a:Clip,b:Clip)=>a.id===b.id && a.assetId===b.assetId && a.trackId===b.trackId &&
+    a.startFrame===b.startFrame && a.inFrame===b.inFrame && a.outFrame===b.outFrame
+  if(next.timelineId!==target.timelineId || next.asset.path!==target.asset.path ||
+    !same(next.effectClip,target.effectClip) || !same(next.targetClip,target.targetClip) ||
+    next.effectClip.effect?.id!==target.effectClip.effect?.id || next.srcTime!==target.srcTime ||
+    next.startSec!==target.startSec || next.endSec!==target.endSec)throw Error(moved)
+  const a=effectValuesOf(target.effectClip), b=effectValuesOf(next.effectClip)
+  const keys=['tracker','mode','region','face','refTime','track','trackAsset','roto','strokes','bgStrokes',
+    'brush','useBox','boxX','boxY','boxW','boxH','smartMask']
+  const mask = allowNewMask ? smartMatteInputs(b) : null
+  const prepared = mask && maskKeyOf(strParam(b, 'smartMask', '')) === mask.key
+  for (const key of keys) {
+    if (a[key] === b[key]) continue
+    // Preparing a mask may freeze the previously unset reference frame.
+    // No other changes to the selected region or source belong to this job.
+    if (prepared && key === 'smartMask') continue
+    if (prepared && key === 'refTime' && numParam(a, 'refTime', -1) < 0 &&
+        mask.refTime === Number(target.srcTime.toFixed(4))) continue
+    throw Error(moved)
+  }
+}
+
 function sourceAspect(effectClipId: string, target: TrackTarget): number {
   const box = fxGeometryOf(effectClipId)?.map.box
   if (box && box.w > 1 && box.h > 1) return box.w / box.h
@@ -295,8 +333,7 @@ export async function startTracking(effectClipId: string, opts: { fromHere?: boo
   cancels.set(effectClipId, job.cancel)
   try {
     const result = await job.promise
-    const fresh = findClip(useEditor.getState().project, effectClipId)
-    if (!fresh) return
+    assertTrackInput(target)
     let lost = 0
     for (let i = 0; i < result.count; i += 1) lost += result.lost[i]
     useEditor.getState().setEffectParams(
@@ -314,7 +351,8 @@ export async function startTracking(effectClipId: string, opts: { fromHere?: boo
         }),
         trackAsset: target.asset.id,
         refTime: Number((result.ref / result.fps).toFixed(4)),
-        region: formatQuad(region)
+        region: formatQuad(region),
+        ...(matte ? {roto:''} : {})
       },
       kind === 'face' ? '人脸跟踪' : '平面跟踪'
     )
@@ -353,7 +391,16 @@ async function startSamTracking(effectClipId: string, target: TrackTarget): Prom
   if (maskKeyOf(strParam(values, 'smartMask', '')) !== inputs.key) {
     await runSmartMatte(effectClipId)
     const fresh = findClip(useEditor.getState().project, effectClipId)
-    if (!fresh) return
+    if (!fresh || target.epoch!==useEditor.getState().projectEpoch) return
+    if (trackStatusOf(effectClipId).error) return
+    // Only the derived mask and an automatic reference time may have changed.
+    try {
+      assertTrackInput(target, true)
+    } catch (error) {
+      patchStatus(effectClipId, {error: true, message: error instanceof Error ? error.message : String(error)})
+      return
+    }
+    target={...target,effectClip:fresh.clip}
     values = effectValuesOf(fresh.clip)
     inputs = smartMatteInputs(values)
     if (!inputs || maskKeyOf(strParam(values, 'smartMask', '')) !== inputs.key) {
@@ -397,7 +444,7 @@ async function startSamTracking(effectClipId: string, target: TrackTarget): Prom
       })
       return
     }
-    if (!findClip(useEditor.getState().project, effectClipId)) return
+    assertTrackInput(target)
     useEditor.getState().setEffectParams(
       effectClipId,
       {
@@ -430,8 +477,13 @@ export function cancelTracking(effectClipId: string): void {
 
 /** 清掉跟踪数据（区域、参考帧上的遮罩留着） */
 export function clearTracking(effectClipId: string): void {
-  const matte = findClip(useEditor.getState().project, effectClipId)?.clip.effect?.id === 'fx-brush-matte'
-  useEditor.getState().setEffectParams(effectClipId, { track: '', trackAsset: '', ...(matte ? { roto: '' } : {}) }, '清除跟踪')
+  const before=useEditor.getState()
+  const matte = findClip(before.project, effectClipId)?.clip.effect?.id === 'fx-brush-matte'
+  before.setEffectParams(effectClipId, { track: '', trackAsset: '', ...(matte ? { roto: '' } : {}) }, '清除跟踪')
+  if(useEditor.getState().project===before.project) {
+    patchStatus(effectClipId, { message: useEditor.getState().status || '未能清除跟踪数据', error: true })
+    return
+  }
   patchStatus(effectClipId, { message: '已清除跟踪数据', error: false })
 }
 
@@ -446,6 +498,7 @@ export async function detectFacesHere(effectClipId: string): Promise<CvFace[] | 
   patchStatus(effectClipId, { busy: 'faces', message: '正在识别人脸…', error: false, faces: null })
   try {
     const faces = await cvDetectFaces(target.url, target.srcTime)
+    assertTrackInput(target)
     patchStatus(effectClipId, {
       busy: null,
       faces,
@@ -570,9 +623,11 @@ function samMaskParam(res: { w: number; h: number; alpha: Uint8Array; box: unkno
   return encodeMask({ w: res.w, h: res.h, rect: [0, 0, 1, 1], bits, alpha: res.alpha }, key)
 }
 
-/** 已经按这组输入算过（成功写进参数，或算过但没分出东西）的记下来，别反复重算 */
-const smartDone = new Map<string, string>()
-const smartInflight = new Map<string, string>()
+// Both the inspector and the AI can request the same segmentation. They
+// must wait for the same result. A previous failure, undo or a new project
+// with the same clip ID must never count as an existing mask.
+type MatteJob={key:string;epoch:number;task:Promise<void>}
+const smartInflight = new Map<string,MatteJob>()
 
 /** 智能遮罩过期了就重算（输入签名和遮罩里记的 key 对不上） */
 export async function runSmartMatte(effectClipId: string): Promise<void> {
@@ -582,13 +637,22 @@ export async function runSmartMatte(effectClipId: string): Promise<void> {
   const inputs = smartMatteInputs(values)
   if (!inputs) return
   if (maskKeyOf(strParam(values, 'smartMask', '')) === inputs.key) return
-  if (smartDone.get(effectClipId) === inputs.key || smartInflight.get(effectClipId) === inputs.key) return
+  const pending=smartInflight.get(effectClipId)
+  if(pending?.key===inputs.key && pending.epoch===useEditor.getState().projectEpoch)return pending.task
   const target = resolveTrackTarget(effectClipId)
   if ('error' in target) {
     patchStatus(effectClipId, { error: true, message: `智能抠像：${target.error}` })
     return
   }
-  smartInflight.set(effectClipId, inputs.key)
+  const job:MatteJob={key:inputs.key,epoch:target.epoch,task:Promise.resolve().then(
+    ()=>computeSmartMatte(effectClipId,inputs,target,job))}
+  smartInflight.set(effectClipId,job)
+  return job.task
+}
+
+async function computeSmartMatte(effectClipId:string,inputs:NonNullable<ReturnType<typeof smartMatteInputs>>,target:TrackTarget,job:MatteJob) {
+  const current=()=>smartInflight.get(effectClipId)===job
+  if(!current())return
   const sam = inputs.engine === 'sam'
   patchStatus(effectClipId, {
     busy: 'smart',
@@ -597,6 +661,9 @@ export async function runSmartMatte(effectClipId: string): Promise<void> {
   })
   try {
     const time = inputs.refTime >= 0 ? inputs.refTime : target.srcTime
+    const storedTime = Number(time.toFixed(4))
+    const maskKey = inputs.refTime >= 0 ? inputs.key :
+      smartMatteInputs({ ...effectValuesOf(target.effectClip), refTime: storedTime })?.key ?? inputs.key
     let mask = ''
     let done = ''
     let failed = ''
@@ -616,22 +683,23 @@ export async function runSmartMatte(effectClipId: string): Promise<void> {
         throw new Error(res.message)
       }
       if (!useSamModel.getState().status?.provider) void refreshSamStatus()
-      mask = res.score > 0 ? samMaskParam(res, inputs.key) : ''
+      mask = res.score > 0 ? samMaskParam(res, maskKey) : ''
       done = `智能识别完成：主体约占画面 ${Math.round(res.coverage * 100)}%（${res.provider === 'dml' ? '显卡' : 'CPU'} ${res.ms} ms）`
       failed = '没认出主体：在主体上点一下 / 画一笔前景，或者框得紧一点'
     } else {
-      const res = await cvGrabCut(target.url, time, inputs.input, inputs.key)
+      const res = await cvGrabCut(target.url, time, inputs.input, maskKey)
       mask = res.mask ?? ''
       done = `智能分割完成（主体约占选区 ${Math.round(res.coverage * 100)}%）`
       failed = '没分出主体：框大一点，或者在主体上画一笔前景'
     }
-    smartDone.set(effectClipId, inputs.key)
+    if(!current())return
+    assertTrackInput(target)
     const latest = findClip(useEditor.getState().project, effectClipId)
     const now = latest ? smartMatteInputs(effectValuesOf(latest.clip)) : null
     // 算的这段时间里输入又变了：结果作废（同步钩子会按新输入再算一次）。
     // 后面没有更新的一轮在算（比如签名又变回了遮罩现成的那组）时，要把「分割中」收掉，不然一直挂着
     if (!now || now.key !== inputs.key) {
-      if (smartInflight.get(effectClipId) === inputs.key) patchStatus(effectClipId, { busy: null, message: null, error: false })
+      patchStatus(effectClipId, { busy: null, message: null, error: false })
       return
     }
     if (mask) {
@@ -646,9 +714,9 @@ export async function runSmartMatte(effectClipId: string): Promise<void> {
     }
     patchStatus(effectClipId, { busy: null, error: !mask, message: mask ? done : failed })
   } catch (error) {
-    patchStatus(effectClipId, { busy: null, error: true, message: `智能分割失败：${error instanceof Error ? error.message : String(error)}` })
+    if(current())patchStatus(effectClipId, { busy: null, error: true, message: `智能分割失败：${error instanceof Error ? error.message : String(error)}` })
   } finally {
-    if (smartInflight.get(effectClipId) === inputs.key) smartInflight.delete(effectClipId)
+    if(current())smartInflight.delete(effectClipId)
   }
 }
 

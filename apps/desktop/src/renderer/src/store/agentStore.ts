@@ -1,16 +1,18 @@
+import { forgetArticleDialogs } from '../lib/quickFlow/quickFlowTools'
 import { create } from 'zustand'
 import type { AgentChatMessage } from '../../../shared/agentChat'
 import { runAgentTurn, type AgentRunEvent } from '../lib/agentRun'
 import type { ManualUpload } from '../../../shared/manualUpload'
-import { noteUserTurn } from '../lib/agentTaint'
+import { visibleEditorState } from '../store'
+import { forgetUserTurns, noteUserTurn } from '../lib/agentTaint'
 import type { ToolDialogLine } from '../lib/toolSession'
 import { needsFallbackReply } from '../lib/agentLoopPolicy'
 import { LEARN_SCENE } from '../lib/learnTools'
-import { beginPreEditTurn, endPreEditTurn } from '../lib/preEdit/preEditSession'
+import { beginPreEditTurn, endPreEditTurn, clearPreEditSessions } from '../lib/preEdit/preEditSession'
 import { BUILTIN_SKILLS, allSkills, findSkill, type AgentSkill } from '../lib/agentSkills'
 import { subscribeCustomSkills } from '../lib/customSkills'
 import { genrePreset, type GenreId } from '../lib/genrePresets'
-import { agentPlanSnapshot, clearAgentPlan, setAgentPlan } from '../lib/agentPlan'
+import { agentPlanSnapshot, clearAllAgentPlans, clearAgentPlan, setAgentPlan } from '../lib/agentPlan'
 import { addRunStats, runStatsLine, type AgentRunStats } from '../lib/agentRunStats'
 import {
   LOCAL_MESSAGE_MAX,
@@ -98,6 +100,9 @@ export type AgentMessage = {
 export type AgentChatMode = 'edit' | 'learn'
 
 export type AgentChat = {
+  timelineId?: string
+  providerId?: string
+  modelId?: string
   id: string
   title: string
   updatedAt: string
@@ -269,6 +274,10 @@ type AgentState = {
   /** 侧栏里显式选中的技能（会注入 <selected_skill>），可为空 */
   selectedSkillId: string | null
   run: AgentRunState
+  runs: Record<string, AgentRunState>
+  approvals: Record<string, boolean>
+  setChatApproval: (allowed: boolean) => void
+  bindTimeline: (timelineId: string) => void
   /** 兼容旧代码：等价于 run.running */
   sending: boolean
   openFloat: (rect: AgentRect) => void
@@ -283,12 +292,13 @@ type AgentState = {
    */
   hubTab: AgentHubTab
   setDraft: (value: string) => void
+  draftFor: (id: string) => DraftState | undefined
   /** 往输入框里附一张图。超过上限时拒绝并说明 */
-  attachDraftImage: (image: Omit<AgentDraftImage, 'id'>) => { ok: boolean; message: string }
+  attachDraftImage: (image: Omit<AgentDraftImage, 'id'>, chatId?: string) => { ok: boolean; message: string }
   /** 往输入框里附一个文件引用（同一路径不重复附） */
-  attachDraftFile: (file: Omit<AgentDraftFile, 'id'>) => { ok: boolean; message: string }
+  attachDraftFile: (file: Omit<AgentDraftFile, 'id'>, chatId?: string) => { ok: boolean; message: string }
   /** 往输入框里附一份文本 / 文档（同一路径不重复附；超长截断到 ATTACH_TEXT_MAX_CHARS） */
-  attachDraftText: (text: Omit<AgentDraftText, 'id'>) => { ok: boolean; message: string }
+  attachDraftText: (text: Omit<AgentDraftText, 'id'>, chatId?: string) => { ok: boolean; message: string }
   removeDraftAttachment: (id: string) => void
   clearDraftAttachments: () => void
   setModel: (providerId: string, modelId: string) => void
@@ -323,12 +333,12 @@ type AgentState = {
    * 程序发起的一轮（快捷工作流的 AI 步骤）：在指定会话里（没有就新开一个）选好技能、发这段话，等这一轮跑完再返回。
    * 上一轮还在跑时返回 null。不走「剪辑前先出效果图」。
    */
-  runScripted: (input: { text: string; title: string; skillSlug?: string | null; chatId?: string }) => Promise<ScriptedTurnOutcome | null>
+  runScripted: (input: { text: string; title: string; skillSlug?: string | null; chatId?: string; timelineId?: string; signal?: AbortSignal; workflowId?: string }) => Promise<ScriptedTurnOutcome | null>
   sendDraft: () => void
   /** 剪辑前先出效果图：效果预览窗口提交的意见 / 确认，以这条消息发起下一轮（不是当前会话就先切过去） */
   sendPreEditMessage: (chatId: string, text: string) => { ok: boolean; message: string }
   /** 停止当前运行 */
-  stop: () => void
+  stop: (chatId?: string) => void
   /** 轮数用完后继续 */
   resume: () => void
   /** 随工程保存的那份对话（没聊过任何东西返回 undefined），见 lib/agentSessionMerge.ts */
@@ -931,7 +941,7 @@ function loadPersist(): PersistShape | null {
  * 保存（另存为换路径）后由 markProjectSaved 改 —— 不能直接读编辑器的 projectFilePath：
  * 打开工程时它先于对话还原就换成了新工程的路径，那一刻手里的对话还是上一个工程的。
  */
-let workingProjectPath: string | null | undefined
+let workingProjectPath: string | null = null
 
 function persist(state: AgentState): void {
   // 画面（base64）与超长工具结果不进 localStorage，否则会撑爆存储（随工程保存的那份留得更全，见 agentSessionMerge）
@@ -943,7 +953,7 @@ function persist(state: AgentState): void {
     activeChatId: state.activeChatId,
     providerId: state.providerId,
     modelId: state.modelId,
-    ...(workingProjectPath !== undefined ? { projectPath: workingProjectPath } : {})
+    projectPath: workingProjectPath
   }
   persistWrite('agent', STORAGE_KEY, JSON.stringify(payload))
 }
@@ -962,7 +972,7 @@ function restoredTabs(saved: PersistShape | null): { sideTab: AgentSideTab; hubT
 }
 
 const saved = loadPersist()
-workingProjectPath = saved?.projectPath
+workingProjectPath = saved?.projectPath ?? null
 /**
  * 启动时编辑器里是一个空的新工程（开始页可能马上再打开 / 恢复别的）。
  * 上次那份对话属于一个已保存的工程：先收进暂存，界面从空白对话开始；打开那个工程时再合并回来 ——
@@ -983,377 +993,425 @@ const firstChat = (!startupStashed && saved?.chats?.[0]) || blankChat()
  * 视觉上仍然是逐字出现，但 React 的提交次数降到 16 次/秒。
  */
 const FLUSH_MS = 60
-let pendingText = ''
-let pendingThinking = ''
-/** 工具入参也是逐字流出来的，同样要攒着批量提交，否则运行状态条每个 token 重渲染一次 */
-let pendingToolPartial: string | null = null
-let flushTimer: number | null = null
-
-/** 当前运行的中断控制器。停止按钮拿它掐流。 */
-let activeAbort: AbortController | null = null
-/**
- * 本轮的目标会话。
- *
- * 不能在流式回调里用 `get().activeChatId` —— 用户在 AI 干活期间点了另一个会话，
- * 后面所有增量和工具卡就会写进那个无关的会话里。这里在开跑时锁定一次。
- */
-let activeChatIdForRun: string | null = null
-/**
- * 侧栏选中的技能在哪个会话里跑过一轮。从那个会话点「新对话」就不再带着它：
- * 选择是全局的，一键任务选上的技能（比如 Vox2 图文片）不清掉，新话题也会被按那套工作流走（提示词里的 <selected_skill>、
- * reelSession 的素材规矩都跟着它）。刚选上还没用过的照留 —— 「先选技能再开新对话」是正常用法。
- */
-let skillUsedInChatId: string | null = null
+type DraftState = Pick<AgentState, 'draft' | 'draftImages' | 'draftTexts' | 'draftFiles' | 'selectedSkillId'>
+const emptyDraft = (): DraftState => ({ draft: '', draftImages: [], draftTexts: [], draftFiles: [], selectedSkillId: null })
 
 export const useAgent = create<AgentState>((rawSet, get) => {
   const set = trackedSet<AgentState>('agent', rawSet, get)
 
   /** 本轮消息该落到哪个会话（锁定的那个，没锁定就用当前的）。 */
-  const targetChatId = (): string => activeChatIdForRun ?? get().activeChatId
+  const controllers = new Map<string, AbortController>()
+  const drafts = new Map<string, DraftState>()
+  const usedSkill = new Set<string>()
 
-  /** 把攒下来的增量写进「最后一条 assistant 消息」。 */
-  const flushLive = (): void => {
-    if (flushTimer !== null) {
-      window.clearTimeout(flushTimer)
-      flushTimer = null
+  const draftFor = (id: string): DraftState | undefined => {
+    const state = get()
+    if (id === state.activeChatId) {
+      const { draft, draftFiles, draftTexts, draftImages, selectedSkillId } = state
+      return { draft, draftFiles, draftTexts, draftImages, selectedSkillId }
     }
-    const toolPartial = pendingToolPartial
-    pendingToolPartial = null
-    if (toolPartial !== null) {
-      const live = get().run.liveTool
-      if (live) set((state) => ({ run: { ...state.run, liveTool: { name: live.name, partial: toolPartial } } }))
+    return state.chats.some((c) => c.id === id) ? drafts.get(id) ?? emptyDraft() : undefined
+  }
+  const updateDraft = (id: string, patch: Partial<DraftState>): void => {
+    if (id === get().activeChatId) set(patch)
+    else drafts.set(id, { ...(drafts.get(id) ?? emptyDraft()), ...patch })
+  }
+
+  // 切换视图不会转移流式输出，也不会把未发送的附件带到另一个对话。
+  const activate = (id: string, chats = get().chats, initial?: DraftState): void => {
+    const target = chats.find((chat) => chat.id === id)
+    if (!target) return
+    const state = get()
+    if (id === state.activeChatId) {
+      set({ chats, sideTab: 'chats' })
+      return
     }
-    const text = pendingText
-    const thinking = pendingThinking
-    if (!text && !thinking) return
-    pendingText = ''
-    pendingThinking = ''
-    const chatId = targetChatId()
-    set((state) => ({
-      chats: state.chats.map((chat) => {
-        if (chat.id !== chatId) return chat
-        const messages = chat.messages.slice()
-        // 找最后一条正在流式写入的 assistant
-        for (let index = messages.length - 1; index >= 0; index -= 1) {
-          const item = messages[index]
-          if (item.role === 'assistant' && item.streaming) {
-            messages[index] = {
-              ...item,
-              content: item.content + text,
-              thinking: thinking ? (item.thinking ?? '') + thinking : item.thinking
-            }
-            return { ...chat, messages }
-          }
-        }
-        return chat
-      })
-    }))
-  }
-
-  const scheduleFlush = (): void => {
-    if (flushTimer !== null) return
-    flushTimer = window.setTimeout(() => {
-      flushTimer = null
-      flushLive()
-    }, FLUSH_MS)
-  }
-
-  /** 往本轮锁定的会话追加消息。 */
-  const append = (...items: AgentMessage[]): void => {
-    if (!items.length) return
-    const chatId = targetChatId()
-    set((state) => ({
-      chats: state.chats.map((chat) =>
-        chat.id === chatId ? { ...chat, updatedAt: now(), messages: [...chat.messages, ...items] } : chat
-      )
-    }))
-  }
-
-  /** 确保存在一条「正在流式写入」的 assistant 消息，没有就新建。 */
-  const ensureStreamingAssistant = (): void => {
-    const chatId = targetChatId()
-    const chat = get().chats.find((item) => item.id === chatId)
-    const last = chat?.messages[chat.messages.length - 1]
-    if (last && last.role === 'assistant' && last.streaming) return
-    append({ id: uid('msg'), role: 'assistant', content: '', createdAt: now(), streaming: true })
-  }
-
-  /** 收尾：把所有 streaming 标记摘掉，空消息删掉。 */
-  const settleStreaming = (): void => {
-    flushLive()
-    const chatId = targetChatId()
-    set((state) => ({
-      chats: state.chats.map((chat) => {
-        if (chat.id !== chatId) return chat
-        const messages = chat.messages
-          .map((item) => (item.streaming ? { ...item, streaming: false } : item))
-          // 空气泡要清掉，但**带 toolCalls 的不能清** —— 它是后面那些 tool 结果的锚，
-          // 删了下一轮历史就变成孤立 tool 消息，直接报错。
-          .filter(
-            (item) =>
-              !(
-                item.role === 'assistant' &&
-                !item.content.trim() &&
-                !item.thinking?.trim() &&
-                !item.toolCalls?.length
-              )
-          )
-        return { ...chat, messages }
-      })
-    }))
-  }
-
-  const patchRun = (patch: Partial<AgentRunState>): void => {
-    set((state) => ({ run: { ...state.run, ...patch }, sending: patch.running ?? state.sending }))
-  }
-
-  /**
-   * 每一轮开始时把上一轮没收尾的流式气泡封口（纯文字回复之后循环又接着跑的情况：核对画面、截断续写）。
-   * 这一轮的内容落进新气泡 —— 重试时要丢掉的「这次尝试的半段」才不会连带删掉上一轮说过的话。
-   */
-  const sealStreaming = (): void => {
-    flushLive()
-    const chatId = targetChatId()
-    const chat = get().chats.find((item) => item.id === chatId)
-    if (!chat?.messages.some((item) => item.streaming)) return
-    set((state) => ({
-      chats: state.chats.map((item) =>
-        item.id === chatId
-          ? { ...item, messages: item.messages.map((message) => (message.streaming ? { ...message, streaming: false } : message)) }
-          : item
-      )
-    }))
-  }
-
-  /**
-   * 这次尝试流出来的内容作废：网络失败后重发（会从头再流一遍）、回复被内容安全过滤拦下（那句套话不该留在界面上，
-   * 更不能在下一条消息里被当成 AI 说过的话回灌）。丢掉没提交的增量，删掉这一轮的流式气泡（带工具调用的不删）。
-   */
-  const discardStreaming = (): void => {
-    if (flushTimer !== null) {
-      window.clearTimeout(flushTimer)
-      flushTimer = null
+    if (chats.some((c) => c.id === state.activeChatId)) {
+      const { draft, draftImages, draftFiles, draftTexts, selectedSkillId } = state
+      drafts.set(state.activeChatId, { draft, draftImages, draftFiles, draftTexts, selectedSkillId })
     }
-    pendingText = ''
-    pendingThinking = ''
-    pendingToolPartial = null
-    const chatId = targetChatId()
-    set((state) => ({
-      chats: state.chats.map((chat) => {
-        if (chat.id !== chatId) return chat
-        const last = chat.messages[chat.messages.length - 1]
-        if (!last || last.role !== 'assistant' || !last.streaming || last.toolCalls?.length) return chat
-        return { ...chat, messages: chat.messages.slice(0, -1) }
-      })
-    }))
+    const run = state.runs[id] ?? idleRun()
+    const draft = drafts.get(id) ?? initial ?? emptyDraft()
+    drafts.delete(id)
+    set({
+      ...draft, chats, activeChatId: id, sideTab: 'chats', run, sending: run.running,
+      providerId: target.providerId ?? state.providerId, modelId: target.modelId ?? state.modelId
+    })
   }
 
-  /** 事件 → store 的映射。这是「AI 在干什么」变成界面的地方。 */
-  const handleEvent = (event: AgentRunEvent): void => {
-    switch (event.type) {
-      case 'round':
-        sealStreaming()
-        patchRun({ round: event.round, maxRounds: event.maxRounds, liveTool: null, answering: false, notice: undefined })
-        break
-      case 'text-start':
-        flushLive()
-        ensureStreamingAssistant()
-        patchRun({ answering: true, thinkingNow: false, liveTool: null, notice: undefined })
-        break
-      case 'text-delta':
-        ensureStreamingAssistant()
-        pendingText += event.delta
-        scheduleFlush()
-        break
-      case 'thinking-delta':
-        ensureStreamingAssistant()
-        pendingThinking += event.delta
-        if (!get().run.thinkingNow) patchRun({ thinkingNow: true, notice: undefined })
-        scheduleFlush()
-        break
-      case 'tool-input-start':
-        flushLive()
-        patchRun({ liveTool: { name: event.name, partial: '' }, thinkingNow: false, notice: undefined })
-        break
-      case 'tool-input-delta': {
-        const live = get().run.liveTool
-        if (!live) break
-        // 参数流只用来给用户看个大概，超过 220 字没有意义。
-        // 同样走 60ms 批量提交：batch_edit 的入参能有几千 token，
-        // 每个 token 提交一次会让运行状态条一秒重渲染上百次。
-        const base = pendingToolPartial ?? live.partial
-        pendingToolPartial = (base + event.delta).slice(-220)
-        scheduleFlush()
-        break
+  const createTurnUI = (id: string, controller: AbortController) => {
+    let pendingText = ''
+    let pendingThinking = ''
+    let pendingToolPartial: string | null = null
+    let flushTimer: number | null = null
+    const targetChatId = (): string => id
+    const current = (): boolean => controllers.get(id) === controller
+    const getRun = (): AgentRunState => get().runs[id] ?? idleRun()
+    const flushLive = (): void => {
+      if (!current()) return
+      if (flushTimer !== null) {
+        window.clearTimeout(flushTimer)
+        flushTimer = null
       }
-      case 'assistant-done': {
-        flushLive()
-        // 这条 assistant 带工具调用，正文已经流进去了；把 toolCalls 挂上以便回灌历史。
-        //
-        // 模型经常**一句话都不说直接调工具**，这时没有 text-start，也就没有流式气泡。
-        // 那就必须补建一条：assistant(toolCalls) 必须排在它的 tool 结果**前面**，
-        // 否则下一轮回灌历史时就是一堆孤立的 tool 消息，OpenAI 会直接报
-        // 「tool call id not found」，整个会话从此发不出去。
-        const chatId = targetChatId()
-        let attached = false
-        set((state) => ({
-          chats: state.chats.map((chat) => {
-            if (chat.id !== chatId) return chat
-            const messages = chat.messages.slice()
-            for (let index = messages.length - 1; index >= 0; index -= 1) {
-              const item = messages[index]
-              if (item.role === 'assistant' && item.streaming) {
-                messages[index] = { ...item, streaming: false, toolCalls: event.toolCalls }
-                attached = true
-                return { ...chat, messages }
+      const toolPartial = pendingToolPartial
+      pendingToolPartial = null
+      if (toolPartial !== null) {
+        const live = getRun().liveTool
+        if (live) patchRun({ liveTool: { name: live.name, partial: toolPartial } })
+      }
+      const text = pendingText
+      const thinking = pendingThinking
+      if (!text && !thinking) return
+      pendingText = ''
+      pendingThinking = ''
+      const chatId = targetChatId()
+      set((state) => ({
+        chats: state.chats.map((chat) => {
+          if (chat.id !== chatId) return chat
+          const messages = chat.messages.slice()
+          // 找最后一条正在流式写入的 assistant
+          for (let index = messages.length - 1; index >= 0; index -= 1) {
+            const item = messages[index]
+            if (item.role === 'assistant' && item.streaming) {
+              messages[index] = {
+                ...item,
+                content: item.content + text,
+                thinking: thinking ? (item.thinking ?? '') + thinking : item.thinking
               }
+              return { ...chat, messages }
             }
-            return chat
-          })
-        }))
-        if (!attached) {
+          }
+          return chat
+        })
+      }))
+    }
+
+    const scheduleFlush = (): void => {
+      if (flushTimer !== null) return
+      flushTimer = window.setTimeout(() => {
+        flushTimer = null
+        flushLive()
+      }, FLUSH_MS)
+    }
+
+    /** 往本轮锁定的会话追加消息。 */
+    const append = (...items: AgentMessage[]): void => {
+      if (!items.length) return
+      const chatId = targetChatId()
+      set((state) => ({
+        chats: state.chats.map((chat) =>
+          chat.id === chatId ? { ...chat, updatedAt: now(), messages: [...chat.messages, ...items] } : chat
+        )
+      }))
+    }
+
+    /** 确保存在一条「正在流式写入」的 assistant 消息，没有就新建。 */
+    const ensureStreamingAssistant = (): void => {
+      const chatId = targetChatId()
+      const chat = get().chats.find((item) => item.id === chatId)
+      const last = chat?.messages[chat.messages.length - 1]
+      if (last && last.role === 'assistant' && last.streaming) return
+      append({ id: uid('msg'), role: 'assistant', content: '', createdAt: now(), streaming: true })
+    }
+
+    /** 收尾：把所有 streaming 标记摘掉，空消息删掉。 */
+    const settleStreaming = (): void => {
+      flushLive()
+      const chatId = targetChatId()
+      set((state) => ({
+        chats: state.chats.map((chat) => {
+          if (chat.id !== chatId) return chat
+          const messages = chat.messages
+            .map((item) => (item.streaming ? { ...item, streaming: false } : item))
+            // 空气泡要清掉，但**带 toolCalls 的不能清** —— 它是后面那些 tool 结果的锚，
+            // 删了下一轮历史就变成孤立 tool 消息，直接报错。
+            .filter(
+              (item) =>
+                !(
+                  item.role === 'assistant' &&
+                  !item.content.trim() &&
+                  !item.thinking?.trim() &&
+                  !item.toolCalls?.length
+                )
+            )
+          return { ...chat, messages }
+        })
+      }))
+    }
+
+    const patchRun = (patch: Partial<AgentRunState>): void => {
+      if (!current()) return
+      set((state) => {
+        const run = { ...(state.runs[id] ?? idleRun()), ...patch }
+        const runs = { ...state.runs }
+        if (run.running) runs[id] = run
+        else delete runs[id]
+        return state.activeChatId === id ? { runs, run, sending: run.running } : { runs }
+      })
+    }
+
+    /**
+     * 每一轮开始时把上一轮没收尾的流式气泡封口（纯文字回复之后循环又接着跑的情况：核对画面、截断续写）。
+     * 这一轮的内容落进新气泡 —— 重试时要丢掉的「这次尝试的半段」才不会连带删掉上一轮说过的话。
+     */
+    const sealStreaming = (): void => {
+      flushLive()
+      const chatId = targetChatId()
+      const chat = get().chats.find((item) => item.id === chatId)
+      if (!chat?.messages.some((item) => item.streaming)) return
+      set((state) => ({
+        chats: state.chats.map((item) =>
+          item.id === chatId
+            ? { ...item, messages: item.messages.map((message) => (message.streaming ? { ...message, streaming: false } : message)) }
+            : item
+        )
+      }))
+    }
+
+    /**
+     * 这次尝试流出来的内容作废：网络失败后重发（会从头再流一遍）、回复被内容安全过滤拦下（那句套话不该留在界面上，
+     * 更不能在下一条消息里被当成 AI 说过的话回灌）。丢掉没提交的增量，删掉这一轮的流式气泡（带工具调用的不删）。
+     */
+    const discardStreaming = (): void => {
+      if (flushTimer !== null) {
+        window.clearTimeout(flushTimer)
+        flushTimer = null
+      }
+      pendingText = ''
+      pendingThinking = ''
+      pendingToolPartial = null
+      const chatId = targetChatId()
+      set((state) => ({
+        chats: state.chats.map((chat) => {
+          if (chat.id !== chatId) return chat
+          const last = chat.messages[chat.messages.length - 1]
+          if (!last || last.role !== 'assistant' || !last.streaming || last.toolCalls?.length) return chat
+          return { ...chat, messages: chat.messages.slice(0, -1) }
+        })
+      }))
+    }
+
+    /** 事件 → store 的映射。这是「AI 在干什么」变成界面的地方。 */
+    const handleEvent = (event: AgentRunEvent): void => {
+      if (!current()) return
+      switch (event.type) {
+        case 'round':
+          sealStreaming()
+          patchRun({ round: event.round, maxRounds: event.maxRounds, liveTool: null, answering: false, notice: undefined })
+          break
+        case 'text-start':
+          flushLive()
+          ensureStreamingAssistant()
+          patchRun({ answering: true, thinkingNow: false, liveTool: null, notice: undefined })
+          break
+        case 'text-delta':
+          ensureStreamingAssistant()
+          pendingText += event.delta
+          scheduleFlush()
+          break
+        case 'thinking-delta':
+          ensureStreamingAssistant()
+          pendingThinking += event.delta
+          if (!getRun().thinkingNow) patchRun({ thinkingNow: true, notice: undefined })
+          scheduleFlush()
+          break
+        case 'tool-input-start':
+          flushLive()
+          patchRun({ liveTool: { name: event.name, partial: '' }, thinkingNow: false, notice: undefined })
+          break
+        case 'tool-input-delta': {
+          const live = getRun().liveTool
+          if (!live) break
+          // 参数流只用来给用户看个大概，超过 220 字没有意义。
+          // 同样走 60ms 批量提交：batch_edit 的入参能有几千 token，
+          // 每个 token 提交一次会让运行状态条一秒重渲染上百次。
+          const base = pendingToolPartial ?? live.partial
+          pendingToolPartial = (base + event.delta).slice(-220)
+          scheduleFlush()
+          break
+        }
+        case 'assistant-done': {
+          flushLive()
+          // 这条 assistant 带工具调用，正文已经流进去了；把 toolCalls 挂上以便回灌历史。
+          //
+          // 模型经常**一句话都不说直接调工具**，这时没有 text-start，也就没有流式气泡。
+          // 那就必须补建一条：assistant(toolCalls) 必须排在它的 tool 结果**前面**，
+          // 否则下一轮回灌历史时就是一堆孤立的 tool 消息，OpenAI 会直接报
+          // 「tool call id not found」，整个会话从此发不出去。
+          const chatId = targetChatId()
+          let attached = false
+          set((state) => ({
+            chats: state.chats.map((chat) => {
+              if (chat.id !== chatId) return chat
+              const messages = chat.messages.slice()
+              for (let index = messages.length - 1; index >= 0; index -= 1) {
+                const item = messages[index]
+                if (item.role === 'assistant' && item.streaming) {
+                  messages[index] = { ...item, streaming: false, toolCalls: event.toolCalls }
+                  attached = true
+                  return { ...chat, messages }
+                }
+              }
+              return chat
+            })
+          }))
+          if (!attached) {
+            append({
+              id: uid('msg'),
+              role: 'assistant',
+              content: event.content,
+              createdAt: now(),
+              thinking: event.thinking || undefined,
+              toolCalls: event.toolCalls
+            })
+          }
+          break
+        }
+        case 'tool-start':
+          patchRun({ liveTool: { name: event.name, partial: '' }, answering: false, thinkingNow: false, notice: undefined })
+          break
+        case 'tool-end': {
+          // content 存**完整**结果：下一轮 buildHistory 要把它原样回灌给模型，
+          // 存摘要的话模型下一轮就丢了转写、时间线快照这些关键信息。
+          // 界面上显示的是 toolBrief（解析出来的 message 字段），读起来比原始 JSON 顺。
+          const brief = ((): string => {
+            try {
+              const parsed = JSON.parse(event.content) as { message?: string }
+              return parsed.message ?? ''
+            } catch {
+              return ''
+            }
+          })()
           append({
             id: uid('msg'),
-            role: 'assistant',
+            role: 'tool',
             content: event.content,
             createdAt: now(),
-            thinking: event.thinking || undefined,
-            toolCalls: event.toolCalls
+            toolName: event.name,
+            toolCallId: event.id,
+            toolArgs: event.args,
+            toolBrief: brief,
+            toolOk: event.ok,
+            toolMs: event.ms,
+            toolEdits: event.edits,
+            toolImages: event.images || undefined
           })
+          patchRun({
+            liveTool: null,
+            toolRuns: getRun().toolRuns + 1,
+            toolFails: getRun().toolFails + (event.ok ? 0 : 1)
+          })
+          break
         }
-        break
-      }
-      case 'tool-start':
-        patchRun({ liveTool: { name: event.name, partial: '' }, answering: false, thinkingNow: false, notice: undefined })
-        break
-      case 'tool-end': {
-        // content 存**完整**结果：下一轮 buildHistory 要把它原样回灌给模型，
-        // 存摘要的话模型下一轮就丢了转写、时间线快照这些关键信息。
-        // 界面上显示的是 toolBrief（解析出来的 message 字段），读起来比原始 JSON 顺。
-        const brief = ((): string => {
-          try {
-            const parsed = JSON.parse(event.content) as { message?: string }
-            return parsed.message ?? ''
-          } catch {
-            return ''
+        case 'vision':
+          append({
+            id: uid('msg'),
+            role: 'system',
+            noteKind: 'note',
+            content: `已抓到 ${event.count} 张画面，交给模型看`,
+            /**
+             * 图必须挂到消息上。
+             *
+             * 本轮之内 `runAgentTurn` 是把图拼进它自己的 messages 的，模型看得到；但那份
+             * 数组随本轮结束就没了，`startTurn` 也只取 `result.content`。于是**下一条**
+             * 用户消息重建历史时这些图完全不存在 —— 模型会反复抽同一批帧，或者凭想象汇报画面。
+             * 存在这里之后 `buildHistory` 会把它还原成一条带图的 user 消息回灌，
+             * `trimHistory` 只保留最近 4 条里的图，不会无限膨胀（持久化时也会被剥掉）。
+             */
+            images: event.images,
+            visionNote: event.note,
+            createdAt: now()
+          })
+          break
+        case 'verify-nudge':
+          flushLive()
+          append({
+            id: uid('msg'),
+            role: 'system',
+            noteKind: 'note',
+            content: `改了画面还没核对（${event.pending.slice(0, 4).join('、')}），让它再抓一帧看看`,
+            createdAt: now()
+          })
+          break
+        case 'usage': {
+          // agentRun 报的是这次请求合并过的值（Claude 分两帧报输入 / 输出），字段缺的沿用上一帧
+          const prev = getRun().usage
+          const usage = {
+            inputTokens: event.inputTokens ?? prev?.inputTokens,
+            outputTokens: event.outputTokens ?? prev?.outputTokens
           }
-        })()
-        append({
-          id: uid('msg'),
-          role: 'tool',
-          content: event.content,
-          createdAt: now(),
-          toolName: event.name,
-          toolCallId: event.id,
-          toolArgs: event.args,
-          toolBrief: brief,
-          toolOk: event.ok,
-          toolMs: event.ms,
-          toolEdits: event.edits,
-          toolImages: event.images || undefined
-        })
-        patchRun({
-          liveTool: null,
-          toolRuns: get().run.toolRuns + 1,
-          toolFails: get().run.toolFails + (event.ok ? 0 : 1)
-        })
-        break
-      }
-      case 'vision':
-        append({
-          id: uid('msg'),
-          role: 'system',
-          noteKind: 'note',
-          content: `已抓到 ${event.count} 张画面，交给模型看`,
-          /**
-           * 图必须挂到消息上。
-           *
-           * 本轮之内 `runAgentTurn` 是把图拼进它自己的 messages 的，模型看得到；但那份
-           * 数组随本轮结束就没了，`startTurn` 也只取 `result.content`。于是**下一条**
-           * 用户消息重建历史时这些图完全不存在 —— 模型会反复抽同一批帧，或者凭想象汇报画面。
-           * 存在这里之后 `buildHistory` 会把它还原成一条带图的 user 消息回灌，
-           * `trimHistory` 只保留最近 4 条里的图，不会无限膨胀（持久化时也会被剥掉）。
-           */
-          images: event.images,
-          visionNote: event.note,
-          createdAt: now()
-        })
-        break
-      case 'verify-nudge':
-        flushLive()
-        append({
-          id: uid('msg'),
-          role: 'system',
-          noteKind: 'note',
-          content: `改了画面还没核对（${event.pending.slice(0, 4).join('、')}），让它再抓一帧看看`,
-          createdAt: now()
-        })
-        break
-      case 'usage': {
-        // agentRun 报的是这次请求合并过的值（Claude 分两帧报输入 / 输出），字段缺的沿用上一帧
-        const prev = get().run.usage
-        const usage = {
-          inputTokens: event.inputTokens ?? prev?.inputTokens,
-          outputTokens: event.outputTokens ?? prev?.outputTokens
+          patchRun({ usage })
+          // 记到会话上：一轮结束 run 会清空，输入框的上下文额度圈还要接着显示（不动 updatedAt，免得会话列表重排）
+          const chatId = targetChatId()
+          set((state) => ({
+            chats: state.chats.map((chat) => (chat.id === chatId ? { ...chat, lastUsage: { ...usage, at: now() } } : chat))
+          }))
+          break
         }
-        patchRun({ usage })
-        // 记到会话上：一轮结束 run 会清空，输入框的上下文额度圈还要接着显示（不动 updatedAt，免得会话列表重排）
-        const chatId = targetChatId()
-        set((state) => ({
-          chats: state.chats.map((chat) => (chat.id === chatId ? { ...chat, lastUsage: { ...usage, at: now() } } : chat))
-        }))
-        break
+        case 'max-turns':
+          append({
+            id: uid('msg'),
+            role: 'system',
+            noteKind: 'continue',
+            content: String(event.rounds),
+            createdAt: now()
+          })
+          break
+        case 'retry':
+          // 半段作废，状态条告诉用户在重试（不写旁注：一次抖动就多一行字，会话里全是噪音）
+          discardStreaming()
+          patchRun({
+            notice: `网络抖动，第 ${event.attempt} 次重试…`,
+            liveTool: null,
+            answering: false,
+            thinkingNow: false
+          })
+          break
+        case 'nudge':
+          if (event.discardText) discardStreaming()
+          else flushLive()
+          append({ id: uid('msg'), role: 'system', noteKind: 'note', content: event.message, createdAt: now() })
+          break
+        case 'halted':
+          if (event.discardText) discardStreaming()
+          else flushLive()
+          // 和轮数用完同一种卡片（带「继续」按钮），content 直接是要显示的话
+          append({ id: uid('msg'), role: 'system', noteKind: 'continue', content: event.message, createdAt: now() })
+          break
+        case 'error':
+          flushLive()
+          append({ id: uid('msg'), role: 'system', noteKind: 'error', content: event.message, createdAt: now() })
+          break
+        case 'aborted':
+          flushLive()
+          append({ id: uid('msg'), role: 'system', noteKind: 'note', content: '已停止', createdAt: now() })
+          break
+        default:
+          break
       }
-      case 'max-turns':
-        append({
-          id: uid('msg'),
-          role: 'system',
-          noteKind: 'continue',
-          content: String(event.rounds),
-          createdAt: now()
-        })
-        break
-      case 'retry':
-        // 半段作废，状态条告诉用户在重试（不写旁注：一次抖动就多一行字，会话里全是噪音）
-        discardStreaming()
-        patchRun({
-          notice: `网络抖动，第 ${event.attempt} 次重试…`,
-          liveTool: null,
-          answering: false,
-          thinkingNow: false
-        })
-        break
-      case 'nudge':
-        if (event.discardText) discardStreaming()
-        else flushLive()
-        append({ id: uid('msg'), role: 'system', noteKind: 'note', content: event.message, createdAt: now() })
-        break
-      case 'halted':
-        if (event.discardText) discardStreaming()
-        else flushLive()
-        // 和轮数用完同一种卡片（带「继续」按钮），content 直接是要显示的话
-        append({ id: uid('msg'), role: 'system', noteKind: 'continue', content: event.message, createdAt: now() })
-        break
-      case 'error':
-        flushLive()
-        append({ id: uid('msg'), role: 'system', noteKind: 'error', content: event.message, createdAt: now() })
-        break
-      case 'aborted':
-        flushLive()
-        append({ id: uid('msg'), role: 'system', noteKind: 'note', content: '已停止', createdAt: now() })
-        break
-      default:
-        break
     }
+
+    /**
+     * 一轮收尾：把用时 / token 贴到这一轮的最后一条正文回复上（界面在气泡下面显示一行）。
+     *
+     * - 贴在哪：anchorId 之后最后一条「有正文、不带工具调用」的 assistant 消息；这一轮没说话就收场的
+     *   （停止 / 轮数用完 / 报错），贴到这一轮最后一条旁注上 —— 不显示，留给之后点「继续」的那一段接着累计。
+     * - 累计：同一条用户消息下前面几段的统计（最近一段已经含了更早的），加上这一段。
+     */
+
+    const finish = (): void => {
+      if (!current()) return
+      controllers.delete(id)
+      set((state) => {
+        const runs = { ...state.runs }
+        delete runs[id]
+        return state.activeChatId === id ? { runs, run: idleRun(), sending: false } : { runs }
+      })
+      persist(get())
+    }
+    return { current, getRun, handleEvent, settleStreaming, append, patchRun, finish }
   }
 
-  /**
-   * 一轮收尾：把用时 / token 贴到这一轮的最后一条正文回复上（界面在气泡下面显示一行）。
-   *
-   * - 贴在哪：anchorId 之后最后一条「有正文、不带工具调用」的 assistant 消息；这一轮没说话就收场的
-   *   （停止 / 轮数用完 / 报错），贴到这一轮最后一条旁注上 —— 不显示，留给之后点「继续」的那一段接着累计。
-   * - 累计：同一条用户消息下前面几段的统计（最近一段已经含了更早的），加上这一段。
-   */
   const stampRunStats = (chatId: string, anchorId: string | undefined, own: AgentRunStats): void => {
     set((state) => ({
       chats: state.chats.map((chat) => {
@@ -1427,13 +1485,41 @@ export const useAgent = create<AgentState>((rawSet, get) => {
    */
   const startTurn = (
     text: string,
-    options?: { planPreview?: string[]; withAttachments?: boolean; origin?: AgentMessage['origin']; noPreEdit?: boolean }
-  ): Promise<ScriptedTurnOutcome | null> => {
-    if (get().run.running) {
-      storeNoop('agent', 'startTurn', '上一轮还在进行中', { running: true })
-      return Promise.resolve(null)
+    options?: {
+      planPreview?: string[]; withAttachments?: boolean; origin?: AgentMessage['origin']; noPreEdit?: boolean
+      chatId?: string; skillId?: string | null; timelineId?: string; signal?: AbortSignal; autoRun?: boolean; workflowId?: string
     }
-    const chatId = get().activeChatId
+  ): Promise<ScriptedTurnOutcome | null> => {
+    const state = get()
+    const chatId = options?.chatId ?? state.activeChatId
+    const active = state.chats.find((item) => item.id === chatId)
+    if (!active || controllers.has(chatId) || options?.signal?.aborted) return Promise.resolve(null)
+    const editor = visibleEditorState()
+    const timelineId = options?.timelineId ?? active.timelineId ?? editor.project.activeTimelineId
+    const { projectEpoch } = editor
+    if (!editor.project.timelines.some((t) => t.id === timelineId)) {
+      const content = '该对话绑定的时间线已删除，请在输入框上方重新选择时间线。'
+      const note: AgentMessage = { id: uid('msg'), role: 'system', noteKind: 'error', content, createdAt: now() }
+      set({ chats: state.chats.map((c) => c.id === chatId ? { ...c, messages: [...c.messages, note] } : c) })
+      return Promise.resolve({ ok: false, content, aborted: false, chatId })
+    }
+    const providerId = active.providerId ?? state.providerId
+    const modelId = active.modelId ?? state.modelId
+    const skillId = options?.skillId === undefined
+      ? (chatId === state.activeChatId ? state.selectedSkillId : drafts.get(chatId)?.selectedSkillId ?? null)
+      : options.skillId
+    const abort = new AbortController()
+    controllers.set(chatId, abort)
+    const cancel = (): void => abort.abort()
+    options?.signal?.addEventListener('abort', cancel, { once: true })
+    const { current, getRun, handleEvent, settleStreaming, append, patchRun, finish } = createTurnUI(chatId, abort)
+    const onTimelineChange = (id: string): void => {
+      if (!current() || abort.signal.aborted) return
+      set((state) => ({
+        chats: state.chats.map((c) => c.id === chatId ? { ...c, timelineId: id, providerId, modelId } : c)
+      }))
+    }
+    onTimelineChange(timelineId)
     const images = options?.withAttachments ? get().draftImages : []
     const files = options?.withAttachments ? get().draftFiles : []
     const texts = options?.withAttachments ? get().draftTexts : []
@@ -1486,13 +1572,12 @@ export const useAgent = create<AgentState>((rawSet, get) => {
             ? `文档：${texts[0]?.name ?? ''}`.slice(0, 18)
             : `文件：${files[0]?.name ?? ''}`.slice(0, 18)
       set((state) => ({
-        draft: '',
-        ...(options?.withAttachments ? { draftImages: [], draftFiles: [], draftTexts: [] } : {}),
+        ...(options?.withAttachments ? { draft: '', draftImages: [], draftFiles: [], draftTexts: [] } : {}),
         chats: state.chats.map((chat) =>
           chat.id === chatId
             ? {
               ...chat,
-              title: chat.messages.length ? chat.title : title,
+              title: chat.messages.length || options?.autoRun ? chat.title : title,
               updatedAt: now(),
               messages: [...chat.messages, user]
             }
@@ -1500,33 +1585,19 @@ export const useAgent = create<AgentState>((rawSet, get) => {
         )
       }))
     }
-    if (options?.planPreview?.length) setAgentPlan(options.planPreview)
-
-    pendingText = ''
-    pendingThinking = ''
-    pendingToolPartial = null
-    // 用户发言（或点继续）= 一轮的边界：读过网页内容的完整污染降成残留，残留解除（见 lib/agentTaint.ts）
-    noteUserTurn()
-    // 锁定目标会话：AI 干活期间用户可能去看别的会话，增量不能写错地方
-    activeChatIdForRun = chatId
-    const abort = new AbortController()
-    activeAbort = abort
-    set({
-      run: { ...idleRun(), running: true, startedAt: Date.now() },
-      sending: true
-    })
-
+    if (options?.planPreview?.length) setAgentPlan(options.planPreview, chatId)
+    noteUserTurn(chatId)
+    patchRun({ ...idleRun(), running: true, startedAt: Date.now() })
     const history = buildHistory(chatId)
-    const skillId = get().selectedSkillId
-    if (skillId) skillUsedInChatId = chatId
+    if (skillId) usedSkill.add(chatId)
     const turnStartedAt = performance.now()
     /** 这一轮从哪条消息之后开始（收尾时把用时 / token 贴到这之后的最后一条回复上） */
     const runAnchorMessages = get().chats.find((chat) => chat.id === chatId)?.messages ?? []
     const runAnchorId = runAnchorMessages[runAnchorMessages.length - 1]?.id
     storeAction('agent', 'startTurn', {
       chatId,
-      providerId: get().providerId,
-      modelId: get().modelId,
+      providerId,
+      modelId,
       技能: findSkill(skillId)?.slug ?? '(未指定)',
       历史消息数: history.length,
       本轮字数: text.length,
@@ -1541,11 +1612,17 @@ export const useAgent = create<AgentState>((rawSet, get) => {
     const chatMode = get().chats.find((chat) => chat.id === chatId)?.mode ?? 'edit'
     // 剪辑前先出效果图（只管剪辑会话）：开关关着 / 方案已确认时是 null，走原流程
     // 快捷工作流的 AI 步骤不走效果图（整批不停下来等确认，确认点由工作流自己的审核点管）
-    const stage = chatMode === 'edit' && !options?.noPreEdit ? beginPreEditTurn(chatId) : null
+    const stage = chatMode === 'edit' && !options?.noPreEdit ? beginPreEditTurn(chatId, timelineId) : null
     return runAgentTurn({
-      providerId: get().providerId,
-      modelId: get().modelId,
+      providerId,
+      modelId,
       history,
+      session: {
+        sessionId: chatId, timelineId: stage?.project().activeTimelineId ?? timelineId, projectEpoch,
+        staging: !!stage, onTimelineChange: stage ? undefined : onTimelineChange,
+        approval: () => get().approvals[chatId],
+        autoRun: options?.autoRun, restrictTimeline: !!options?.workflowId, workflowId: options?.workflowId, model: { providerId, modelId }
+      },
       skillId: chatMode === 'learn' ? null : skillId,
       genreId: chatMode === 'learn' ? null : (get().chats.find((chat) => chat.id === chatId)?.genre ?? null),
       dialog: dialogOf(
@@ -1558,6 +1635,7 @@ export const useAgent = create<AgentState>((rawSet, get) => {
       ...(stage ? { stage } : {})
     })
       .then((result) => {
+        if (!current()) return { ok: false, content: '工程已切换', aborted: true, chatId }
         settleStreaming()
         /**
          * 收尾回复：流式已经写进气泡了，只有**这一轮**（最后一条用户消息之后）一个字都没说时才补一条。
@@ -1587,9 +1665,9 @@ export const useAgent = create<AgentState>((rawSet, get) => {
           outputTokens: result.usage?.outputTokens ?? 0,
           requests: result.usage?.requests ?? 0,
           missing: result.usage?.missing ?? 0,
-          tools: get().run.toolRuns,
+          tools: getRun().toolRuns,
           runs: 1,
-          model: `${get().providerId}/${get().modelId}`,
+          model: `${providerId}/${modelId}`,
           ...(findSkill(skillId)?.slug ? { skill: findSkill(skillId)?.slug } : {})
         })
         storeAction('agent', 'startTurn.done', {
@@ -1598,14 +1676,11 @@ export const useAgent = create<AgentState>((rawSet, get) => {
           aborted: Boolean(result.aborted),
           轮数用完: Boolean(result.exhausted),
           暂停: result.halted,
-          工具步数: get().run.toolRuns,
-          工具失败: get().run.toolFails,
+          工具步数: getRun().toolRuns,
+          工具失败: getRun().toolFails,
           耗时ms: Math.round(performance.now() - turnStartedAt)
         })
-        set({ run: idleRun(), sending: false })
-        activeAbort = null
-        activeChatIdForRun = null
-        persist(get())
+        finish()
         const outcome: ScriptedTurnOutcome = {
           ok: result.ok !== false && !result.aborted && !result.halted,
           content: result.content,
@@ -1617,7 +1692,7 @@ export const useAgent = create<AgentState>((rawSet, get) => {
         if (stage) {
           // 一轮结束出图（几秒到几十秒）。旁注按 chatId 写：这时用户可能已经切到别的会话
           void endPreEditTurn(stage, result).then((r) => {
-            if (!r) return
+            if (!r || projectEpoch !== visibleEditorState().projectEpoch) return
             const note: AgentMessage = { id: uid('msg'), role: 'system', noteKind: 'note', content: r.note, createdAt: now() }
             set((state) => ({
               chats: state.chats.map((chat) => (chat.id === chatId ? { ...chat, messages: [...chat.messages, note] } : chat))
@@ -1628,11 +1703,12 @@ export const useAgent = create<AgentState>((rawSet, get) => {
         return outcome
       })
       .catch((error): ScriptedTurnOutcome => {
+        if (!current()) return { ok: false, content: '工程已切换', aborted: true, chatId }
         settleStreaming()
         storeFail('agent', 'startTurn', error, {
           chatId,
-          providerId: get().providerId,
-          modelId: get().modelId,
+          providerId,
+          modelId,
           耗时ms: Math.round(performance.now() - turnStartedAt)
         })
         append({
@@ -1642,11 +1718,12 @@ export const useAgent = create<AgentState>((rawSet, get) => {
           content: error instanceof Error ? error.message : '对话失败',
           createdAt: now()
         })
-        set({ run: idleRun(), sending: false })
-        activeAbort = null
-        activeChatIdForRun = null
-        persist(get())
+        finish()
         return { ok: false, content: error instanceof Error ? error.message : '对话失败', aborted: false, chatId }
+      })
+      .finally(() => {
+        options?.signal?.removeEventListener('abort', cancel)
+        finish()
       })
   }
 
@@ -1671,6 +1748,9 @@ export const useAgent = create<AgentState>((rawSet, get) => {
     // 继承上次的选择只会让不相干的请求被按着错的工作流走
     selectedSkillId: null,
     run: idleRun(),
+    runs: {},
+    approvals: {},
+    setChatApproval: (allowed) => set((state) => ({ approvals: { ...state.approvals, [state.activeChatId]: allowed } })),
     sending: false,
     openFloat: (rect) => {
       set({ mode: 'float', rect })
@@ -1693,8 +1773,11 @@ export const useAgent = create<AgentState>((rawSet, get) => {
       persist(get())
     },
     setDraft: (draft) => set({ draft }),
-    attachDraftImage: (image) => {
-      if (get().draftImages.length >= MAX_DRAFT_IMAGES) {
+    draftFor,
+    attachDraftImage: (image, id = get().activeChatId) => {
+      const draft = draftFor(id)
+      if (!draft) return { ok: false, message: '原对话已关闭' }
+      if (draft.draftImages.length >= MAX_DRAFT_IMAGES) {
         storeNoop('agent', 'attachDraftImage', '附图已达上限', { 上限: MAX_DRAFT_IMAGES })
         return { ok: false, message: `一条消息最多附 ${MAX_DRAFT_IMAGES} 张图，先删掉几张再加` }
       }
@@ -1705,32 +1788,36 @@ export const useAgent = create<AgentState>((rawSet, get) => {
         尺寸: `${image.width}x${image.height}`,
         字节: image.data.length
       })
-      set((state) => ({ draftImages: [...state.draftImages, item] }))
+      updateDraft(id, { draftImages: [...draft.draftImages, item] })
       return { ok: true, message: `已把${image.label}放进对话输入框` }
     },
-    attachDraftFile: (file) => {
+    attachDraftFile: (file, id = get().activeChatId) => {
+      const draft = draftFor(id)
+      if (!draft) return { ok: false, message: '原对话已关闭' }
       const path = file.path.trim()
       if (!path) return { ok: false, message: '文件路径是空的' }
-      if (get().draftFiles.some((item) => item.path === path)) return { ok: true, message: `「${file.name}」已经在输入框里了` }
-      if (get().draftFiles.length >= MAX_DRAFT_FILES) {
+      if (draft.draftFiles.some((item) => item.path === path)) return { ok: true, message: `「${file.name}」已经在输入框里了` }
+      if (draft.draftFiles.length >= MAX_DRAFT_FILES) {
         return { ok: false, message: `一条消息最多附 ${MAX_DRAFT_FILES} 个文件` }
       }
       storeAction('agent', 'attachDraftFile', { name: file.name, kind: file.kind })
-      set((state) => ({ draftFiles: [...state.draftFiles, { ...file, path, id: uid('file') }] }))
+      updateDraft(id, { draftFiles: [...draft.draftFiles, { ...file, path, id: uid('file') }] })
       return { ok: true, message: `已附上「${file.name}」` }
     },
-    attachDraftText: (text) => {
+    attachDraftText: (text, id = get().activeChatId) => {
+      const draft = draftFor(id)
+      if (!draft) return { ok: false, message: '原对话已关闭' }
       const content = text.content.trim()
       if (!content) return { ok: false, message: `「${text.name}」里没有文字` }
       const path = text.path?.trim()
-      if (path && get().draftTexts.some((item) => item.path === path)) {
+      if (path && draft.draftTexts.some((item) => item.path === path)) {
         return { ok: true, message: `「${text.name}」已经在输入框里了` }
       }
-      if (get().draftTexts.length >= MAX_DRAFT_TEXTS) {
+      if (draft.draftTexts.length >= MAX_DRAFT_TEXTS) {
         storeNoop('agent', 'attachDraftText', '文本附件已达上限', { 上限: MAX_DRAFT_TEXTS })
         return { ok: false, message: `一条消息最多附 ${MAX_DRAFT_TEXTS} 份文档 / 文本，先删掉几份再加` }
       }
-      const used = get().draftTexts.reduce((sum, item) => sum + item.content.length, 0)
+      const used = draft.draftTexts.reduce((sum, item) => sum + item.content.length, 0)
       const room = ATTACH_TEXT_TOTAL_MAX_CHARS - used
       if (room < ATTACH_TEXT_MIN_ROOM) {
         storeNoop('agent', 'attachDraftText', '文本附件总量已满', { 已用: used, 上限: ATTACH_TEXT_TOTAL_MAX_CHARS })
@@ -1750,7 +1837,7 @@ export const useAgent = create<AgentState>((rawSet, get) => {
         truncated: text.truncated || clipped
       }
       storeAction('agent', 'attachDraftText', { name: item.name, kind: item.kind, 字数: item.chars, 截断: item.truncated })
-      set((state) => ({ draftTexts: [...state.draftTexts, item] }))
+      updateDraft(id, { draftTexts: [...draft.draftTexts, item] })
       return {
         ok: true,
         message: item.truncated
@@ -1766,28 +1853,25 @@ export const useAgent = create<AgentState>((rawSet, get) => {
       })),
     clearDraftAttachments: () => set({ draftImages: [], draftFiles: [], draftTexts: [] }),
     setModel: (providerId, modelId) => {
-      set({ providerId, modelId })
+      set((state) => ({
+        providerId, modelId,
+        chats: state.chats.map((c) => c.id === state.activeChatId ? { ...c, providerId, modelId } : c)
+      }))
+      persist(get())
+    },
+    bindTimeline: (timelineId) => {
+      const { activeChatId, chats } = get()
+      if (controllers.has(activeChatId) || !visibleEditorState().project.timelines.some((t) => t.id === timelineId)) return
+      clearPreEditSessions(activeChatId)
+      set({ chats: chats.map((c) => c.id === activeChatId ? { ...c, timelineId } : c) })
       persist(get())
     },
     newChat: () => {
-      // 新会话沿用当前会话的模式：在学习复刻里点「新对话」多半是想再学一个
-      const current = get().chats.find((item) => item.id === get().activeChatId)
-      const chat = blankChat(current?.mode ?? 'edit')
-      clearAgentPlan()
-      // 技能在刚离开的会话里用过了：新对话不带着它（见 skillUsedInChatId）
-      const dropSkill = Boolean(get().selectedSkillId) && skillUsedInChatId !== null && skillUsedInChatId === current?.id
-      if (dropSkill) skillUsedInChatId = null
-      // 附件跟着草稿一起清：上一个话题附的合成帧不该跟着新对话的第一条消息发出去
-      set((state) => ({
-        chats: [chat, ...state.chats],
-        activeChatId: chat.id,
-        draft: '',
-        draftImages: [],
-        draftFiles: [],
-        draftTexts: [],
-        ...(dropSkill ? { selectedSkillId: null } : {}),
-        sideTab: 'chats'
-      }))
+      const state = get()
+      const current = state.chats.find((item) => item.id === state.activeChatId)
+      const chat = { ...blankChat(current?.mode ?? 'edit'), providerId: state.providerId, modelId: state.modelId }
+      const selectedSkillId = usedSkill.has(state.activeChatId) ? null : state.selectedSkillId
+      activate(chat.id, [chat, ...state.chats], { ...emptyDraft(), selectedSkillId })
       persist(get())
     },
     setChatMode: (mode) => {
@@ -1798,7 +1882,6 @@ export const useAgent = create<AgentState>((rawSet, get) => {
       const current = get().chats.find((item) => item.id === get().activeChatId)
       if ((current?.mode ?? 'edit') === mode) return
       storeAction('agent', 'setChatMode', { mode, 新开会话: Boolean(current?.messages.length) })
-      clearAgentPlan()
       if (current && !current.messages.length) {
         set((state) => ({
           chats: state.chats.map((chat) =>
@@ -1809,21 +1892,30 @@ export const useAgent = create<AgentState>((rawSet, get) => {
         }))
       } else {
         const chat = blankChat(mode)
-        set((state) => ({ chats: [chat, ...state.chats], activeChatId: chat.id, sideTab: 'chats' }))
+        activate(chat.id, [chat, ...get().chats])
       }
       persist(get())
     },
     selectChat: (id) => {
-      clearAgentPlan()
-      set({ activeChatId: id, sideTab: 'chats' })
+      activate(id)
+      persist(get())
     },
     deleteChat: (id) => {
-      set((state) => {
-        const chats = state.chats.filter((item) => item.id !== id)
-        const next = chats.length ? chats : [blankChat()]
-        const activeChatId = state.activeChatId === id ? next[0].id : state.activeChatId
-        return { chats: next, activeChatId }
-      })
+      if (controllers.has(id)) return
+      const state = get()
+      const chats = state.chats.filter((item) => item.id !== id)
+      if (!chats.length) chats.push(blankChat())
+      drafts.delete(id)
+      const approvals = { ...state.approvals }
+      delete approvals[id]
+      set({ approvals })
+      usedSkill.delete(id)
+      clearAgentPlan(id)
+      clearPreEditSessions(id)
+      forgetUserTurns(id)
+      forgetArticleDialogs(id)
+      if (state.activeChatId === id) activate(chats[0].id, chats)
+      else set({ chats })
       persist(get())
     },
     renameChat: (id, title) => {
@@ -1862,7 +1954,7 @@ export const useAgent = create<AgentState>((rawSet, get) => {
       if (lastUser < 0) return { ok: false, message: '这个会话里还没有可以重试的消息' }
       const removed = messages.length - lastUser - 1
       storeAction('agent', 'retryLast', { chatId, 删掉条数: removed })
-      clearAgentPlan()
+      clearAgentPlan(get().activeChatId)
       set((state) => ({
         chats: state.chats.map((item) =>
           item.id === chatId ? { ...item, updatedAt: now(), messages: item.messages.slice(0, lastUser + 1) } : item
@@ -1941,7 +2033,7 @@ export const useAgent = create<AgentState>((rawSet, get) => {
         恢复文件: files.length,
         恢复文本: texts.length
       })
-      clearAgentPlan()
+      clearAgentPlan(get().activeChatId)
       set((state) => ({
         draft: kept.join('\n').trim(),
         draftImages: images,
@@ -1997,28 +2089,28 @@ export const useAgent = create<AgentState>((rawSet, get) => {
       // 注入系统段，模型必须先 load_skill 拿到完整工作流再动手。
       storeAction('agent', 'selectSkill', { id: skill.id, slug: skill.slug, name: skill.name })
       // 刚选的还没用过：接着点「新对话」时要留着它
-      skillUsedInChatId = null
+      usedSkill.delete(get().activeChatId)
       // 选中 = 用这个技能：切回对话页；再点一次是取消锁定，留在原来那一页（多半还在技能页里挑）
       set((state) =>
         state.selectedSkillId === skill.id ? { selectedSkillId: null } : { selectedSkillId: skill.id, sideTab: 'chats' }
       )
       persist(get())
     },
-    runScripted: async ({ text, title, skillSlug, chatId }) => {
-      if (get().run.running) return null
+    runScripted: async ({ text, title, skillSlug, chatId, timelineId, signal, workflowId }) => {
+      if (signal?.aborted) return null
       const known = chatId ? get().chats.find((c) => c.id === chatId) : undefined
-      if (known && known.mode !== 'learn') {
-        set({ activeChatId: known.id })
-      } else {
-        const chat = blankChat('edit')
-        set((state) => ({ chats: [{ ...chat, title: title.slice(0, 18) }, ...state.chats], activeChatId: chat.id }))
+      if (known && (known.mode === 'learn' || controllers.has(known.id))) return null
+      const chat = known ?? {
+        ...blankChat('edit'), title: title.slice(0, 36),
+        providerId: get().providerId, modelId: get().modelId
       }
+      if (!known) set((state) => ({ chats: [chat, ...state.chats] }))
       const skill = skillSlug ? findSkill(skillSlug) : null
-      set({ selectedSkillId: skill?.id ?? null })
-      if (skill) skillUsedInChatId = get().activeChatId
-      persist(get())
-      storeAction('agent', 'runScripted', { 会话: get().activeChatId, 技能: skill?.slug ?? '(未指定)', 字数: text.length })
-      return startTurn(text, { origin: 'workflow', noPreEdit: true })
+      storeAction('agent', 'runScripted', { 会话: chat.id, 技能: skill?.slug ?? '(未指定)', 字数: text.length })
+      return startTurn(text, {
+        origin: 'workflow', noPreEdit: true, autoRun: !!workflowId, workflowId,
+        chatId: chat.id, skillId: skill?.id ?? null, timelineId, signal
+      })
     },
     runWorkflow: (id) => {
       const workflow = get().workflows.find((item) => item.id === id)
@@ -2060,23 +2152,16 @@ export const useAgent = create<AgentState>((rawSet, get) => {
       startTurn(text || fallback, { withAttachments: true })
     },
     sendPreEditMessage: (chatId, text) => {
-      if (get().run.running) return { ok: false, message: '上一轮还在进行中' }
+      if (controllers.has(chatId)) return { ok: false, message: '上一轮还在进行中' }
       if (!get().chats.some((chat) => chat.id === chatId)) return { ok: false, message: '找不到这个会话' }
-      if (get().activeChatId !== chatId) get().selectChat(chatId)
-      startTurn(text)
+      void startTurn(text, { chatId })
       return { ok: true, message: '已发给 AI' }
     },
-    stop: () => {
-      if (!activeAbort) {
-        storeNoop('agent', 'stop', '当前没有在运行的请求')
-        return
-      }
-      storeAction('agent', 'stop', {
-        轮次: get().run.round,
-        工具步数: get().run.toolRuns,
-        已运行ms: Date.now() - get().run.startedAt
-      })
-      activeAbort.abort()
+    stop: (id = get().activeChatId) => {
+      const controller = controllers.get(id)
+      if (!controller) return
+      storeAction('agent', 'stop', { chatId: id, 轮次: get().runs[id]?.round, 工具步数: get().runs[id]?.toolRuns })
+      controller.abort()
     },
     resume: () => {
       if (get().run.running) {
@@ -2090,20 +2175,29 @@ export const useAgent = create<AgentState>((rawSet, get) => {
       const state = get()
       const chats = chatsForProject(state.chats, state.activeChatId)
       if (!chats.length) return undefined
-      const plan = agentPlanSnapshot()
+      const plans = chats.flatMap(({ id }) => {
+        const { steps } = agentPlanSnapshot(id)
+        return steps.length ? [{ chatId: id, steps }] : []
+      })
+      const plan = agentPlanSnapshot(state.activeChatId)
       return {
         version: 1,
         chats,
         activeChatId: chats.some((chat) => chat.id === state.activeChatId) ? state.activeChatId : (chats[0] as AgentChat).id,
+        ...(plans.length ? { plans } : {}),
         ...(plan.steps.length ? { plan: { chatId: state.activeChatId, steps: plan.steps } } : {})
       }
     },
     restoreForProject: (data, context) => {
-      // 正在跑的一轮先停掉：它锁定的会话、它在改的时间线马上都要换成另一个工程的了
-      if (get().run.running) {
-        storeAction('agent', 'restoreForProject.stopRun', { 原因: context.reason })
-        activeAbort?.abort()
-      }
+      const previous = [...controllers.values()]
+      controllers.clear()
+      for (const controller of previous) controller.abort()
+      drafts.clear()
+      usedSkill.clear()
+      clearAllAgentPlans()
+      clearPreEditSessions()
+      forgetUserTurns()
+      forgetArticleDialogs()
       const state = get()
       const current = state.chats.filter((chat) => chat.messages.length)
       const fromFile = context.reason === 'open' ? parseAgentProjectData(data) : null
@@ -2128,10 +2222,6 @@ export const useAgent = create<AgentState>((rawSet, get) => {
         // 正文最全的存档放第一个：同一个会话一样新时取它
         chats = mergeChats(fromFile?.chats ?? [], sameProject ? current : [], stashed?.chats ?? [])
         from = [fromFile ? '存档' : '', sameProject ? '本机副本' : '', stashed ? '暂存' : ''].filter(Boolean).join(' + ')
-      } else if (workingProjectPath === undefined && current.length) {
-        // 升级前的老对话不分工程：跟着这一个工程走，免得一升级就「对话全没了」
-        chats = current
-        from = '升级前的对话'
       } else {
         chats = []
         from = '空白'
@@ -2142,10 +2232,10 @@ export const useAgent = create<AgentState>((rawSet, get) => {
           (id): id is string => Boolean(id) && chats.some((chat) => chat.id === id)
         ) ?? (chats[0] as AgentChat).id
       workingProjectPath = target
-      clearAgentPlan()
-      if (fromFile?.plan && fromFile.plan.chatId === activeChatId) {
-        const steps = restorablePlanSteps(fromFile.plan.steps)
-        if (steps.length) setAgentPlan(steps)
+      for (const plan of fromFile?.plans ?? (fromFile?.plan ? [fromFile.plan] : [])) {
+        if (!chats.some((c) => c.id === plan.chatId)) continue
+        const steps = restorablePlanSteps(plan.steps)
+        if (steps.length) setAgentPlan(steps, plan.chatId)
       }
       storeAction('agent', 'restoreForProject', {
         原因: context.reason,
@@ -2154,9 +2244,13 @@ export const useAgent = create<AgentState>((rawSet, get) => {
         会话数: chats.length,
         消息总数: chats.reduce((sum, chat) => sum + chat.messages.length, 0)
       })
+      const active = chats.find((c) => c.id === activeChatId)
       set({
         chats,
         activeChatId,
+        providerId: active?.providerId ?? state.providerId,
+        modelId: active?.modelId ?? state.modelId,
+        runs: {}, approvals: {}, run: idleRun(), sending: false,
         draft: '',
         draftImages: [],
         draftFiles: [],
@@ -2185,7 +2279,7 @@ const LIVE_PERSIST_MS = 4000
 let livePersistTimer: number | null = null
 let livePersistAt = 0
 useAgent.subscribe((state, prev) => {
-  if (state.chats === prev.chats || !state.run.running) return
+  if (state.chats === prev.chats || !Object.keys(state.runs).length) return
   if (livePersistTimer !== null) return
   const wait = Math.max(0, livePersistAt + LIVE_PERSIST_MS - Date.now())
   livePersistTimer = window.setTimeout(() => {

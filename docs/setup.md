@@ -32,7 +32,7 @@ npm start
 
 1. `npm ci` 安装锁定的依赖并运行所需的安装步骤。根包中的 `private: true` 用来避免把这个工作区推送到 npm，代码许可证见 [LICENSE](../LICENSE)。
 2. `npm run setup:ffmpeg` 下载并校验本机的媒体工具。已有工具时可改用下方的手动方案。
-3. `npm run build` 构建主进程、预加载脚本和界面，结果在 `apps/desktop/out`。`npm start` 运行这份构建。更新代码后需要重新构建。
+3. `npm run build` 构建主进程、预加载脚本和界面，结果在 `apps/desktop/out`。`npm start` 运行这份构建。更新代码后需要重新构建。首次运行编辑器、开发模式或 Codex 工作台时，会从仓库自带的样片准备本地预览。以后启动会跳过已准备的文件，并补齐缺失项。
 4. `npm run demo` 在源码旁的 `示例工程` 下生成 `人像实验室.jjgs9527`。在应用内按 `Ctrl+O` 打开。例子使用仓库内的虚构数字人肖像，首次分析人脸需要一点时间。把播放头分别放在 1.0、3.5、6.0、8.5、11.0、13.5 秒比较结果。
 5. 尝试用「另存为」保留修改。若要跟着视频重剪《潮汐与星河》，见[示例制作说明](../examples/README.md)。
 
@@ -81,7 +81,7 @@ npm start
 | 以图搜图和语义匹配 | 可选 `npm run models:clip`。脚本从 [Xenova/clip-vit-base-patch32 的固定版本](https://huggingface.co/Xenova/clip-vit-base-patch32/tree/6b7c523703ae26e39be4b03774966f8571c7f523) 获取 `onnx/text_model_quantized.onnx`、`onnx/vision_model_quantized.onnx` 和 `tokenizer.json`，逐个校验后放到 `库/visual-clip/`，三项在同一层。完整镜头分析还可能需要 Python、视觉工具和其他模型。 |
 | 从音频生成字幕 | 本地方案需要 Whisper 等引擎和对应模型，云端识别使用服务商自己的配置。先用 [line.wav](../examples/line.wav) 检查语言、断句和时间。 |
 | 从文字合成旁白 | 安装 audio.cpp 与所选模型，或配置已支持的云端服务。参考音频和试听文件无法代替合成引擎。见 [TTS 清单](reference/voice.md)。 |
-| 音乐、音效与技能预览 | 可配置自己的素材目录。在仓库根目录执行 `npm run stage:previews`，校验并安装 659 条剪辑技能样片。旧版整套曲库、音效库和工具技能预览需另备。已有文件可导入，生成功能需对应引擎。 |
+| 音乐、音效与技能预览 | 可配置自己的素材目录。需要完整校验时，在仓库根目录执行 `npm run stage:previews`，重新核验并安装 659 条剪辑技能样片。指定 `KB_OPEN_SKILL_PREVIEW_DIR` 时优先使用自选预览，启动时不会修改该目录。旧版整套曲库、音效库和工具技能预览需另备。已有文件可导入，生成功能需对应引擎。 |
 | AI 对话、AI 画布与云端工具 | 按提供方设置接口、模型及个人密钥。使用云服务前审查会发送的文本、图片、声音和费用。不要把密钥写进工程或提交到 Git。 |
 | Blender、虚幻引擎、数字人和高级生成 | 需要兼容版本、插件、角色文件、舞台、宿主和可用算力。开关与条件见 [实验功能](experiments.md)。 |
 | 外部客户端 | 在「设置 → MCP 接口」单独启用。本机回环服务默认使用端口 `39528`。不要公开令牌或把服务直接暴露在公网。见 [MCP 操作说明](reference/mcp.md)。 |
@@ -109,7 +109,7 @@ npm run dist:open
 
 [独立打包脚本](../scripts/package-open.mjs)检查开源版构建和 FFmpeg 文件，自动校验预览视频与封面，在 `apps/desktop/release/open-*/` 生成全新目录和 ZIP。只需要目录调试时，在 `npm run build` 之后运行 `node scripts/package-open.mjs --dir`。建议准备至少 10 GB 可用空间，输出目录与工作目录分开。
 
-`npm run build:open`、`npm run verify:local` 和 `npm run smoke:open` 针对另外配齐引擎、口型资源、扩展及预览素材的完整工作目录。仅从 Git 克隆时请使用上表。`npm run dist` 为完整发行包流程，需先准备外部资源并逐项核对许可，本仓库提供源码和构建说明。
+`npm run build:open` 和 `npm run verify:local` 针对另外配齐引擎、口型资源、扩展及预览素材的完整工作目录。仅从 Git 克隆时请使用上表。完成构建并准备好 FFmpeg 后，可用 `npm run smoke:open -- --current-only` 实测新工程和 659 条样片的加载。`npm run dist` 为完整发行包流程，需先准备外部资源并逐项核对许可，本仓库提供源码和构建说明。
 
 ## 常见问题
 

@@ -29,6 +29,8 @@ import {visualToolDef} from './visualScene'
 export type AgentChatRole = 'system' | 'user' | 'assistant' | 'tool'
 
 export type AgentToolCall = {
+  /** Opaque return data, only sent back on the originating Gemini part. */
+  gemini?: { thoughtSignature?: string; id?: string }
   id: string
   name: string
   arguments: string
@@ -206,6 +208,19 @@ const articleCameraProps = {
 }
 
 import { ballTools } from './ballShorts'
+const algorithmMattingOptions = {
+  type: 'object',
+  description: '纯算法抠像参数。单次抠像填写此项即选择纯算法，参数仅本次有效。auto 自动判断背景，portrait 提取人像，color 按指定底色抠像，grabcut 用 OpenCV 图割，mog2 或 knn 用于固定机位、首帧为空景的视频。数值范围 0 到 1。',
+  properties: {
+    mode: { type: 'string', enum: ['auto', 'portrait', 'color', 'grabcut', 'mog2', 'knn'] },
+    keyColor: { type: 'string', description: '背景色，如 #00ff00' },
+    tolerance: { type: 'number', description: '颜色容差' },
+    softness: { type: 'number', description: '边缘过渡' },
+    despill: { type: 'number', description: '去除背景溢色' },
+    stability: { type: 'number', description: '连续帧稳定度' }
+  }
+}
+
 export const AGENT_TOOLS: AgentToolDef[] = [
   {
     name: 'compose_skill_film',
@@ -988,6 +1003,9 @@ export const AGENT_TOOLS: AgentToolDef[] = [
         },
         musicVolumeVoice: { type: 'number', description: '有旁白时配乐音量（0.05–1，默认 0.25）' },
         musicVolumeSolo: { type: 'number', description: '没有旁白时配乐音量（0.05–1，默认 0.7）' },
+        algorithmMatting: algorithmMattingOptions,
+        mattingMethod: { type: 'string', enum: ['custom', 'algorithm', 'modnet', 'birefnet'], description: '全局 AI 抠像方式，custom 为默认自定义抠像（SAM 2.1），algorithm 为纯算法抠像，无需模型。仅当用户要求更改设置时填写。' },
+        customMattingQuality: { type: 'string', enum: ['adaptive', 'precise'], description: '自定义视频抠像，adaptive 为自适应（默认），precise 为逐帧精细。' },
         webCreditBadge: {
           type: 'boolean',
           description: '联网素材画面上挂来源角标（默认 false：用户不要画面上的角标，出处靠片尾卡和汇报）'
@@ -1159,6 +1177,7 @@ export const AGENT_TOOLS: AgentToolDef[] = [
     parameters: {
       type: 'object',
       properties: {
+        timelineId: { type: 'string', description: '目标时间线 ID，使用 read_timeline 中的 timelineId' },
         genre: { type: 'string', description: '题材 id（beauty / finance / …），套它的字幕预设' },
         params: {
           type: 'object',
@@ -1375,6 +1394,7 @@ export const AGENT_TOOLS: AgentToolDef[] = [
     parameters: {
       type: 'object',
       properties: {
+        timelineId: { type: 'string', description: '目标时间线 ID，使用 read_timeline 中的 timelineId' },
         dryRun: { type: 'boolean', description: 'true = 只校验不改时间线（一般不需要，见上）' },
         continueOnError: { type: 'boolean', description: '某一步失败是否继续（默认 false，遇错即停）' },
         ops: {
@@ -1412,7 +1432,7 @@ export const AGENT_TOOLS: AgentToolDef[] = [
     parameters: {
       type: 'object',
       properties: {
-        clipId: { type: 'string', description: '口播片段 id（默认：带转写、在时间线上最长的那条素材）' },
+        clipId: { type: 'string', description: '剪切范围限定在指定的口播片段。省略时处理所选口播素材在同一轨道的所有片段，未选中时取时间线中时长最长的带转写素材' },
         mode: { type: 'string', enum: ['check', 'cut', 'keep'], description: 'check 只标记 / cut 剪掉 / keep 保留声音但不出字幕' },
         method: { type: 'string', enum: ['both', 'voice', 'mouth'], description: 'both 两种一起（默认）/ voice 只听声音（主讲人不看镜头、画面里没有人时）/ mouth 只看嘴' },
         threshold: { type: 'number', description: '声音像到什么程度算同一个人（0.3–0.99，默认 0.9；同一个人被分成好几个时调低，几个人被当成一个时调高）' }
@@ -1540,7 +1560,7 @@ export const AGENT_TOOLS: AgentToolDef[] = [
   {
     name: 'read_timeline',
     description: '读取当前时间线：轨道、片段、播放头、选中项。改时间线前先调用。',
-    parameters: { type: 'object', properties: {} }
+    parameters: { type: 'object', properties: { timelineId: { type: 'string', description: '目标时间线 ID，使用 read_timeline 中的 timelineId' } } }
   },
   {
     name: 'select_clip',
@@ -1583,6 +1603,11 @@ export const AGENT_TOOLS: AgentToolDef[] = [
     parameters: {
       type: 'object',
       properties: {
+        timelineId: { type: 'string', description: '目标时间线 ID，使用 read_timeline 中的 timelineId' },
+        trackId: { type: 'string', description: '指定字幕轨 ID，必须属于目标时间线' },
+        newTrackIfBusy: { type: 'boolean', description: '指定轨已有内容时允许换用空轨，保持时间不变' },
+        startSec: { type: 'number' },
+        durationSec: { type: 'number' },
         text: { type: 'string', description: '字幕文案' },
         startFrame: { type: 'number' },
         startSeconds: { type: 'number' },
@@ -1602,6 +1627,7 @@ export const AGENT_TOOLS: AgentToolDef[] = [
     parameters: {
       type: 'object',
       properties: {
+        followOverlays: { type: 'boolean', description: 'false 只处理目标，不联动上方包装。省略时保留独立展开的元素，只联动同起止包装。true 也联动同起止的展开元素。锁定轨保持原样。' },
         clipId: { type: 'string' },
         edge: { type: 'string', enum: ['in', 'out'] },
         frame: { type: 'number' },
@@ -1620,6 +1646,7 @@ export const AGENT_TOOLS: AgentToolDef[] = [
     parameters: {
       type: 'object',
       properties: {
+        followOverlays: { type: 'boolean', description: 'false 只处理目标，不联动上方包装。省略时保留独立展开的元素，只联动同起止包装。true 也联动同起止的展开元素。锁定轨保持原样。' },
         clipId: { type: 'string' },
         startSec: { type: 'number', description: '新起点（时间线绝对秒）' },
         startSeconds: { type: 'number', description: '同 startSec（旧写法）' },
@@ -1638,6 +1665,7 @@ export const AGENT_TOOLS: AgentToolDef[] = [
     parameters: {
       type: 'object',
       properties: {
+        followOverlays: { type: 'boolean', description: 'false 只处理目标，不联动上方包装。省略时保留独立展开的元素，只联动同起止包装。true 也联动同起止的展开元素。锁定轨保持原样。' },
         clipId: { type: 'string' },
         ripple: { type: 'string', enum: ['track', 'timeline'], description: '删完要不要把空出来的时间合拢；不传 = 不合拢' }
       }
@@ -1653,6 +1681,10 @@ export const AGENT_TOOLS: AgentToolDef[] = [
     parameters: {
       type: 'object',
       properties: {
+        timelineId: { type: 'string', description: '目标时间线 ID，使用 read_timeline 中的 timelineId' },
+        trackId: { type: 'string', description: '指定字幕轨 ID，必须属于目标时间线' },
+        fillMissing: { type:'boolean', description:'保留该口播已有字幕，只补没有对应字幕的部分' },
+        newTrackIfBusy: { type: 'boolean', description: '指定轨已有内容时允许换用空轨，保持时间不变' },
         clipId: { type: 'string', description: '要落字幕的片段 id（有转写的视频或配音片段；剪过气口的传任一段）' },
         maxChars: { type: 'number', description: '每条字幕最多字数，默认 11（上限 11、下限 5）' },
         minChars: { type: 'number', description: '每条尽量不少于几个字，默认 5（2–maxChars）。快节奏短字幕（maxChars 8）给 3：三个字的短句单独成条，不硬拼到邻句' },
@@ -1669,6 +1701,8 @@ export const AGENT_TOOLS: AgentToolDef[] = [
     parameters: {
       type: 'object',
       properties: {
+        timelineId: { type: 'string', description: '目标时间线 ID，使用 read_timeline 中的 timelineId' },
+        trackId: { type: 'string', description: '指定字幕轨 ID，必须属于目标时间线' },
         clipId: { type: 'string', description: '配音 / 口播片段 id；不传则自动选时间线上的 TTS 配音（没有就选最长的带转写片段）' },
         maxChars: { type: 'number', description: '每条字幕最多字数，默认 11（上限 11、下限 5）' },
         dryRun: { type: 'boolean', description: 'true 时只返回新切法预览，不改时间线' }
@@ -2098,6 +2132,7 @@ export const AGENT_TOOLS: AgentToolDef[] = [
     parameters: {
       type: 'object',
       properties: {
+        timelineId: { type: 'string', description: '目标时间线 ID，使用 read_timeline 中的 timelineId' },
         channel: { type: 'string', description: '频道名。科普旁白 使用独立默认旁白 Ryan（b-ryan），未填时按工程名或保存目录识别。明确指定 voice 优先。' },
         text: {
           type: 'string',
@@ -2473,10 +2508,12 @@ export const AGENT_TOOLS: AgentToolDef[] = [
   {
     name: 'apply_matting',
     description:
-      '应用 AI 抠像（去背景）。前置：先用 add_effect 把 fx-modnet（预览档，快）或 fx-birefnet（成片档，慢但边缘好）加到目标画面片段所在的位置上。本工具找到那条待应用的抠像效果，跑 ONNX 推理写出带透明通道的视频，并替换掉被抠的那一段。很慢，一次只处理一段。',
+      '应用待处理的抠像范围。先用 add_effect 在目标片段加 fx-auto-matte 定位范围。实际算法默认跟随设置 → AI 剪辑 → 抠像设置（自定义抠像 SAM 2.1），不必重复指定。生成可复用的透明素材并替换该段。',
     parameters: {
       type: 'object',
       properties: {
+        algorithm: algorithmMattingOptions,
+        method: { type: 'string', enum: ['custom', 'algorithm', 'modnet', 'birefnet'], description: 'algorithm 使用纯算法，不加载抠像模型。仅在用户明确指定本次算法时填写，省略遵循全局偏好' },
         frame: { type: 'number', description: '在哪一帧找待应用的抠像效果，不传用当前播放头' }
       }
     }
@@ -2486,15 +2523,17 @@ export const AGENT_TOOLS: AgentToolDef[] = [
     description:
       '把素材库里的一张图 / 一段视频**抠成透明素材、作为新素材入库**（原素材不动，不碰时间线）。复用程序的抠像：图片 AI 一键抠像（mode person 人像 / object 物体）、' +
       'SAM 2.1 自定义抠像（points 前景点 / bgPoints 背景点 / box 框，素材画面 0–1 坐标；what:"左边穿红衣服的人" 先让画面理解模型找到再抠）、' +
-      '视频 AI 抠像（MODNet / BiRefNet，出带透明通道的视频）。' +
+      '视频抠像（默认 SAM 自定义抠像，也可用 MODNet / BiRefNet，出带透明通道的视频）。' +
       '用在：Vox1 纸拼贴（write_mg_scene 的 collage：C.popOut 头伸出相框、C.layered 大字插在人后要原图 + 一张 trim:false 的抠像；C.contour 同心环、贴纸直接用抠好的）、封面、画中画。' +
       'make_reel_scene 不用先调它（元件写 matte、底写 front 程序自己抠）。返回新素材的 assetId。',
     parameters: {
       type: 'object',
       properties: {
+        algorithm: algorithmMattingOptions,
+        method: { type: 'string', enum: ['algorithm'], description: '指定 algorithm 仅用本地算法，支持点和框，不能用文字自动定位。省略按全局偏好处理。' },
         assetId: { type: 'string', description: '要抠的素材 id（list_assets 查）' },
         mode: { type: 'string', enum: ['person', 'object'], description: 'person 抠人像（默认）/ object 抠物体（产品、车、动物、食物）' },
-        points: { type: 'array', items: { type: 'array', items: { type: 'number' } }, description: '前景点 [[x, y], …]（素材画面 0–1，最多 16 个）：点在要留下的东西上（走 SAM 自定义抠像）' },
+        points: { type: 'array', items: { type: 'array', items: { type: 'number' } }, description: '前景点 [[x, y], …]（素材画面 0–1，最多 16 个）：点在要留下的东西上（支持纯算法或 SAM）' },
         bgPoints: { type: 'array', items: { type: 'array', items: { type: 'number' } }, description: '背景点 [[x, y], …]：点在要去掉的东西上' },
         box: { type: 'array', items: { type: 'number' }, description: '框 [x0, y0, x1, y1]（素材画面 0–1，左上到右下）：只留框里的主体' },
         what: { type: 'string', description: '要抠的东西是什么（「桌上的金色奖杯」）：没给 points / box 时先让画面理解模型找到它' },
@@ -2608,16 +2647,20 @@ export const AGENT_TOOLS: AgentToolDef[] = [
   {
     name: 'smart_pause_cut',
     description:
-      'AI 剪气口（用户说「剪气口 / 去停顿 / 压一压节奏」时优先用它；auto_rough_cut 是不用 AI 的机剪）。目的是流畅（去卡顿、拖长的空白、语气词、重复），不是变短。\n' +
-      '找停顿（波形，可选先分离人声）→ 正常换气（句中 ≤0.35 秒、逗号 ≤0.45 秒、句间 ≤0.7 秒，pace 可调）直接排除 → 剩下拖长的每个连同前后原话判断：剪到自然换气 / 留长一点 / 建议保留（强调、笑点、转折前的停顿）→ ' +
-      '剪到只留几帧或统一压到固定时长；附带逐字的语气词（嗯呃）和说错重来的那一遍。\n' +
-      '不带 apply 只出清单（不改时间线），把「处理哪几处卡顿 / 语气词 / 重复、哪些建议保留」报给用户；确认后 apply:true 剪默认勾的，或 include 指定序号。' +
-      '清单为空时返回 fluent:true：这段已经流畅，不要换参数重复调；剪过一次再分析也不会再剪。\n' +
-      '没传的选项用用户在「AI 剪气口」弹窗里上次选的。没转写会先自动转写。合成音频（TTS / AI 配乐）会被拒绝。其它轨道跟着 ripple，一步撤销。',
+      '分析口播的停顿、语气词和重说，保护相邻音节。先分析，再用同一 timelineId、clipId、analysisId 和 apply:true 一次剪切，可撤销。' +
+      '不传 include 时只剪默认勾选的低风险项。空清单返回 fluent:true。可按自然节奏留帧或统一压短，必要时先分离人声。',
     parameters: {
       type: 'object',
       properties: {
-        clipId: { type: 'string', description: '口播片段 id，不传用当前选中片段' },
+        clipId: { type: 'string', description: '目标时间线上的人声片段' },
+        timelineId: { type: 'string', description: '目标时间线 ID，默认使用当前对话绑定的时间线' },
+        analysisId: { type: 'string', description: '上一轮分析返回的清单标识' },
+        offset: { type:'integer',minimum:0,description:'复用 analysisId 查看后续条目，从 0 开始' },
+        guardMs: { type:'number',minimum:20,maximum:250,description:'每侧人声保护毫秒数，默认 65' },
+        trimEdges: { type:'boolean',description:'检查开头和结尾的空白' },
+        keepExpression: { type:'boolean',description:'保护强调与转折停顿' },
+        autoTranscribe: { type:'boolean',description:'没有转录时先进行转录' },
+        adjustments:{ type:'array',items:{type:'object',properties:{id:{type:'integer'},keepFrames:{type:'integer'}},required:['id','keepFrames']},description:'单独调整某个停顿保留的帧数' },
         judge: { type: 'string', enum: ['ai', 'rules'], description: 'ai = 大模型读前后的话判断（默认）；rules = 按标点和停顿长短的本地规则' },
         mode: { type: 'string', enum: ['trim', 'compress'], description: 'trim = 剪到只留几帧（按逗号 / 句末 / 段落分级）；compress = 统一压到 compressSec 秒，更自然' },
         compressSec: { type: 'number', description: 'mode=compress 时停顿统一压到多少秒（0.1–1.5，默认 0.35）' },
@@ -3116,6 +3159,20 @@ export const AGENT_TOOLS: AgentToolDef[] = [
     }
   },
   {
+    name: 'place_cover_layers',
+    description: '把当前封面放进时间线。底色、图片、文字、图形和贴纸各自成为独立片段，保留画面比例和图层顺序。用 timeline_elements 编辑。默认放在新时间线，以免覆盖正片。每次创建独立副本，后续不影响封面编辑器。',
+    parameters: {
+      type: 'object',
+      properties: {
+        place: {type:'string',enum:['new','at'],description:'新建时间线，或 at 放在当前时间线的上方'},
+        startSec: {type:'number',description:'当前时间线上的起点秒数'},
+        durationSec: {type:'number',description:'封面图层时长，默认 5 秒'},
+        animate: {type:'boolean',description:'true 播放贴纸和动效，默认使用封面定格'},
+        name: {type:'string',description:'时间线与素材名称'}
+      }
+    }
+  },
+  {
     name: 'render_cover',
     description:
       '把当前封面渲染成一张图发给你看（和导出同一套画法，不带选中框）。设计 / 修改封面后用它自检：标题读不读得清、有没有挡脸、对比和留白。',
@@ -3479,7 +3536,7 @@ export const AGENT_TOOLS: AgentToolDef[] = [
   },
   {
     name: 'list_param_keyframes',
-    description: '读取某片段所有参数的关键帧轨道（片段内相对帧、时间线绝对帧、值、插值类型）。',
+    description: '读取当前片段可打关键帧的数值字段 available（含视频、图片、字幕、独立对象）以及已有轨道、相对帧、时间线帧、数值和插值类型。',
     parameters: {
       type: 'object',
       properties: { clipId: { type: 'string', description: '不传用当前选中片段' } }
@@ -3488,7 +3545,7 @@ export const AGENT_TOOLS: AgentToolDef[] = [
   {
     name: 'set_param_keyframes',
     description:
-      '写入某个参数的关键帧轨道（AI 控制"参数随时间变化"）。参数名可用 describe_effect 查；ease 可选 ease/linear/easeIn/easeOut/hold。points 与 pointsSec 二选一。只有单独传 clear=true 才会清空。非法缓动、重帧和越界会整批拒绝。',
+      '写入某个参数的关键帧轨道（AI 控制"参数随时间变化"）。参数名用 list_param_keyframes 查 available，画面不透明度用 clipOpacity，字幕可调 x、y、scale 等。ease 可选 ease/linear/easeIn/easeOut/hold。points 与 pointsSec 二选一。只有单独传 clear=true 才会清空。非法缓动、重帧和越界会整批拒绝。',
     parameters: {
       type: 'object',
       properties: {
@@ -3632,6 +3689,9 @@ export const AGENT_TOOLS: AgentToolDef[] = [
             '成片文件名（不带扩展名）：先把要导的那条时间线改成这个名字再导出（同 rename_timeline）。只导一条时可用；按视频标题 / 主题起，用户给过名字就用用户的'
         },
         audioBitrate: { type: 'string', enum: ['96k', '128k', '192k', '256k', '320k'], description: '完整合成的音频码率，与导出面板一致。默认 192k，细碎机械拟音可用 320k。' },
+        qp: { type: 'integer', minimum: 0, maximum: 51, description: '完整合成 H.264 NVENC 固定量化。图形母版可配 yuv444p 与 qp 10–18，数值越低文件越大。与 quality、videoBitrate 互斥。' },
+        pixelFormat: { type: 'string', enum: ['yuv420p','yuv444p'], description: '完整合成色度。默认 yuv420p，兼容优先。细字和高饱和图形母版可用 yuv444p，需要支持 4:4:4 的编码器及播放器。' },
+        quality: { type: 'integer', minimum: 1, maximum: 51, description: '完整合成恒定质量档，值越小画质越高。与 videoBitrate 二选一。' },
         videoBitrate: { type: 'string', description: '码率，如 "12M"；不传用质量档（CQ 23）' }
       }
     }
@@ -3706,7 +3766,7 @@ export const AGENT_TOOLS: AgentToolDef[] = [
   {
     name: 'place_asset',
     description:
-      '把素材库里的一个素材放到时间线上。generate_asset 生成的图片、导入的 B-roll 都靠它上轨。不传 trackId/trackIndex 时按素材种类自动挑轨（其它→最下面那条画面轨），没有合适轨道会自动新建。' +
+      '把素材库里的一个素材放到时间线上。generate_asset 生成的图片、导入的 B-roll 都靠它上轨。默认不传 trackId 和 trackIndex，按时段复用空位。连续片段按顺序放在同一轨，重叠或需要保持图层关系时才加轨。只有用户要求独立新轨时才传 new。' +
       '**一次给齐起点和长度**：mode=at + startSec + durationSec（或 endSec），就按这段时间放，不用再 trim_clip；图片能拉多长都行，视频最多到素材长度（超了按素材长度放并在「时长说明」里告诉你）。' +
       '**画面不会被横向推走**：目标轨这段时间被占着时，时间照你给的，改放到紧挨着的那条画面轨（没有就在旁边插一条）—— 挡路的是透明叠加层（MG 文字层、抠像）就放到它下面，否则放到上面；' +
       '「落轨说明」写着换到了哪条轨、为什么。接缝处 ≤3 帧的重叠（秒数取整带来的）会自动让开，见「接缝」。' +
@@ -3717,7 +3777,7 @@ export const AGENT_TOOLS: AgentToolDef[] = [
       properties: {
         assetId: { type: 'string', description: '素材 id，用 list_assets 查' },
         timelineName: { type: 'string', description: '放到哪条时间线，不传用当前激活的那条；时间线不存在会报错（先 ensure_timeline）' },
-        trackId: { type: 'string', description: '目标轨道 id；传 "new" 新建一条合适种类的轨道。音频素材指定的轨不合用途/被占时会自动改放并说明' },
+        trackId: { type: 'string', description: '目标轨道 id，默认留空自动复用。仅明确需要新轨时传 "new"。音频素材指定的轨不合用途/被占时会自动改放并说明' },
         trackIndex: { type: 'number', description: '按序号指定轨道（从 0 开始，顺序见 read_timeline）；与 trackId 二选一' },
         audioRole: {
           type: 'string',
@@ -3873,13 +3933,13 @@ export const AGENT_TOOLS: AgentToolDef[] = [
   {
     name: 'edit_transition',
     description:
-      '改 / 删已经加上的转场（转场挂在画面片段的入点或出点上）：action=remove 删掉（为它让出的帧会还回去）；' +
+      '通过独立转场片段 id 或画面片段 id 和 edge 改动已有转场：action=remove 删掉（为它让出的帧会还回去）；' +
       '不传 action 时按 durationSec 改时长、align 改对齐（center 横跨剪切点 / start 剪切点之后 / end 剪切点之前）。' +
       '转场的效果参数用 set_packaging_params（edge 同理）。',
     parameters: {
       type: 'object',
       properties: {
-        clipId: { type: 'string', description: '挂着转场的画面片段 id' },
+        clipId: { type: 'string', description: '转场片段 stripId 或所在画面片段 id' },
         edge: { type: 'string', enum: ['in', 'out'], description: '哪一端的转场；不传 = 有出点转场就是出点' },
         action: { type: 'string', enum: ['remove', 'set'] },
         durationSec: { type: 'number', description: '新时长（秒）' },
@@ -4021,7 +4081,7 @@ export const AGENT_TOOLS: AgentToolDef[] = [
   {
     name: 'add_transition',
     description:
-      '在两段画面的交接点上加转场。转场不是片段，它挂在剪切点上、不占轨道空间。默认挂到指定片段（不传 clipId 用选中片段）的出点，也就是它和下一段的交接处；用 startSeconds 可以指向别的交接点，落点会吸附到最近的那个。',
+      '在两段画面的交接点上加转场。自动生成独立转场片段，返回 stripId，可通过 timeline_elements 或 set_packaging_params 调整。同一交接点重复添加会更新已有转场。默认挂到指定片段（不传 clipId 用选中片段）的出点，也就是它和下一段的交接处；用 startSeconds 可以指向别的交接点，落点会吸附到最近的那个。',
     parameters: {
       type: 'object',
       properties: {
@@ -4123,7 +4183,8 @@ export const AGENT_TOOLS: AgentToolDef[] = [
   {
     name: 'set_clip_props',
     description:
-      '改片段属性：音量（0–2）、不透明度（0–1）、隐藏 / 显示，以及音频属性：音速 speed（0.25–4）、音调 pitch（半音，-12–12）、音像 pan（-1 左 ~ 1 右）、淡入/淡出（秒）；' +
+      '修改音量、不透明度或显隐。视频、图片和画面复合片段支持位移、缩放与旋转，已开启关键帧时写入当前播放头。' +
+      '支持音速 speed（0.25–4）、音调 pitch（半音，-12–12）、音像 pan（-1 到 1）、淡入和淡出秒数。' +
       '还有人声处理（和属性面板「音频」页同一套）：降噪 denoise、噪声门 gateDb、低切 highpassHz、高切 lowpassHz、三段 EQ、去齿音 deEss、压缩 compress、混响 reverb、响度标准化 loudnessLufs。' +
       '只改传了的项，没传的保持原样。不传 clipId 用选中片段。音量要随时间变化用 set_volume_keyframes。',
     parameters: {
@@ -4131,7 +4192,13 @@ export const AGENT_TOOLS: AgentToolDef[] = [
       properties: {
         clipId: { type: 'string' },
         volume: { type: 'number' },
-        opacity: { type: 'number' },
+        opacity: { type: 'number', minimum: 0, maximum: 1, description: '不透明度。用 set_param_keyframes 动画时 key 为 clipOpacity。' },
+        pictureX: { type: 'number', minimum: -2, maximum: 2, description: '水平位移比例，正值向右' },
+        pictureY: { type: 'number', minimum: -2, maximum: 2, description: '垂直位移比例，正值向下' },
+        pictureScale: { type: 'number', minimum: 0.01, maximum: 8, description: '等比缩放倍率' },
+        pictureScaleX: { type: 'number', minimum: 0.01, maximum: 8, description: '横向缩放倍率' },
+        pictureScaleY: { type: 'number', minimum: 0.01, maximum: 8, description: '纵向缩放倍率' },
+        pictureRotate: { type: 'number', minimum: -3600, maximum: 3600, description: '顺时针旋转角度' },
         hidden: { type: 'boolean', description: 'true = 隐藏片段（留在时间线上，但不出画也不出声）；false = 恢复显示' },
         speed: { type: 'number' },
         pitch: { type: 'number' },
@@ -4151,6 +4218,41 @@ export const AGENT_TOOLS: AgentToolDef[] = [
         loudnessLufs: { type: 'number', description: '响度标准化目标 LUFS（0 关，短视频 -16 ~ -14）。只在导出时生效' }
       }
     }
+  },
+  {
+    name: 'scene_elements',
+    description: '直接编辑 3D合成内部的时间线，指向父时间线的 clipId，所有帧号相对合成开头。catalog 列类型，create 新建，list 列各节点的 id、父组和出现区间。controls 读节点参数、输入输出、关键帧和层级。set 改面板参数，key 在 frame 写数字关键帧，两者用面板显示的数值。span 裁剪 [startFrame,endFrame) 或只给 startFrame 整段平移。hide 设 hidden。duplicate 复制输入和合并关系，order 用 position 指定从 0 数的层序，必要时写 mixer。group 给 nodeIds。add 给 type，attach 可直接接入 3D 场景。connect 和 disconnect 用 from、to 指定节点和插口。',
+    parameters: {type:'object', properties: {
+      action:{type:'string',enum:['catalog','create','list','controls','add','connect','disconnect','set','key','span','hide','rename','order','duplicate','delete','group','ungroup']},
+      clipId:{type:'string'},nodeId:{type:'string'},nodeIds:{type:'array',items:{type:'string'}},
+      parent:{type:'string'},name:{type:'string'},type:{type:'string'},key:{type:'string'},
+      value:{anyOf:[{type:'string'},{type:'number'},{type:'boolean'}]},frame:{type:'integer'},
+      startFrame:{type:'integer'},endFrame:{type:'integer'},moveKeys:{type:'boolean'},
+      hidden:{type:'boolean'},attach:{type:'boolean'},mixer:{type:'string'},position:{type:'integer'},
+      from:{type:'array',items:{type:'string'}},to:{type:'array',items:{type:'string'}}
+    }, required:['action']}
+  },
+  {
+    name: 'timeline_elements',
+    description: '时间线元素。list 列出当前时间线已拆分的片段，includeAll=true 时包含字幕、音视频等。list 与 members 均可按 query 搜索，使用 offset、limit 分页。expand 把选中动效文档、空间对象或分镜表拆成独立片段。objects 继续展开画面内的文字、形状、素材、三维模型、灯光、相机和后期。对 kind=batch 的集合，用 members 查看成员，再用 extract 指定 clipId、key 只提取其中一项。transitions 把片段的交接转场分离为独立转场条，可指定 edge。controls 读对象参数和范围。set_object 指定 clipId、key、value 只修改该对象。fields 查看单个分镜的文案，set_field 仅改本段指定字段。group 组合并进入，可继续嵌套。enter 进入复合片段，exit 返回上级，ungroup 解组。参数关键帧用 set_param_keyframes。',
+    parameters: {type:'object', properties: {
+      action:{type:'string',enum:['list','expand','objects','members','extract','transitions','controls','set_object','fields','set_field','group','enter','exit','ungroup']},
+      includeAll:{type:'boolean'},query:{type:'string'},offset:{type:'integer',minimum:0},limit:{type:'integer',minimum:1},
+      clipIds:{type:'array',items:{type:'string'}}, clipId:{type:'string'},edge:{type:'string',enum:['in','out']},key:{type:'string'},value:{anyOf:[{type:'string'},{type:'number'},{type:'boolean'}]}
+    },required:['action']}
+  },
+  {
+    name: 'graphic_element',
+    description: '直接写独立图形片段。每个可编辑对象单独调用，后加的在上方。支持空时间线。mode 为 three / webgl2 / canvas2d 时，source 定义同步 draw({gl,ctx,canvas,THREE,Matter,renderer,compile,width,height,time,frame,fps,duration,progress,params,state})，可选 setup(env) 返回可复用建模资源。时间单位秒，任意跳帧须可复现。three 已建 WebGLRenderer，webgl2 可用 compile(vertex,fragment)，canvas2d 用 ctx。glsl 和 webgl2 使用直通 RGBA，输出时 RGB 不乘透明度。three 沿用渲染器的预乘透明度。glsl 传完整 GLSL ES 300 片元，uniform vec2 resolution，float time,frame,fps,duration,progress，自定义 float / bool / vec3 与参数同名。无网络和 DOM。test 仅试绘，replace 只修改指定片段。用 set_packaging_params 和 set_param_keyframes 调整。',
+    parameters: { type: 'object', properties: {
+      action: { type: 'string', enum: ['add', 'test', 'read', 'replace'] },
+      name: { type: 'string' }, clipId: { type: 'string' }, startFrame: { type: 'integer' }, durationFrames: { type: 'integer' },
+      mode: { type: 'string', enum: ['webgl2', 'three', 'glsl', 'canvas2d'] }, source: { type: 'string' },
+      inputAssetId: {type:'string',description:'可选工程素材 ID。原始图片或视频逐帧传给 draw 的 input (ImageBitmap)，GLSL 采样 uniform sampler2D sourceImage。'},
+      inputStart: {type:'number',description:'输入素材从第几秒开始'},
+      controls: { type: 'array', items: { type: 'object', additionalProperties: true },
+        description: '每个控件含 key, label, type, default。range 另填 min, max, step, unit。还支持 color (#RRGGBB)、toggle、text。' }
+    }, required: ['action'] }
   },
   {
     name: 'add_motion',
@@ -4225,6 +4327,11 @@ export const AGENT_TOOLS: AgentToolDef[] = [
           description: '自定义抠像：点在不要的东西上（多抠进来的部分），格式同 points'
         },
         box: { type: 'array', items: { type: 'number' }, description: '自定义抠像：框住主体 [x0, y0, x1, y1]（源画面 0–1）' },
+        mode: {
+          type: 'string',
+          enum: ['smart','brush'],
+          description: '自定义抠像的 smart 模式会识别选区，brush 模式直接跟踪已有笔迹或 points，可用 tracker 指定运动模型。'
+        },
         tracker: {
           type: 'string',
           enum: ['perspective', 'affine', 'similarity', 'translation', 'face'],
@@ -4263,7 +4370,7 @@ export const AGENT_TOOLS: AgentToolDef[] = [
   {
     name: 'set_packaging_params',
     description:
-      '读/改**已经在时间线上**的包装参数：传 clipId 指到一条动效/效果/贴纸片段，或者指到一条两端挂着转场的画面片段（转场挂在交接点上，不是片段）。不传 params 就是只读：返回完整参数表（含范围、默认值、单位、可选值）与当前值，用来推理该改哪个。capture_preview 看到位置不对、颜色不搭、时机不准时用它微调，不用删掉重加。',
+      '读/改**已经在时间线上**的包装参数：传 clipId 指到一条动效/效果/贴纸片段，也可传独立转场片段 stripId 或画面片段 id 和 edge。不传 params 就是只读：返回完整参数表（含范围、默认值、单位、可选值）与当前值，用来推理该改哪个。capture_preview 看到位置不对、颜色不搭、时机不准时用它微调，不用删掉重加。',
     parameters: {
       type: 'object',
       properties: {
@@ -4957,7 +5064,8 @@ export const AGENT_TOOLS: AgentToolDef[] = [
         endFont: { type: 'string', enum: ['serif', 'sans', 'kai', 'round'], description: '结尾那个词的字体：宋体（默认）/ 黑体 / 楷体 / 圆体' },
         rhythm: { type: 'string', enum: ['accel', 'land', 'steady'], description: '切换节奏：accel 越切越快（默认）/ land 切到最快再慢下来落定 / steady 匀速' },
         first: { type: 'number', description: '第一页停多久（秒，默认 0.3）' },
-        fastest: { type: 'number', description: '最快的一页停多久（秒，默认 0.034 ≈ 一帧）' },
+        fastest: { type: 'number', description: '最快一页的目标秒数，受最短停留帧数约束' },
+        minPageFrames: { type: 'integer', minimum: 1, maximum: 30, description: '每页至少停留几帧。新片头默认 2 帧，需要单帧闪切时填 1' },
         push: { type: 'number', description: '整段镜头推近多少（0–1，默认 0.22）' },
         wordSize: { type: 'number', description: '关键词大小：字高占画面短边的比例（默认 0.125）' },
         wordY: { type: 'number', description: '关键词的纵向位置（0.2–0.8，默认 0.5 正中）' },
@@ -5130,7 +5238,7 @@ export const AGENT_TOOLS: AgentToolDef[] = [
       type: 'object',
       properties: {
         action: { type: 'string', enum: ['playback', 'start', 'stop', 'cancel', 'status'] },
-        timelineId: { type: 'string', description: 'playback：回放哪条时间线（默认当前）' },
+        timelineId: { type: 'string', description: '目标时间线，默认使用当前对话绑定的时间线。开始、回放、停止、取消和状态查询都使用同一个 ID。' },
         fit: { type: 'boolean', description: 'start：录的时候片段一变就自动适应时间线（默认 true）' },
         quality: { type: 'string', enum: ['source', '1080', '720'], description: '默认 source 按录制区域的真实像素采集，最高 4K。1080 和 720 限制输出分辨率，不放大。' },
         fps: { type: 'number', enum: [30, 60], description: 'start 和 playback 默认 30 帧，也可选 60 帧' },

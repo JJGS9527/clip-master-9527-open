@@ -151,7 +151,7 @@ function plusTrackParams(o: { tracker: string; smooth?: number; show?: boolean; 
       ]
       : []),
     R('expand', '区域扩边（相对区域大小）', 'transform', -0.5, 1, 0.01, 0),
-    R('smooth', '平滑（前后各几帧）', 'look', 0, 12, 1, o.smooth ?? 2),
+    R('smooth', o.smooth===0?'跟踪点去抖（前后各几帧）':'平滑（前后各几帧）', 'look', 0, 12, 1, o.smooth ?? 2),
     B('show', '预览里显示跟踪框（导出不带）', 'look', o.show ?? true),
     ...trackDataParams()
   ]
@@ -201,7 +201,7 @@ function stabilizeParams(mode: 'smooth' | 'lock'): MotionParamDef[] {
       ['smooth', '平滑防抖（保留慢慢的运镜，去掉手抖）'],
       ['lock', '锁定机位（和参考帧一样一动不动）']
     ]),
-    R('strength', '平滑程度（前后各几帧，平滑防抖用）', 'look', 3, 60, 1, 20),
+    { ...R('strength', '运镜平滑范围（前后各几帧）', 'look', 3, 60, 1, 20), when:[{key:'mode',is:['smooth']}] },
     R('zoom', '放大裁边（0 = 自动，刚好看不到黑边）', 'transform', 0, 1.6, 0.01, 0),
     B('rotate', '修正旋转', 'look', true),
     B('scale', '修正远近（推拉）', 'look', false)

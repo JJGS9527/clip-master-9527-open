@@ -49,7 +49,7 @@ import {
   type PcTemplate,
   type PcWindowPlan
 } from '@kb/preview-engine'
-import { useEditor } from '../store'
+import { toolEditor as useEditor } from '../store'
 import type { AgentToolResult } from './agentTools'
 import { ensureEffectAsset, laneAbove } from './colorSplitTools'
 import { completeAssets } from './completeAsset'

@@ -36,6 +36,8 @@ const check = hash(ffFiles.sort().map(name => {
 assert.equal(check, '954ac6237509737af17e9d84ce738ee91f21ed28c18ceb4663583d60ccee2ae0', 'FFmpeg 文件与固定下载不符')
 const run = (script, ...args) => execFileSync(process.execPath, [join(root,script), ...args], {cwd:root,stdio:'inherit',windowsHide:true})
 run('scripts/verify-open.mjs', '--built')
+run('apps/desktop/packaging/check-hardcoded-paths.mjs')
+run('scripts/clip-master-codex-tools.mjs', '--check')
 run('scripts/stage-open-previews.mjs')
 run('scripts/build-open-style.cjs')
 const work = join(desktop, 'release')
@@ -55,6 +57,7 @@ delete config.afterPack
 config.directories.output = join(folder,'build')
 config.extraResources = [
   resource('resources/mg','mg',['**/*','!**/__pycache__/**','!**/*.pyc']),
+  resource('resources/ball-visuals','ball-visuals',['*.py','*.bvl','*.json','*.frag']),
   resource('resources/interior','interior',['**/*','!**/__pycache__/**','!**/*.pyc']),
   resource('resources/visual','visual',['**/*.py','*.txt','*.md']),
   resource('resources/liveocr','liveocr',['**/*.ps1']),
@@ -76,7 +79,7 @@ const buildFile = join(folder, 'open-builder.json')
 writeFileSync(buildFile,JSON.stringify(config,null,2))
 await build({projectDir:desktop, targets:Platform.WINDOWS.createTarget('dir', Arch.x64), config:buildFile, publish:'never'})
 renameSync(join(folder, 'build/win-unpacked'), pkg)
-for (const name of ['ClipMaster9527Open.exe','resources/app.asar','resources/mg/worker.cjs','resources/素材/技能预览/styles.json','kb-agent.cmd','AGENTS.md','resources/LICENSE-GPL-3.0.txt','resources/licenses/THIRD-PARTY-LICENSES.txt']) {
+for (const name of ['ClipMaster9527Open.exe','resources/app.asar','resources/mg/worker.cjs','resources/mg/sceneObjects.js','resources/ball-visuals/index.json','resources/ball-visuals/render.py','resources/素材/技能预览/styles.json','kb-agent.cmd','AGENTS.md','resources/LICENSE-GPL-3.0.txt','resources/licenses/THIRD-PARTY-LICENSES.txt']) {
   assert(lstatSync(join(pkg,name)).size > 0, name)
 }
 for (const name of ffFiles) assert.equal(hash(readFileSync(join(pkg,'resources/库',ff,name))),hash(readFileSync(join(ffDir,name))),name)
@@ -87,11 +90,33 @@ copyFileSync(join(desktop, 'out/open-styles', style), styleFile)
 copyFileSync(join(root, 'scripts/gsmotion/styles/bluepaper/README.md'), join(dirname(styleFile), '使用说明.md'))
 copyFileSync(join(root, 'scripts/gsmotion/styles/bluepaper/License/license.txt'), join(dirname(styleFile), '许可说明.txt'))
 assert.equal(hash(readFileSync(styleFile)), hash(readFileSync(join(desktop, 'out/open-styles', style))))
+// Keep the optional Codex integration separate from the editor's own extension
+// directory. Only ship files on this list. Never include a local profile or token.
+const codex = join(pkg, 'Codex')
+const pluginName = 'codex-plugins/clip-master'
+const pluginFiles = ['.agents/plugins/marketplace.json', 'LICENSE', ...[
+  'mcp.json', 'plugin.json', 'assets/icon.svg', 'server/index.mjs', 'server/desktop.mjs',
+  'server/tools.json', 'skills/clip-master/SKILL.md'
+].map(f => pluginName + '/' + f)]
+const market = JSON.parse(read(join(root, pluginFiles[0])))
+assert.deepEqual(market.plugins.map(p => p.source.path), ['./' + pluginName])
+for (const rel of pluginFiles) {
+  const from = join(root, rel)
+  const to = join(codex, rel)
+  assert(lstatSync(from).isFile(), rel)
+  mkdirSync(dirname(to), { recursive: true })
+  copyFileSync(from, to)
+  assert.equal(hash(readFileSync(to)), hash(readFileSync(from)), rel)
+}
 const docs = join(pkg,'说明')
 mkdirSync(docs,{recursive:true})
-const bundledDocs = ['LICENSE','NOTICE.md','THIRD-PARTY-LICENSES.txt','docs/portable.md','docs/updates.md','docs/media/SHOWCASE-SOURCES.md','docs/media/showcase-index.csv','docs/media/showcase-sources.csv']
-// 说明目录是扁平的。把随包文档互链留在本地，其余源码链接固定在本次发布标签。
+const bundledDocs = ['LICENSE','NOTICE.md','THIRD-PARTY-LICENSES.txt','docs/portable.md','docs/updates.md','docs/editing-layers.md','docs/codex-plugin.md','docs/reference/mcp.md','docs/media/SHOWCASE-SOURCES.md','docs/media/showcase-index.csv','docs/media/showcase-sources.csv']
+// 本地构建不假设已经发布了同名 Git 标签。随包文件直接使用相对路径。
 const linked = new Map(bundledDocs.map(file => [resolve(root, file), basename(file)]))
+for (const rel of [pluginName, ...pluginFiles.filter(n => n !== 'LICENSE')]) {
+  linked.set(resolve(root, rel), '../Codex/' + rel)
+}
+linked.set(resolve(root, 'apps/desktop/build/icon-small.svg'), '../Codex/' + pluginName + '/assets/icon.svg')
 linked.set(resolve(root, 'docs/media/skills/gsmotion/bluepaper.webp'), '../resources/素材/技能预览/koubo-gsmotion--bluepaper.webp')
 linked.set(resolve(root, 'scripts/gsmotion/styles/bluepaper/README.md'), '../风格包/使用说明.md')
 for (const file of bundledDocs) {
@@ -109,19 +134,20 @@ for (const file of bundledDocs) {
     const rel = relative(root, target).split(sep)
     assert(!rel.includes('..') && existsSync(target), '文档链接不存在 ' + href)
     const kind = lstatSync(target).isDirectory() ? 'tree' : 'blob'
-    const url = 'https://github.com/JJGS9527/clip-master-9527-open/' + kind + '/v' + version + '/'
+    const url = 'https://github.com/JJGS9527/clip-master-9527-open/' + kind + '/main/'
     return '](' + url + rel.map(encodeURIComponent).join('/') + anchor + ')'
   })
   writeFileSync(dst, body)
 }
-const first = read(join(root,'docs/portable.md')).replace(/\n/g,'\r\n')
+const first = read(join(docs, 'portable.md')).replace(/\r?\n/g,'\r\n')
 writeFileSync(join(pkg,'先读我.txt'),'\uFEFF'+first)
 writeFileSync(join(docs,'源码与更新.txt'), [
   'ClipMaster9527 Open ' + version + ' · Windows x64',
-  'https://github.com/JJGS9527/clip-master-9527-open/releases/tag/v' + version,
-  'https://github.com/JJGS9527/clip-master-9527-open/tree/v' + version,
+  '同版本地代码见随包提供的源码归档。下列仓库地址指向上游，在线版本可能不同。',
+  'https://github.com/JJGS9527/clip-master-9527-open',
+  'https://github.com/JJGS9527/clip-master-9527-open/releases',
   'FFmpeg ' + ff + ' · https://ffmpeg.org/',
-  'FFmpeg 与构建脚本的源码压缩包见上述同版发布页。程序不修改这些独立的可执行文件及其共享库。',
+  '下方是 FFmpeg 和构建脚本对应的上游版本。程序不修改独立的可执行文件及共享库。',
   'https://github.com/FFmpeg/FFmpeg/tree/945159fc5ba05803b630b64bfe62ace6d50b85ad',
   'https://github.com/FFmpeg-Builds/FFmpeg-Builds/tree/c749f2e6531ef8ff4b83c5babe7af739d5243aa6'
 ].join('\r\n'))

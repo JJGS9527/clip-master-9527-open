@@ -463,7 +463,7 @@ export function drawKitCaption(g: Ctx, kind: KitCaption, W: number, H: number, t
       break
     }
     case 'bubble': {
-      roundPath(g, box, box.h * 0.45); g.moveTo(box.x + box.w * 0.18, box.y + box.h - 1); g.lineTo(box.x + box.w * 0.12, box.y + box.h + size * 0.5); g.lineTo(box.x + box.w * 0.3, box.y + box.h - 1)
+      roundPath(g, box, box.h * 0.45, 0, 0, { base: 0.18, tip: 0.12, drop: size * 0.5 })
       g.fillStyle = th.card; g.fill(); g.strokeStyle = th.ink; g.lineWidth = Math.max(1.5, size * 0.06); g.stroke(); plain(th.ink)
       break
     }

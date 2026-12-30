@@ -66,6 +66,26 @@ export type SamPrompt = {
   points: Array<{ x: number; y: number; label: 0 | 1 }>
 }
 
+/** 前景覆盖脸、上衣和躯干，避免只点到脸时被模型当成头像。手工提示优先级最高。 */
+export function personPrompt(faces: import('./faceDetect').FaceBox[]): SamPrompt {
+  const clamp = (x: number): number => Math.max(0, Math.min(1, x))
+  const face = faces.filter(f => f.score > 0.6 && f.w > 0.025 && f.h > 0.025)
+    .sort((a, b) => b.w * b.h * b.score - a.w * a.h * a.score)[0]
+  const x = face ? clamp(face.x + face.w * 0.5) : 0.5
+  const y = face?.y ?? 0.225
+  const fh = face?.h ?? 0.218
+  const dx = Math.min(0.14, (face?.w ?? 0.34) * 0.22)
+  const points: SamPrompt['points'] = [{ x, y: clamp(y + fh * 0.50), label: 1 }]
+  if (y > 0.09) points.push({ x, y: clamp(y - fh * 0.09), label: 1 })
+  const chest = y + fh * 1.88
+  if (chest < 1.14) {
+    points.push({ x: clamp(x - dx), y: Math.min(0.92, chest), label: 1 })
+    points.push({ x: clamp(x + dx), y: Math.min(0.92, chest), label: 1 })
+  }
+  if (chest < 0.81) points.push({ x: clamp(x - dx * 0.45), y: Math.min(0.9, y + fh * 2.9), label: 1 })
+  return { points }
+}
+
 type SamPoint = SamPrompt['points'][number]
 
 /**
@@ -228,6 +248,7 @@ export type SamTrackRequest = {
   maskLong?: number
   /** 隔帧分析：auto = 50/60fps 素材隔一帧（按 30 分析），其余逐帧；1 = 强制逐帧 */
   step?: 'auto' | 1 | 2
+  quality?: 'adaptive' | 'precise'
 }
 
 export type SamTrackProgress = {

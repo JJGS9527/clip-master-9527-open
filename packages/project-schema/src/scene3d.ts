@@ -35,6 +35,8 @@ export const Scene3dGroupPortSchema = z.object({
 })
 
 export const Scene3dNodeSchema = z.object({
+  /** 视口、预览与导出共享的片段显隐，和节点的出现区间分别保存。 */
+  hidden: z.boolean().optional(),
   id: z.string(),
   type: z.string(),
   /** 节点区里显示的名字（不写就按类型显示） */

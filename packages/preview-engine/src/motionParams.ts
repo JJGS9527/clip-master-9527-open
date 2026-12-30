@@ -263,6 +263,7 @@ export function compactMotionParams(def: MotionParamHost, values: MotionValues):
   const defaults = defaultMotionParams(def)
   const next: MotionValues = {}
   for (const [key, value] of Object.entries(values)) {
+    if (key.startsWith('obj') && value!==undefined) {next[key]=value;continue}
     if (value === undefined || sameMotionValue(value, defaults[key] ?? (typeof value === 'string' ? '' : 0))) continue
     next[key] = value
   }

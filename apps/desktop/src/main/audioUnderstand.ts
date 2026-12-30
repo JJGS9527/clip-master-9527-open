@@ -1,7 +1,7 @@
 /**
- * 听音模型（本地提供方 `audiounderstand`）在主进程这一侧：模型状态和下载、CLAP 推理线程、声音向量索引、IPC。
+ * 听音模型（本地提供方 `audiounderstand`）在主进程这一侧：模型状态和下载、CLAP 推理进程、声音向量索引、IPC。
  *
- * - CLAP 用 onnxruntime-node 在 CPU 上跑（理由见 shared/audioUnderstand.ts）：推理在 clap/clapWorker.ts（worker 线程），
+ * - CLAP 用 onnxruntime-node 在 CPU 上跑（理由见 shared/audioUnderstand.ts）：推理在 clap/clapWorker.ts（独立进程），
  *   懒启动、闲置 2 分钟退出释放内存；特征提取（clap/clapDsp.ts）在主线程算，一条 10 秒的音频几十毫秒。
  * - 索引：<缓存根>\clap-index\index-v1.json，按「小写路径 + 大小 + 修改时间」缓存，文件变了才重算。
  * - 只读 kb-media 白名单里的文件（isMediaReadable），渲染进程不能借这里读任意文件。
@@ -11,7 +11,8 @@ import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSyn
 import { readFile, rm } from 'node:fs/promises'
 import { cpus, totalmem } from 'node:os'
 import { join, resolve } from 'node:path'
-import type { Worker } from 'node:worker_threads'
+import type { ChildProcess } from 'node:child_process'
+import { utilityProcess, type UtilityProcess } from 'electron'
 import {
   CAPTION_FILES,
   CAPTION_REPO,
@@ -36,7 +37,7 @@ import { SFX_ROLES, type SfxRole } from '../shared/sfxChannel'
 import { loadApiSettings } from './apiSettingsStore'
 import { CLAP_SAMPLE_RATE, clapFeatures } from './clap/clapDsp'
 import type { ClapWorkerData, ClapWorkerIn, ClapWorkerOut } from './clap/clapProtocol'
-import createClapWorker from './clap/clapWorker?nodeWorker'
+import clapEntry from './clap/clapWorker?modulePath'
 import { runFfmpeg } from './ffmpeg'
 import { mainCount, mainError, mainLog, registerDiagnosticsSection } from './fileLog'
 import { handleLogged } from './ipcLog'
@@ -162,7 +163,7 @@ export function downloadAudioModel(which: AudioModelWhich, onProgress?: (p: Audi
   return job
 }
 
-// ── CLAP 推理线程 ────────────────────────────────────────────────────
+// ── CLAP 推理进程 ────────────────────────────────────────────────────
 
 type ClapPaths = ClapWorkerData & { key: string }
 
@@ -173,7 +174,13 @@ async function clapPaths(): Promise<ClapPaths | null> {
   return { audioModel, textModel, vocab, merges, threads: Math.max(1, Math.min(4, cpus().length - 2)), key: dir.toLowerCase() }
 }
 
-let worker: Worker | null = null
+// Windows 下 worker_threads 销毁时，仍在运行的 onnxruntime_binding 可能使整个编辑器异常退出。
+let worker: UtilityProcess | null = null
+let stopping = false
+const retiring = new Set<Promise<void>>()
+const decoders = new Set<ChildProcess>()
+const decodes = new Set<Promise<Float32Array>>()
+const STOPPED = '编辑器正在退出，已停止听音任务'
 let workerKey = ''
 let nextId = 1
 const pending = new Map<number, (msg: ClapWorkerOut) => void>()
@@ -184,13 +191,32 @@ function failAll(message: string): void {
   pending.clear()
 }
 
-function stopWorker(): void {
+function stopWorker(reason: string): void {
   const old = worker
   worker = null
   workerKey = ''
+  if (idleTimer) clearTimeout(idleTimer)
+  idleTimer = null
+  failAll(reason)
   if (!old) return
-  old.postMessage({ t: 'dispose' } satisfies ClapWorkerIn)
-  setTimeout(() => void old.terminate(), 3000)
+  const stopped = new Promise<void>(resolveExit => {
+    const timeout = setTimeout(() => {
+      mainLog('clap', 'warn', '等待 CLAP 进程释放超时，收回独立进程')
+      old.kill()
+      resolveExit()
+    }, 12000)
+    old.once('exit', () => {
+      clearTimeout(timeout)
+      resolveExit()
+    })
+    try {
+      old.postMessage({ t: 'dispose' } satisfies ClapWorkerIn)
+    } catch {
+      old.kill()
+    }
+  })
+  retiring.add(stopped)
+  void stopped.then(() => retiring.delete(stopped))
 }
 
 function scheduleIdle(): void {
@@ -199,25 +225,27 @@ function scheduleIdle(): void {
   idleTimer = setTimeout(() => {
     idleTimer = null
     if (pending.size || !worker) return
-    mainLog('clap', 'info', 'CLAP 推理线程闲置，退出')
-    stopWorker()
+    mainLog('clap', 'info', 'CLAP 推理进程闲置，退出')
+    stopWorker('听音模型闲置')
   }, IDLE_MS)
 }
 
-function ensureWorker(paths: ClapPaths): Worker {
+function ensureWorker(paths: ClapPaths): UtilityProcess {
+  if (stopping) throw Error(STOPPED)
   if (idleTimer) {
     clearTimeout(idleTimer)
     idleTimer = null
   }
   if (worker && workerKey === paths.key) return worker
-  if (worker) stopWorker()
+  if (worker) stopWorker('听音模型目录已更改，请重试')
   const data: ClapWorkerData = { audioModel: paths.audioModel, textModel: paths.textModel, vocab: paths.vocab, merges: paths.merges, threads: paths.threads }
-  const made = createClapWorker({ workerData: data })
+  const made = utilityProcess.fork(clapEntry, [], { serviceName: 'CLAP' })
   made.on('message', (msg: ClapWorkerOut) => {
     if (msg.t === 'log') {
       mainLog('clap', msg.level, msg.message, msg.data)
       return
     }
+    if (worker !== made) return
     if (msg.t === 'ready') {
       mainLog('clap', 'info', `CLAP ${msg.which === 'audio' ? '音频' : '文字'}模型就绪`, { 加载毫秒: msg.ms, 输入: msg.input, 输出: msg.output })
       return
@@ -228,27 +256,31 @@ function ensureWorker(paths: ClapPaths): Worker {
     done(msg)
     scheduleIdle()
   })
-  made.on('error', (error) => {
+  made.on('error', type => {
+    if (worker !== made) return
     mainCount('clap.workerError')
-    mainError('clap', 'CLAP 推理线程出错', error)
-    if (worker === made) {
-      worker = null
-      workerKey = ''
-    }
-    failAll(`CLAP 推理线程出错：${error.message}`)
+    mainError('clap', 'CLAP 推理进程出错', new Error(String(type)))
+    stopWorker('CLAP 推理进程出错：' + String(type))
   })
-  made.on('exit', (code) => {
-    if (worker === made) {
-      worker = null
-      workerKey = ''
-    }
+  made.on('exit', code => {
+    mainLog('clap', code === 0 ? 'info' : 'warn', 'CLAP 推理进程退出', { code })
+    // 旧模型慢于新模型退出时，不能拒绝新模型手上的任务。
+    if (worker !== made) return
+    worker = null
+    workerKey = ''
     if (pending.size) {
-      mainError('clap', 'CLAP 推理线程意外退出', undefined, { code, 未完成: pending.size })
-      failAll(`CLAP 推理线程意外退出（${code}）`)
+      mainError('clap', 'CLAP 推理进程意外退出', undefined, { code, 未完成: pending.size })
+      failAll(`CLAP 推理进程意外退出（${code}）`)
     }
   })
   worker = made
   workerKey = paths.key
+  try {
+    made.postMessage({ t: 'init', config: data } satisfies ClapWorkerIn)
+  } catch (error) {
+    stopWorker('无法初始化听音进程')
+    throw error
+  }
   return made
 }
 
@@ -258,10 +290,15 @@ function runJob(paths: ClapPaths, job: { t: 'audio'; features: Float32Array } | 
   return new Promise((resolveJob, reject) => {
     pending.set(id, (msg) => {
       if (msg.t === 'done') resolveJob(msg.embeds)
-      else reject(new Error(msg.t === 'error' ? msg.message : 'CLAP 推理线程没有回结果'))
+      else reject(new Error(msg.t === 'error' ? msg.message : 'CLAP 推理进程没有回结果'))
     })
-    if (job.t === 'audio') w.postMessage({ t: 'audio', id, features: job.features } satisfies ClapWorkerIn, [job.features.buffer as ArrayBuffer])
-    else w.postMessage({ t: 'text', id, texts: job.texts } satisfies ClapWorkerIn)
+    try {
+      w.postMessage({ ...job, id } satisfies ClapWorkerIn)
+    } catch (error) {
+      pending.delete(id)
+      reject(error)
+      scheduleIdle()
+    }
   })
 }
 
@@ -269,16 +306,33 @@ function runJob(paths: ClapPaths, job: { t: 'audio'; features: Float32Array } | 
  * ffmpeg 解成 48 kHz float32 WAV（保留原声道），这里把各声道取平均变单声道，最多 10 秒多一点。
  * 不用 ffmpeg 的 -ac 1：它的立体声 → 单声道是 (L+R)·0.707，比评测用的 librosa（L/R 平均）响 3 dB，单声道 → 立体声也会改音量。
  */
-async function decodePcm(path: string): Promise<Float32Array> {
+function decodePcm(path: string): Promise<Float32Array> {
+  if (stopping) return Promise.reject(Error(STOPPED))
+  const decode = decodeFile(path)
+  decodes.add(decode)
+  return decode.finally(() => decodes.delete(decode))
+}
+
+async function decodeFile(path: string): Promise<Float32Array> {
+  let child: ChildProcess | undefined
   const work = tempWorkDir('kb-sfx-ai')
   const out = join(work, `clap-${process.pid}-${nextId++}.wav`)
   try {
     await runFfmpeg(['-y', '-v', 'error', '-i', path, '-vn', '-t', String(DECODE_SECONDS), '-ar', String(CLAP_SAMPLE_RATE), '-c:a', 'pcm_f32le', '-f', 'wav', out], undefined, {
       阶段: 'CLAP 解码',
       源: path
+    }, {
+      cancelled: () => stopping,
+      onChild: proc => {
+        child = proc
+        decoders.add(proc)
+        if (stopping) proc.kill()
+      }
     })
+    if (stopping) throw Error(STOPPED)
     return wavToMono(await readFile(out))
   } finally {
+    if (child) decoders.delete(child)
     await rm(out, { force: true }).catch(() => undefined)
   }
 }
@@ -388,9 +442,23 @@ function freshVector(path: string): Float32Array | null {
 }
 
 let indexChain: Promise<unknown> = Promise.resolve()
+let batches = 0
+
+/** 窗口确认退出后先停源头，再等 FFmpeg 清理、索引落盘和原生模型释放。 */
+export function disposeAudioUnderstand(): Promise<void> | undefined {
+  stopping = true
+  stopWorker(STOPPED)
+  for (const child of decoders) child.kill()
+  if (!batches && !decodes.size && !retiring.size) return
+  return Promise.allSettled([indexChain, ...decodes, ...retiring]).then(() => undefined)
+}
+
+const cancelledIndex = (added = 0): ClapIndexResult => ({ ok: false, message: STOPPED, indexed: added, added, failed: [] })
 
 async function indexBatch(paths: string[], onProgress?: (p: ClapIndexProgress) => void): Promise<ClapIndexResult> {
+  if (stopping) return cancelledIndex()
   const model = await clapPaths()
+  if (stopping) return cancelledIndex()
   if (!model) return { ok: false, message: CLAP_NOT_INSTALLED, indexed: 0, added: 0, failed: [] }
   const unique = [...new Map(paths.filter((p) => typeof p === 'string' && p).map((p) => [keyOf(p), p])).values()]
   const failed: ClapIndexResult['failed'] = []
@@ -404,9 +472,11 @@ async function indexBatch(paths: string[], onProgress?: (p: ClapIndexProgress) =
   let added = 0
   const started = Date.now()
   for (const [i, path] of todo.entries()) {
+    if (stopping) break
     try {
       const st = statSync(path)
       const pcm = await decodePcm(path)
+      if (stopping) break
       if (!pcm.length) throw new Error('解出来是空的')
       const emb = await runJob(model, { t: 'audio', features: clapFeatures(pcm) })
       const key = keyOf(path)
@@ -414,6 +484,7 @@ async function indexBatch(paths: string[], onProgress?: (p: ClapIndexProgress) =
       vecCache.set(key, emb)
       added += 1
     } catch (error) {
+      if (stopping) break
       failed.push({ path, message: error instanceof Error ? error.message : String(error) })
     }
     if ((i + 1) % 20 === 0) saveIndex()
@@ -424,6 +495,10 @@ async function indexBatch(paths: string[], onProgress?: (p: ClapIndexProgress) =
     }
   }
   if (added) saveIndex()
+  if (stopping) {
+    mainLog('clap', 'info', '退出时停止声音索引', { 已完成: added, 待处理: todo.length - added - failed.length })
+    return cancelledIndex(added)
+  }
   const indexed = unique.filter((p) => vectorOf(keyOf(p))).length
   if (todo.length) mainLog('clap', 'info', '声音向量索引更新', { 请求: unique.length, 新算: added, 失败: failed.length, ms: Date.now() - started })
   mainCount('clap.indexAdded', added)
@@ -432,8 +507,10 @@ async function indexBatch(paths: string[], onProgress?: (p: ClapIndexProgress) =
 
 /** 给这些文件补声音向量（串行：同一时间只跑一批，后来的排在后面，已经算过的直接命中缓存） */
 export function clapIndex(paths: string[], onProgress?: (p: ClapIndexProgress) => void): Promise<ClapIndexResult> {
+  if (stopping) return Promise.resolve(cancelledIndex())
+  batches += 1
   const job = indexChain.then(() => indexBatch(Array.isArray(paths) ? paths : [], onProgress))
-  indexChain = job.catch(() => undefined)
+  indexChain = job.catch(() => undefined).finally(() => { batches -= 1 })
   return job
 }
 
@@ -504,7 +581,7 @@ export async function clapClassify(paths: string[]): Promise<ClapClassifyResult>
 }
 
 /**
- * 硬件自检的深度检测：一段音频和几句文字各过一遍 CLAP（和建索引、搜索同一个推理线程），返回每句的相似度。
+ * 硬件自检的深度检测：一段音频和几句文字各过一遍 CLAP（和建索引、搜索同一个推理进程），返回每句的相似度。
  * 不写进声音向量索引：测试音频是临时文件，跑完就删。
  */
 export async function clapSelfTest(path: string, texts: string[]): Promise<{ ok: true; scores: number[] } | { ok: false; message: string }> {
@@ -543,7 +620,7 @@ export function registerAudioUnderstandIpc(): void {
     const entries = index ? Object.keys(index.entries).length : -1
     return [
       `声音向量索引：${entries < 0 ? '还没读' : `${entries} 条`}（${indexPath()}）`,
-      `CLAP 推理线程：${worker ? `运行中，排队 ${pending.size}` : '没在跑'}`,
+      `CLAP 推理进程：${worker ? `运行中，排队 ${pending.size}` : '没在跑'}`,
       `下载中：${Object.keys(downloading).join('、') || '无'}`
     ].join('\n')
   })

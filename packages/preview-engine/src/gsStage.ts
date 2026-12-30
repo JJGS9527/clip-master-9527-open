@@ -183,7 +183,7 @@ function masked(src:MotionPicture,matte:MotionPicture,w:number,h:number,v:Motion
   return {image:c,width:w,height:h}
 }
 
-export function stageAsset(id:string,name:string,durationFrames:number,stage:GsStage,b:GsBindings):MotionAssetDef{
+export function stageAsset(id:string,name:string,durationFrames:number,stage:GsStage,b:GsBindings,part?:'source'|'matte'|'object'):MotionAssetDef{
   const times=new Map(stage.events.map(e=>[e.id,e.at]))
   const at=(k:{at:string|number})=>typeof k.at==='number'?k.at:times.get(k.at)!
   function sample<T extends {at:number|string;ease?:Key['ease']}>(list:T[],p:number){
@@ -195,21 +195,27 @@ export function stageAsset(id:string,name:string,durationFrames:number,stage:GsS
   }
   const pic=(key:string)=>id+':'+key
   const slots=new Map(b.slots.map(s=>[s.slot,s.asset]))
-  return {id,name,category:'custom',durationFrames,ownsText:true,transparent:true,ownParams:controls(stage),
-    sounds:stage.events.flatMap(e=>e.sound?[{...e.sound,at:e.at*b.duration}]:[]),
+  const needSource = !!b.source && (part!=='object' || stage.objects.some(o=>o.anchor))
+  const needMatte = !!b.matte && (!part || part==='matte')
+  return {id,name,category:'custom',durationFrames,ownsText:true,transparent:true,ownParams:controls(stage).filter(c=>{
+      if (!part) return true
+      if (c.key.startsWith('mask')) return part === 'matte'
+      return part === 'object' || c.key === 'cameraGain'
+    }),
+    sounds:part ? undefined : stage.events.flatMap(e=>e.sound?[{...e.sound,at:e.at*b.duration}]:[]),
     media(p,_w,_h,values){
       const sec=Math.min(b.duration*(1-1/durationFrames),p*numParam(values,'__clipSec',b.duration))
       const list:MotionMediaRequest[]=[]
-      if(b.source)list.push({key:pic('source'),assetId:b.source,sec:b.inSec+sec})
-      if(b.matte)list.push({key:pic('matte'),assetId:b.matte,sec})
-      for(const o of stage.objects)o.draw.forEach((a,i)=>{
+      if(needSource && b.source)list.push({key:pic('source'),assetId:b.source,sec:b.inSec+sec})
+      if(needMatte && b.matte)list.push({key:pic('matte'),assetId:b.matte,sec})
+      if(!part || part === 'object') for(const o of stage.objects)o.draw.forEach((a,i)=>{
         if(a.op==='media'&&slots.has(a.slot))list.push({key:pic(o.id+':'+i),assetId:slots.get(a.slot)!,sec:(a.start??0)+sec})
       })
       return list
     },
     draw(ctx,p,w,h,values={}){
       const s=h/1000, src=livePicture(pic('source')), alphaPlate=livePicture(pic('matte'))
-      if((b.source&&!src)||(b.matte&&!alphaPlate))return
+      if((needSource&&!src)||(needMatte&&!alphaPlate))return
       const matte=src&&alphaPlate?masked(src,alphaPlate,w,h,values):null
       const gain=clamp(numParam(values,'cameraGain',1),0,1.5)
       let dx=0,dy=0,push=0,roll=0
@@ -224,17 +230,19 @@ export function stageAsset(id:string,name:string,durationFrames:number,stage:GsS
         ctx.save();ctx.translate(-dx*s,-dy*s);ctx.scale(zoom,zoom);cover(ctx,a,w,h);ctx.restore()
       }
       ctx.translate(w/2,h/2);ctx.rotate(roll);ctx.lineJoin='round';ctx.lineCap='round'
-      if(src)plate(src)
+      if(part==='source'){if(src)plate(src);return}
+      if(part==='matte'){if(matte)plate(matte);return}
+      if(src&&!part)plate(src)
       const objects=stage.objects.map(o=>{
         const k='o_'+o.id+'_'
         const n=(suffix:string,v:number)=>numParam(values,k+suffix,v)
         const {a,d,t}=sample(o.keys,p-n('delay',0))
-        const z=clamp(n('z',o.z)+mix(a.depth??0,d.depth??0,t),matte?-.8:0,.8)
+        const z=clamp(n('z',o.z)+mix(a.depth??0,d.depth??0,t),(matte || (part==='object' && b.matte))?-.8:0,.8)
         const x=d.via?cubic(a.x??0,d.via[0],d.via[2],d.x??0,t):mix(a.x??0,d.x??0,t)
         const y=d.via?cubic(a.y??0,d.via[1],d.via[3],d.y??0,t):mix(a.y??0,d.y??0,t)
         return {o,k,n,a,d,t,z,x,y}
       }).sort((a,b)=>a.z-b.z)
-      let person=false
+      let person=part==='object'
       for(const {o,k,n,a,d,t,z,x,y} of objects){
         if(!person&&z>=0&&matte){plate(matte);person=true}
         const alpha=clamp(mix(a.alpha??1,d.alpha??1,t)*n('alpha',1))

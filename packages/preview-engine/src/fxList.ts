@@ -1,3 +1,4 @@
+import { withPaintObjects } from './paintObjects'
 /**
  * 并列句九种排版（学自剪辑博主「Z嗯」《口播剪辑并列句的几种排版方式》，5fps 逐帧量过位置 / 大小 / 节奏）。
  *
@@ -1543,19 +1544,23 @@ export function applyListWork(work: HTMLCanvasElement, ctx: Ctx, box: Box, effec
     const v = tools.values(item)
     ctx.save()
     try {
-      ctx.setTransform(1, 0, 0, 1, 0, 0)
-      ctx.globalAlpha = 1
-      ctx.globalCompositeOperation = 'source-over'
-      ctx.filter = 'none'
-      if (item.id === 'fx-list-tray') tray(work, ctx, item, v, tools)
-      else if (item.id === 'fx-list-orbit') orbit(work, ctx, box, item, v, tools)
-      else if (item.id === 'fx-list-typer') typer(work, ctx, box, item, v, tools)
-      else if (item.id === 'fx-list-carousel') carousel(work, ctx, box, item, v, tools)
-      else if (item.id === 'fx-list-bubbles') bubbles(work, ctx, item, v, tools)
-      else if (item.id === 'fx-list-flags') flags(work, ctx, box, item, v, tools)
-      else if (item.id === 'fx-list-icons') icons(work, ctx, box, item, v, tools)
-      else if (item.id === 'fx-list-bands') bands(work, ctx, box, item, v, tools)
-      else if (item.id === 'fx-list-cards3d') cards3d(work, ctx, box, item, v, tools)
+      withPaintObjects(ctx,v,(surface,at)=>{
+        const ctx=surface
+        const timed=at==null?item:{...item,time:at,progress:at/Math.max(.001,item.duration??1)}
+        ctx.setTransform(1, 0, 0, 1, 0, 0)
+        ctx.globalAlpha = 1
+        ctx.globalCompositeOperation = 'source-over'
+        ctx.filter = 'none'
+        if (timed.id === 'fx-list-tray') tray(work, ctx, timed, v, tools)
+        else if (timed.id === 'fx-list-orbit') orbit(work, ctx, box, timed, v, tools)
+        else if (timed.id === 'fx-list-typer') typer(work, ctx, box, timed, v, tools)
+        else if (timed.id === 'fx-list-carousel') carousel(work, ctx, box, timed, v, tools)
+        else if (timed.id === 'fx-list-bubbles') bubbles(work, ctx, timed, v, tools)
+        else if (timed.id === 'fx-list-flags') flags(work, ctx, box, timed, v, tools)
+        else if (timed.id === 'fx-list-icons') icons(work, ctx, box, timed, v, tools)
+        else if (timed.id === 'fx-list-bands') bands(work, ctx, box, timed, v, tools)
+        else if (timed.id === 'fx-list-cards3d') cards3d(work, ctx, box, timed, v, tools)
+      },item.time??0)
     } finally {
       ctx.restore()
     }

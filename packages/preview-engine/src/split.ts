@@ -1,3 +1,5 @@
+import { ProjectIndex } from './projectIndex'
+import { withPaintObjects } from './paintObjects'
 import { solveHostCrop } from './hostFraming'
 import { boolParam, numParam, strParam, type MotionValues } from './motionParams'
 import { resolvePhaseWindow, resolveSplitSchedule } from './splitTimeline'
@@ -172,6 +174,7 @@ export type CustomSplitSpec = {
 }
 
 /** layout 名（`fx-split-` 后面那段）→ 自定义格子 */
+export const projectSplitLayouts = new ProjectIndex<CustomSplitSpec>()
 const customSplitLayouts = new Map<string, CustomSplitSpec>()
 
 export function registerCustomSplitLayout(layout: string, spec: CustomSplitSpec): void {
@@ -186,12 +189,12 @@ export function unregisterCustomSplitLayout(layout: string): void {
 }
 
 export function customSplitLayout(layout: string): CustomSplitSpec | undefined {
-  return customSplitLayouts.get(layout)
+  return projectSplitLayouts.get(layout) ?? customSplitLayouts.get(layout)
 }
 
 /** 自定义分屏里有没有人脸格（有的话按口播头像版的规则配对：人脸格固定给主画面那一路）。 */
 function customSplitHasFace(layout: string): boolean {
-  return Boolean(customSplitLayouts.get(layout)?.cells.some((cell) => cell.role === 'face'))
+  return Boolean(customSplitLayout(layout)?.cells.some((cell) => cell.role === 'face'))
 }
 
 /**
@@ -3238,7 +3241,7 @@ export function splitCells(
 ): SplitCell[] {
   // 自定义分屏优先：格子由文档给出，后面的通用绘制（入场、裁形、淡边、标题）全部复用
   // values：效果参数（排版 / 分屏的「图片格」位移、缩放，见 splitRef.ts 的 adaptCells）
-  const custom = customSplitLayouts.get(layout)
+  const custom = customSplitLayout(layout)
   if (custom) return customSplitCells(custom, width, height, gap, extras?.values)
   const g = Math.max(0, gap)
   const innerW = Math.max(1, width - g * 2)
@@ -6521,10 +6524,11 @@ function paintDocStackSources(
   const entryT = (index: number): number =>
     applyEase(
       'easeOut',
-      clamp((el - index * schedule.staggerSec) / Math.max(0.05, schedule.entrySpan), 0, 1)
+      clamp((el - index * schedule.staggerSec) / Math.max(Number.EPSILON, schedule.entrySpan), 0, 1)
     )
+  const keepLast = strParam(values, 'afterMode', 'keep') === 'keep'
   const exitT = (index: number): number =>
-    index < schedule.index ? 1 : index === schedule.index ? schedule.exitT : 0
+    keepLast && index === total - 1 ? 0 : index < schedule.index ? 1 : index === schedule.index ? schedule.exitT : 0
   const contentAlpha = schedule.contentAlpha
   if (contentAlpha <= 0.002) return
 
@@ -6559,7 +6563,7 @@ function paintDocStackSources(
   const shadowColor = strParam(values, 'shadowColor', '#000000')
   const exitFade = boolParam(values, 'exitFade', false)
 
-  const bgOpacity = clamp(numParam(values, 'bgOpacity', 0), 0, 1)
+  const bgOpacity = clamp(numParam(values, 'bgOpacity', 0), 0, 1) * contentAlpha
   if (bgOpacity > 0.002) {
     dest.save()
     dest.globalAlpha = bgOpacity
@@ -8094,7 +8098,16 @@ function paintCardScale(
   }
 }
 
-export function paintSplitLayout(
+export function paintSplitLayout(dest:CanvasRenderingContext2D,width:number,height:number,effectId:string,
+  params:MotionValues|undefined,sources:SplitPaintSource[],progress=1,time=0,duration=5,frameSec=0){
+  if (effectId==='fx-split-grow' && typeof params?.__objectState==='string' && params.__objectState.includes('"grow-bg"')) {
+    return paintSplitBody(dest,width,height,effectId,params,sources,progress,time,duration,frameSec)
+  }
+  withPaintObjects(dest,params??{},(surface,at)=>paintSplitBody(surface,width,height,effectId,params,sources,
+    at==null?progress:at/Math.max(.001,duration),at??time,duration,frameSec),time)
+}
+
+function paintSplitBody(
   dest: CanvasRenderingContext2D,
   width: number,
   height: number,
@@ -8239,6 +8252,9 @@ export function paintSplitLayout(
   const titleGap = numParam(values, 'titleGap', 8)
   const titlePad = numParam(values, 'titlePad', 10)
   const titlePlace = strParam(values, 'titlePlace', 'overlay')
+  // Background blur and full-panel decorations are painted in paintOverlay.
+  // Keep an explicitly positioned external label above that pass.
+  const externalTitles: Array<() => void> = []
   const titleAlign = strParam(values, 'titleAlign', 'center')
   const titleFlow = strParam(values, 'titleFlow', 'auto')
   const titleTiming = strParam(values, 'titleTiming', 'after-all')
@@ -8431,7 +8447,7 @@ export function paintSplitLayout(
   })()
   const underAlpha = 1 - clamp(outT, 0, 1)
   if (baseSource && underAlpha > 0.004) paintSplitUnderlay(dest, width, height, baseSource, underAlpha)
-  const underlay = customSplitLayouts.get(layout)?.paintUnderlay
+  const underlay = customSplitLayout(layout)?.paintUnderlay
   if (underlay) {
     dest.save()
     try {
@@ -8696,35 +8712,40 @@ export function paintSplitLayout(
         const rot = titleMotion === 'spin' ? u * 64 : 0
         // 标题跟着格子一起出场（原来格子都退了标题还亮着，最后一帧硬切掉）
         const alpha = (titleMotion === 'none' || titleMotion === 'type' ? 1 : tagT) * clamp(outT, 0, 1)
-        dest.save()
-        dest.globalAlpha = alpha
-        const tcx = chip.x + chip.w / 2
-        const tcy = chip.y + chip.h / 2
-        dest.translate(tcx, tcy)
-        dest.rotate((rot * Math.PI) / 180)
-        dest.scale(scale * sx, scale)
-        dest.translate(-tcx, -tcy)
-        paintKeywordChip(dest, chip, shown, {
-          size: titleSize,
-          maxLines: titleLines,
-          align:
-            target.beside || overlayDock(titlePlace) === 'center' || titlePlace === 'below'
-              ? 'middle'
-              : overlayDock(titlePlace) === 'top' || titlePlace === 'above'
-                ? 'top'
-                : 'middle',
-          textAlign: titleAlign === 'left' || titleAlign === 'right' ? titleAlign : 'center',
-          color: titleColor,
-          opacity: titleOpacity,
-          stroke: titleStroke,
-          flow
-        })
-        dest.restore()
+        const drawTitle = () => {
+          dest.save()
+          dest.globalAlpha = alpha
+          const tcx = chip.x + chip.w / 2
+          const tcy = chip.y + chip.h / 2
+          dest.translate(tcx, tcy)
+          dest.rotate((rot * Math.PI) / 180)
+          dest.scale(scale * sx, scale)
+          dest.translate(-tcx, -tcy)
+          paintKeywordChip(dest, chip, shown, {
+            size: titleSize,
+            maxLines: titleLines,
+            align:
+              target.beside || overlayDock(titlePlace) === 'center' || titlePlace === 'below'
+                ? 'middle'
+                : overlayDock(titlePlace) === 'top' || titlePlace === 'above'
+                  ? 'top'
+                  : 'middle',
+            textAlign: titleAlign === 'left' || titleAlign === 'right' ? titleAlign : 'center',
+            color: titleColor,
+            opacity: titleOpacity,
+            stroke: titleStroke,
+            flow
+          })
+          dest.restore()
+        }
+        if (layout.startsWith('pb-') && !slotMode && ['above','below','left','right'].includes(titlePlace)) {
+          externalTitles.push(drawTitle)
+        } else drawTitle()
       }
     }
   }
   // 自定义分屏的装饰层画在所有格子之上（标题条、边框、角标）
-  const overlay = customSplitLayouts.get(layout)?.paintOverlay
+  const overlay = customSplitLayout(layout)?.paintOverlay
   if (overlay) {
     dest.save()
     try {
@@ -8733,6 +8754,7 @@ export function paintSplitLayout(
       dest.restore()
     }
   }
+  for (const title of externalTitles) title()
 }
 
 const THUMB_COLORS = ['#38bdf8', '#f59e0b', '#a78bfa', '#34d399', '#f472b6', '#facc15', '#fb7185', '#2dd4bf', '#c084fc']
@@ -8948,7 +8970,7 @@ const ROUNDLESS_CLIPS: ReadonlySet<string> = new Set(['poly', 'diag-a', 'diag-b'
  * 人物版式的配对顺序：素材格按出现顺序排 0、1、2…，人物格排最后（见 paintSplitLayout 的 pairs）。
  */
 function staggerMatters(layout: string, cells: SplitCell[]): boolean {
-  if (customSplitLayouts.has(layout) && cells.length >= 2) return true
+  if (customSplitLayout(layout) && cells.length >= 2) return true
   const headLike = isHeadLayout(layout) || customSplitHasFace(layout)
   const mats = cells.filter((cell) => cell.role !== 'face')
   if (mats.length >= 2) return true
@@ -9343,7 +9365,7 @@ export function paintSplitThumb(ctx: CanvasRenderingContext2D, id: string, width
   const cells = OWN_RENDERER_LAYOUTS.has(layout)
     ? []
     : splitCells(layout, splitSourceCount(id), width, height, Math.max(2, width * 0.03), undefined, 0, { ...thumbExtras(layout), thumb: true })
-  const customSpec = customSplitLayouts.get(layout)
+  const customSpec = customSplitLayout(layout)
   if (customSpec?.paintUnderlay) {
     ctx.save()
     customSpec.paintUnderlay(ctx, width, height, 1, 99, 100, { thumb: true })

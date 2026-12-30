@@ -137,7 +137,15 @@ function placeholder(
 }
 
 /** 图片位要画的画面：先看这一帧现成的（轨道素材 / 引擎解好的图），再按路径懒加载 */
+let inspectionPicture: MotionPicture | undefined
+export function withMotionImageProbe<T>(canvas:HTMLCanvasElement, paint:()=>T):T {
+  const previous=inspectionPicture
+  inspectionPicture={image:canvas,width:canvas.width,height:canvas.height}
+  try {return paint()} finally {inspectionPicture=previous}
+}
+
 export function motionPicture(path: string): MotionPicture | null {
+  if (inspectionPicture && path) return inspectionPicture
   const hit = livePicture(path)
   if (hit) return hit
   // 素材片段这一帧不在（比如视频素材已经播完）：不能拿 kb-material: 当路径去加载

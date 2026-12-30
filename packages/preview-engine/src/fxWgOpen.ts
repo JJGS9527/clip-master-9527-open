@@ -1,3 +1,4 @@
+import { withPaintObjects } from './paintObjects'
 /**
  * 网感口播包装·第三辑：开场黄金三秒与空间招式（学自剪辑博主「Z嗯」教程的逐招复刻）。
  * 都在 work 阶段改写本层画面，预览与导出同一条管线。排版按人脸框（AppliedEffect.face，没有就按口播构图猜）避让 / 对准，
@@ -948,14 +949,18 @@ export function applyWgOpenWork(work: HTMLCanvasElement, ctx: Ctx, box: Box, eff
     const v = tools.values(item)
     ctx.save()
     try {
-      if (item.id === 'fx-wg-noteburst') wgNoteBurst(work, ctx, box, item, v, tools)
-      else if (item.id === 'fx-wg-surprise') wgSurprise(work, ctx, box, item, v, tools)
-      else if (item.id === 'fx-wg-shrinkcircle') wgShrinkCircle(work, ctx, box, item, v, tools)
-      else if (item.id === 'fx-wg-titlesplit') wgTitleSplit(work, ctx, box, item, v, tools)
-      else if (item.id === 'fx-wg-arcmark') wgArcMark(work, ctx, box, item, v, tools)
-      else if (item.id === 'fx-wg-textdepth') wgTextDepth(work, ctx, box, item, v, tools)
-      else if (item.id === 'fx-wg-stickercut') wgStickerCut(work, ctx, box, item, v, tools)
-      else if (item.id === 'fx-wg-endcard') wgEndCard(work, ctx, item, v)
+      withPaintObjects(ctx,v,(surface,at)=>{
+        const ctx=surface
+        const timed=at==null?item:{...item,time:at,progress:at/Math.max(.001,item.duration??1)}
+        if (timed.id === 'fx-wg-noteburst') wgNoteBurst(work, ctx, box, timed, v, tools)
+        else if (timed.id === 'fx-wg-surprise') wgSurprise(work, ctx, box, timed, v, tools)
+        else if (timed.id === 'fx-wg-shrinkcircle') wgShrinkCircle(work, ctx, box, timed, v, tools)
+        else if (timed.id === 'fx-wg-titlesplit') wgTitleSplit(work, ctx, box, timed, v, tools)
+        else if (timed.id === 'fx-wg-arcmark') wgArcMark(work, ctx, box, timed, v, tools)
+        else if (timed.id === 'fx-wg-textdepth') wgTextDepth(work, ctx, box, timed, v, tools)
+        else if (timed.id === 'fx-wg-stickercut') wgStickerCut(work, ctx, box, timed, v, tools)
+        else if (timed.id === 'fx-wg-endcard') wgEndCard(work, ctx, timed, v)
+      },item.time??0)
     } finally {
       ctx.restore()
     }

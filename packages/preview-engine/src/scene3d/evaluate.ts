@@ -111,7 +111,7 @@ export const LAYER_PROPS = Object.keys(LAYER_DEFAULTS) as LayerProp[]
  * 遮罩是对着素材算的（逐帧遮罩 .kbroto 按素材时间存），用的时候按素材输入的画面框贴回这张图上。
  * choke：收缩 / 扩展（%，−100..100，±100 ≈ 长边的 2%）；soften：羽化（像素）
  */
-export const AI_MATTE_DEFAULTS = { model: 'modnet', choke: 0, soften: 0, invert: false, view: 'image' } as const
+export const AI_MATTE_DEFAULTS = { model: 'auto', choke: 0, soften: 0, invert: false, view: 'image' } as const
 export const CUSTOM_MATTE_DEFAULTS = { choke: 0, soften: 0, invert: false, view: 'image' } as const
 
 /**
@@ -1730,6 +1730,7 @@ export function evaluateScene3d(graph: Scene3d, frame: number, size: EvalSize): 
     const seen = new Set<string>()
     for (let current: Scene3dNode | undefined = node; current && !seen.has(current.id); current = current.group ? index.nodes.get(current.group) : undefined) {
       seen.add(current.id)
+      if (current.hidden) { ok = false; break }
       if (current.type === 'input') continue
       const range = timeRangeOf(current)
       if (frame < range.in || frame >= range.out) {
@@ -1745,7 +1746,14 @@ export function evaluateScene3d(graph: Scene3d, frame: number, size: EvalSize): 
     if (!node) return null
     if (images.has(node.id)) return images.get(node.id) ?? null
     if (!alive(node)) {
+      // A disabled image adjustment passes the original through. Cache null
+      // first so a broken cyclic graph cannot recurse through bypasses.
       images.set(node.id, null)
+      if (['blur', 'color', 'key', 'aiMatte', 'customMatte', 'mask', 'planarTrack'].includes(node.type)) {
+        const original = image(upstreamOf(index, node.id, 'image'))
+        images.set(node.id, original)
+        return original
+      }
       return null
     }
     if (visiting.has(node.id)) {
@@ -1960,7 +1968,8 @@ export function evaluateScene3d(graph: Scene3d, frame: number, size: EvalSize): 
 
   const sceneOf = (render: Scene3dNode): SceneDesc => {
     // 摄像机先算：跟随摄像机的平面要按它的焦距摆
-    const cameraNode = upstreamOf(index, render.id, 'camera')
+    const linkedCamera = upstreamOf(index, render.id, 'camera')
+    const cameraNode = linkedCamera && alive(linkedCamera) ? linkedCamera : undefined
     if (cameraNode && cameraNode.type !== 'camera' && cameraNode.type !== 'cameraTrack') warn(`渲染3D 的摄像机口接的是「${labelOf(cameraNode)}」，按默认摄像机算`)
     const camera =
       cameraNode?.type === 'cameraTrack' ? trackedCamera(cameraNode) : cameraAt(cameraNode?.type === 'camera' ? cameraNode : undefined, frame, size)

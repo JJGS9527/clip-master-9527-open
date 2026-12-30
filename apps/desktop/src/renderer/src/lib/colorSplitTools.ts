@@ -53,7 +53,7 @@ import {
   previewLog,
   type ColorSplitShape
 } from '@kb/preview-engine'
-import { useEditor } from '../store'
+import { toolEditor as useEditor } from '../store'
 import { resolveVideoMusicArg } from './audioSplit'
 import { completeRegion, cutObjectInBox, recutObject, samAvailable, samObjectProposer } from './colorSplit/objectSeg'
 import type { AgentImagePart } from '../../../shared/agentChat'
@@ -555,9 +555,11 @@ export function pickMusic(args: Raw, project: Project, timeline: Timeline): Musi
       .map((a) => `${a.id} ${a.name}（${r2(a.durationSec)} 秒）`)
       .slice(0, 8)
     return {
-      error: videoSongs.length
-        ? '素材库里没有音频格式的歌。如果用户说的配乐在某条视频里，用 music 点名那条视频的 id（会自动把音轨分离成音频素材）；都不是就先导入一首歌（import_media）'
-        : '没有音乐：先导入一首歌（import_media），或者用 music 点名',
+      error: audioAssets.length
+        ? '自动选择只找至少 12 秒的非合成配音、非音效音频。要用短配乐，请给 music 传音频素材的 id 或名字'
+        : videoSongs.length
+          ? '只有带声音的视频，请先用 separate_audio 分离音轨，再给 music 传音频素材 id'
+          : '没有音乐：先导入一首歌（import_media），或者用 music 点名',
       extra: { 有这些音频: audioAssets.map((a) => `${a.id} ${a.name}`).slice(0, 12), ...(videoSongs.length ? { 带声音的视频: videoSongs } : {}) }
     }
   }
@@ -694,30 +696,42 @@ type Previous = { strips: Clip[]; images: Clip[]; transforms: Clip[]; start: num
 
 /** 上一次做的那一段：fx-color-split 效果条 + 它下面同起止的图片 + 同起止的变换条 */
 function previousRun(project: Project, timeline: Timeline): Previous | null {
-  const strips = timeline.clips.filter((c) => c.effect?.id === COLOR_SPLIT_ID)
+  const all = timeline.clips.filter((c) => c.effect?.id === COLOR_SPLIT_ID)
+  // Only compare parent spans. A moving/timed child can have the same bounds
+  // as an unrelated cutaway on another track.
+  const tagged = all.some(c=>c.effect?.params?.__pictureClipId)
+  const strips = all.filter(c => tagged ? c.effect?.params?.__pictureClipId :
+    (c.effect?.params?.masks && c.effect?.params?.beats))
   if (!strips.length) return null
   const idx = new Map(timeline.tracks.map((t, i) => [t.id, i]))
-  const images: Clip[] = []
-  const transforms: Clip[] = []
+  const clips = new Map(timeline.clips.map(c=>[c.id,c]))
+  const images = new Set<Clip>()
+  const transforms = new Set<Clip>()
   for (const s of strips) {
-    const end = clipEndFrame(s)
-    const below = timeline.clips.filter(
-      (c) =>
-        c.startFrame === s.startFrame &&
-        clipEndFrame(c) === end &&
-        (idx.get(c.trackId) ?? 0) > (idx.get(s.trackId) ?? 0) &&
-        assetOf(project, c)?.kind === 'image'
-    )
-    images.push(...below)
-    transforms.push(...timeline.clips.filter((c) => c.effect?.id === 'fx-transform' && c.startFrame === s.startFrame && clipEndFrame(c) === end))
+    const params = s.effect?.params
+    if (params?.__pictureClipId) {
+      const image = clips.get(String(params.__pictureClipId))
+      const framing = clips.get(String(params.__framingClipId))
+      if (image && assetOf(project,image)?.kind === 'image') images.add(image)
+      if (framing?.effect?.id === 'fx-transform') transforms.add(framing)
+      continue
+    }
+    if (s.element?.node && s.element.node.key !== 'cs-base') continue
+    const sameSpan = timeline.clips.filter(c => c.startFrame === s.startFrame &&
+      clipEndFrame(c) === clipEndFrame(s) && (idx.get(c.trackId) ?? 0) > (idx.get(s.trackId) ?? 0))
+    const below = sameSpan.filter(c => assetOf(project,c)?.kind === 'image')
+    // Legacy clips have no link. Leave ambiguous user material untouched.
+    if (below.length !== 1) continue
+    images.add(below[0])
+    const framing = sameSpan.filter(c=>c.effect?.id === 'fx-transform' &&
+      (idx.get(c.trackId) ?? 0) < (idx.get(below[0].trackId) ?? 0))
+    if (framing.length === 1) transforms.add(framing[0])
   }
   const counts = new Map<string, number>()
   for (const c of images) counts.set(c.trackId, (counts.get(c.trackId) ?? 0) + 1)
-  const imageTrackId = [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null
+  const imageTrackId = [...counts.entries()].sort((a,b)=>b[1]-a[1])[0]?.[0] ?? null
   return {
-    strips,
-    images,
-    transforms,
+    strips, images:[...images], transforms:[...transforms],
     start: Math.min(...strips.map((c) => c.startFrame)),
     end: Math.max(...strips.map(clipEndFrame)),
     imageTrackId
@@ -1197,6 +1211,8 @@ async function makeTool(args: Raw): Promise<AgentToolResult> {
   const timeline = getTimeline(project, timeline0.id)
   const prevNow = previousRun(project, timeline)
   const removed = new Set([...(prevNow?.strips ?? []), ...(prevNow?.images ?? []), ...(prevNow?.transforms ?? [])].map((c) => c.id))
+  const locked = new Set(timeline.tracks.filter(t=>t.locked).map(t=>t.id))
+  if (timeline.clips.some(c=>removed.has(c.id) && locked.has(c.trackId))) return fail('旧分色片段所在轨道已锁定，请先解锁再替换')
   let clips = timeline.clips.filter((c) => !removed.has(c.id))
   let tracks = timeline.tracks
   // 图片轨：上次那条（还在、没锁、这段空着）> 最下面一条这段空着的画面轨 > 新建
@@ -1246,8 +1262,11 @@ async function makeTool(args: Raw): Promise<AgentToolResult> {
       ...clipStreamsForAsset(p.asset)
     }
     if (!firstImageId) firstImageId = image.id
+    const framingId = xfAsset && p.framing.mode === 'cover' && p.framing.scale > 1.001 ? createId('clip') : ''
     const values = {
       ...look,
+      __pictureClipId:image.id,
+      __framingClipId:framingId,
       build: p.build,
       finaleAnim: p.finale,
       ...(p.finale !== 'cut' ? { finaleSec: p.finaleSec } : {}),
@@ -1271,10 +1290,10 @@ async function makeTool(args: Raw): Promise<AgentToolResult> {
       hasAudio: false,
       effect: { id: COLOR_SPLIT_ID, durationFrames: frames, params }
     })
-    if (xfAsset && p.framing.mode === 'cover' && p.framing.scale > 1.001) {
+    if (xfAsset && framingId) {
       const xv = { scale: p.framing.scale, x: p.framing.x, y: p.framing.y }
       added.push({
-        id: createId('clip'),
+        id: framingId,
         assetId: xfAsset.asset.id,
         trackId: xfLaneId,
         startFrame: p.start,
@@ -1355,7 +1374,7 @@ async function makeTool(args: Raw): Promise<AgentToolResult> {
     ok: true,
     message:
       `色彩分割卡点做好了：${plans.length} 张图，每张${intro ? '先整张黑白一拍，再' : ''} ${[...new Set(plans.map((p) => p.states.length))].sort().join(' / ')} 组遮罩 + 最后一拍原图` +
-      `${cascades ? `，其中 ${cascades} 组是一个个亮的` : ''}，${summary.总长}${prevNow ? `（替换了上一次做的 ${prevNow.strips.length} 张）` : ''}`,
+      `${cascades ? `，其中 ${cascades} 组是一个个亮的` : ''}，${summary.总长}${prevNow ? `（替换了上一次做的 ${prevNow.images.length} 张）` : ''}`,
     ...summary,
     配乐: musicNote,
     轨道: { 图片: nameOf(imageTrackId), 色彩分割效果: nameOf(fxLane.trackId), ...(xfLaneId ? { 铺满变换: nameOf(xfLaneId) } : {}) },

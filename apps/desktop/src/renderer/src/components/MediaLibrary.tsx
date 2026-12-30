@@ -42,7 +42,7 @@ import { drawAssetThumb, loadAssetThumb, setTimelineDragGhost } from '../lib/ass
 import { categoryForAsset, classifyPaths, saveFileAsAsset } from '../lib/assetSave'
 import { droppedFilePaths, isFileDrag, isLibraryDrag, readLibraryDrag, writeAssetDrag, writeLibraryDrag } from '../lib/dnd'
 import { historyGroup } from '../lib/history'
-import { ingestImported, type ImportFolderActions } from '../lib/ingestMedia'
+import { captureImportTarget, ingestImported, type ImportFolderActions } from '../lib/ingestMedia'
 import { isSubtitleFileAsset } from '../lib/subtitleFile'
 import { MOTION_GAP, keepMotionGridMetrics, motionGridMetrics, observeMotionGrid, type MotionGridMetrics } from '../lib/motionGrid'
 import { formatTimecode } from '../lib/time'
@@ -265,14 +265,16 @@ export function MediaLibrary({ onActivate, activateHint = '双击放到时间线
   })
 
   const runImport = async (label: string, load: () => Promise<Parameters<typeof ingestImported>[0]>, target: string | null): Promise<void> => {
+    const epoch = useEditor.getState().projectEpoch
+    const current = captureImportTarget(undefined, undefined, target)
     uiAction('project', `素材面板：${label}`, { 目标文件夹: target ? folderPathLabel(folders, target) : '根目录' })
     try {
       setBusy(true)
-      await ingestImported(await load(), project.fps, useEditor.getState().addAssets, setStatus, folderActions(target))
+      await ingestImported(await load(), project.fps, useEditor.getState().addAssets, setStatus, folderActions(target), current)
     } catch (error) {
-      setStatus(uiFail('project', `${label}失败`, error))
+      if (current()) setStatus(uiFail('project', `${label}失败`, error))
     } finally {
-      setBusy(false)
+      if (useEditor.getState().projectEpoch === epoch) setBusy(false)
     }
   }
   const importFiles = (target: string | null): Promise<void> => runImport('导入素材', () => window.desktop.importMedia(project.fps), target)

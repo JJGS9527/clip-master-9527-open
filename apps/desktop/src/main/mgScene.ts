@@ -18,7 +18,7 @@ import { MG_WORKER_SHA256 } from './security/buildFlags'
 import { spawn, type ChildProcess } from 'node:child_process'
 import { createHash, randomBytes } from 'node:crypto'
 import { existsSync, readFileSync, statSync } from 'node:fs'
-import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { copyFile, mkdir, mkdtemp, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { createContext, runInContext } from 'node:vm'
 import { musicStyleTempos } from '../shared/mgMusicStyles'
@@ -34,6 +34,9 @@ import {
   type MgExampleResult,
   type MgStyleAudioResult,
   type MgIconSearchResult,
+  type MgObjectRequest,
+  type MgObjectResult,
+  type MgObjectNode,
   type MgFramesRequest,
   type MgFramesResult,
   type MgRenderProgress,
@@ -211,7 +214,7 @@ export async function saveMgScene(req: MgSceneSaveRequest): Promise<MgSceneSaveR
   if (req.id && !previous) return { ok: false, message: `没有 id 为「${req.id}」的场景（要新建就别传 id）` }
   const files: MgSceneFile[] = Array.isArray(req.files) ? req.files : []
   for (const f of files) {
-    if (!f || typeof f.name !== 'string' || !FILE_NAME.test(f.name) || RESERVED.has(f.name) || f.name.startsWith('renders/') || f.name.includes('..')) {
+    if (!f || typeof f.name !== 'string' || !FILE_NAME.test(f.name) || RESERVED.has(f.name) || /^(?:renders|_objects)(?:\/|$)/i.test(f.name) || f.name.includes('..')) {
       return { ok: false, message: `附带文件名「${String(f?.name)}」不合法（只许字母数字 _-. 和一级子目录，不能叫 scene.json / index.html）` }
     }
   }
@@ -232,6 +235,12 @@ export async function saveMgScene(req: MgSceneSaveRequest): Promise<MgSceneSaveR
     createdAt: previous?.createdAt ?? now,
     updatedAt: now,
     lastRender: previous?.lastRender
+  }
+  const design = req.designSize
+  if (design && Number.isInteger(design.width) && Number.isInteger(design.height) &&
+      design.width > meta.width && design.height > meta.height && design.width <= 4096 && design.height <= 4096 &&
+      design.width * meta.height === design.height * meta.width) {
+    meta.designSize = { width: design.width, height: design.height }
   }
   const dir = sceneDir(id)
   try {
@@ -265,7 +274,7 @@ export async function readMgScene(id: string): Promise<{ ok: true; meta: MgScene
     for (const e of entries) {
       const rel = sub ? `${sub}/${e.name}` : e.name
       if (e.isDirectory()) {
-        if (rel !== 'renders' && !sub) await walk(rel)
+        if (rel !== 'renders' && rel !== '_objects' && !sub) await walk(rel)
       } else if (!RESERVED.has(rel)) files.push(rel)
     }
   }
@@ -514,7 +523,7 @@ type WorkerMessage = {
 }
 
 type Pending = {
-  kind: 'frames' | 'render'
+  kind: 'frames' | 'render' | 'objects'
   resolve: (msg: WorkerMessage) => void
   onProgress?: (p: MgRenderProgress) => void
   startedAt: number
@@ -580,7 +589,11 @@ function startWorker(): Promise<ChildProcess> {
     delete env.ELECTRON_RUN_AS_NODE
     const started = Date.now()
     workerStarts += 1
-    const child = spawn(process.execPath, [join(dir, 'worker.cjs'), `--mg-user-data=${tempWorkDir('kb-mg-worker')}`], {
+    // CSS/SVG tile boundaries changed across identical offscreen captures.
+    // Composite the MG page on the CPU. The editor and WebGL programs keep
+    // their selected ANGLE backend; never disable the GPU application-wide.
+    const angle = app.commandLine.getSwitchValue('use-angle') === 'swiftshader' ? ['--use-angle=swiftshader'] : []
+    const child = spawn(process.execPath, [join(dir, 'worker.cjs'), '--disable-gpu-rasterization', '--disable-gpu-compositing', ...angle, `--mg-user-data=${tempWorkDir('kb-mg-worker')}`], {
       stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
       env,
       windowsHide: true
@@ -648,7 +661,7 @@ function jobSetup(sceneId: string): Record<string, unknown> {
   }
 }
 
-async function runWorkerJob(kind: 'frames' | 'render', sceneId: string, body: Record<string, unknown>, timeoutMs: number, onProgress?: (p: MgRenderProgress) => void): Promise<WorkerMessage> {
+async function runWorkerJob(kind: 'frames' | 'render' | 'objects', sceneId: string, body: Record<string, unknown>, timeoutMs: number, onProgress?: (p: MgRenderProgress) => void): Promise<WorkerMessage> {
   const child = await startWorker()
   if (idleTimer) clearTimeout(idleTimer)
   const id = `${kind}-${Date.now().toString(36)}-${randomBytes(2).toString('hex')}`
@@ -659,6 +672,7 @@ async function runWorkerJob(kind: 'frames' | 'render', sceneId: string, body: Re
       try {
         child.send({ type: 'cancel', id })
       } catch { }
+      scheduleIdle()
       resolveJob({ type: 'result', ok: false, message: `任务超时（${Math.round(timeoutMs / 1000)} 秒）` })
     }, timeoutMs)
     pending.set(id, {
@@ -678,7 +692,7 @@ async function runWorkerJob(kind: 'frames' | 'render', sceneId: string, body: Re
       clearTimeout(timer)
       resolveJob({ type: 'result', ok: false, message: `派发任务失败：${error instanceof Error ? error.message : String(error)}` })
     }
-    lastJobId.set(sceneId, id)
+    if(kind!=='objects') lastJobId.set(sceneId, id)
   })
 }
 
@@ -699,6 +713,67 @@ export function cancelMgScene(sceneId: string): boolean {
 // ---------------------------------------------------------------------------
 // 抽帧 / 渲染
 // ---------------------------------------------------------------------------
+
+/** Keep the exact authored inputs for editable clips. A later save of the same
+ * MG document must not silently change earlier timeline instances. */
+async function objectSource(id:string,version:number,inspect:boolean) {
+  const dir=sceneDir(id)
+  const history=join(dir,'_objects')
+  const dest=join(history,'v'+version)
+  if(existsSync(join(dest,'scene.json'))&&existsSync(join(dest,'index.html')))return dest
+  const current=await readMeta(id)
+  if(!current || current.version!==version)throw Error('当前 MG 场景与工程所用的版本不符，请恢复场景或重新渲染')
+  if(!inspect)return dir
+  await mkdir(history,{recursive:true})
+  const stage=await mkdtemp(join(history,'.save-'))
+  try{
+    // Only authored files, never previous renders, symlinks or other snapshots.
+    const copy=async(sub:string)=>{
+      for(const item of await readdir(join(dir,sub),{withFileTypes:true})){
+        if(item.isSymbolicLink()||!sub&&['renders','_objects'].includes(item.name))continue
+        const rel=sub?sub+'/'+item.name:item.name
+        if(!FILE_NAME.test(rel)||rel.includes('..'))continue
+        if(item.isFile())await copyFile(join(dir,rel),join(stage,rel))
+        else if(item.isDirectory()&&!sub){
+          await mkdir(join(stage,rel))
+          await copy(rel)
+        }
+      }
+    }
+    await copy('')
+    const saved=JSON.parse(await readFile(join(stage,'scene.json'),'utf8')) as MgSceneMeta
+    if(saved.id!==id||saved.version!==version||!existsSync(join(stage,'index.html'))||(await readMeta(id))?.version!==version)
+      throw Error('采集期间场景已更新，请重新展开')
+    await rename(stage,dest).catch(err=>{
+      if(!existsSync(join(dest,'scene.json')))throw err
+    })
+    return dest
+  }finally{
+    await rm(stage,{recursive:true,force:true}).catch(()=>{})
+  }
+}
+
+/** No paths, JavaScript or renderer-provided worker settings cross this endpoint. */
+export async function mgSceneObjects(request: MgObjectRequest): Promise<MgObjectResult> {
+  try {
+    const {id,version,action,session,seconds,maxSide,state}=request
+    if (!isMgSceneId(id) || !Number.isSafeInteger(version) || version<0 || !/^[a-z0-9-]{8,64}$/i.test(session) ||
+      !['draw','inspect','release'].includes(action)) throw Error('场景对象请求无效')
+    if (action==='release') {
+      if (worker?.connected) worker.send({type:'releaseObjects',sceneId:id+'-v'+version,session})
+      return {ok:true}
+    }
+    if (action==='draw' && (typeof seconds!=='number' || !Number.isFinite(seconds) ||
+      typeof state!=='string' || state.length>2_000_000)) throw Error('对象编辑数据无效或过大')
+    const folder=await objectSource(id,version,action==='inspect')
+    const limit=Math.min(8192,Math.max(16,Math.round(Number(maxSide)||640)))
+    const result=await runWorkerJob('objects',id,{sceneId:id+'-v'+version,sceneDir:folder,action,session,version,maxSide:limit,seconds,state},150000)
+    if(!result.ok)throw Error(String(result.message||'场景对象处理失败'))
+    return {ok:true,nodes:result.nodes as MgObjectNode[]|undefined,images:result.images as string[]|undefined,truncated:!!result.truncated}
+  }catch(error){
+    return {ok:false,message:error instanceof Error?error.message:String(error)}
+  }
+}
 
 export async function mgSceneFrames(req: MgFramesRequest): Promise<MgFramesResult> {
   if (!isMgSceneId(req.id)) return { ok: false, message: '场景 id 不合法' }

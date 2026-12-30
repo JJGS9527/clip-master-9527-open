@@ -149,7 +149,17 @@ function outSize(w: number, h: number): { outW: number; outH: number } {
   return { outW: Math.max(16, Math.round(w * k)), outH: Math.max(16, Math.round(h * k)) }
 }
 
+import { withModel } from './modelResources'
+
 export async function depthMap(request: DepthMapRequest): Promise<DepthMapResult> {
+  try {
+    return await withModel('depth', {}, () => runDepth(request))
+  } catch (error) {
+    return { ok: false, reason: 'error', message: error instanceof Error ? error.message : String(error) }
+  }
+}
+
+async function runDepth(request: DepthMapRequest): Promise<DepthMapResult> {
   const path = typeof request?.path === 'string' ? request.path : ''
   if (!path || !existsSync(path)) return { ok: false, reason: 'error', message: `找不到图片：${path || '（没给路径）'}` }
   const model = await findModel()

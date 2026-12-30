@@ -1976,7 +1976,7 @@ function paramsOf(d: RefDef): MotionParamDef[] {
     ...(use.a ? [{ key: 'accent', label: '主色', type: 'color', group: 'look', default: d.a ?? '#FF6FB5' } as MotionParamDef] : []),
     ...(use.b ? [{ key: 'accent2', label: '副色', type: 'color', group: 'look', default: d.b ?? '#FFFFFF' } as MotionParamDef] : []),
     ...(use.scale
-      ? [{ key: 'decoScale', label: '装饰字号', type: 'range', group: 'look', default: 1, min: 0.5, max: 2, step: 0.01 } as MotionParamDef]
+      ? [{ key: 'decoScale', label: '装饰缩放', type: 'range', group: 'look', default: 1, min: 0.5, max: 2, step: 0.01 } as MotionParamDef]
       : []),
     // 分组圆角（画面短边 %，见 RefDef.rounds / split.ts 的 splitCellRadius）
     ...(d.rounds ?? []).map(
@@ -1992,8 +1992,15 @@ function paramsOf(d: RefDef): MotionParamDef[] {
 
 function painter(d: RefDef, fn: Deco, overlay: boolean): NonNullable<Parameters<typeof registerCustomSplitLayout>[1]['paintOverlay']> {
   const layout = keyOf(d)
+  // These templates expose both a main colour and a local ink picker.
+  // A default value populated by mergeEffectParams should inherit the main
+  // colour, while a distinct local edit still takes priority.
+  const inherited = layout === 'pb-p26-stack-preview' ? 'cardInk'
+    : layout === 'pb-p29-wide-oval-product' || layout === 'pb-p30-diagonal-split' ? 'tInk' : undefined
   const n = d.cells.length
   return (ctx, width, height, _progress, time, duration, params) => {
+    if (inherited && params[inherited] === d.a && params.accent && params.accent !== d.a)
+      params = { ...params, [inherited]: '' }
     if (overlay && !boolParam(params, 'deco', true)) return
     const thumb = params.thumb === true
     const inSec = Math.max(0.05, numParam(params, 'inSec', 0.6))

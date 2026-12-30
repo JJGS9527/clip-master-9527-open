@@ -10,23 +10,24 @@ import { isSubtitleFileAsset, placeSubtitleFile } from './subtitleFile'
  * - 字幕文件（.srt / .ass…）按时间码展开到字幕轨上，从 0 帧开始。
  * 返回是否放进去了。
  */
-export function appendAssetToTimeline(assetId: string, opts: { audioRole?: TrackRole } = {}): boolean {
+export function appendAssetToTimeline(assetId: string, opts: { audioRole?: TrackRole; timelineId?: string } = {}): boolean {
   const state = useEditor.getState()
   const asset = state.project.assets.find((item) => item.id === assetId)
-  if (!asset) return false
+  const timelineId = opts.timelineId ?? state.project.activeTimelineId
+  const timeline = state.project.timelines.find(t => t.id === timelineId)
+  if (!asset || !timeline) return false
   /**
    * 字幕文件：按文件里的时间码展开成一条条字幕，从 0 帧开始（字幕文件的时间码本来就是对着整条视频的）。
    * 读文件是异步的，结果写在状态栏；这里返回 false，调用方就不会再报一句「已接到时间线末尾」。
    */
   if (isSubtitleFileAsset(asset)) {
-    void placeSubtitleFile(asset.id, { startFrame: 0 })
+    void placeSubtitleFile(asset.id, { startFrame: 0, timelineId })
     return false
   }
-  const before = state.selectedClipId
-  place(state, asset, opts.audioRole)
-  // addAssetToTrack 没有返回值：放成功的标志是它把新片段设成了主选中（放不进去时它自己在状态栏说原因）
-  const after = useEditor.getState().selectedClipId
-  return Boolean(after) && after !== before
+  const before = timeline.clips.length
+  place(state, asset, timelineId, opts.audioRole)
+  const after = useEditor.getState().project.timelines.find(t => t.id === timelineId)
+  return !!after && after.clips.length > before
 }
 
 /**
@@ -61,8 +62,8 @@ export function insertAssetRangeAtPlayhead(assetId: string, inFrame: number, dur
   return Boolean(after) && after !== before
 }
 
-function place(state: ReturnType<typeof useEditor.getState>, asset: Asset, audioRole?: TrackRole): void {
-  const timeline = getTimeline(state.project)
+function place(state: ReturnType<typeof useEditor.getState>, asset: Asset, timelineId: string, audioRole?: TrackRole): void {
+  const timeline = getTimeline(state.project, timelineId)
   if (asset.kind === 'audio') {
     // 音频按用途分轨：配音 / 音效 / 配乐各一条，接在同用途那条轨的末尾。
     // 调用方知道用途（外部资产的「音效」「音乐」）就用它，否则从来源推断、推断不出按时长猜
@@ -78,7 +79,7 @@ function place(state: ReturnType<typeof useEditor.getState>, asset: Asset, audio
     state.addAssetToTrack(asset.id, laneId, at, timeline.id)
     return
   }
-  const track = [...timeline.tracks].reverse().find((item) => item.kind === 'mixed' || item.kind === 'video')
+  const track = [...timeline.tracks].reverse().find((item) => !item.locked && (item.kind === 'mixed' || item.kind === 'video'))
   if (!track) return
   const last = timeline.clips
     .filter((clip) => clip.trackId === track.id)

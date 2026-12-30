@@ -169,6 +169,10 @@ export async function placeSubtitleFile(
     useEditor.getState().setStatus(message)
     return { ok, message, count }
   }
+  const timelineId = at.timelineId ?? state.project.activeTimelineId
+  const initial = state.project.timelines.find(t => t.id === timelineId)
+  const track = initial?.tracks.find(t => t.id === at.trackId)
+  if (!initial || (at.trackId && !track)) return done(false, '找不到字幕目标时间线或轨道')
   if (!asset || !isSubtitleFileAsset(asset)) return done(false, '这不是字幕文件')
   let text: string
   try {
@@ -181,9 +185,14 @@ export async function placeSubtitleFile(
   const cues = parseSubtitleText(text)
   if (!cues.length) return done(false, `「${asset.name}」里没有读到字幕（支持 SRT / VTT / ASS / SSA）`)
   const editor = useEditor.getState()
-  const timelineId = at.timelineId ?? editor.project.activeTimelineId
-  const timeline = editor.project.timelines.find((item) => item.id === timelineId)
-  const target = timeline?.tracks.find((item) => item.id === at.trackId)
+  if (state.projectEpoch !== editor.projectEpoch || !editor.project.assets.some(a => a.id === assetId && a.path === asset.path)) {
+    return done(false, '工程或字幕文件已更换，未插入字幕')
+  }
+  const timeline = editor.project.timelines.find(t => t.id === timelineId)
+  if (!timeline || (track && !timeline.tracks.some(t => t.id === track.id && t.kind === track.kind))) {
+    return done(false, '目标时间线或轨道已删除，未插入字幕')
+  }
+  const target = track
   const result = editor.addSubtitleClips(cuesToFrames(cues, editor.project.fps, Math.max(0, Math.round(at.startFrame))), {
     timelineId,
     ...(target?.kind === 'subtitle' ? { trackId: target.id } : {}),

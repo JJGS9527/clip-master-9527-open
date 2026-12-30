@@ -43,7 +43,7 @@ import {
   type MotionValues
 } from '@kb/preview-engine'
 import type { MgSoundCue } from '../../../shared/mgScene'
-import { useEditor } from '../store'
+import { toolEditor as useEditor } from '../store'
 import type { AgentToolResult } from './agentTools'
 import { completeAssets } from './completeAsset'
 import { renderSceneSound } from './mgSound'

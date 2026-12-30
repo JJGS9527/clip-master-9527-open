@@ -1,4 +1,5 @@
 /** 主线程 ↔ SAM 推理线程（samWorker.ts）的消息。只有类型。 */
+import type { CustomMattingQuality, MattingRefine } from '../../shared/matting'
 import type { SamPrompt, SamProposal, SamProposeStats } from '../../shared/samModel'
 
 export type SamWorkerData = { dir: string; gpu: boolean; deviceId?: number }
@@ -26,6 +27,7 @@ export type TrackJob = {
   fps: number
   /** 隔几帧分析一帧（60fps 素材按 2） */
   step: number
+  adaptive?: boolean
   aspect: number
   prompt: SamPrompt
   maskLong: number
@@ -51,7 +53,28 @@ export type ProposeJob = {
   budgetMs: number
 }
 
-export type WorkerIn = SegmentJob | TrackJob | ProposeJob | { t: 'cancel'; id: number } | { t: 'dispose' }
+/** AI 自动抠视频和手动自定义抠像共用模型、跟踪记忆和取消通道。 */
+export type VideoJob = {
+  t: 'video'
+  id: number
+  ffmpeg: string
+  file: string
+  startSec: number
+  count: number
+  fps: number
+  w: number
+  h: number
+  prompt: SamPrompt
+  quality: CustomMattingQuality
+  refine?: MattingRefine
+  faceModel?: Uint8Array
+  audio: boolean
+  still?: boolean
+  roto?: { asset?: string; key?: string }
+  out: string
+}
+
+export type WorkerIn = VideoJob | SegmentJob | TrackJob | ProposeJob | { t: 'cancel'; id: number } | { t: 'dispose' }
 
 export type WorkerOut =
   | { t: 'log'; level: 'info' | 'warn' | 'debug'; message: string; data?: Record<string, unknown> }
@@ -70,6 +93,7 @@ export type WorkerOut =
     ms: number
     cached: boolean
   }
+  | { t: 'videoDone'; id: number; count: number; inferred: number; cuts: number; ms: number; provider: 'dml' | 'cpu' }
   | { t: 'tracked'; id: number; path: string; count: number; lost: number; t0: number; t1: number; fps: number; ms: number; provider: 'dml' | 'cpu' }
   | {
     t: 'proposed'

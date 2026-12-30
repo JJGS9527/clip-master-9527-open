@@ -1,7 +1,7 @@
 import { QWEN_CUSTOM, RYAN_SEED } from '../shared/qwenCustomVoice'
 import { ryanOptions } from './ryanNarration'
 import { voicesResourceDir } from './builtinVoices'
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { unlink } from 'node:fs/promises'
 import { basename, extname, join } from 'node:path'
 import { runFfmpeg } from './ffmpeg'
@@ -20,44 +20,32 @@ import { audioGenDir } from './paths'
 import { runLogged, type RunLoggedResult } from './runLog'
 import { explainNativeFailure, failureText } from './nativeFailure'
 
-let queue: Promise<unknown> = Promise.resolve()
-/** 排队深度：TTS/音乐是串行的，排队太长会表现为「点了没反应」。 */
+import { withModel } from './modelResources'
+
 let queueDepth = 0
 
-export function audioCppRunQueued(request: AudioCppRequest): Promise<AudioCppResult> {
-  queueDepth += 1
-  if (queueDepth > 1) {
-    // 前面还有任务没跑完，用户会觉得「卡住了」，这条日志能解释等待
-    mainLog('audioCpp', 'info', '任务已排队，前面还有任务在跑', {
-      task: request.task,
-      modelId: request.modelId,
-      队列深度: queueDepth
-    })
+export async function audioCppRunQueued(request: AudioCppRequest): Promise<AudioCppResult> {
+  queueDepth++
+  try {
+    return await withModel(request.task === 'tts' ? 'speech' : 'audio', {
+      model: request.modelId, detail: request.modelId || request.task
+    }, () => audioCppRun(request))
+  } catch (error) {
+    return { ok: false, message: error instanceof Error ? error.message : String(error) }
+  } finally {
+    queueDepth--
   }
-  const run = queue.then(() => audioCppRun(request))
-  queue = run.catch(() => undefined)
-  void run.finally(() => {
-    queueDepth -= 1
-  })
-  return run
 }
-/**
- * 别的吃显存的音频活（听音写描述，见 audioCaption.ts）也排进这条队列：和配音 / 音乐串行，不同时占显存。
- * 每条描述一个任务，配音排在两条之间就能插进来。
- */
-export function runInAudioQueue<T>(label: string, fn: () => Promise<T>): Promise<T> {
-  queueDepth += 1
-  if (queueDepth > 1) mainLog('audioCpp', 'info', '任务已排队，前面还有任务在跑', { task: label, 队列深度: queueDepth })
-  const run = queue.then(fn)
-  queue = run.catch(() => undefined)
-  void run
-    .finally(() => {
-      queueDepth -= 1
-    })
-    .catch(() => undefined)
-  return run
+
+export async function runInAudioQueue<T>(label: string, fn: () => Promise<T>): Promise<T> {
+  queueDepth++
+  try {
+    return await withModel('caption', { detail: label }, fn)
+  } finally {
+    queueDepth--
+  }
 }
-/** 队列里的任务数（含正在跑的那个） */
+
 export function audioQueueDepth(): number {
   return queueDepth
 }
@@ -434,7 +422,12 @@ async function audioCppRun(request: AudioCppRequest): Promise<AudioCppResult> {
       message: `没有找到 audiocpp_cli.exe。已在「${engine.dir || '库\\audio.cpp-dev'}」及其 build / build-cuda / build\\cuda\\bin 等子目录里找过 —— 如果你已经编译好了，直接在「API 配置 → audio.cpp」里把「可执行文件」填成绝对路径。`
     }
   }
-  const modelDir = fields.modelDir?.trim() || ''
+  // audio.cpp resolves the model with weakly_canonical before GGUF opens it.
+  // A Latin-only directory junction can still point at a non-ASCII location.
+  let modelDir = fields.modelDir?.trim() || ''
+  if (modelDir && process.platform === 'win32') {
+    try { modelDir = realpathSync.native(modelDir) } catch { /* diagnosed below */ }
+  }
   if (!modelDir || !existsSync(modelDir)) {
     mainCount('audioCpp.noModelDir')
     mainLog('audioCpp', 'warn', '模型目录未设置或不存在', {

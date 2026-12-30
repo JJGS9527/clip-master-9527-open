@@ -233,7 +233,7 @@ function serve(win, paths) {
     server.off('error',failed)
     const port=server.address().port
     origin='http://127.0.0.1:'+port
-    fs.writeFileSync(paths.link, JSON.stringify({port,key,id,pid:process.pid,protocol:paths.protocol}),{mode:0o600})
+    fs.writeFileSync(paths.link, JSON.stringify({port,key,id,pid:process.pid,protocol:paths.protocol,version:paths.version}),{mode:0o600})
     if(paths.test)require('./check.cjs').check(win,origin+'/#'+key,paths,id)
   })
   listen()

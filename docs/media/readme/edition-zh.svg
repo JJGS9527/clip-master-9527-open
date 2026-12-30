@@ -3,13 +3,13 @@
 <g font-family="Inter, Segoe UI, Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif" font-weight="650" fill="#f8fafc">
 <rect x="0" y="0" width="1280" height="427" rx="30" fill="#112333"/>
 <text x="48" y="55" font-size="32" fill="#f8fafc">两版技能对比</text>
-<text x="1232" y="54" font-size="24" fill="#bdd1df" text-anchor="end">v0.1.5</text>
+<text x="1232" y="54" font-size="24" fill="#bdd1df" text-anchor="end">v0.1.6</text>
 <text x="48" y="117" font-size="31" fill="#80e6d5">开源版   免费</text>
-<text x="1232" y="117" font-size="28" fill="#f8fafc" text-anchor="end">53 项技能    /    1,109,376 行桌面代码</text>
+<text x="1232" y="117" font-size="28" fill="#f8fafc" text-anchor="end">53 项技能    /    1,126,979 行桌面代码</text>
 <rect x="48" y="137" width="1184" height="37" rx="8" fill="#294052"/>
 <rect x="48" y="137" width="837" height="37" rx="8" fill="#80e6d5"/>
 <text x="48" y="242" font-size="31" fill="#ff984f">专业版   ¥198</text>
-<text x="1232" y="242" font-size="28" fill="#f8fafc" text-anchor="end">75 项技能    /    1,213,160 行桌面代码</text>
+<text x="1232" y="242" font-size="28" fill="#f8fafc" text-anchor="end">75 项技能    /    1,256,670 行桌面代码</text>
 <rect x="48" y="262" width="1184" height="37" rx="8" fill="#294052"/>
 <rect x="48" y="262" width="837" height="37" rx="8" fill="#80e6d5"/>
 <rect x="890" y="262" width="342" height="37" rx="8" fill="#ff984f"/>

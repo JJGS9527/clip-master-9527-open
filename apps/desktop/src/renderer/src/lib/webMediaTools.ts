@@ -29,7 +29,7 @@ import {
   type WebChannelResult
 } from '../../../shared/webMedia'
 import type { ApiProviderId } from '../../../shared/apiSettings'
-import { useEditor } from '../store'
+import { toolEditor as useEditor } from '../store'
 import { useSettings } from '../store/settingsStore'
 import { completeAssets } from './completeAsset'
 import { anchorContext, anchorQuotes, type Anchor } from './agentPlanTools'

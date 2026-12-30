@@ -6,7 +6,16 @@ import { useEditor } from '../store'
 import { useSettings } from '../store/settingsStore'
 import { desktopCall, uiAction, uiFail, uiThrottled, uiWarn } from './uiLog'
 
-const pending = new Set<string>()
+// Multiple timelines can reference one asset. Every requester needs the completed
+// transcript, including when a second request arrives before the first one resolves.
+const pending = new Map<string, Promise<string>>()
+let sequence = 0
+const progressReceivers = new Map<string, () => boolean>()
+
+function currentInput(asset: Asset, epoch: number): boolean {
+  const { project, projectEpoch } = useEditor.getState()
+  return projectEpoch === epoch && project.assets.some((a) => a.id === asset.id && a.path === asset.path)
+}
 
 function canTranscribe(asset: Asset): boolean {
   if (asset.transcript?.words.length) return false
@@ -18,6 +27,7 @@ export function watchAsrProgress(): () => void {
   uiAction('asr', '开始监听转写进度')
   return window.desktop.onAsrProgress((progress: AsrProgress) => {
     // 进度每秒好几条，节流记录；phase 变化能看出卡在抽音频还是转写
+    if (progress.requestId && !progressReceivers.get(progress.requestId)?.()) return
     uiThrottled(`asr-progress:${progress.assetId}`, 2000, 'asr', '转写进度', {
       assetId: progress.assetId,
       phase: progress.phase,
@@ -40,9 +50,9 @@ export function watchAsrProgress(): () => void {
  */
 export async function transcribeBySpokenLanguage(
   asset: Pick<Asset, 'id' | 'path' | 'spokenLanguage'>,
-  request: { assetId?: string; force: boolean; providerId?: ApiProviderId | 'whisper' | ''; modelId?: string; language?: string }
+  request: { assetId?: string; requestId?: string; force: boolean; providerId?: ApiProviderId | 'whisper' | ''; modelId?: string; language?: string }
 ): Promise<AsrResult> {
-  const base = { assetId: request.assetId ?? asset.id, filePath: asset.path, force: request.force, providerId: request.providerId, modelId: request.modelId }
+  const base = { requestId: request.requestId, assetId: request.assetId ?? asset.id, filePath: asset.path, force: request.force, providerId: request.providerId, modelId: request.modelId }
   if (request.language === 'auto') return window.desktop.transcribeAsset(base)
   const lang = asrLanguageFor(request.language ?? asset.spokenLanguage) ?? (request.language ? { language: request.language, sherpa: false } : undefined)
   if (!lang) return window.desktop.transcribeAsset(base)
@@ -50,6 +60,7 @@ export async function transcribeBySpokenLanguage(
   if (lang.sherpa && local) {
     const sv = await window.desktop.transcribeAsset({ ...base, providerId: 'sherpa', modelId: undefined, language: 'yue' })
     if (sv.ok && sv.transcript?.words.length) return sv
+    if (request.requestId && !progressReceivers.get(request.requestId)?.()) return sv
     uiWarn('asr', '粤语配音用 SenseVoice 转写没成，退回 whisper（粤语会听成普通话，字幕按文案纠正）', { assetId: asset.id, message: sv.message })
   }
   return window.desktop.transcribeAsset({ ...base, language: lang.language })
@@ -70,11 +81,23 @@ export async function transcribeOne(
     uiWarn('asr', '素材没有音频，跳过转写', { assetId: asset.id, name: asset.name, kind: asset.kind })
     return `「${asset.name}」没有音频`
   }
-  if (pending.has(asset.id)) {
-    uiWarn('asr', '该素材已在转写队列中，忽略重复请求', { assetId: asset.id, 队列中: pending.size })
-    return `「${asset.name}」正在转写`
+  const epoch = useEditor.getState().projectEpoch
+  const key = JSON.stringify([epoch, asset.id, asset.path, options?.providerId, options?.modelId, asked, force])
+  const existing = pending.get(key)
+  if (existing) return existing
+  const request = runTranscription(asset, force || languageChanged, epoch, options)
+  pending.set(key, request)
+  try {
+    return await request
+  } finally {
+    if (pending.get(key) === request) pending.delete(key)
   }
-  pending.add(asset.id)
+}
+
+async function runTranscription(
+  asset: Asset, force: boolean, epoch: number, options?: Parameters<typeof transcribeOne>[2]
+): Promise<string> {
+  const asked = options?.language
   useEditor.getState().setStatus(`后台转写「${asset.name}」…`)
   uiAction('asr', '发起转写', {
     assetId: asset.id,
@@ -86,11 +109,15 @@ export async function transcribeOne(
     modelId: options?.modelId,
     队列中: pending.size
   })
+  const requestId = String(++sequence)
+  const current = (): boolean => currentInput(asset, epoch)
+  progressReceivers.set(requestId, current)
   try {
     // 配音素材按它念的语种转写（英语配音按英语识别、粤语走 SenseVoice），见 transcribeBySpokenLanguage
     const result = await desktopCall('asr', 'transcribeAsset', () =>
-      transcribeBySpokenLanguage(asset, { force: force || languageChanged, providerId: options?.providerId, modelId: options?.modelId, language: asked })
+      transcribeBySpokenLanguage(asset, { requestId, force, providerId: options?.providerId, modelId: options?.modelId, language: asked })
     )
+    if (!current()) return '工程或素材已更换，未写入转录结果'
     if (!result.ok || !result.transcript) {
       // 主进程侧已经记了详细原因，这里补上「是哪个素材」的关联
       uiWarn('asr', '转写未成功', { assetId: asset.id, name: asset.name, message: result.message })
@@ -110,10 +137,10 @@ export async function transcribeOne(
     // IPC 层抛异常（主进程 handler reject）原来会一路冒到 queueImportedTranscripts
     // 的无 catch 异步循环里，变成一条 unhandledrejection
     const message = uiFail('asr', '转写调用异常', error, { assetId: asset.id, name: asset.name })
-    useEditor.getState().setStatus(message)
+    if (current()) useEditor.getState().setStatus(message)
     return message
   } finally {
-    pending.delete(asset.id)
+    progressReceivers.delete(requestId)
   }
 }
 
@@ -153,13 +180,17 @@ export function queueImportedTranscripts(assets: Asset[]): void {
     任务数: jobs.length,
     素材: jobs.map((item) => item.name).slice(0, 8)
   })
+  const epoch = useEditor.getState().projectEpoch
   void (async () => {
     let done = 0
     let failed = 0
     for (const asset of jobs) {
+      if (useEditor.getState().projectEpoch !== epoch) return
+      if (!currentInput(asset, epoch)) continue
       // transcribeOne 内部已兜住异常，这里只统计
       const before = useEditor.getState().project.assets.find((item) => item.id === asset.id)
       await transcribeOne(asset)
+      if (!currentInput(asset, epoch)) continue
       const after = useEditor.getState().project.assets.find((item) => item.id === asset.id)
       if (after?.transcript?.words.length && !before?.transcript?.words.length) done += 1
       else failed += 1

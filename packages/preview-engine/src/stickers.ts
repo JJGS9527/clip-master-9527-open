@@ -1,3 +1,5 @@
+import { ProjectIndex } from './projectIndex'
+import { inspectingObjects, withPaintObjects } from './paintObjects'
 import { sameMotionValue, type MotionParamDef, type MotionParamGroup, type MotionValues } from './motionParams'
 import { previewLog } from './previewLog'
 import type { MotionSoundCue } from './motionSound'
@@ -195,6 +197,7 @@ export const STICKER_ASSETS: StickerAssetDef[] = []
  * 尤其是参数：`stickerControls` 本来就是 `return def.params`，把 MotionDoc 声明的
  * 参数填进这个字段就自动打通了整条调参链路。
  */
+export const projectStickers = new ProjectIndex<StickerAssetDef>()
 const customSticker = new Map<string, StickerAssetDef>()
 
 /** 注册（或替换）一个自定义贴纸。id 与内置冲突时拒绝，避免遮蔽内置。 */
@@ -233,7 +236,7 @@ const RENAMED_STICKERS: Readonly<Record<string, string>> = { 'pk-study-hachimaki
 export function stickerAssetById(id: string): StickerAssetDef | undefined {
   // 内置优先：注册时已经挡了同名，这里再按同一顺序查，语义一致
   const builtin = RENAMED_STICKERS[id] ?? id
-  return STICKER_ASSETS.find((item) => item.id === builtin) ?? customSticker.get(id)
+  return STICKER_ASSETS.find((item) => item.id === builtin) ?? projectStickers.get(id) ?? customSticker.get(id)
 }
 
 /** 内置 + 自定义的完整清单。面板与清单查询遍历用这个，不要直接用 `STICKER_ASSETS`。 */
@@ -263,6 +266,7 @@ export function compactStickerParams(def: StickerAssetDef, values: MotionValues)
   const defaults = mergeStickerParams(def)
   const next: MotionValues = {}
   for (const [key, value] of Object.entries(values)) {
+    if (key.startsWith('obj') && value!==undefined) {next[key]=value;continue}
     if (value === undefined || sameMotionValue(value, defaults[key] ?? (typeof value === 'string' ? '' : 0))) {
       continue
     }
@@ -316,8 +320,12 @@ export function drawStickerAsset(
   ctx.save()
   ctx.globalAlpha = clamp(opacity, 0, 1)
   try {
-    def.draw(ctx, clamp(progress, 0, 1), width, height, values)
+    if (id.startsWith('pk-art-') && (inspectingObjects() || String(values.__objectState ?? '').includes('"letter-'))) {
+      def.draw(ctx, progress, width, height, values)
+    } else withPaintObjects(ctx,values,(surface,at)=>def.draw!(surface,clamp(at==null?progress:at/Number(values.__clipSec||1),0,1),width,height,values),
+      progress*Number(values.__clipSec||1))
   } catch (error) {
+    if (inspectingObjects()) throw error
     previewLog.warnOnce(`sticker-draw:${id}`, 'sticker', `贴纸绘制出错：${def.name}`, {
       id,
       detail: error instanceof Error ? error.message : String(error)

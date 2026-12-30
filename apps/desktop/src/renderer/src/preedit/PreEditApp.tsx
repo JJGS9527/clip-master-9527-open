@@ -65,26 +65,47 @@ function ShotCard({
 }
 
 export function PreEditApp(): ReactElement {
-  const [state, setState] = useState<PreEditState | null>(null)
+  const [plans, setPlans] = useState<PreEditState[]>([])
+  const [active, select] = useState('')
+  useEffect(() => {
+    let live = true
+    const seen = new Set<string>()
+    const off = window.desktop.onPreEditState(next => {
+      seen.add(next.sessionId)
+      setPlans(items => {
+        const found = items.findIndex(i => i.sessionId === next.sessionId)
+        if (next.status === 'done' || next.status === 'cancelled') return items.filter(i => i.sessionId !== next.sessionId)
+        return found < 0 ? [...items, next] : items.map((item, i) => i === found ? next : item)
+      })
+    })
+    void window.desktop.preEditList().then(items => {
+      if (live) setPlans(current => [...current, ...items.filter(i => !seen.has(i.sessionId))])
+    })
+    return () => { live = false; off() }
+  }, [])
+  const current = plans.find(p => p.sessionId === active) ?? plans[0]
+  if (!current) return <div className="preedit-empty">等待效果图…</div>
+  return <div className="pe-container">
+    {plans.length > 1 &&
+      <nav className="pe-switch" aria-label="待确认的剪辑方案">
+        {plans.map((plan, i) =>
+          <button key={plan.sessionId} aria-pressed={current === plan} onClick={() => select(plan.sessionId)}>
+            <b>{i + 1}</b> {plan.timelineName || '剪辑方案'} · {plan.status === 'ready' ? '待确认' : STATUS_TEXT[plan.status]}
+          </button>)}
+      </nav>}
+    {plans.map(plan => <div className="pe-surface" hidden={current !== plan} key={plan.sessionId}>
+      <PreviewPlan state={plan} />
+    </div>)}
+  </div>
+}
+
+function PreviewPlan({ state }: { state: PreEditState }): ReactElement {
   const [notes, setNotes] = useState<Record<string, string>>({})
   const [general, setGeneral] = useState('')
   const [sending, setSending] = useState(false)
   const [error, setError] = useState('')
   const roundRef = useRef<string>('')
 
-  useEffect(() => {
-    let alive = true
-    void window.desktop.preEditState().then((s) => {
-      if (alive && s) setState((cur) => cur ?? s)
-    })
-    const off = window.desktop.onPreEditState((s) => setState(s))
-    return () => {
-      alive = false
-      off()
-    }
-  }, [])
-
-  // 新一轮的图到了（或换了一个方案）：上一轮写的意见已经交给 AI 了，清空输入框
   useEffect(() => {
     if (!state) return
     const key = `${state.sessionId}#${state.round}`
@@ -107,6 +128,7 @@ export function PreEditApp(): ReactElement {
     if (!state || locked) return
     const action: PreEditAction = {
       sessionId: state.sessionId,
+      round: state.round,
       kind,
       notes: kind === 'feedback' ? Object.entries(notes).map(([shotId, text]) => ({ shotId, text: text.trim() })).filter((n) => n.text) : [],
       ...(kind === 'feedback' && general.trim() ? { general: general.trim() } : {})
@@ -115,7 +137,7 @@ export function PreEditApp(): ReactElement {
     setError('')
     try {
       const ok = await window.desktop.preEditAct(action)
-      if (!ok) setError('没有送到主窗口（主窗口可能已经关了），请回到对话窗口重试')
+      if (!ok) setError('方案已更新或主窗口不可用，请检查当前轮次再试')
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
     } finally {
@@ -123,18 +145,10 @@ export function PreEditApp(): ReactElement {
     }
   }
 
-  if (!state) {
-    return (
-      <div className="preedit">
-        <div className="preedit-empty">还没有效果图。AI 想好怎么剪以后，会在这里出图。</div>
-      </div>
-    )
-  }
-
   return (
     <div className="preedit">
       <header className="preedit-top">
-        <span className="preedit-top__round">第 {state.round} 轮</span>
+        <span className="preedit-top__round">{state.timelineName} · 第 {state.round} 轮</span>
         <span className="preedit-top__progress">
           已出 {state.rendered} / {state.total} 张
         </span>
@@ -162,7 +176,7 @@ export function PreEditApp(): ReactElement {
         )}
         {state.edits.length > 0 && (
           <section className="preedit-edits">
-            <h3>其他改动（没有画面效果）</h3>
+            <h3>本轮修改记录</h3>
             <ul>
               {state.edits.map((line, i) => (
                 <li key={i}>{line}</li>

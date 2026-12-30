@@ -1,6 +1,7 @@
 import { inputTrackOf, inputTracks } from '@kb/preview-engine'
 import { clipEndFrame, type Scene3d, type Scene3dNode } from '@kb/project-schema'
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
+import { duplicateSceneSpan, mixingSlots, sceneReorder, setSceneHidden, setSceneSpan } from '../../lib/scene3dSpans'
 import { useFloatingMenu } from '../../lib/floatingMenu'
 import { beginDraft, cancelDraft, commitDraft, editGraph, updateDraft } from '../../lib/scene3dActions'
 import {
@@ -14,7 +15,8 @@ import {
   nodeLabel,
   numberParamOf,
   setKeysEase,
-  setTimeSpan,
+  removeNodes,
+  ungroup,
   shownNumber,
   timeSpanOf,
   type KeyRef
@@ -77,7 +79,7 @@ export function Scene3dKeyframes() {
   const [drag, setDrag] = useState<Drag | null>(null)
   const dragRef = useRef<Drag | null>(null)
   dragRef.current = drag
-  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
+  const [menu, setMenu] = useState<{ x: number; y: number; nodeId?: string } | null>(null)
   const lanesRef = useRef<HTMLDivElement>(null)
   const rowsRef = useRef<HTMLDivElement>(null)
   const [laneWidth, setLaneWidth] = useState(400)
@@ -210,15 +212,9 @@ export function Scene3dKeyframes() {
           start = d.start + shift
           end = d.end + shift
         }
-        let g = d.base
-        // 整段挪：节点自己的关键帧跟着挪（和 AE 里挪图层一样）
-        const shift = d.edge === 'move' ? start - d.start : 0
-        const node = g.nodes.find((item) => item.id === d.node)
-        if (shift && node) {
-          const refs: KeyRef[] = animatedKeys(node).flatMap((param) => keysOf(node, param).map((key) => ({ node: node.id, param, frame: key.frame })))
-          if (refs.length) g = moveKeys(g, refs, shift, last).graph
-        }
-        g = setTimeSpan(g, d.node, start, end, length)
+        const node = d.base.nodes.find(item => item.id === d.node)
+        if (!node) return
+        const g = setSceneSpan(d.base, node, start, end, length, d.edge === 'move')
         setDrag({ ...d, delta })
         updateDraft(() => g)
       } else if (d.kind === 'clip') {
@@ -300,6 +296,7 @@ export function Scene3dKeyframes() {
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
     if (typingInField(event)) return
+    if (event.key === 'Escape') setMenu(null)
     if ((event.key === 'Delete' || event.key === 'Backspace') && picked.length) {
       editGraph(timelineId, picked.length > 1 ? `删除 ${picked.length} 个关键帧` : '删除关键帧', (g) => deleteKeys(g, picked))
       setPicked([])
@@ -313,6 +310,8 @@ export function Scene3dKeyframes() {
     event.stopPropagation()
   }
 
+  const menuNode = menu?.nodeId ? graph.nodes.find(n=>n.id===menu.nodeId) : undefined
+  const mixers = menuNode ? mixingSlots(graph,menuNode.id) : []
   const contextMenu = useFloatingMenu<HTMLDivElement>(menu ? { x: menu.x, y: menu.y, key: 'kf' } : null)
   const applyEase = (ease: string): void => {
     setMenu(null)
@@ -422,12 +421,18 @@ export function Scene3dKeyframes() {
                       <span
                         key={bar.id}
                         className={`s3d-kclip ${bar.kind}${on ? ' on' : ''}`}
-                        style={{ left, width: Math.max(4, right - left), ['--clip-color' as string]: nodeColor(row.node) }}
+                        onContextMenu={(event) => {
+                          event.preventDefault()
+                          event.stopPropagation()
+                          useScene3d.getState().select([row.node.id], row.node.id)
+                          setMenu({nodeId:row.node.id, x:event.clientX, y:event.clientY})
+                        }}
+                        style={{ left, opacity:row.node.hidden ? .42 : undefined, width: Math.max(4, right - left), ['--clip-color' as string]: nodeColor(row.node) }}
                         title={`${bar.title} · ${time}\n拖两头改长短，拖中间整段挪${bar.kind === 'clip' ? '（改的是内部时间线上的片段）' : '（节点的关键帧跟着挪）'}`}
                         onPointerDown={(event) => onBarDown(event, row.node, bar, 'move')}
                       >
                         <i className="s3d-kclip-edge in" onPointerDown={(event) => onBarDown(event, row.node, bar, 'in')} />
-                        <b className="s3d-kclip-name">{bar.title}</b>
+                        <b className="s3d-kclip-name">{row.node.hidden ? '已隐藏 · ' : ''}{bar.title}</b>
                         <i className="s3d-kclip-edge out" onPointerDown={(event) => onBarDown(event, row.node, bar, 'out')} />
                       </span>
                     )
@@ -500,6 +505,44 @@ export function Scene3dKeyframes() {
       </div>
       {menu ? (
         <div ref={contextMenu.ref} className="tl-menu" style={contextMenu.style} onPointerDown={(event) => event.stopPropagation()}>
+          {menuNode ? <>
+            <button type="button" className="tl-menu-item" onClick={()=>{
+              setMenu(null)
+              editGraph(timelineId, '切换节点显隐', g=>setSceneHidden(g,menuNode.id,!menuNode.hidden))
+            }}>{menuNode.hidden ? '显示' : '隐藏'}</button>
+            <button type="button" className="tl-menu-item" onClick={()=>{
+              setMenu(null)
+              const copy = duplicateSceneSpan(graph,menuNode)
+              editGraph(timelineId, '复制节点片段', ()=>copy.graph)
+              useScene3d.getState().select([copy.id],copy.id)
+              if (!copy.connected) useEditor.getState().setStatus('已复制节点与输入，在节点区连接副本的输出')
+            }}>复制节点片段</button>
+            {mixers.length===1 && [-1,1].map(delta=>{
+              const slot=mixers[0], target=slot.at+delta
+              return <button key={delta} type="button" className="tl-menu-item"
+                disabled={target<0 || target>=slot.count}
+                onClick={()=>{
+                  setMenu(null)
+                  editGraph(timelineId, '调整节点层级', g=>sceneReorder(g,menuNode.id,target,slot.mixer))
+                }}>{delta<0?'上移一层':'下移一层'}</button>
+            })}
+            {menuNode.type==='group' && <>
+              <button type="button" className="tl-menu-item" onClick={()=>{
+                setMenu(null)
+                useScene3d.getState().setGroupLevel(menuNode.id)
+              }}>进入组</button>
+              <button type="button" className="tl-menu-item" onClick={()=>{
+                setMenu(null)
+                editGraph(timelineId,'解组',g=>ungroup(g,menuNode.id))
+              }}>解组</button>
+            </>}
+            <span className="tl-menu-sep" />
+            <button type="button" className="tl-menu-item" onClick={()=>{
+              setMenu(null)
+              editGraph(timelineId,'删除节点片段',g=>removeNodes(g,[menuNode.id]))
+              useScene3d.getState().select([],null)
+            }}>{menuNode.type==='group'?'删除组和组内节点':'删除节点'}</button>
+          </> : <>
           {EASES.map((item) => (
             <button key={item.id} type="button" className="tl-menu-item" onClick={() => applyEase(item.id)}>
               {pickedEase === item.id ? '✓ ' : ''}
@@ -518,6 +561,7 @@ export function Scene3dKeyframes() {
           >
             删除（Delete）
           </button>
+          </>}
         </div>
       ) : null}
     </section>

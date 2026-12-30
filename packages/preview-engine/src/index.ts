@@ -1,3 +1,18 @@
+export * from './visualControls'
+export { effectBeats, usesBeatTrack } from './effectBeats'
+export {inspectPaintNodes,withPaintObjects} from './paintObjects'
+export { bindGraphicDocument, registerGraphicDocument } from './embeddedDocument'
+export { animationNodes } from './animElements'
+export * from './objectLayers'
+export { hasMvFinish } from './mv18Post'
+export { filterElements } from './filterCues'
+export { orbitElements } from './fxZen'
+export { arenaElements } from './fxEb7Arena'
+export { bookElements } from './book/bookElements'
+export { tutorialParts } from './fxEb6Tutorial'
+export { episodeParts } from './fxEb7Oops2d'
+export { motionSourceOf } from './motionDoc'
+export { testGraphic, graphicRequest } from './graphicFrames'
 import { installBuiltinDocs as installBuiltinDocsOnLoad } from './builtinDocs'
 import { installStickerPack as installStickerPackOnLoad } from './stickerPack'
 import { installMotionLibrary as installMotionLibraryOnLoad } from './motionLib'
@@ -258,7 +273,7 @@ export {
   mergeEffectParams,
   paintDoodle,
   paintEffectThumb,
-  setEffectImageLookup,
+  setEffectImageLookup, withEffectImageProbe,
   usesStrokePath
 } from './effects'
 export type { AppliedEffect, DrawBox, EffectAssetDef, EffectCategory } from './effects'
@@ -403,6 +418,10 @@ export {
   encodeColorSplitMasks,
   encodeColorSplitReveal
 } from './fxColorSplit'
+export { tutorialCameraElements } from './fxEb6Tutorial'
+export { frenzyElements } from './fxEb5Frenzy'
+export { lensElements } from './fxLabLens'
+export { colorSplitElements } from './fxColorSplit'
 export type { ColorSplitBox, ColorSplitShape, ColorSplitState } from './fxColorSplit'
 /** 抠像入场：抠出来的主体怎么进来 + 剪影卡点闪色（对话里的 matte_preroll / matte_lock_swap 写入） */
 export { MATTE_CLONES_ID, MATTE_ENTER_ID, SILHOUETTE_FLASH_ID, MATTE_ENTRY_IDS, parseFlashTimes } from './fxMatteEntry'

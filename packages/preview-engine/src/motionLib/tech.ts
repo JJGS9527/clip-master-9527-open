@@ -1233,7 +1233,7 @@ const TECH_A: MotionAssetDef[] = [
     sec: 7,
     build: 3,
     note: '测评优缺点总结：一块玻璃面板分成左右两栏，左栏绿色「优点」、右栏红色「缺点」，两栏标题下各有一条进度细线拉开；每条优点前一个绿色圆形对勾一笔画出、每条缺点前一个红色叉号两笔画出，条目从中线往外滑入、交替出现；底部一行一句话结论。数码测评总结、产品体验、选购建议用',
-    params: [P.text('text', '优点（分号分隔）', '屏幕素质高；性能释放强；充电速度快'), P.text('data', '缺点（分号分隔）', '机身偏重；长焦一般；首发价偏高'), P.text('sub', '一句话结论', '适合重度游戏玩家，追求轻薄的慎选'), P.accent(CYAN)],
+    params: [P.text('text', '优点（分号分隔）', '屏幕素质高；性能释放强；充电速度快'), P.text('data', '缺点（分号分隔）', '机身偏重；长焦一般；首发价偏高'), P.text('sub', '一句话结论', '适合重度游戏玩家，追求轻薄的慎选'), P.accent('#FFFFFF')],
     draw(m) {
       const { c, u, w, h } = m
       const z = zone(m)
@@ -1316,7 +1316,7 @@ const TECH_A: MotionAssetDef[] = [
       const kc = m.k(0.8 + n * 0.45, 0.6)
       const sy = y0 + H - rowH * 0.7
       fillRR(c, x0 + W * 0.05, sy - rowH * 0.42, W * 0.9, rowH * 0.84, rowH * 0.25, rgba('#FFFFFF', 0.06 * kc))
-      text(c, `结论：${m.s('sub')}`, w / 2, sy, { size: fs * 0.95, weight: 800, color: '#FFFFFF', a: kc, maxW: W * 0.85 })
+      text(c, `结论：${m.s('sub')}`, w / 2, sy, { size: fs * 0.95, weight: 800, color: m.col('accent', '#FFFFFF'), a: kc, maxW: W * 0.85 })
     }
   })
 ]
@@ -2314,7 +2314,7 @@ const TECH_B: MotionAssetDef[] = [
     sec: 7,
     build: 3.6,
     note: '手机通知横幅堆叠：iOS 风格的磨砂圆角通知一条条从屏幕顶部弹簧式落下（App 彩色图标 + App 名 + 「现在」+ 粗体标题 + 正文），新的一条落下时旧的被往下挤、缩小变淡叠成一摞，最多露出三层；每条到位时图标轻轻一弹。消息轰炸、热点刷屏、群聊吐槽、App 功能介绍用',
-    params: [P.text('data', '通知（App:标题:内容，分号分隔）', '日历:产品发布会:今天 10:00 · 线上直播；微信:项目群（8）:老板：发布会开始了没？；股票:科技板块 +5.2%:Aero 概念股集体涨停'), P.accent('#0A84FF')],
+    params: [P.text('data', '通知（App:标题:内容，分号分隔）', '日历:产品发布会:今天 10:00 · 线上直播；微信:项目群（8）:老板：发布会开始了没？；股票:科技板块 +5.2%:Aero 概念股集体涨停'), P.accent('#FFFFFF')],
     draw(m) {
       const { c, u, w, h } = m
       const z = zone(m)
@@ -2371,7 +2371,7 @@ const TECH_B: MotionAssetDef[] = [
           const tw = x0 + W - fs * 1.1 - tx
           text(c, it.app.toUpperCase(), tx, yy + bh * 0.25, { size: fs * 0.78, weight: 600, color: 'rgba(255,255,255,0.55)', align: 'left', maxW: tw * 0.7 })
           text(c, '现在', x0 + W - fs * 1.1, yy + bh * 0.25, { size: fs * 0.78, weight: 600, color: 'rgba(255,255,255,0.45)', align: 'right' })
-          text(c, it.t, tx, yy + bh * 0.5, { size: fs, weight: 800, color: '#FFFFFF', align: 'left', maxW: tw })
+          text(c, it.t, tx, yy + bh * 0.5, { size: fs, weight: 800, color: m.col('accent', '#FFFFFF'), align: 'left', maxW: tw })
           text(c, it.b, tx, yy + bh * 0.75, { size: fs * 0.9, weight: 500, color: 'rgba(255,255,255,0.82)', align: 'left', maxW: tw })
         }
         c.restore()
