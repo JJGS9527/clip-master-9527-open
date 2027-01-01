@@ -913,29 +913,29 @@ export const AGENT_TOOLS: AgentToolDef[] = [
     }
   },
   {
-    name: 'install_model',
-    description:
-      '下载本地引擎缺的模型文件（whisper 转写 / audio.cpp 的 TTS 与配乐 / SD 出图 / 抠像）。' +
-      '**这是 check_environment 报「模型没装」之后的标准动作** —— 直接装，不要让用户自己去下。' +
-      '配套文件（VAE、编码器之类）会一起下。' +
-      '\n模型是几百 MB 到几 GB，**开跑之前必须先告诉用户要下多大、大概多久，等他同意**。' +
-      '下载期间界面上会有进度。装完再重试原来失败的那一步。',
+    name: 'list_local_models',
+    description: '按软件内置下载清单查本地模型、引擎和配套文件安装状态，可按 provider 或关键词筛选。任务缺模型时先查清单，再直接 install_model。不会联网下载。',
     parameters: {
-      type: 'object',
-      properties: {
-        provider: {
-          type: 'string',
-          enum: ['whisper', 'sherpa', 'matting', 'sd', 'yue'],
-          description: '哪个引擎：whisper=本地转写，sherpa=轻量语音，matting=抠像，sd=出图，yue=audio.cpp（配音与配乐）',
-        },
-        modelId: {
-          type: 'string',
-          description: '模型 id，用 check_environment 返回的「可下载」清单里的值，例如 yue2-3b-q8_0'
-        }
-      },
-      required: ['provider', 'modelId']
+      type:'object',
+      properties:{
+        provider:{type:'string',enum:['whisper','sherpa','matting','sd','yue','llama','lipsync','audiounderstand','engine']},
+        query:{type:'string',description:'按模型名称、用途或 ID 过滤'},
+        missingOnly:{type:'boolean',description:'只列缺少文件的包'}
+      }, additionalProperties:false
     }
   },
+  {
+    name: 'install_model',
+    description: '直接下载当前剪辑任务需要的本地模型，含配套文件。仅限 list_local_models 列出的项目，已装跳过。缺引擎时 provider 传 engine，modelId 传引擎包 ID。返回 jobId 时用 wait_job 等到完成，再重试原操作。遵守用户指定的流量、磁盘和许可限制。',
+    parameters: {
+      type:'object',
+      properties:{
+        provider:{type:'string',enum:['whisper','sherpa','matting','sd','yue','llama','lipsync','audiounderstand','engine']},
+        modelId:{type:'string',description:'list_local_models 返回的精确 modelId，不能传网址或路径'}
+      }, required:['provider','modelId'],additionalProperties:false
+    }
+  },
+
   {
     name: 'configure_settings',
     description:

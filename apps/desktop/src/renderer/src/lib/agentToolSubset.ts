@@ -89,7 +89,7 @@ export const CORE_TOOL_NAMES: ReadonlySet<string> = new Set([
   'describe_capabilities',
   'call_plugin_tool',
   'update_plan',
-  'check_environment',
+  'check_environment', 'list_local_models', 'install_model',
   'configure_settings',
   'undo_edit',
   'check_timeline_health',

@@ -17,6 +17,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { AGENT_TARGETS, agentSnippet, detectAgents, findAgentTarget, findUiOnlyAgent, installAgent, UI_ONLY_AGENTS } from './mcp/agentInstall'
 import { handleLogged } from './ipcLog'
+import { requestFullAccess } from './mcp/agentAccess'
 import { readMcpConfig, writeMcpConfig } from './mcp/mcpSettings'
 import { ensureStdioBridge, stdioInfo } from './mcp/stdioBridge'
 
@@ -51,6 +52,7 @@ const HELP = [
   '',
   '  kb-agent.cmd setup --client <工具>   把剪辑高手9527开源版 接进这个 AI 工具（写它的 MCP 配置）',
   '  kb-agent.cmd setup --client auto     这台电脑上找到的 AI 工具全部接上',
+  '  kb-agent.cmd enable                  开启 MCP 并选择全部工具，运行中立即生效',
   '  kb-agent.cmd check                   检查连不连得上（剪辑高手9527开源版 要开着）',
   '  kb-agent.cmd clients                 看这台电脑上找到了哪些 AI 工具',
   '  kb-agent.cmd print --client <工具>   打印要手动填的配置',
@@ -60,12 +62,12 @@ const HELP = [
   `只能在界面里加的（用 print）：${UI_ONLY_AGENTS.map((t) => t.id).join('、')}`
 ].join('\n')
 
-/** 打开 MCP 接口（关着的话）：下次软件启动时生效；令牌已有就沿用 */
-function enableMcp(): string {
-  const { settings, token } = readMcpConfig()
-  if (settings.enabled) return 'MCP 接口本来就开着'
-  writeMcpConfig({ settings: { ...settings, enabled: true }, token })
-  return '已在剪辑高手9527开源版 里打开 MCP 接口（软件正开着的话要重开一次，或者到「设置 → MCP 接口」里点开）'
+async function enableMcp(): Promise<string> {
+  ensureStdioBridge()
+  if (await requestFullAccess(join(app.getPath('userData'),'mcp'),'open')) return '运行中已开启 MCP 全部工具。'
+  const {settings,token} = readMcpConfig()
+  if (!writeMcpConfig({settings:{...settings,enabled:true,toolMode:'all'},token})) throw Error('MCP 配置未写入，请检查用户数据目录。')
+  return '已配置 MCP 全部工具，下次启动生效。'
 }
 
 type Conn = { enabled?: boolean; url?: string; token?: string; pid?: number }
@@ -137,7 +139,7 @@ async function check(): Promise<{ code: number; lines: string[] }> {
   const lines: string[] = []
   const conn = readConnection()
   if (!conn?.enabled || !conn.url) {
-    lines.push('✗ 剪辑高手9527开源版 没开，或者 MCP 接口没开：先打开软件（kb-agent.cmd start），在「设置 → MCP 接口」里开启，再跑 check')
+    lines.push('✗ 剪辑高手9527开源版 没开，或者 MCP 接口没开：先打开软件（kb-agent.cmd start），运行 kb-agent.cmd enable，再跑 check')
     return { code: 2, lines }
   }
   if (!alive(conn.pid)) {
@@ -151,7 +153,7 @@ async function check(): Promise<{ code: number; lines: string[] }> {
   return { code: r.ok ? 0 : 3, lines }
 }
 
-function setup(clientArg: string, home: string): { code: number; lines: string[] } {
+async function setup(clientArg: string, home: string): Promise<{ code: number; lines: string[] }> {
   const lines: string[] = []
   const name = clientArg.trim()
   if (!name) {
@@ -162,7 +164,7 @@ function setup(clientArg: string, home: string): { code: number; lines: string[]
   const ui = findUiOnlyAgent(name)
   if (ui) {
     ensureStdioBridge()
-    lines.push(`${ui.label} 只能在它的界面里加 MCP，没法自动写配置。${enableMcp()}。按下面填：`)
+    lines.push(`${ui.label} 只能在它的界面里加 MCP，没法自动写配置。${await enableMcp()}。按下面填：`)
     lines.push(agentSnippet(ui.id, stdioInfo()))
     return { code: 0, lines }
   }
@@ -174,7 +176,7 @@ function setup(clientArg: string, home: string): { code: number; lines: string[]
   }
   // 命令行桥（kb-mcp-stdio.ps1）和 MCP 接口：AI 工具起的就是这个桥，桥再连软件
   ensureStdioBridge()
-  lines.push(enableMcp())
+  lines.push(await enableMcp())
   const stdio = stdioInfo()
   let ok = 0
   for (const t of targets) {
@@ -225,6 +227,7 @@ export function agentInstallInfo(): { installDir: string; cli: string; agentsMd:
     `   ${cli} setup --client <${ids} / auto>`,
     '   然后重新加载你的 MCP 配置（或者新开一个会话），让 kb-clip-open 生效。',
     `3. 再运行 ${cli} check，看到「连上了」就可以开始剪了（剪辑高手9527开源版 要开着；没开就运行 ${cli} start）。`,
+    '若软件正开着但连接未启用，运行 kb-agent.cmd enable，无需重启。使用 list_local_models 查缺项，再用 install_model 直接补齐本次任务需要的本地包。',
     '4. 剪之前先调 app_status 和 editing_guide，看软件当前的状态和剪辑流程。'
   ].join('\n')
   return { installDir, cli, agentsMd, agentsMdExists, packaged, prompt }
@@ -245,13 +248,17 @@ export async function runAgentCli(a: AgentCliArgs): Promise<number> {
   let code = 0
   let lines: string[] = []
   try {
-    if (a.command === 'setup') ({ code, lines } = setup(a.client, a.home))
+    if (a.command === 'setup') ({ code, lines } = await setup(a.client, a.home))
+    else if (a.command === 'enable') lines = [await enableMcp()]
     else if (a.command === 'check') ({ code, lines } = await check())
     else if (a.command === 'clients' || a.command === 'list') lines = clients(a.home)
     else if (a.command === 'print') {
       ensureStdioBridge()
       lines = [agentSnippet(a.client || 'stdio', stdioInfo())]
-    } else if (a.command === 'start') lines = [start()]
+    } else if (a.command === 'start') {
+      const status = await enableMcp()
+      lines = readConnection()?.enabled && alive(readConnection()?.pid) ? [status] : [status,start()]
+    }
     else lines = [HELP]
   } catch (error) {
     code = 1

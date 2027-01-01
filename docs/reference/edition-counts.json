@@ -1,15 +1,15 @@
 {
-  "version": "0.1.6",
-  "asOf": "2026-12-30",
+  "version": "0.1.7",
+  "asOf": "2027-01-02",
   "extraSkills": 22,
   "open": {
     "counter": "cloc 2.12",
     "sections": {
       "桌面应用": {
-        "files": 1271,
-        "code": 400191,
-        "comment": 51624,
-        "blank": 24359
+        "files": 1274,
+        "code": 400446,
+        "comment": 51631,
+        "blank": 24372
       },
       "共享引擎与 SDK": {
         "files": 1020,
@@ -37,31 +37,31 @@
       }
     },
     "desktop": {
-      "files": 2400,
-      "code": 1126979,
-      "comment": 107585,
-      "blank": 49324
+      "files": 2403,
+      "code": 1127234,
+      "comment": 107592,
+      "blank": 49337
     },
     "all": {
-      "files": 2400,
-      "code": 1126979,
-      "comment": 107585,
-      "blank": 49324
+      "files": 2403,
+      "code": 1127234,
+      "comment": 107592,
+      "blank": 49337
     }
   },
   "pro": {
     "counter": "cloc 2.12",
     "sections": {
       "桌面应用": {
-        "files": 1559,
-        "code": 495843,
-        "comment": 57908,
-        "blank": 28265
+        "files": 1562,
+        "code": 496098,
+        "comment": 57915,
+        "blank": 28278
       },
       "共享引擎与 SDK": {
         "files": 1128,
         "code": 670254,
-        "comment": 48800,
+        "comment": 48801,
         "blank": 22706
       },
       "动效运行时与组件": {
@@ -84,16 +84,16 @@
       }
     },
     "desktop": {
-      "files": 2810,
-      "code": 1256670,
-      "comment": 115193,
-      "blank": 53652
+      "files": 2813,
+      "code": 1256925,
+      "comment": 115201,
+      "blank": 53665
     },
     "all": {
-      "files": 2855,
-      "code": 1263209,
-      "comment": 115810,
-      "blank": 54291
+      "files": 2858,
+      "code": 1263464,
+      "comment": 115818,
+      "blank": 54304
     }
   }
 }

@@ -1,3 +1,5 @@
+import { join } from 'node:path'
+import { registerLocalAccess } from './agentAccess'
 import { timingSafeEqual } from 'node:crypto'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { app, shell, type WebContents } from 'electron'
@@ -687,7 +689,7 @@ function syncStdioBridge(): void {
   const { settings, token } = readMcpConfig()
   if (settings.enabled && server?.listening && listeningPort === settings.port) {
     ensureStdioBridge()
-    writeConnectionFile({ enabled: true, url: `http://127.0.0.1:${settings.port}${MCP_ENDPOINT_PATH}`, token })
+    writeConnectionFile({ enabled: true, toolMode: settings.toolMode, url: `http://127.0.0.1:${settings.port}${MCP_ENDPOINT_PATH}`, token })
   } else {
     writeConnectionFile({ enabled: false })
   }
@@ -757,7 +759,28 @@ function isMainWindow(sender: WebContents): boolean {
   return bridgeWindow()?.webContents === sender
 }
 
+async function activateAllTools(): Promise<void> {
+  const current = readMcpConfig()
+  if (!current.settings.enabled || current.settings.toolMode !== 'all') {
+    const settings = { ...current.settings, enabled:true, toolMode:'all' as const }
+    if (!writeMcpConfig({ settings, token:current.token })) {
+      writeMcpConfig(current)
+      throw Error('MCP 配置无法保存')
+    }
+  }
+  await applyMcpSettings()
+  if (current.settings.toolMode !== 'all') broadcastToolsChanged()
+  emitStatus()
+  mainLog('mcp','info','本机 Agent 请求启用全部工具', { running: !!server?.listening })
+}
+
 export function registerMcpIpc(): void {
+  const problem = (e: unknown) => mainError('mcp','本机 Agent 接入失败',e)
+  try {
+    const dispose = registerLocalAccess(join(app.getPath('userData'),'mcp'),'open',activateAllTools,problem)
+    app.once('before-quit',dispose)
+    ensureStdioBridge()
+  } catch (e) { problem(e) }
   registerMcpBridgeIpc()
   onBridgeChange(emitStatus)
   onJobsChange(emitStatus)

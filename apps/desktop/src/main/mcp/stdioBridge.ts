@@ -460,14 +460,14 @@ export function ensureStdioBridge(): void {
 }
 
 /** 连接信息（地址 + 令牌）给命令行桥读。关掉接口时只留 enabled:false，不留令牌 */
-export function writeConnectionFile(info: { enabled: boolean; url?: string; token?: string }): void {
+export function writeConnectionFile(info: { enabled: boolean; url?: string; token?: string; toolMode?: string }): void {
   const dir = bridgeDir()
   const file = join(dir, 'connection.json')
   try {
     if (!info.enabled && !existsSync(file)) return
     mkdirSync(dir, { recursive: true })
     const body = info.enabled
-      ? { enabled: true, url: info.url, token: info.token, pid: process.pid, updatedAt: new Date().toISOString() }
+      ? { enabled: true, url: info.url, token: info.token, toolMode: info.toolMode, pid: process.pid, updatedAt: new Date().toISOString() }
       : { enabled: false, updatedAt: new Date().toISOString() }
     writeFileSync(file, JSON.stringify(body, null, 2), 'utf8')
   } catch (error) {

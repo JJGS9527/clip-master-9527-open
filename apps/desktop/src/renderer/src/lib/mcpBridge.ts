@@ -29,7 +29,9 @@ import {
 import { playheadOf, useEditor, visibleEditorState } from '../store'
 import { useAgent } from '../store/agentStore'
 import { useSettings } from '../store/settingsStore'
-import { isExperimentalOn } from './experimental'
+import { isExperimentalOn, experimentalFeature, isHiddenFeature } from './experimental'
+import { EDITING_EXPERIMENTS, agentSwitch, automationPatch } from '../../../shared/agentPermissions'
+import { taintStatus } from './agentTaint'
 import { runEditorStep } from './editorSteps'
 import { SYSTEM_PROMPT, settingsPrompt } from './agentRun'
 import { skillIndexPrompt } from './agentSkills'
@@ -376,6 +378,41 @@ async function execute(
 ): Promise<{ tool: string; result: AgentToolResult; ignored?: string[] }> {
   const args: Args = request.arguments && typeof request.arguments === 'object' ? request.arguments : {}
   switch (request.name) {
+    case 'get_agent_access': {
+      const features = EDITING_EXPERIMENTS.filter(id => !isHiddenFeature(id)).map(feature => ({
+        feature, name:experimentalFeature(feature).label, enabled:isExperimentalOn(feature)
+      }))
+      return { tool:request.name, result:json({ok:true,switches:[{feature:'autoRun',name:'自动执行',enabled:policy.autoRun}, ...features]}) }
+    }
+    case 'set_agent_access': {
+      const change = agentSwitch(args)
+      const refusal = (message: string) => ({tool:request.name,result:fail(message)})
+      if (!change || (change.feature !== 'autoRun' && isHiddenFeature(change.feature))) {
+        return refusal('只允许修改 get_agent_access 列出的单个功能，enabled 必须是布尔值。')
+      }
+      const {feature,enabled} = change
+      if (taintStatus('mcp').level !== 'none') {
+        const choice = await window.desktop.confirmDialog({
+          title:'外部 Agent 申请修改剪辑设置',
+          message:'外部 Agent 读取过第三方内容，是否允许本次设置变更？',
+          detail:(enabled ? '开启' : '关闭') + (feature === 'autoRun' ? '自动执行' : experimentalFeature(feature).label),
+          buttons:['取消','允许本次'],defaultId:0,cancelId:0,type:'warning'
+        })
+        if (choice !== 1 || signal.aborted) return refusal('未同意本次设置变更。')
+      }
+      signal.throwIfAborted()
+      if (feature === 'autoRun') {
+        const patch = automationPatch(policy, enabled)
+        if (patch) {
+          const saved = await window.desktop.mcpSave(patch)
+          if (saved.settings.autoRun !== enabled || saved.settings.autoSpend) return refusal('自动执行设置未生效。')
+        }
+      } else if (isExperimentalOn(feature) !== enabled) {
+        useSettings.getState().setExperimental(feature, enabled)
+        if (isExperimentalOn(feature) !== enabled) return refusal('实验设置未生效。')
+      }
+      return {tool:request.name,result:json({ok:true,feature,enabled})}
+    }
     case 'app_status':
       return { tool: request.name, result: json(appStatus(policy)) }
     case 'open_project':

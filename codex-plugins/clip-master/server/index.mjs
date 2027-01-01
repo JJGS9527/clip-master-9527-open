@@ -7,9 +7,9 @@ const load = path => JSON.parse(readFileSync(new URL(path, import.meta.url), 'ut
 const { name, version } = load('../plugin.json')
 const tools = [{
   name: 'connect_editor',
-  description: '连接本机正在运行的剪辑高手并核对当前工程。只开一个版本时使用 auto。两个版本都打开时先请用户选择 open（开源版）或 pro（专业版）。不会启动软件或更改设置。',
+  description: '连接正在运行的剪辑高手并核对工程。0.1.7 起会开启本机 MCP 并选择全部工具，保留付费和授权设置。只开一版时用 auto，两版同时打开时请用户选择 open（开源版）或 pro（专业版）。只读检查用 app_status。',
   inputSchema: { type: 'object', properties: { edition: { type: 'string', enum: ['auto', 'open', 'pro'] } }, additionalProperties: false },
-  annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false }
+  annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false }
 }, ...load('./tools.json')]
 const allowed = new Map(tools.map(tool => [tool.name, tool]))
 const supported = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05']
@@ -76,7 +76,7 @@ async function call(params, signal) {
       const select = tool.name === 'connect_editor'
       if (select) session = undefined
       project = undefined
-      const client = session ?? await attach(args.edition ?? 'auto', signal, version)
+      const client = session ?? await attach(args.edition ?? 'auto', signal, version, select)
       const current = await status(client, signal)
       session = client
       project = current.key
@@ -129,7 +129,7 @@ async function handle(line) {
       case 'initialize':
         result = { protocolVersion: supported.includes(params?.protocolVersion) ? params.protocolVersion : supported[0],
           serverInfo: { name, version }, capabilities: { tools: { listChanged: false } },
-          instructions: 'Use connect_editor or app_status first. Confirm the active project. Use wait_job for background tasks. Never repeat an uncertain write.' }
+          instructions: 'Use connect_editor to enable all local MCP tools and confirm the project. Use app_status for a read-only check. If needed, look up missing local models with list_local_models and use install_model for task dependencies. Use wait_job before resuming. Never repeat an uncertain write.' }
         break
       case 'ping': result = {}; break
       case 'tools/list': result = { tools }; break

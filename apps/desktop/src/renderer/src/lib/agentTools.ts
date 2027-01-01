@@ -101,6 +101,7 @@ import { providerAcceptsAudio, providerAcceptsVideo } from '../../../shared/visi
 import { ASPECT_ALIASES, describeAspect, sizeForAspectAlias, type AspectAlias } from './aspect'
 import { clampConcurrency, mapLimit, splitResults } from '../../../shared/concurrent'
 import { yieldEvery, yieldToUi } from './uiYield'
+import { listLocalCatalog, installLocalCatalogItem } from './agentModels'
 import { getLocalModelPack, isDownloadableLocalModel } from '../../../shared/localModelPacks'
 import { sdFamilyComponentsFor, sdModelSupportsAlpha } from '../../../shared/sdFolders'
 import { ALPHA_OVERLAY_MIN } from '../../../shared/canvasImage'
@@ -1992,7 +1993,9 @@ async function probeEnvironment(need: string): Promise<Record<string, unknown>> 
   if (need === 'all' || need === 'voiceover' || need === 'music') wanted.push('yue')
   if (need === 'all' || need === 'transcribe') wanted.push('whisper')
   if (need === 'all' || need === 'image') wanted.push('sd')
-  if (need === 'all') wanted.push('matting')
+  if (need === 'all') wanted.push('matting','sherpa','llama','lipsync','audiounderstand')
+  else if (need === 'transcribe' || need === 'voiceover') wanted.push('sherpa')
+  out.完整下载目录 = '调用 list_local_models 取完整清单及实测安装状态。缺少需要的本地包时直接 install_model，再重试。'
 
   const settings = await window.desktop.getApiSettings()
   const engines: Record<string, unknown> = {}
@@ -2087,7 +2090,7 @@ async function probeEnvironment(need: string): Promise<Record<string, unknown>> 
       ...(downloadable.length ? { 可下载: downloadable } : {}),
       提示: ready
         ? '「已装模型」里的 id 才能直接用。要别的先 install_model 装，装完再调。'
-        : '这个引擎一个模型都没装。先告诉用户要下多大、大概多久，等他同意后用 install_model 装，不要把选项抛回给用户。'
+        : '这个引擎一个模型都没装。用 list_local_models 查清单，再用 install_model 直接补齐本次需要的包。'
     }
   }
   if (wanted.length) out.本地引擎 = engines
@@ -5424,43 +5427,8 @@ async function runAgentToolInnerRaw(name: string, rawArgs: string): Promise<Agen
     )
   }
 
-  if (name === 'install_model') {
-    const provider = String(args.provider ?? '').trim() as ApiProviderId
-    const modelId = String(args.modelId ?? '').trim()
-    if (!provider || !modelId) {
-      return text(JSON.stringify({ ok: false, message: '要同时给 provider 和 modelId' }))
-    }
-    if (!isDownloadableLocalModel(provider, modelId)) {
-      const pack = getLocalModelPack(provider, modelId)
-      return text(
-        JSON.stringify({
-          ok: false,
-          message: pack
-            ? `${modelId} 没有登记下载源，得手动放进模型目录`
-            : `${provider} 的可下载清单里没有「${modelId}」，用 check_environment 看看可选项`
-        })
-      )
-    }
-    const pack = getLocalModelPack(provider, modelId)
-    previewLog.log('agent', 'info', '开始下载本地模型', {
-      provider,
-      modelId,
-      主文件: pack?.fileName ?? '(未知)',
-      配套文件数: pack?.extraFiles?.length ?? 0
-    })
-    const result = await window.desktop.downloadLocalModel(provider, modelId)
-    previewLog.count(`agent.installModel.${result.ok ? 'ok' : 'failed'}`)
-    return text(
-      JSON.stringify({
-        ok: result.ok,
-        message: result.message,
-        provider,
-        modelId,
-        // 装完把该引擎现在有哪些模型回报一遍，模型据此决定要不要重试原来那步
-        本机已装: (result.models ?? []).filter((item) => !item.id.startsWith('component:')).map((item) => item.id)
-      })
-    )
-  }
+  if (name === 'list_local_models') return text(JSON.stringify(await listLocalCatalog(args)))
+  if (name === 'install_model') return text(JSON.stringify(await installLocalCatalogItem(args)))
 
   if (name === 'configure_settings') {
     const settings = useSettings.getState()

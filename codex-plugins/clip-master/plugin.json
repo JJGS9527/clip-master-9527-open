@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "clip-master",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "用剪辑高手9527编辑 Windows 本机视频，支持开源版和专业版。Edit a local ClipMaster9527 timeline in Codex.",
   "author": {
     "name": "JJGS9527",

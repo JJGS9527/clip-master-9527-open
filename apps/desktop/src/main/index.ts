@@ -32,6 +32,7 @@ import {
 import type { AsrRequest, ExtractFramesRequest } from '../shared/asr'
 import type { MattingApplyRequest } from '../shared/matting'
 import type { ApiProviderId } from '../shared/apiSettings'
+import { localModelInventory } from './localModelDownload'
 import { downloadApiModel, listApiModels, loadApiSettings, saveApiSettings, testApiProvider } from './apiSettingsStore'
 import {
   deleteMotionDoc,
@@ -1103,6 +1104,7 @@ app
       cancelLearnExtract(typeof sessionId === 'string' ? sessionId : undefined)
     )
     handleLogged('apiSettings:test', (_event, id: ApiProviderId, draft?: unknown) => testApiProvider(id, draft))
+    handleLogged('apiSettings:localInventory', async () => localModelInventory(await loadApiSettings()))
     handleLogged('apiSettings:listModels', (_event, id: ApiProviderId, draft?: unknown) =>
       listApiModels(id, draft)
     )

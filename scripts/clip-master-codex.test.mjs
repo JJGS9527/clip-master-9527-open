@@ -5,7 +5,7 @@ import { spawn } from 'node:child_process'
 import { createServer } from 'node:http'
 import { randomBytes } from 'node:crypto'
 import { createInterface } from 'node:readline'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
 import { fileURLToPath } from 'node:url'
@@ -105,13 +105,43 @@ async function harness(t) {
   const call = (name, args = {}) => rpc('tools/call', { name, arguments: args })
   const result = await rpc('initialize', { protocolVersion: '2025-11-25' })
   assert.equal(result.serverInfo.version, manifest.version)
-  return { state, call, rpc, profile }
+  return { state, call, rpc, profile, dirs }
 }
+
+test('only explicit connect wakes the selected editor and upgrades core mode', async t => {
+  const { call, profile, dirs } = await harness(t)
+  const requests = {}
+  for (const edition of ['open','pro']) {
+    profile(edition, { enabled: edition === 'pro', toolMode:'core' })
+    const dir = join(dirs[edition], 'mcp')
+    const id = randomBytes(16).toString('hex')
+    writeFileSync(join(dir, 'agent-' + process.pid + '.json'), JSON.stringify({ pid:process.pid, id, edition }))
+    requests[edition] = join(dir, 'enable-all-' + id + '.request')
+  }
+  assert.ok(!(await call('app_status')).isError)
+  assert.ok((await call('connect_editor')).isError)
+  assert.ok(!Object.values(requests).some(path => existsSync(path)))
+  for (const edition of ['open','pro']) {
+    const timer = setInterval(() => {
+      if (!existsSync(requests[edition])) return
+      unlinkSync(requests[edition])
+      profile(edition, { enabled:true, toolMode:'all' })
+    }, 10)
+    try { assert.ok(!(await call('connect_editor', {edition})).isError) }
+    finally { clearInterval(timer) }
+    assert.ok(!Object.values(requests).some(path => existsSync(path)))
+  }
+})
 
 test('offline tools are discoverable and the public contract is enforced at call time', async t => {
   const { call, profile, rpc, state } = await harness(t)
   const { tools } = await rpc('tools/list')
-  assert.equal(new Set(tools.map(x => x.name)).size, 54)
+  assert.equal(new Set(tools.map(x => x.name)).size, 59)
+  assert.equal(tools.find(x => x.name === 'get_agent_access').annotations.readOnlyHint, true)
+  assert.equal(tools.find(x => x.name === 'set_agent_access').annotations.readOnlyHint, false)
+  assert.equal(tools.find(x => x.name === 'connect_editor').annotations.readOnlyHint, false)
+  assert.equal(tools.find(x => x.name === 'list_local_models').annotations.readOnlyHint, true)
+  assert.equal(tools.find(x => x.name === 'install_model').annotations.openWorldHint, true)
   for (const tool of tools) {
     assert.doesNotMatch(tool.name, /^(account_|plugin_|call_tool|search_tools)/)
     for (const key of ['openWorldHint','destructiveHint','readOnlyHint']) assert.equal(typeof tool.annotations[key], 'boolean')

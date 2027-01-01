@@ -1,9 +1,10 @@
-import { createWriteStream, existsSync, linkSync, mkdirSync, renameSync, statSync, unlinkSync } from 'node:fs'
+import { createWriteStream, readdirSync, existsSync, linkSync, mkdirSync, renameSync, statSync, unlinkSync } from 'node:fs'
 import { request as httpRequest } from 'node:http'
 import { request as httpsRequest } from 'node:https'
 import { basename, dirname, join } from 'node:path'
 import type { IncomingMessage } from 'node:http'
 import {
+  LOCAL_MODEL_PACKS,
   getLocalModelPack,
   type LocalModelDownloadProgress,
   type LocalModelDownloadResult,
@@ -256,7 +257,7 @@ export async function downloadToFile(
         res.pipe(stream)
       })
       const finalSize = existsSync(part) ? statSync(part).size : 0
-      if (total > 0 && finalSize !== total) {
+      if (!finalSize || (total > 0 && finalSize !== total)) {
         // 大小对不上说明文件是截断的，直接改名会得到一个坏模型，加载时报莫名的错
         mainCount('modelDownload.sizeMismatch')
         mainError('modelDownload', '下载完成但文件大小与 content-length 不符，判为不完整', undefined, {
@@ -326,7 +327,39 @@ async function extractArchive(archive: string, modelDir: string): Promise<void> 
   }
 }
 
-export async function downloadLocalModel(
+function modelFileReady(path: string, directory = false): boolean {
+  try {
+    const stat = statSync(path)
+    return directory ? stat.isDirectory() && readdirSync(path).length > 0 : stat.isFile() && stat.size > 0
+  } catch { return false }
+}
+
+/** Check files on disk, including component directories and every shard. */
+export function localModelInventory(settings: import('../shared/apiSettings').ApiSettings): string[] {
+  const ready: string[] = []
+  for (const pack of LOCAL_MODEL_PACKS) {
+    const root = settings.providers[pack.providerId]?.fields.modelDir?.trim()
+    if (!root) continue
+    const component = pack.providerId === 'sd' && pack.id.startsWith('comp-')
+    const main = join(root, component ? 'components' : '', pack.extract ? pack.id : pack.fileName)
+    if (modelFileReady(main,pack.extract) && (pack.extraFiles ?? []).every(p =>
+      modelFileReady(join(root,p.root ? '' : 'components',p.fileName)))) ready.push(pack.providerId + ':' + pack.id)
+  }
+  return ready
+}
+
+const installing = new Map<string,ReturnType<typeof installPack>>()
+export function downloadLocalModel(...args: Parameters<typeof installPack>): ReturnType<typeof installPack> {
+  const [provider,id,fields] = args
+  const key = JSON.stringify([provider,id,fields.modelDir])
+  const existing = installing.get(key)
+  if (existing) return existing
+  const pending = installPack(...args).finally(()=>installing.delete(key))
+  installing.set(key,pending)
+  return pending
+}
+
+async function installPack(
   providerId: LocalModelProviderId,
   modelId: string,
   fields: Record<string, string>,
@@ -441,7 +474,7 @@ export async function downloadLocalModel(
       }
     }
   }
-  const missingExtras = extras.filter((item) => !existsSync(extraTarget(item)))
+  const missingExtras = extras.filter((item) => !modelFileReady(extraTarget(item)))
   mainLog('modelDownload', 'info', '准备安装模型', {
     provider: providerId,
     modelId,
@@ -452,7 +485,7 @@ export async function downloadLocalModel(
     配套文件数: extras.length,
     缺失配套: missingExtras.map((item) => item.fileName)
   })
-  if (existsSync(installedPath) && (!pack.extract || existsSync(join(installedPath))) && missingExtras.length === 0) {
+  if (modelFileReady(installedPath,pack.extract) && missingExtras.length === 0) {
     mainLog('modelDownload', 'info', '模型已完整安装，跳过下载', { modelId, installedPath })
     const listed = await listLocalModels(providerId, fields)
     return { ...listed, ok: true, message: `${modelId} 已经在模型目录里` }
@@ -461,7 +494,7 @@ export async function downloadLocalModel(
     return await mainSpan(
       'modelDownload:install',
       async () => {
-        if (!existsSync(installedPath)) {
+        if (!modelFileReady(installedPath,pack.extract)) {
           emit(onProgress, providerId, modelId, { phase: 'download', message: `开始下载 ${modelId}` })
           await downloadToFile(pack.urls, dest, modelId, providerId, (patch) =>
             emit(onProgress, providerId, modelId, patch)
@@ -478,7 +511,7 @@ export async function downloadLocalModel(
         }
         for (const item of extras) {
           const target = extraTarget(item)
-          if (existsSync(target)) continue
+          if (modelFileReady(target)) continue
           mkdirSync(extraDir, { recursive: true })
           mainLog('modelDownload', 'info', '下载配套文件', { modelId, 配套: item.fileName })
           emit(onProgress, providerId, modelId, {
@@ -489,6 +522,7 @@ export async function downloadLocalModel(
             emit(onProgress, providerId, modelId, patch)
           )
         }
+        if (!modelFileReady(installedPath,pack.extract) || extras.some(e=>!modelFileReady(extraTarget(e)))) throw Error('下载后模型或配套文件不完整，请重新检查。')
         const listed = await listLocalModels(providerId, fields)
         emit(onProgress, providerId, modelId, {
           phase: 'done',

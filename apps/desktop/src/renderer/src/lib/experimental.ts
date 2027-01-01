@@ -227,7 +227,12 @@ export const VISIBLE_EXPERIMENTAL_FEATURES: readonly ExperimentalFeature[] = EXP
 export const HIDDEN_AGENT_TOOLS: ReadonlySet<string> = new Set(['air_suit_mv'])
 
 /** 关着时统一的提示语（状态栏、按钮悬停、AI 工具返回都用这一句） */
+import { EDITING_EXPERIMENTS } from '../../../shared/agentPermissions'
+
 export function experimentalOffMessage(id: ExperimentalFeatureId): string {
+  if (EDITING_EXPERIMENTS.some(feature => feature === id) && !isHiddenFeature(id)) {
+    return '「' + experimentalFeature(id).label + '」未开启。外部 Agent 可用 set_agent_access 传 feature=' + id + '、enabled=true，也可在设置的实验功能中打开。'
+  }
   return `「${experimentalFeature(id).label}」是实验功能，还没开启：到「设置 → 实验功能」里打开`
 }
 

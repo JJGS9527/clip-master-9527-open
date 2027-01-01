@@ -20,11 +20,12 @@ new Function('module', 'exports', 'require', bundled.outputFiles[0].text)(mod, m
 const registry = new Map(mod.exports.buildMcpToolList('all', false).map(t => [t.name, t]))
 // A new editor operation never becomes available in Codex implicitly.
 const read = [
+  'check_environment', 'list_local_models', 'get_agent_access',
   'app_status', 'read_timeline', 'list_assets', 'get_transcript', 'find_retakes',
   'check_timeline_health', 'capture_preview', 'list_packaging', 'describe_effect',
   'get_cover', 'render_cover', 'wait_job', 'list_param_keyframes', 'describe_clip_timing'
 ]
-const add = ['import_media', 'add_subtitle', 'add_effect', 'add_motion', 'add_transition']
+const add = ['install_model', 'set_agent_access', 'import_media', 'add_subtitle', 'add_effect', 'add_motion', 'add_transition']
 const change = [
   'new_project', 'open_project', 'save_project', 'undo', 'redo', 'set_project_format',
   'place_asset', 'transcribe_media', 'apply_cut_ranges', 'auto_rough_cut', 'split_clip',
@@ -90,7 +91,7 @@ const tools = names.map(name => {
   inputSchema.additionalProperties = false
   const description = descriptions[name] || tool.description.split('\n')[0]
   return { name, description, inputSchema, annotations: {
-    readOnlyHint: read.includes(name), destructiveHint: change.includes(name), openWorldHint: false
+    readOnlyHint: read.includes(name), destructiveHint: change.includes(name), openWorldHint: name === 'install_model'
   } }
 })
 const json = JSON.stringify(tools, null, 2) + '\n'

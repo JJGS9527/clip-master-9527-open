@@ -1220,6 +1220,7 @@ export type DesktopApi = {
   readFrameBatch: (request: FrameBatchRequest) => Promise<FrameBatchResult>
   clearFrameSequence: (assetId: string) => Promise<{ ok: boolean; message: string }>
   testApiProvider: (id: ApiProviderId, draft?: ApiSettings) => Promise<ApiTestResult>
+  localModelInventory: () => Promise<string[]>
   listApiModels: (id: ApiProviderId, draft?: ApiSettings) => Promise<ApiModelListResult>
   downloadLocalModel: (
     id: ApiProviderId,
@@ -2098,6 +2099,7 @@ const api: DesktopApi = {
   readFrameBatch: (request) => invokeLogged('frameSeq:read', request),
   clearFrameSequence: (assetId) => invokeLogged('frameSeq:clear', assetId),
   testApiProvider: (id, draft) => invokeLogged('apiSettings:test', id, draft),
+  localModelInventory: () => invokeLogged('apiSettings:localInventory'),
   listApiModels: (id, draft) => invokeLogged('apiSettings:listModels', id, draft),
   downloadLocalModel: (id, modelId, draft) => invokeLogged('apiSettings:downloadModel', id, modelId, draft),
   onLocalModelDownload: (listener) => subscribe('apiSettings:downloadProgress', listener),

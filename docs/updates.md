@@ -1,8 +1,16 @@
-# 剪辑高手9527 开源版 0.1.6
+# 剪辑高手9527 开源版 0.1.7
 
 [逐元素编辑入门](editing-layers.md) · [插件接入](codex-plugin.md) · [Windows 便携版](portable.md)
 
-[下载 Windows x64 便携版](https://github.com/JJGS9527/clip-master-9527-open/releases/download/v0.1.6/ClipMaster9527Open-0.1.6-Windows-x64.zip)，完整解压到新目录。运行便携版不会自动安装 Codex 插件。
+[下载 Windows x64 便携版](https://github.com/JJGS9527/clip-master-9527-open/releases/download/v0.1.7/ClipMaster9527Open-0.1.7-Windows-x64.zip)，完整解压到新目录。运行便携版不会自动安装 Codex 插件。
+
+## 0.1.7 新增外部助手接入与模型下载
+
+新配置默认关闭 MCP。用户要求剪辑时，Codex 插件 1.2.0 的 `connect_editor` 会为正在运行的 0.1.7 编辑器开启本机 MCP 并选择「全部工具」。只读检查 `app_status` 不会开启服务。两版都打开时，请用 `edition` 指定 `open` 或 `pro`。其他本地助手可以在程序目录运行 `kb-agent.cmd start`，已有窗口也可以用 `kb-agent.cmd enable`。首次接入仍需在客户端添加 MCP 服务，设置会保留，随时可以在编辑器里关闭。请只使用可信的本机软件。
+
+需要本地模型时，先用 `list_local_models` 核对安装状态，按清单的 `provider` 和 `modelId` 调用 `install_model`。只下载当前任务缺少的模型或引擎，可能占用较多磁盘和流量。收到 `jobId` 后用 `wait_job` 等待完成，再继续剪辑。连接时沿用现有授权设置。
+
+外部 Agent 可用 `get_agent_access` 查看本机开关。用 `set_agent_access` 传入单个 `feature` 和布尔值 `enabled`。例如开启三维合成，传 `{"feature":"scene3d","enabled":true}`。只在用户要求时改变 `autoRun`。无需手动重启。付费免确认、录屏、电脑控制、账号管理、自动发布等权限不开放。
 
 ## 画面可以逐层改
 
@@ -15,7 +23,7 @@
 - 在实验功能中开启快捷工作流。每行使用独立素材、剪辑风格、原声或所选音色，导出结果在行尾预览，可全屏检查。
 - 多个对话可以分别处理不同的时间线。本机模型按显存和系统内存调度，排队时可以看到等待状态。
 - 对话窗口改进了本机 Agent 发现、工具参数处理、流式结果读取和取消操作。实际可用的客户端取决于本机安装、版本、配置与登录状态。
-- Codex 插件 1.1.0 提供 1 个连接工具和 53 个编辑器工具。新建、保存、打开、进入或退出组合后会校验工程和时间线标识。用户手动换到别的工程时，写操作会暂停，先回读目标再继续。
+- Codex 插件 1.2.0 提供 1 个连接工具和 58 个编辑器工具。新建、保存、打开、进入或退出组合后会校验工程和时间线标识。用户手动换到别的工程时，写操作会暂停，先回读目标再继续。
 
 ## 口播剪辑
 
@@ -43,7 +51,7 @@ AI 剪辑的抠像设置默认使用自定义抠像。无需外部模型时可�
 
 「蓝纸片场」把讲解变成蓝底大字、分层纸景和操作示意。样片讲视差时，树比远山移动得快。讲剪辑点时，小摄影师把时间线放大。
 
-1. 在解压目录打开「风格包」，把 `蓝纸片场.GSmotion` 拖进素材库。也可[单独下载](https://github.com/JJGS9527/clip-master-9527-open/releases/download/v0.1.6/Bluepaper-1.0.2.GSmotion)。
+1. 在解压目录打开「风格包」，把 `蓝纸片场.GSmotion` 拖进素材库。也可[单独下载](https://github.com/JJGS9527/clip-master-9527-open/releases/download/v0.1.7/Bluepaper-1.0.2.GSmotion)。
 2. 在时间线上准备带转录的原片或不重叠的字幕。打开「AI 剪辑风格」，选择「蓝纸片场」和编排依据。
 3. 选择保留真人镜头或「全演示动画」，点「预演编排」。核对台词和画面，另存工程后再应用到时间线。
 

@@ -1,3 +1,12 @@
+## 外部 AI 剪辑接入
+
+用户要求用本软件剪辑时，在本安装目录运行 `kb-agent.cmd start`。它会启动未运行的编辑器，或让已运行的编辑器立即开启 MCP 并切换到「全部工具」。已有窗口时也可单独执行 `kb-agent.cmd enable`。不需要改配置文件、手动复制令牌或重启软件。使用 `kb-agent.cmd check` 检查连接。付费、授权和实验功能沿用用户设置。
+
+用 `get_agent_access` 查开关，对任务需要的普通剪辑功能调用 `set_agent_access`，传 feature 和 enabled。仅用户要求时改变 autoRun。付费免确认、录屏、电脑控制、账号和发布不在开放范围。
+
+先确认当前工程。需要本机模型时用 `list_local_models` 查找清单，只对缺失的任务依赖直接调用 `install_model`，传 provider 和 modelId。已有完整文件会跳过。长任务返回 jobId 时用 `wait_job` 查询进度，完成后继续原步骤。不得传入外部下载地址或绕开用户限制。
+
+
 # 剪辑高手9527开源版 · 给 AI 工具的接入说明
 
 > For AI agents: this folder is the install directory of 剪辑高手9527开源版 (ClipMaster9527), a local video editor that exposes its editing tools over MCP (server name `kb-clip-open`). Run `kb-agent.cmd setup --client <your-id>` in this folder to add it to your own MCP config, reload your MCP servers, then run `kb-agent.cmd check`. Details below (in Chinese).
@@ -52,7 +61,7 @@ kb-agent.cmd check
 
 看到「✓ 连上了：N 个工具」就好了。连不上时它会说原因，常见的是：
 - 剪辑高手9527开源版 没开 → 运行 `kb-agent.cmd start` 打开它，等启动好再 check；
-- MCP 接口没开 → 请用户在软件「设置 → MCP 接口」里开启（软件正开着时 setup 改的设置要重开软件才生效）。
+- MCP 接口没开 → 在安装目录运行 `kb-agent.cmd enable`，再用 `kb-agent.cmd check` 核对。仍未连上时检查本机端口。
 
 `kb-agent.cmd clients` 能看到这台电脑上找到了哪些 AI 工具、配置文件在哪。
 

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import { execFile } from 'node:child_process'
-import { readFile } from 'node:fs/promises'
+import { readFile, readdir, writeFile, unlink } from 'node:fs/promises'
+import { setTimeout as delay } from 'node:timers/promises'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { promisify } from 'node:util'
 
@@ -9,7 +10,7 @@ export const editions = {
   pro: { name: '剪辑高手9527 专业版', server: 'kb-clip-master' }
 }
 
-const detected = '请打开剪辑高手9527，并在「设置 → MCP 接口」开启本机服务。'
+const detected = '请打开剪辑高手9527 并使用 connect_editor。旧版请在「设置 → MCP 接口」开启本机服务。'
 const run = promisify(execFile)
 
 // Portable Open builds store their profile next to the executable. Check only
@@ -44,7 +45,25 @@ async function windowsProfiles() {
   return profiles
 }
 
-export async function discover(edition = 'auto') {
+async function enableAll(target, signal) {
+  const dir = join(target.dir, 'mcp')
+  const request = join(dir, 'enable-all-' + target.id + '.request')
+  const marker = join(dir, 'agent-' + target.pid + '.json')
+  signal?.throwIfAborted()
+  try { await writeFile(request, '', { flag: 'wx', mode: 0o600 }) }
+  catch (err) { if (err.code !== 'EEXIST') throw err }
+  for (let n = 0; n < 100; n++) {
+    await delay(100, undefined, { signal })
+    const info = await connection(target).catch(() => null)
+    if (info?.toolMode === 'all') return
+    const current = await readFile(marker, 'utf8').catch(() => '')
+    if (!current || JSON.parse(current).id !== target.id) throw Error('编辑器实例已切换，请重新连接。')
+  }
+  await unlink(request).catch(() => {})
+  throw Error('未能开启全部 MCP 工具，请检查编辑器响应或端口占用。')
+}
+
+export async function discover(edition = 'auto', enable = false, signal) {
   // Explicit paths are for source builds, portable custom profiles and isolated tests.
   // Only the local launcher can set them. MCP calls cannot supply paths or URLs.
   const overrides = [
@@ -60,9 +79,22 @@ export async function discover(edition = 'auto') {
     const key = row.edition + '/' + resolve(row.dir)
     if (checked.has(key)) continue
     checked.add(key)
+    const matches = pid => profiles.some(p => p.dir === row.dir && p.edition === row.edition && (!p.pid || p.pid === pid))
     const info = await connection({ dir: row.dir }).catch(() => null)
-    if (!info || !profiles.some(p => p.dir === row.dir && p.edition === row.edition && (!p.pid || p.pid === info.pid))) continue
-    found.push({ edition: row.edition, dir: row.dir, pid: info.pid })
+    if (info && matches(info.pid)) found.push({ ...row, pid: info.pid })
+    if (!enable) continue
+    // Resolve ambiguity before writing anything, even if only one server is already on.
+    const dir = join(row.dir, 'mcp')
+    for (const name of await readdir(dir).catch(() => [])) {
+      if (!/^agent-[1-9]\d{0,9}\.json$/.test(name)) continue
+      const m = await readFile(join(dir, name), 'utf8').then(JSON.parse).catch(() => null)
+      if (!Number.isSafeInteger(m?.pid) || name !== 'agent-' + m.pid + '.json' || !matches(m.pid) ||
+          m.edition !== row.edition || typeof m.id !== 'string' || !/^[a-f0-9]{32}$/.test(m.id)) continue
+      try { process.kill(m.pid, 0) } catch { continue }
+      if (m.pid === info?.pid) {
+        if (info.toolMode !== 'all') found.at(-1).id = m.id
+      } else found.push({ ...row, pid: m.pid, id: m.id })
+    }
   }
   if (!found.length) throw Error(detected + ' 自定义数据目录或源码版请参阅插件安装说明。')
   if (found.length > 1) {
@@ -71,6 +103,7 @@ export async function discover(edition = 'auto') {
     }
     throw Error('同一版本有多个实例。请只保留目标实例的 MCP 接口，或指定用户数据目录。')
   }
+  if (found[0].id) await enableAll(found[0], signal)
   return found[0]
 }
 
@@ -114,8 +147,8 @@ async function request(info, method, params, signal) {
   return rpc.result
 }
 
-export async function attach(edition, signal, version) {
-  const target = await discover(edition)
+export async function attach(edition, signal, version, enable = false) {
+  const target = await discover(edition, enable, signal)
   const initial = await connection(target)
   const init = await request(initial, 'initialize', {
     protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'clip-master-codex', version }
