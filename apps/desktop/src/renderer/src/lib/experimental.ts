@@ -20,6 +20,7 @@ export type ExperimentalFeatureId =
   | 'tutorial'
   | 'cursorFleet'
   | 'iceCube'
+  | 'greasePencil2d'
   | 'podcastBalls'
   | 'blenderSinger'
   | 'airSuitMv'
@@ -98,6 +99,12 @@ export const EXPERIMENTAL_FEATURES: readonly ExperimentalFeature[] = [
       '③ 用 UE 打开一个放了 MetaHuman 角色的工程（角色自己在 MetaHuman Creator / Fab 里做或下载，软件不带角色资产），菜单「窗口 → 数字人 → 数字人演播室」，在「出片」页勾选「开启本机接口」；④ UE 开着，回到本软件的 AI 对话里说要用 MetaHuman 出镜。' +
       'UE 那边要一张能跑 MetaHuman 的显卡；十秒配音大约一分钟内出好。',
     entries: 'AI 工具「make_metahuman_talk」不可用'
+  },
+  {
+    id: 'greasePencil2d',
+    label: '2D 骨骼动画 · 猪大山',
+    desc: '用 Blender 5.3 制作蜡笔动画。可按分镜检查干声，生成正面讲解与朝左行走的双机位表演。',
+    entries: '关闭后停用分镜和新动画生成。已导入的动画仍可剪辑。'
   },
   {
     id: 'podcastBalls',

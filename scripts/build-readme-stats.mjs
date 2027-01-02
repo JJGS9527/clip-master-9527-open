@@ -38,11 +38,11 @@ for (const cn of [true,false]) {
   const labels=cn?[
     ['下载便携版','Windows x64  ·  v'+release],
     ['看宣传片','2 分 20 秒  ·  1080p'],
-    ['浏览样片',groups.length+' 个技能  ·  '+clips+' 条']
+    ['浏览样片',groups.length+' 个分组  ·  '+clips+' 条']
   ]:[
     ['Download','Windows x64  ·  v'+release],
     ['Watch trailer','2 min 20 s  ·  1080p'],
-    ['Browse clips',groups.length+' skills  ·  '+clips+' clips']
+    ['Browse clips',groups.length+' groups  ·  '+clips+' clips']
   ]
   for (const [i,id] of ['download','film','clips'].entries()) {
     const [title,sub]=labels[i],fg=i?light:'#202126'

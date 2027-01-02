@@ -81,6 +81,13 @@ npmRebuild: false
 afterPack: ./packaging/verify-lip-resources.cjs
 
 extraResources:
+  - from: resources/pig-gp
+    to: pig-gp
+    filter:
+      - "*.py"
+      - "dashan_2d-1.3.0.zip"
+      - "dashan_2d/*.py"
+      - "dashan_2d/blender_manifest.toml"
   - from: resources/ball-visuals
     to: ball-visuals
     filter: ['*.py', '*.bvl', '*.json', '*.frag']

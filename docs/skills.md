@@ -4,9 +4,9 @@
 
 按任务查找技能。在内置对话里选择技能，或用 MCP 的 `load_skill` 输入下表的技能标识。`list_styles` 可查询支撑该技能的风格。风格确定后，再按工作流给出素材和时间范围。
 
-**[进入 38 个剪辑技能的 659 条可播放样片](https://jjgs9527.github.io/clip-master-9527-open/showcase.html)**　·　[按技能查具体示例](editing-skills.md)　·　[素材来源](media/SHOWCASE-SOURCES.md)
+**[进入 38 个样片分组的 659 条可播放样片](https://jjgs9527.github.io/clip-master-9527-open/showcase.html)**　·　[按技能查具体示例](editing-skills.md)　·　[素材来源](media/SHOWCASE-SOURCES.md)
 
-开发用注册表共有 736 个分项和 7 个总览。公开样片页收录 38 项技能的 659 条视频。成片编排和单独使用的操作顺序见[剪辑指南](skill-film.md)。
+开发用注册表共有 736 个分项和 7 个总览。公开样片页收录 38 个分组的 659 条视频。成片编排和单独使用的操作顺序见[剪辑指南](skill-film.md)。
 
 ## 剪辑、语音与交付
 

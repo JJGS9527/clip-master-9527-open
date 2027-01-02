@@ -94,7 +94,18 @@ export async function resolveAgent(file: string, name: string, protocol: AgentPr
   const id = (custom ? 'manual-' : 'local-') + identity([key(entry), key(command), protocol, ...(argv ?? [])].join('\0'))
   if (node) {
     prefix = [command]
-    command = process.execPath
+    // The desktop build disables Electron's runAsNode fuse. Resolve Node
+    // directly for npm shims instead of opening a second copy of the editor.
+    const nodeDirs = [path.dirname(entry), ...(process.env.PATH ?? '').split(path.delimiter)]
+    let runtime = ''
+    for (const raw of nodeDirs) {
+      const dir = raw.trim().replace(/^"|"$/g, '')
+      if (!isLocal(dir) || key(path.resolve(dir)) === key(process.cwd())) continue
+      const candidate = path.join(dir, 'node.exe')
+      if (await fileAt(candidate)) { runtime = candidate; break }
+    }
+    if (!runtime) return
+    command = runtime
   }
   return {
     id, name, protocol, path: file, custom, available: true, note: '已找到命令，登录状态由工具管理',

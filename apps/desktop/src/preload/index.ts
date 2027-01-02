@@ -36,7 +36,7 @@ import type { WebSfxFetchRequest, WebSfxFetchResult, WebSfxSearchRequest, WebSfx
 import type { SoundFontFile, SoundFontImportResult } from '../shared/soundfont'
 import type { SoundFontCatalogStatus, SoundFontDownloadProgress, SoundFontDownloadResult } from '../shared/soundfontCatalog'
 import type { MidiOpenResult, MidiSaveRequest, MidiSaveResult } from '../shared/pianoRoll'
-import { AGENT_SETUP_CHANNEL, type AgentCatalog, type AgentSetup } from '../shared/localAgents'
+import { AGENT_SETUP_CHANNEL, AGENT_MODELS_CHANNEL, type AgentModels, type AgentCatalog, type AgentSetup } from '../shared/localAgents'
 import type { AgentStreamRequest, AgentStreamEvent, AgentStreamPacket, AgentStreamResult } from '../shared/agentStream'
 import {
   AGENT_STREAM_ABORT_CHANNEL,
@@ -446,6 +446,7 @@ const SLOW_MS: Record<string, number> = {
   // Blender 角色唱歌：查状态 / 装插件各起一次 Blender；出片按帧数走（主进程 ipcLog 同值）
   'podcastBalls:make': 14_400_000,
   'podcastBalls:rig': 180_000,
+  'pig2d:make': 5_400_000,
   'blenderSinger:status': 180_000,
   'blenderSinger:install': 600_000,
   'blenderSinger:prepareAudio': 300_000,
@@ -1334,6 +1335,7 @@ export type DesktopApi = {
    * 流式对话。事件先到（逐 token），Promise 最后才 resolve。
    * 返回的 abort() 幂等，调用后主进程会断开 fetch 并推一条 aborted 事件。
    */
+  connectionModels: (id: string) => Promise<AgentModels>
   configureAgents: (input: AgentSetup) => Promise<AgentCatalog>
   agentChatStream: (
     request: AgentStreamRequest,
@@ -1576,6 +1578,7 @@ export type DesktopApi = {
   readBallVisual:(title:string,part:number,version?:string)=>Promise<{data:Uint8Array;version:string;shader?:string}>
   podcastBallsMake: (req: import('../shared/ballShorts').BallRequest) => Promise<import('../shared/ballShorts').BallResult>
   podcastBallsOpen: (action: import('../shared/ballShorts').BallAction) => Promise<string>
+  pig2dMake: (req: import('../shared/pig2d').PigRequest) => Promise<import('../shared/pig2d').PigResult>
   blenderSingerStatus: (blend?: string) => Promise<BlenderSingerStatus>
   interiorRun: (req: Record<string, unknown>) => Promise<Record<string, unknown>>
   interiorCancel: (id: string) => Promise<boolean>
@@ -1834,6 +1837,8 @@ export type DesktopApi = {
   /** 换一个访问令牌（旧令牌立即失效，IDE 里的配置要跟着改） */
   mcpRegenerateToken: () => Promise<McpStatus>
   /** 服务状态变了（启动 / 停止 / 调用进出）；推过来的这份不带令牌 */
+  onEditorPanel: (listener: (connected: boolean) => void) => () => void
+  stopEditorPanel: () => void
   onMcpStatus: (listener: (status: McpStatus) => void) => () => void
   /** 主进程转来的工具调用（renderer/lib/mcpBridge.ts 执行） */
   onMcpCall: (listener: (request: McpCallRequest) => void) => () => void
@@ -2156,6 +2161,7 @@ const api: DesktopApi = {
   templatesImport: (kind) => invokeLogged('templates:import', kind),
   skillPreviewList: () => invokeLogged('skillPreview:list'),
   grantMediaFiles: (paths) => invokeLogged('media:grant', paths),
+  connectionModels: (id) => invokeLogged(AGENT_MODELS_CHANNEL, id),
   configureAgents: (setup) => invokeLogged(AGENT_SETUP_CHANNEL, setup),
   agentChat: (request) => invokeLogged('agent:chat', request),
   agentChatStream: (request, onEvent) => {
@@ -2438,6 +2444,7 @@ const api: DesktopApi = {
   readBallVisual:(title,part,version)=>invokeLogged('podcastBalls:visual',title,part,version),
   podcastBallsMake: (req) => invokeLogged('podcastBalls:make', req),
   podcastBallsOpen: (action) => invokeLogged('podcastBalls:open', action),
+  pig2dMake: (req) => invokeLogged('pig2d:make', req),
   blenderSingerStatus: (blend) => invokeLogged('blenderSinger:status', blend ?? null),
   interiorRun: (req) => invokeLogged('interior:run', req),
   interiorCancel: (id) => invokeLogged('interior:cancel', id),
@@ -2515,6 +2522,8 @@ const api: DesktopApi = {
   mcpInstallDoubaoSkill: () => invokeLogged('mcp:installDoubaoSkill'),
   mcpWriteClientConfig: (target) => invokeLogged('mcp:writeClientConfig', target),
   mcpExportSkill: () => invokeLogged('mcp:exportSkill'),
+  onEditorPanel: (listener) => subscribe('mcp:panel-live', listener),
+  stopEditorPanel: () => ipcRenderer.send('mcp:panel-stop'),
   onMcpStatus: (listener) => subscribe(MCP_STATUS_CHANNEL, listener),
   onMcpCall: (listener) => subscribe(MCP_CALL_CHANNEL, listener),
   onMcpCancel: (listener) => subscribe(MCP_CANCEL_CHANNEL, listener),

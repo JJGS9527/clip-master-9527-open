@@ -1,4 +1,5 @@
 import { join } from 'node:path'
+import { editorPanel, disconnectPanel } from './editor/openPanel'
 import { registerLocalAccess } from './agentAccess'
 import { timingSafeEqual } from 'node:crypto'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
@@ -292,6 +293,13 @@ const backend: McpBackend = {
     let job: McpJob | undefined
     if (target.startsWith('account_') && !isMcpCallable(target)) {
       result = mcpErrorResult('账号管理未开启，请使用成片回复中的资料手动上传')
+    } else if (target === 'open_editor_panel') {
+      try {
+        const panel = await editorPanel(bridgeWindow(), innerArgs)
+        result = jsonResult(panel, !panel.ok)
+      } catch (error) {
+        result = jsonResult({ok:false, message:error instanceof Error ? error.message : '工作台启动失败'}, true)
+      }
     } else if (target === 'get_storage_settings' || target === 'set_storage_settings') {
       try {
         if (target === 'set_storage_settings' && !innerArgs.dryRun && bridgeInFlight()) {
@@ -667,6 +675,7 @@ function listen(port: number): Promise<void> {
 }
 
 function close(): Promise<void> {
+  disconnectPanel()
   const current = server
   server = null
   listeningPort = null

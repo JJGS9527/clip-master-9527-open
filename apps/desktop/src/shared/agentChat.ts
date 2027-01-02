@@ -5622,6 +5622,49 @@ export const AGENT_TOOLS: AgentToolDef[] = [
     }
   },
   {
+    name: 'plan_dashan_film',
+    description: '猪大山讲解片。按台词和镜头职责规划 24 帧分镜，存为可导入 Blender 的 JSON。返回当前运行期 storyId、时长和实录检查。可用素材库干声检查音高、音量、频带差异并返回复听镜号。需要实验开关 greasePencil2d。',
+    parameters: {
+      type: 'object', required: ['shots'],
+      properties: {
+        title: { type: 'string', description: '片名' },
+        purpose: { type: 'string', enum: ['tutorial','showcase'], description: '教程或功能介绍。showcase 返回内置目录数量，检查实录、功能覆盖和案例时长占比，超过 10% 时提醒。' },
+        format: { type: 'string', enum: ['orange43','orange169','alpha'], description: '橙底 4:3、橙底 16:9 或透明方形' },
+        audioAssetId: { type: 'string', description: '可选。素材库里与分镜逐句对齐的单人干声 ID，不要带配乐' },
+        shots: { type: 'array', description: '1 到 180 镜，最多十分钟。先角色动作，再报用途，约第十一秒给第一段实录。', items: {
+          type: 'object', properties: {
+            role: { type: 'string', enum: ['hook','promise','proof','question','step','compare','playback','outro'] },
+            view: { type: 'string', enum: ['front','walk','clear'], description: '正面、朝左走、让出画面' },
+            script: { type: 'string', description: '台词。完整回放可为空' },
+            frames: { type: 'integer', minimum: 12, maximum: 14400, description: '实际时长（帧），省略则按语速估算' },
+            keyword: { type: 'string', description: '只突出一个关键词' },
+            feature: { type: 'string', description: '功能名，功能介绍片用来汇总覆盖范围' },
+            walkAt: { type: 'integer', minimum: 1, maximum: 14399, description: '可选。在该正面镜头第几帧后直接切到朝左行走，不旋转整圈' },
+            example: { type: 'boolean', description: '仅案例段设为 true，前后对照也计入同一案例' },
+            title: { type: 'string', description: '镜头标题' },
+            source: { type: 'string', description: '自行录制的来源标签及时间点，不填写凭据' },
+            focus: { type: 'string', description: '操作区域或前后对照的帧号' }
+          }
+        } }
+      }
+    }
+  },
+  {
+    name: 'make_dashan_2d',
+    description: '本机 Blender 5.3 制作猪大山蜡笔动画，保存独立工程和视频并导入素材库。需要实验开关 greasePencil2d。分镜使用 plan_dashan_film 返回的 storyId，配音需再次传同一 audioAssetId。实录和字幕另行叠加。普通转身选 TURN，用户明确转整圈才用 SPIN。',
+    parameters: {
+      type: 'object',
+      properties: {
+        storyId: { type: 'string', description: '可选。本次启动后生成的分镜 ID，提供时按分镜决定动作与画幅。' },
+        motion: { type: 'string', enum: ['SHOW','IDLE','WAVE','JUMP','STILL','TALK','TURN','SIDE','WALK','RUN','SPIN','UPHILL'], description: '单段预设。正面上下坡选 UPHILL，普通半转为 TURN。' },
+        audioAssetId: { type: 'string', description: '已导入的人声素材 ID。不传则生成静音动画。' },
+        strength: { type: 'number', minimum: .15, maximum: 2, description: '开口幅度，默认 1' },
+        background: { type: 'string', enum: ['MOUNTAIN','PAPER','ALPHA','VERTICAL'], description: '单段横屏山景、方形白底、透明方形、竖屏山景' },
+        speed: { type: 'number', minimum: .5, maximum: 2, description: '动作速度，不改变对白速度' }
+      }
+    }
+  },
+  {
     name: 'make_blender_singer',
     description:
       '**Blender 角色唱歌**（实验功能，接本软件的 Blender 插件「角色主播」；一次做完）：Blender 里的三维 Rigify 角色（默认 Main.blend 里那位圆滚滚的眼镜大叔）站在舞台上唱一首歌，渲染成视频导入素材库。' +

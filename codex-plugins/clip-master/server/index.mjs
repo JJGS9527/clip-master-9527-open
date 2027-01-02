@@ -28,6 +28,7 @@ function validate(schema, args) {
     const property = schema.properties[key]
     if (property.enum && !property.enum.includes(value)) return false
     if (property.type === 'integer' && !Number.isInteger(value)) return false
+    if (typeof value === 'number' && (!Number.isFinite(value) || value < (property.minimum ?? -Infinity) || value > (property.maximum ?? Infinity))) return false
     if (property.type === 'array' && !Array.isArray(value)) return false
     if (property.type === 'object' && !isObject(value)) return false
     if (['number', 'boolean', 'string'].includes(property.type) && typeof value !== property.type) return false

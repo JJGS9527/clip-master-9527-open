@@ -65,7 +65,7 @@ export function AgentConnections({connection,settings,choose,close}:{
       <main>
         {notice&&<p role="alert" className="agent-connections__alert">{notice}</p>}
         <h3>本机命令行</h3>
-        <p>扫描只查找程序。选用后，当前对话、附件和工具结果会交给该程序及其模型服务。登录和计费沿用它的设置。</p>
+        <p>扫描只查找程序。选用时会读取支持的模型，可在输入框下方切换。发送消息后，当前对话、附件和工具结果会交给该程序及其模型服务。登录和计费沿用它的设置。</p>
         {local.map(m=><div key={m.id} className="agent-connections__item">
           <div><strong>{m.name}</strong> · {m.available?'已找到':'不可用'}<small>{m.path}</small><small>{m.note}</small></div>
           <button type="button" className="btn" disabled={busy||!m.available} onClick={()=>selected(AGENT_PROVIDER,m.id)}>选用</button>

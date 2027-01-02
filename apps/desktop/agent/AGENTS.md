@@ -80,3 +80,9 @@ kb-agent.cmd check
 
 - 只在这台电脑上能用：服务只监听本机（127.0.0.1）。网页版、云端的 AI 连不到。
 - 不要把软件「设置 → MCP 接口」里的访问令牌发到网上；命令行方式的配置里本来就不含令牌。
+
+## 右侧剪辑工作台和角色分镜
+
+- 只有用户明确要打开工作台时才调用 open_editor_panel。用支持右侧浏览器面板的 Codex 打开返回的本机临时地址，不能把地址发到聊天或外部网站。本人核对配对码并确认。用 action=status 验证 displayed。关闭用 action=close。弹窗、激活、其他授权和系统操作留在桌面。用户直接修改过时间线时，重新读取剪辑点后再续剪。
+- 角色分镜须启用 greasePencil2d。功能介绍用 plan_dashan_film 加 purpose=showcase。核对 catalog 的内置数量，在 feature 标明功能、在 source 标明自录来源。案例及其对照都给 example=true，按 coverage 检查占比，默认建议控制在一成以内。教程用 tutorial。实机录屏与字幕另行放入时间线。
+- 固定同一条授权参考声。用素材库干声的 audioAssetId 复核台词时长和配音，听检异常段。调用 make_dashan_2d 时带上同一个 audioAssetId 和有效的 storyId。常规转身切到左行，只有明确要求一整圈才使用 SPIN。账号操作和实际发布需单独授权。

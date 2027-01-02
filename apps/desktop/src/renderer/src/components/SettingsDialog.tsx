@@ -1,3 +1,4 @@
+import { Pig2dSetup } from './Pig2dSetup'
 import { useEffect, useMemo, useState } from 'react'
 import {
   PROJECT_EXT,
@@ -501,6 +502,7 @@ function ExperimentalSection() {
               </div>
               <p className="hint">{feature.desc}</p>
               <p className="hint exp-row__entries">关闭时：{feature.entries}</p>
+              {feature.id === 'greasePencil2d' && on ? <Pig2dSetup /> : null}
               {feature.id === 'podcastBalls' && on ? <PodcastBallSetup /> : null}
               {feature.id === 'iceCube' && on ? <IceCubeSetup /> : null}
               {feature.id === 'metahuman' && on ? <MetahumanSetup /> : null}

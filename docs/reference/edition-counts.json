@@ -1,15 +1,15 @@
 {
-  "version": "0.1.7",
+  "version": "0.1.8",
   "asOf": "2027-01-02",
   "extraSkills": 22,
   "open": {
     "counter": "cloc 2.12",
     "sections": {
       "桌面应用": {
-        "files": 1274,
-        "code": 400446,
-        "comment": 51631,
-        "blank": 24372
+        "files": 1289,
+        "code": 401868,
+        "comment": 51653,
+        "blank": 24401
       },
       "共享引擎与 SDK": {
         "files": 1020,
@@ -37,26 +37,26 @@
       }
     },
     "desktop": {
-      "files": 2403,
-      "code": 1127234,
-      "comment": 107592,
-      "blank": 49337
+      "files": 2418,
+      "code": 1128656,
+      "comment": 107614,
+      "blank": 49366
     },
     "all": {
-      "files": 2403,
-      "code": 1127234,
-      "comment": 107592,
-      "blank": 49337
+      "files": 2418,
+      "code": 1128656,
+      "comment": 107614,
+      "blank": 49366
     }
   },
   "pro": {
     "counter": "cloc 2.12",
     "sections": {
       "桌面应用": {
-        "files": 1562,
-        "code": 496098,
-        "comment": 57915,
-        "blank": 28278
+        "files": 1577,
+        "code": 497520,
+        "comment": 57937,
+        "blank": 28307
       },
       "共享引擎与 SDK": {
         "files": 1128,
@@ -84,16 +84,16 @@
       }
     },
     "desktop": {
-      "files": 2813,
-      "code": 1256925,
-      "comment": 115201,
-      "blank": 53665
+      "files": 2828,
+      "code": 1258347,
+      "comment": 115223,
+      "blank": 53694
     },
     "all": {
-      "files": 2858,
-      "code": 1263464,
-      "comment": 115818,
-      "blank": 54304
+      "files": 2873,
+      "code": 1264886,
+      "comment": 115840,
+      "blank": 54333
     }
   }
 }

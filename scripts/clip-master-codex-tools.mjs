@@ -25,7 +25,8 @@ const read = [
   'check_timeline_health', 'capture_preview', 'list_packaging', 'describe_effect',
   'get_cover', 'render_cover', 'wait_job', 'list_param_keyframes', 'describe_clip_timing'
 ]
-const add = ['install_model', 'set_agent_access', 'import_media', 'add_subtitle', 'add_effect', 'add_motion', 'add_transition']
+const add = ['install_model', 'set_agent_access', 'import_media', 'add_subtitle', 'add_effect', 'add_motion', 'add_transition', 'add_sticker',
+  'open_editor_panel', 'plan_dashan_film', 'make_dashan_2d']
 const change = [
   'new_project', 'open_project', 'save_project', 'undo', 'redo', 'set_project_format',
   'place_asset', 'transcribe_media', 'apply_cut_ranges', 'auto_rough_cut', 'split_clip',
@@ -62,6 +63,12 @@ const tools = names.map(name => {
   assert.ok(tool, 'Missing ClipMaster tool ' + name)
   const inputSchema = structuredClone(tool.inputSchema)
   if (name === 'save_project') inputSchema.properties.path.description = '可选的完整工程另存路径，扩展名 .jjgs9527。'
+  if (name === 'plan_dashan_film') {
+    const shots = inputSchema.properties.shots
+    shots.minItems = 1
+    shots.maxItems = 180
+    shots.items.additionalProperties = false
+  }
   if (name === 'find_retakes') {
     for (const key of ['include', 'includeHigh', 'apply']) delete inputSchema.properties[key]
   }

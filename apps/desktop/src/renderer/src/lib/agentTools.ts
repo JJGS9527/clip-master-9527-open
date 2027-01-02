@@ -274,6 +274,7 @@ import { COLOR_SPLIT_TOOL_NAMES, runColorSplitTool } from './colorSplitTools'
 import { PANEL_BEAT_TOOL_NAMES, runPanelBeatTool } from './panelBeatTools'
 import { ICE_CUBE_TOOL_NAMES, runIceCubeTool } from './iceCubeTools'
 import { isDouyinTool, runDouyinTool } from './douyinTools'
+import { dashanTool } from './pig2d'
 import { BLENDER_SINGER_TOOL_NAMES, runBlenderSingerTool } from './blenderSingerTools'
 import { runInteriorTool } from './interiorTool'
 import { CHARACTER_HOST_TOOL_NAMES, runCharacterHostTool } from './characterHostTools'
@@ -8967,6 +8968,7 @@ async function runAgentToolInnerRaw(name: string, rawArgs: string): Promise<Agen
   if (name === 'inspect_interior_cad' || name === 'make_interior_style1') {
     return text(JSON.stringify(await runInteriorTool(name, args, runAgentToolInner)))
   }
+  if (name === 'make_dashan_2d' || name === 'plan_dashan_film') return text(JSON.stringify(await dashanTool(args,name === 'plan_dashan_film')))
   if (BLENDER_SINGER_TOOL_NAMES.has(name)) {
     const handled = await runBlenderSingerTool(name, args, { runTool: runAgentToolInner })
     if (handled) return handled

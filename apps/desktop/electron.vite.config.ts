@@ -21,6 +21,7 @@ const packages = {
 
 const bundleWorkspace = externalizeDepsPlugin({
   exclude: [
+    'ws',
     '@kb/project-schema',
     '@kb/composition-graph',
     '@kb/preview-engine',
@@ -68,7 +69,7 @@ export default defineConfig(({ command, mode }): ElectronViteConfig => {
   }
   return {
     main: {
-      define: { ...define, __KB_DOUYIN_BRIDGE_SHA256__: JSON.stringify(bridge.sha) },
+      define: { ...define, 'process.env.WS_NO_BUFFER_UTIL': 'true', 'process.env.WS_NO_UTF_8_VALIDATE': 'true', __KB_DOUYIN_BRIDGE_SHA256__: JSON.stringify(bridge.sha) },
       plugins: [
         bundleWorkspace,
         ...(bridge.plugin ? [bridge.plugin] : []),

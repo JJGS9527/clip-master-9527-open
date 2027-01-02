@@ -1,6 +1,6 @@
 /** Local editing features only. New experimental features require an explicit review. */
 export const EDITING_EXPERIMENTS = [
-  'scene3d', 'handAnim', 'cursorFleet', 'iceCube', 'metahuman', 'podcastBalls', 'blenderSinger', 'quickFlow'
+  'scene3d', 'handAnim', 'cursorFleet', 'iceCube', 'metahuman', 'podcastBalls', 'greasePencil2d', 'blenderSinger', 'quickFlow'
 ] as const
 export type EditingExperiment = typeof EDITING_EXPERIMENTS[number]
 export const AGENT_SWITCHES = ['autoRun', ...EDITING_EXPERIMENTS] as const

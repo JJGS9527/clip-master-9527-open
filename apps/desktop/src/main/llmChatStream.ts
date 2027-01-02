@@ -1,5 +1,5 @@
 import { isLocalProvider, providerConfigured } from '../shared/apiSettings'
-import { AGENT_PROVIDER } from '../shared/localAgents'
+import { isAgentProvider } from '../shared/localAgents'
 import { runLocalAgent } from './localAgentChat'
 import type { AgentChatRequest, AgentToolCall } from '../shared/agentChat'
 import type { AgentStreamEvent, AgentStreamRequest, AgentStreamResult } from '../shared/agentStream'
@@ -806,7 +806,7 @@ export async function runAgentChatStream(
   const controller = new AbortController()
   running.set(input.streamId, controller)
   try {
-    if (input.providerId === AGENT_PROVIDER) return await runLocalAgent(input, emit, controller.signal)
+    if (isAgentProvider(input.providerId)) return await runLocalAgent(input, emit, controller.signal)
     const api = { ...input, providerId: input.providerId }
     if (api.providerId !== 'llama') return await runApiStream(api, emit, controller)
     try {

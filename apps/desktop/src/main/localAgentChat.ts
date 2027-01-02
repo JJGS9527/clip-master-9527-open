@@ -2,6 +2,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import type { AgentStreamEvent, AgentStreamRequest, AgentStreamResult } from '../shared/agentStream'
+import { agentSelection } from '../shared/localAgents'
 import { localAgent, workBuddyToken } from './localAgentStore'
 import { createPrompt, decodeAgentReply } from './localAgentWire'
 import { runProcessTurn } from './localAgentProcess'
@@ -11,17 +12,19 @@ export async function runLocalAgent(input:AgentStreamRequest, emit:(event:AgentS
   const timeout=AbortSignal.timeout(600_000)
   const stop=AbortSignal.any([signal,timeout])
   let dir:string|undefined
-  const buddy=input.modelId==='workbuddy'
+  const {id,model}=agentSelection(input.providerId,input.modelId)
+  const buddy=id==='workbuddy'
   try {
+    if (buddy && model) throw Error('WorkBuddy 的模型由工具管理。')
     const prompt=createPrompt(input,buddy)
     stop.throwIfAborted()
     let raw:string
     if (buddy) {
       raw=await askWorkBuddy(await workBuddyToken(),prompt,stop)
     } else {
-      const entry=await localAgent(input.modelId??'')
+      const entry=await localAgent(id)
       dir=await mkdtemp(path.join(tmpdir(),'jjgs-agent-'))
-      raw=await runProcessTurn(entry,dir,stop,prompt)
+      raw=await runProcessTurn(entry,dir,stop,prompt,{model})
     }
     stop.throwIfAborted()
     const {content,toolCalls}=decodeAgentReply(raw,input,prompt.marker)

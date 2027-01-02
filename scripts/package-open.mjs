@@ -63,6 +63,7 @@ config.extraResources = [
   resource('resources/visual','visual',['**/*.py','*.txt','*.md']),
   resource('resources/liveocr','liveocr',['**/*.ps1']),
   resource('resources/icecube','icecube',['**/*.py','**/*.json']),
+  resource('resources/pig-gp','pig-gp',['*.py','dashan_2d/*.py','dashan_2d/*.toml','dashan_2d-1.3.0.zip']),
   resource('resources/podcast-balls','podcast-balls',['**/*.py','**/*.toml','**/*.md']),
   resource('out/open-previews','素材/技能预览',['*.mp4','*.webp','styles.json','素材说明.txt']),
   resource(process.env.KB_OPEN_PLUGINS_OUT,'plugins'),

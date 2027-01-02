@@ -6,18 +6,28 @@
 
 ## 从本地包连接
 
-开源版 0.1.7 的便携包在 Codex 子目录附带插件 1.2.0，源码归档的根目录也提供同一份清单。安装旧版插件后，单独更新编辑器不会自动替换插件。以下方式均不需要把个人密钥写进插件。
+开源版 0.1.8 的便携包在 Codex 子目录附带插件 1.3.0，源码归档的根目录也提供同一份清单。安装旧版插件后，单独更新编辑器不会自动替换插件。以下方式均不需要把个人密钥写进插件。
 
-1. 先打开剪辑高手。新配置默认关闭 MCP。用户要求剪辑时，Codex 插件 1.2.0 的 `connect_editor` 会为正在运行的 0.1.7 编辑器开启本机 MCP 并选择「全部工具」。只读检查 `app_status` 不会开启服务。两版都打开时，请用 `edition` 指定 `open` 或 `pro`。其他本地助手可以在程序目录运行 `kb-agent.cmd start`，已有窗口也可以用 `kb-agent.cmd enable`。首次接入仍需在客户端添加 MCP 服务，设置会保留，随时可以在编辑器里关闭。请只使用可信的本机软件。
-
-需要本地模型时，先用 `list_local_models` 核对安装状态，按清单的 `provider` 和 `modelId` 调用 `install_model`。只下载当前任务缺少的模型或引擎，可能占用较多磁盘和流量。收到 `jobId` 后用 `wait_job` 等待完成，再继续剪辑。连接时沿用现有授权设置。
-
-外部 Agent 可用 `get_agent_access` 查看本机开关。用 `set_agent_access` 传入单个 `feature` 和布尔值 `enabled`。例如开启三维合成，传 `{"feature":"scene3d","enabled":true}`。只在用户要求时改变 `autoRun`。无需手动重启。付费免确认、录屏、电脑控制、账号管理、自动发布等权限不开放。
+1. 先打开剪辑高手。新配置默认关闭 MCP。用户要求剪辑时，Codex 插件 1.3.0 的 `connect_editor` 会为正在运行的 0.1.8 编辑器开启本机 MCP 并选择「全部工具」。只读检查 `app_status` 不会开启服务。两版都打开时，请用 `edition` 指定 `open` 或 `pro`。其他本地助手可以在程序目录运行 `kb-agent.cmd start`，已有窗口也可以用 `kb-agent.cmd enable`。首次接入仍需在客户端添加 MCP 服务，设置会保留，随时可以在编辑器里关闭。请只使用可信的本机软件。
 2. 在支持本地插件市场的客户端选含有 `.agents/plugins/marketplace.json` 的目录。清单中的插件路径为 `codex-plugins/clip-master`。保留整个目录结构。
 3. 也可使用本地 MCP 客户端的 stdio 配置。命令填 `node`，唯一参数填解压目录里 `Codex/codex-plugins/clip-master/server/index.mjs` 的绝对路径。带空格的路径作为一个参数传入。插件使用本机 Node.js 22 或更高版本。
 4. 先调用 `connect_editor`，指定 `edition: "open"`，检查工程名和时间线。多份同版本同时运行时，在客户端进程中指定 `CLIPMASTER_OPEN_USER_DATA` 为目标程序旁的“用户数据”绝对路径。关闭本机服务即可停止新的连接。
 
+需要本地模型时，先用 `list_local_models` 核对安装状态，按清单的 `provider` 和 `modelId` 调用 `install_model`。只下载当前任务缺少的模型或引擎，可能占用较多磁盘和流量。收到 `jobId` 后用 `wait_job` 等待完成，再继续剪辑。连接时沿用现有授权设置。
+
+外部 Agent 可用 `get_agent_access` 查看本机开关。用 `set_agent_access` 传入单个 `feature` 和布尔值 `enabled`。例如开启三维合成，传 `{"feature":"scene3d","enabled":true}`。只在用户要求时改变 `autoRun`。无需手动重启。付费免确认、录屏、电脑控制、账号管理、自动发布等权限不开放。
+
 [用图形和字幕练习](editing-layers.md) 中有一段两秒以内的示例。首次写入前确认目标，生成后可以用 `timeline_elements` 查看实际图层。
+
+## 在右侧剪辑
+
+在支持右侧浏览器标签的 Codex 桌面应用里说「连接剪辑高手，在右侧打开剪辑工作台」。本机 0.1.8 和插件 1.3.0 支持此功能。保持剪辑高手打开，核对两边的配对码后在桌面确认。允许后，右侧能看见当前工程并用鼠标拖动播放头和片段边缘。面板不传声音，回听使用桌面端。弹窗、登录、激活与系统操作在本机处理。点窗口的「断开」、关闭标签或停用 MCP 均可中止联动。
+
+工作台通过本机临时地址传递编辑窗口的画面与有限的输入事件。地址只用于打开面板，打开地址还需要本人确认。两小时后会话结束。客户端没有侧栏能力时可直接在桌面继续操作。
+
+## 讲解分镜
+
+启用「实验功能 → 2D 骨骼动画 · 猪大山」后，功能介绍脚本可统计内置目录、实录来源和案例占比。用 plan_dashan_film 创建分镜，配音复核可附素材库中的单人干声。用 make_dashan_2d 生成角色片段。分镜与回听报告保存在本机。制作口型与骨骼动画需要另装 Blender 5.3 或以上版本。录屏、动效和主字幕在时间线上独立添加。旧版编辑器仍可使用其已有工具。
 
 ## 从 GitHub 安装已发布版
 
@@ -44,7 +54,7 @@ codex plugin add clip-master@jjgs9527
 
 > 检查这段口播里有哪些重说和长停顿，只列建议，等我确认再剪。
 
-插件提供 1 个连接工具与 58 个编辑器工具。可读取时间线、导入和摆放素材、粗剪、添加字幕与特效、调整音量、制作封面、预览、撤销、保存和导出。[查看完整参数表](../codex-plugins/clip-master/server/tools.json)。转写所需本地模型可按需下载。导出时把输出目录放在应用数据目录之外。预览、字幕或转写等工具结果会进入当前 Codex 会话，只处理同意分享的内容。插件不包含自动发布、账号管理和通用工具转调。
+插件提供 1 个连接工具与 62 个编辑器工具。可读取时间线、导入和摆放素材、粗剪、添加字幕与特效、调整音量、制作封面、预览、撤销、保存和导出。[查看完整参数表](../codex-plugins/clip-master/server/tools.json)。转写所需本地模型可按需下载。导出时把输出目录放在应用数据目录之外。预览、字幕或转写等工具结果会进入当前 Codex 会话，只处理同意分享的内容。插件不包含自动发布、账号管理和通用工具转调。
 
 ## 连接与排查
 
@@ -80,9 +90,9 @@ codex plugin marketplace remove jjgs9527
 
 ## English
 
-The local 0.1.7 ZIP includes the 1.2.0 plugin in the Codex folder. For a local stdio client, run Node.js 22 or later with the absolute path of `Codex/codex-plugins/clip-master/server/index.mjs` as its only argument. The GitHub commands below install the published version.
+The local 0.1.8 ZIP includes the 1.3.0 plugin in the Codex folder. For a local stdio client, run Node.js 22 or later with the absolute path of `Codex/codex-plugins/clip-master/server/index.mjs` as its only argument. The GitHub commands below install the published version.
 
-**ClipMaster9527 for Codex** connects to the local Windows x64 editor, Open or Pro. This repository hosts the GitHub marketplace. Install the [Open portable build](https://github.com/JJGS9527/clip-master-9527-open/releases/latest) or use an existing Pro installation. Start the editor. In 0.1.7, connect_editor enables the local server with all tools. Use list_local_models and install_model to fetch missing task dependencies. Install Git, Node.js 22+ and a Codex CLI with plugin support. Run these two commands in PowerShell.
+**ClipMaster9527 for Codex** connects to the local Windows x64 editor, Open or Pro. This repository hosts the GitHub marketplace. Install the [Open portable build](https://github.com/JJGS9527/clip-master-9527-open/releases/latest) or use an existing Pro installation. Start the editor. In 0.1.8, connect_editor enables the local server with all tools. Use list_local_models and install_model to fetch missing task dependencies. Install Git, Node.js 22+ and a Codex CLI with plugin support. Run these two commands in PowerShell.
 
 ```powershell
 codex plugin marketplace add https://github.com/JJGS9527/clip-master-9527-open.git --ref main --sparse .agents/plugins --sparse codex-plugins/clip-master
@@ -103,3 +113,5 @@ node --test scripts/clip-master-codex.test.mjs
 ```
 
 新增工具时，核对读写和副作用，显式加入 [生成清单](../scripts/clip-master-codex-tools.mjs)，再运行 `node scripts/clip-master-codex-tools.mjs`。发布前更新插件版本，验证两版的安装、连接、编辑与保存。请勿把用户数据或凭据放进插件目录。
+
+The 1.3.0 plugin and 0.1.8 desktop app support a paired right-hand workspace in Codex. Confirm the matching code on your computer. The panel mirrors the editor, accepts limited pointer and navigation input, and keeps audio in the desktop app. Disconnect to end the session. The optional Blender 5.3 workflow plans short product demonstrations, checks voice consistency and creates character footage.

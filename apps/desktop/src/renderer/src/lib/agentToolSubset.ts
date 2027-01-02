@@ -47,6 +47,7 @@ const KEYWORD_TOOLS: ReadonlyArray<{ re: RegExp; tools: readonly string[] }> = [
     tools: ['find_other_speakers']
   },
   { re: /air[ _+-]*suit|rgb[ _-]*mocap|动捕.{0,8}(歌舞|唱跳|mv)|歌舞\s*mv|唱跳\s*mv/i, tools: ['air_suit_mv'] },
+  { re: /猪大山|二维骨骼|2d\s*骨骼|grease\s*pencil|dashan_|讲解分镜/i, tools: ['plan_dashan_film','make_dashan_2d'] },
   // Blender 角色唱歌：让 Blender 里的角色唱歌、角色主播插件、Main.blend
   {
     re: /(blender|三维|3d|角色|人物|大叔|胖子).{0,12}(唱歌|唱一首|唱首|演唱|歌手|mv)|(唱歌|演唱|歌手).{0,8}(blender|角色)|角色主播插件|main\.blend|kb_character_host/i,

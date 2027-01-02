@@ -234,6 +234,10 @@
             "label": "podcastBalls"
           },
           {
+            "value": "greasePencil2d",
+            "label": "greasePencil2d"
+          },
+          {
             "value": "blenderSinger",
             "label": "blenderSinger"
           },
@@ -988,6 +992,33 @@
         "label": "指定价格页（不给按厂商找）",
         "type": "string",
         "required": false
+      }
+    ]
+  },
+  {
+    "group": "技能与检查",
+    "name": "open_editor_panel",
+    "description": "仅在用户要求打开剪辑窗口时调用。打开本机当前编辑器的联动工作台，不切工程。将返回的 panel_url 原样交给 open_in_codex 在右侧打开浏览器，必须由用户核对两端配对码并在桌面软件确认。用 action=status 核对 displayed 是否已显示首帧。close 只断开联动，不关闭工程。不得代替用户确认、在对话中粘贴地址或绕过付费和授权。",
+    "params": [
+      {
+        "key": "action",
+        "label": "action",
+        "type": "string",
+        "required": false,
+        "options": [
+          {
+            "value": "open",
+            "label": "open"
+          },
+          {
+            "value": "status",
+            "label": "status"
+          },
+          {
+            "value": "close",
+            "label": "close"
+          }
+        ]
       }
     ]
   },
@@ -19695,6 +19726,178 @@
         "key": "to",
         "label": "to",
         "type": "array",
+        "required": false
+      }
+    ]
+  },
+  {
+    "group": "三维与角色",
+    "name": "plan_dashan_film",
+    "description": "猪大山讲解片。按台词和镜头职责规划 24 帧分镜，存为可导入 Blender 的 JSON。返回当前运行期 storyId、时长和实录检查。可用素材库干声检查音高、音量、频带差异并返回复听镜号。需要实验开关 greasePencil2d。",
+    "params": [
+      {
+        "key": "title",
+        "label": "片名",
+        "type": "string",
+        "required": false
+      },
+      {
+        "key": "purpose",
+        "label": "教程或功能介绍。showcase 返回内置目录数量，检查实录、功能覆盖和案例时长占比，超过 10% 时提醒。",
+        "type": "string",
+        "required": false,
+        "options": [
+          {
+            "value": "tutorial",
+            "label": "tutorial"
+          },
+          {
+            "value": "showcase",
+            "label": "showcase"
+          }
+        ]
+      },
+      {
+        "key": "format",
+        "label": "橙底 4:3、橙底 16:9 或透明方形",
+        "type": "string",
+        "required": false,
+        "options": [
+          {
+            "value": "orange43",
+            "label": "orange43"
+          },
+          {
+            "value": "orange169",
+            "label": "orange169"
+          },
+          {
+            "value": "alpha",
+            "label": "alpha"
+          }
+        ]
+      },
+      {
+        "key": "audioAssetId",
+        "label": "可选。素材库里与分镜逐句对齐的单人干声 ID，不要带配乐",
+        "type": "string",
+        "required": false
+      },
+      {
+        "key": "shots",
+        "label": "1 到 180 镜，最多十分钟。先角色动作，再报用途，约第十一秒给第一段实录。",
+        "type": "array",
+        "required": true
+      }
+    ]
+  },
+  {
+    "group": "三维与角色",
+    "name": "make_dashan_2d",
+    "description": "本机 Blender 5.3 制作猪大山蜡笔动画，保存独立工程和视频并导入素材库。需要实验开关 greasePencil2d。分镜使用 plan_dashan_film 返回的 storyId，配音需再次传同一 audioAssetId。实录和字幕另行叠加。普通转身选 TURN，用户明确转整圈才用 SPIN。",
+    "params": [
+      {
+        "key": "storyId",
+        "label": "可选。本次启动后生成的分镜 ID，提供时按分镜决定动作与画幅。",
+        "type": "string",
+        "required": false
+      },
+      {
+        "key": "motion",
+        "label": "单段预设。正面上下坡选 UPHILL，普通半转为 TURN。",
+        "type": "string",
+        "required": false,
+        "options": [
+          {
+            "value": "SHOW",
+            "label": "SHOW"
+          },
+          {
+            "value": "IDLE",
+            "label": "IDLE"
+          },
+          {
+            "value": "WAVE",
+            "label": "WAVE"
+          },
+          {
+            "value": "JUMP",
+            "label": "JUMP"
+          },
+          {
+            "value": "STILL",
+            "label": "STILL"
+          },
+          {
+            "value": "TALK",
+            "label": "TALK"
+          },
+          {
+            "value": "TURN",
+            "label": "TURN"
+          },
+          {
+            "value": "SIDE",
+            "label": "SIDE"
+          },
+          {
+            "value": "WALK",
+            "label": "WALK"
+          },
+          {
+            "value": "RUN",
+            "label": "RUN"
+          },
+          {
+            "value": "SPIN",
+            "label": "SPIN"
+          },
+          {
+            "value": "UPHILL",
+            "label": "UPHILL"
+          }
+        ]
+      },
+      {
+        "key": "audioAssetId",
+        "label": "已导入的人声素材 ID。不传则生成静音动画。",
+        "type": "string",
+        "required": false
+      },
+      {
+        "key": "strength",
+        "label": "开口幅度，默认 1",
+        "type": "number",
+        "required": false
+      },
+      {
+        "key": "background",
+        "label": "单段横屏山景、方形白底、透明方形、竖屏山景",
+        "type": "string",
+        "required": false,
+        "options": [
+          {
+            "value": "MOUNTAIN",
+            "label": "MOUNTAIN"
+          },
+          {
+            "value": "PAPER",
+            "label": "PAPER"
+          },
+          {
+            "value": "ALPHA",
+            "label": "ALPHA"
+          },
+          {
+            "value": "VERTICAL",
+            "label": "VERTICAL"
+          }
+        ]
+      },
+      {
+        "key": "speed",
+        "label": "动作速度，不改变对白速度",
+        "type": "number",
         "required": false
       }
     ]

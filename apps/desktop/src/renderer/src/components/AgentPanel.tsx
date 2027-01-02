@@ -22,7 +22,8 @@ import {
   providerReadiness,
   type ApiProviderId
 } from '../../../shared/apiSettings'
-import { AGENT_PROVIDER } from '../../../shared/localAgents'
+import { agentProvider, agentSelection, isAgentProvider } from '../../../shared/localAgents'
+import { AgentModelPicker, useAgentModels } from './AgentModelPicker'
 import { AgentConnections, useAgentConnections } from './AgentConnections'
 import { useApiSettings } from '../lib/useApiSettings'
 import { MAX_DRAFT_TEXTS, useAgent, type AgentHubTab } from '../store/agentStore'
@@ -465,11 +466,13 @@ export function AgentPanel({
   const settings = useApiSettings('agent')
   const connection = useAgentConnections()
   const [showAgents, setShowAgents] = useState(false)
-  const isAgent = providerId === AGENT_PROVIDER
+  const isAgent = isAgentProvider(providerId)
   const installed = connection.catalog?.items.filter(m => m.available) ?? []
-  const currentAgent = installed.find(m => m.id === modelId)
-  const defaultChat = (id: string) => id === AGENT_PROVIDER ? installed[0]?.id ?? '' :
-    settings?.providers[id as ApiProviderId]?.fields.defaultModel?.trim() ?? ''
+  const activeAgent = agentSelection(providerId, modelId)
+  const currentAgent = installed.find(m => m.id === activeAgent.id)
+  const cliModels = useAgentModels(setModel)
+  const chooseConnection = (id: string, model: string) => cliModels.connect(id, model, installed)
+  const defaultChat = (id: string) => settings?.providers[id as ApiProviderId]?.fields.defaultModel?.trim() ?? ''
   const [attachBusy, setAttachBusy] = useState(false)
   const [dropOver, setDropOver] = useState(false)
   const scroller = useRef<HTMLDivElement>(null)
@@ -759,7 +762,7 @@ export function AgentPanel({
 
   const providerModels = useMemo(() => {
     const id = (providerId || 'qwen') as ApiProviderId
-    if (providerId === AGENT_PROVIDER) return connection.catalog?.items.filter(m => m.available) ?? []
+    if (isAgentProvider(providerId)) return []
     const config = settings?.providers[id]
     const models = config?.models?.length ? config.models : FALLBACK_MODELS[id] ?? []
     const options: { id: string; name: string }[] = [...modelsOfKind(models, 'chat')]
@@ -769,7 +772,7 @@ export function AgentPanel({
       if (custom && !options.some(v => v.id === custom)) options.unshift({ id: custom, name: custom })
     }
     return options
-  }, [providerId, settings, modelId, connection.catalog])
+  }, [providerId, settings, modelId])
   /** 上下文额度圈的分母：当前选的模型的窗口（换了模型就按新模型算「下一条还装不装得下」） */
   const contextWindow = useMemo(() => contextWindowOf(settings, providerId, modelId), [settings, providerId, modelId])
 
@@ -1349,44 +1352,49 @@ export function AgentPanel({
             {/* 输入框下面一行：模型厂商 + 对话模型（原来在顶栏上，和标题、模式挤在一起） */}
             <div className="agent-composer__models">
               <span className="agent-composer__models-label">模型</span>
-              <label className="agent-model">
+              <div className="agent-model">
                 <select
-                  value={providerId}
+                  value={isAgent ? agentProvider(activeAgent.id) : providerId}
                   aria-label="模型厂商"
                   disabled={running}
                   onChange={(event) => {
                     const id = event.target.value
-                    setModel(id, defaultChat(id))
-                    if (id === AGENT_PROVIDER && !installed.length) setShowAgents(true)
+                    if (id === '#connect') setShowAgents(true)
+                    else chooseConnection(id, isAgentProvider(id) ? '' : defaultChat(id))
                   }}
-                  title="模型厂商：没配好的会标出原因，去「菜单栏 → API 配置」补齐"
+                  title={currentAgent?.path || '选择模型厂商或本机 CLI。选用 CLI 时会读取其模型目录。'}
                 >
-                  <option value={AGENT_PROVIDER}>{connection.busy ? '扫描 Agent…' : '本机 Agent / CLI ('+installed.length+')'}</option>
+                  <optgroup label="本机 Agent / CLI">
+                    {isAgent && !currentAgent && <option value={agentProvider(activeAgent.id)} disabled>{connection.busy ? '扫描中…' : '原连接不可用'}</option>}
+                    {installed.map(m => <option key={m.id} title={m.path} value={agentProvider(m.id)}>
+                      {m.name}{m.protocol === 'workbuddy' ? '' : ' · CLI'}{m.custom ? '（手动）' : ''}
+                    </option>)}
+                    <option value="#connect">{connection.busy ? '扫描 Agent…' : '管理连接…'}</option>
+                  </optgroup>
+                  <optgroup label="模型 API">
                   {chatProviders.map((item) => (
                     <option key={item.id} value={item.id}>
                       {item.ready ? item.name : `${item.name}（${item.note}）`}
                     </option>
                   ))}
+                  </optgroup>
                 </select>
-                <select
-                  value={modelId || defaultChat(providerId)}
-                  disabled={running}
-                  aria-label="对话模型"
-                  title={currentAgent ? currentAgent.name + ' · ' + currentAgent.path : '选择驱动 AI 剪辑的模型'}
-                  onChange={(event) => setModel(providerId, event.target.value)}
-                >
-                  <option value="">{isAgent ? '选择 Agent' : '选择对话模型'}</option>
-                  {isAgent && modelId && !currentAgent && <option value={modelId} disabled>原连接不可用</option>}
-                  {providerModels.map((model) => (
-                    <option key={model.id} value={model.id}>
-                      {model.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                {isAgent ? <AgentModelPicker key={activeAgent.id} agent={currentAgent} value={activeAgent.model}
+                  running={running} models={cliModels} select={setModel}/> :
+                  <select
+                    value={modelId || defaultChat(providerId)}
+                    disabled={running}
+                    aria-label="对话模型"
+                    title="选择驱动 AI 剪辑的模型"
+                    onChange={(event) => setModel(providerId, event.target.value)}
+                  >
+                    <option value="">选择对话模型</option>
+                    {providerModels.map((model) => <option key={model.id} value={model.id}>{model.name}</option>)}
+                  </select>}
+              </div>
               <button type="button" className="btn agent-links-open" title="扫描本机 CLI、连接 WorkBuddy 和其他 Agent"
                 disabled={running} onClick={()=>setShowAgents(true)}>连接</button>
-              {showAgents && <AgentConnections connection={connection} settings={settings} choose={setModel} close={()=>setShowAgents(false)} />}
+              {showAgents && <AgentConnections connection={connection} settings={settings} choose={chooseConnection} close={()=>setShowAgents(false)} />}
             </div>
           </footer>
         </section>

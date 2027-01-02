@@ -21,8 +21,9 @@ import { registerPluginIpc } from './pluginFiles'
 import { PLUGIN_SCHEME_PRIVILEGES, installPluginProtocol, registerPluginHostIpc } from './pluginHost'
 import { getTimeline, type Asset, type Project } from '@kb/project-schema'
 import type { AgentChatRequest } from '../shared/agentChat'
-import { AGENT_SETUP_CHANNEL, type AgentSetup } from '../shared/localAgents'
-import { configureAgents } from './localAgentStore'
+import { AGENT_SETUP_CHANNEL, AGENT_MODELS_CHANNEL, type AgentSetup } from '../shared/localAgents'
+import { configureAgents, localAgent } from './localAgentStore'
+import { queryAgentModels } from './localAgentModels'
 import type { AgentStreamPacket, AgentStreamRequest } from '../shared/agentStream'
 import {
   AGENT_STREAM_ABORT_CHANNEL,
@@ -135,6 +136,7 @@ import { cancelIceCube, iceCubeStatus, installIceCube, renderIceCube, setIceCube
 import { airSuitMv } from './airSuitMv'
 import { prepareClassAudio } from './classroomAudio'
 import { openPodcastBalls, makePodcastBalls } from './podcastBallService'
+import { makePig2d } from './pig2dService'
 import { blenderSingerStatus, cancelBlenderSinger, installBlenderSinger, prepareBlenderSingerAudio, renderBlenderSinger, saveBlenderSingerPlan, setBlenderSingerConfig } from './blenderSingerService'
 import type { BlenderSingerConfig, BlenderSingerPlan, BlenderSingerRenderRequest } from '../shared/blenderSinger'
 import { runInterior, cancelInterior } from './interiorService'
@@ -1108,6 +1110,7 @@ app
     handleLogged('apiSettings:listModels', (_event, id: ApiProviderId, draft?: unknown) =>
       listApiModels(id, draft)
     )
+    handleLogged(AGENT_MODELS_CHANNEL, async (_event, id: string) => queryAgentModels(await localAgent(id)))
     handleLogged(AGENT_SETUP_CHANNEL, (_event, setup: AgentSetup) => configureAgents(setup))
     handleLogged('agent:chat', (_event, request: AgentChatRequest) => runAgentChat(request))
     // 流式对话：事件走 agent:streamEvent 单向推，invoke 的返回值只是收尾用的汇总
@@ -1635,6 +1638,7 @@ app
     handleLogged('podcastBalls:make', (_event, req) => makePodcastBalls(req))
     handleLogged('classAudio:prepare', (_event, lesson) => prepareClassAudio(lesson))
     handleLogged('podcastBalls:open', (_event, action) => openPodcastBalls(action))
+    handleLogged('pig2d:make', (_event, req) => makePig2d(req))
     handleLogged('blenderSinger:status', (_event, blend: unknown) => blenderSingerStatus(typeof blend === 'string' ? blend : undefined))
     handleLogged('blenderSinger:install', (_event, force: unknown) => installBlenderSinger(force === true))
     handleLogged('blenderSinger:config', (_event, cfg: BlenderSingerConfig) => setBlenderSingerConfig(cfg && typeof cfg === 'object' ? cfg : {}))

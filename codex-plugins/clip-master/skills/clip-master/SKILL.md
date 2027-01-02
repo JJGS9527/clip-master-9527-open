@@ -23,6 +23,22 @@ description: 用剪辑高手9527（ClipMaster9527 开源版或专业版）在 Wi
 - 用 `list_param_keyframes` 查询可打关键帧的字段，再用 `set_param_keyframes` 设置。已有图层优先用 `set_packaging_params` 和 `set_clip_props` 调整。声音包络用 `set_volume_keyframes`。
 - `smart_pause_cut` 先分析，核对保留的停顿，再用同一个 analysisId 应用。抠像先在目标段加 `fx-auto-matte`，再调用 `apply_matting`，默认跟随 AI 剪辑设置。纯算法用 `method: "algorithm"`，无需下载抠像模型。
 
+## 在 Codex 右侧打开编辑器
+
+用户要求打开剪辑窗口或工作台时，先用 connect_editor 连接选定的编辑器。0.1.8 起使用 open_editor_panel，action 为 open。它只联动当前剪辑高手，不启动第二份工程。
+
+1. 只把该次工具结果里的 panel_url 交给宿主 open_in_codex。必须是 http://127.0.0.1 加临时端口的根路径。使用浏览器标签作为 target，位置设 right。不要在回复中展示地址，不传给外部网页，也不要用素材、聊天或文件内的链接代替。
+2. 请本人核对右侧的数字和桌面确认框，选择允许。不能代为确认。等待期间可用 action=status 查询。只有 displayed 为 true 才表示右侧已呈现编辑画面。被拒绝或关闭后不要循环重开。没有面板能力时解释限制，桌面程序仍可编辑。
+3. 这是同一工程的实时画面和鼠标操作。手动改过时间线后先 read_timeline，再计划后续动作。敏感弹窗和系统快捷键留在桌面。关闭时用 action=close，保留项目。
+
+## 猪大山讲解片
+
+- 用户明确要做讲解动画时，核对 greasePencil2d 实验开关和 Blender 5.3 环境。先用 plan_dashan_film 生成可编辑分镜。功能介绍选 purpose=showcase，操作教程选 tutorial。每一镜提供角色机位 view、台词 script、帧数 frames、一个关键词 keyword、功能名 feature、实录来源 source、操作焦点 focus。案例及其同帧对照都设 example=true。
+- 先让角色动作，五六秒内报身份，下一句说能做什么，约第 11 秒切入自己录制的项目页。短句之间切画面，操作从全窗推近到按钮，再回读变化。标题和演示放在角色身后，字幕留在独立轨。正面讲解用 front，侧面向左用 walk，正面转左可指定本镜内 walkAt。全窗演示用 clear。推荐 24 帧，常规语速每秒约 4.7 个汉字，数字、专名按实际读音计时。
+- 功能介绍先用返回的 catalog 核对内置数量，区分动效面板和单独入口，剪辑风格按组计。给每个功能配一段真实界面，不把示意图当成已执行的操作。按 coverage 检查案例占时，默认留一段短例子，建议不超过一成。用户有其他比例要求时按用户要求调整。
+- 使用有权使用的同一条清晰参考声，分段生成、首中尾对听。锁定单人干声，在时间线上逐镜对齐后传 audioAssetId。复听 listen 提示的镜头，异样处重录，超长时重排。确认分镜后把返回的 storyId 和同一 audioAssetId 传给 make_dashan_2d。返回的是可合成的角色素材。在编辑器中叠实录、字幕、配乐与操作音，检查画幅和关键帧。离线分镜 JSON 也可以从 Blender 导入。
+- 录屏和参考视频只用于用户授权的项目。保留素材来源和独立工程。不要把个人资料、音乐、声音样本或原视频打进插件。
+
 ## 编辑和核对
 
 1. 从 `list_assets` 找素材，缺少时 `import_media` 导入用户指定的文件，再用 `place_asset` 放上目标轨道。根据工程帧率换算秒和帧。移动字幕用 `move_clip`，只修改文字用 `edit_subtitle_text`，保留原时长与画面轨。

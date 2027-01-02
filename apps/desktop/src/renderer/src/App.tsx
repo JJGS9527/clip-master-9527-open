@@ -306,6 +306,8 @@ function renderPanel(
 setXiaojuModelResolver(async () => (await window.desktop.bundledTextures()).xiaoju ?? null)
 
 export function App() {
+  const [panelLive, setPanelLive] = useState(false)
+  useEffect(() => window.desktop.onEditorPanel(setPanelLive), [])
   const [model, setModel] = useState<Model>(() => loadModel() ?? buildModel())
   // 「设置 → 扩展」的插件列表（插件装卸 / 开关后跟着变）
   const pluginExtensions = usePluginExtensions()
@@ -1444,6 +1446,13 @@ export function App() {
 
   return (
     <div className="app">
+      {panelLive && (
+        <button type="button" title="断开本机工作台，保留工程"
+          onClick={() => window.desktop.stopEditorPanel()}
+          style={{position:'fixed',top:2,right:2,zIndex:2147483647,padding:'3px 10px',border:'1px solid #99d9f6',color:'#fff',background:'#1044a8',borderRadius:5,cursor:'pointer',fontSize:12}}>
+          工作台已连接 · 断开
+        </button>
+      )}
       <MenuBar
         menus={menus}
         status={status}

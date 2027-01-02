@@ -385,6 +385,11 @@ export const MCP_HIDDEN_TOOLS: ReadonlySet<string> = new Set([
 /** 只有外部 Agent 才需要的工具（内置 AI 有界面可点，用不着） */
 export const MCP_LOCAL_TOOLS: AgentToolDef[] = [
   {
+    name: 'open_editor_panel',
+    description: '仅在用户要求打开剪辑窗口时调用。打开本机当前编辑器的联动工作台，不切工程。将返回的 panel_url 原样交给 open_in_codex 在右侧打开浏览器，必须由用户核对两端配对码并在桌面软件确认。用 action=status 核对 displayed 是否已显示首帧。close 只断开联动，不关闭工程。不得代替用户确认、在对话中粘贴地址或绕过付费和授权。',
+    parameters: { type: 'object', properties: { action: { type: 'string', enum: ['open','status','close'] } }, additionalProperties: false }
+  },
+  {
     name: 'get_agent_access',
     description: '只读查询外部 Agent 可调整的自动执行和普通剪辑实验开关。返回 feature、名称和当前状态，不含令牌和账号信息。',
     parameters: {type:'object', properties:{}, additionalProperties:false}

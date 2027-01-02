@@ -1,6 +1,7 @@
 import { spawn, execFile, type ChildProcess } from 'node:child_process'
 import path from 'node:path'
 import { writeFile } from 'node:fs/promises'
+import { isAcp, validAgentModel } from '../shared/localAgents'
 import { acpSession } from './localAgentAcp'
 import type { ResolvedAgent } from './localAgentDiscovery'
 import { type TurnPrompt, replySchema } from './localAgentWire'
@@ -23,9 +24,11 @@ function fromDiagnostic(err:string,agent:ResolvedAgent) {
   if (/quota|rate.?limit|429|balance|余额|额度/i.test(err)) return Error(label+' 的额度不足或请求过于频繁。')
   if (/context (?:length|window)|too many tokens|too long|上下文/i.test(err)) return Error(label+' 的上下文已满，请新建对话或减少附件。')
   if (/unknown (?:argument|command|option)|unrecognized|unexpected argument|invalid option/i.test(err)) return Error(label+' 不支持当前命令参数，请更新 CLI 或改选对应的协议。')
+  if (/model.*(?:not found|unknown|invalid|not supported|does not exist|access|unavailable)|(?:unknown|unavailable|invalid|unsupported) model/i.test(err)) return Error(label+' 无法使用所选模型，请检查账号权限或更换模型。')
   return Error(label+' 没有完成本轮。请在终端确认命令版本、登录和默认模型，或重新扫描。')
 }
-export async function prepareTurn(agent:ResolvedAgent,cwd:string,p:TurnPrompt) {
+export async function prepareTurn(agent:ResolvedAgent,cwd:string,p:TurnPrompt,model='') {
+  if (model !== '' && (!validAgentModel(model) || (!isAcp(agent.protocol) && !['codex','claude'].includes(agent.protocol)))) throw Error('模型 ID 无效或此连接不支持选模型。')
   const argv=[...agent.argv]
   let stdin=p.text
   if(agent.protocol==='codex'){
@@ -39,10 +42,12 @@ export async function prepareTurn(agent:ResolvedAgent,cwd:string,p:TurnPrompt) {
       await writeFile(image,Buffer.from(img.data,'base64'),{flag:'wx'})
       argv.push('--image',image)
     }
+    if (model) argv.push('--model',model)
     argv.push('-')
   } else if(agent.protocol==='claude'){
     argv.push('--print','--no-session-persistence','--tools','','--strict-mcp-config','--disable-slash-commands',
       '--permission-mode','dontAsk','--input-format','stream-json','--output-format','stream-json','--verbose')
+    if (model) argv.push('--model',model)
     stdin=JSON.stringify({type:'user',message:{role:'user',content:[{type:'text',text:p.text},
       ...p.images.map(v=>({type:'image',source:{type:'base64',media_type:v.mime,data:v.data}}))]}})
   } else if(agent.protocol==='stdin'&&p.images.length) throw Error('标准输入模式只接收文字。图片请改用支持视觉的 ACP 或 API 模型。')
@@ -50,14 +55,17 @@ export async function prepareTurn(agent:ResolvedAgent,cwd:string,p:TurnPrompt) {
 }
 
 /** No shell and no prompt in argv. Missing prompt is a handshake-only test. */
-export async function runProcessTurn(agent:ResolvedAgent,cwd:string,signal:AbortSignal,prompt?:TurnPrompt):Promise<string> {
-  const acp=['acp','flag','subcommand'].includes(agent.protocol)
-  if(!acp&&!prompt) throw Error('仅 ACP 支持无消息握手。')
-  const prepared=prompt?await prepareTurn(agent,cwd,prompt):{argv:agent.argv,stdin:''}
+export async function runProcessTurn(agent:ResolvedAgent,cwd:string,signal:AbortSignal,prompt?:TurnPrompt,
+  opts:{model?:string;listModels?:boolean}={}):Promise<string> {
+  const acp=isAcp(agent.protocol)
+  const listCodex=agent.protocol==='codex' && opts.listModels
+  if (opts.listModels && prompt) throw Error('读取模型列表时不能发送消息。')
+  if(!acp&&!prompt&&!listCodex) throw Error('仅 ACP 支持无消息握手。')
+  const prepared=prompt?await prepareTurn(agent,cwd,prompt,opts.model):
+    {argv:listCodex?[...agent.argv,'debug','models','--bundled']:agent.argv,stdin:''}
   signal.throwIfAborted()
   const env:NodeJS.ProcessEnv={...process.env,TEMP:cwd,TMP:cwd,TMPDIR:cwd,NO_COLOR:'1',PWD:cwd}
   for(const k of Object.keys(env)) if(/^(?:ELECTRON_|KB_|VITE_|NODE_OPTIONS$|NODE_PATH$|OLDPWD$|INIT_CWD$)/i.test(k)) delete env[k]
-  if(agent.node)env.ELECTRON_RUN_AS_NODE='1'
   return new Promise((resolve,reject)=>{
     const child=spawn(agent.command,prepared.argv,{cwd,env,shell:false,windowsHide:true,detached:!windows,stdio:['pipe','pipe','pipe']})
     let buffer='',answer='',diagnostic='',bytes=0,settled=false,closed=false,gotResult=false
@@ -87,7 +95,7 @@ export async function runProcessTurn(agent:ResolvedAgent,cwd:string,signal:Abort
     const done=(value:string)=>finish({value})
     const rpc=acpSession({send:v=>{
       if(!settled && child.stdin.writable)child.stdin.write(JSON.stringify(v)+'\n')
-    },fail,done},cwd,prompt)
+    },fail,done},cwd,prompt,opts)
     const abort=()=>{
       if(acp)rpc.cancel()
       fail(Error('已停止'))
@@ -127,7 +135,7 @@ export async function runProcessTurn(agent:ResolvedAgent,cwd:string,signal:Abort
       bytes+=Buffer.byteLength(chunk)
       if(bytes>16*1024*1024){fail(Error('Agent 输出超过 16 MB，本轮未执行。'));return}
       buffer+=chunk
-      if(agent.protocol==='stdin')return
+      if(agent.protocol==='stdin'||listCodex)return
       const lines=buffer.split('\n')
       buffer=lines.pop()!
       for(const line of lines) accept(line)
@@ -135,7 +143,7 @@ export async function runProcessTurn(agent:ResolvedAgent,cwd:string,signal:Abort
     child.once('close',code=>{
       closed=true
       if(settled){release();return}
-      if(agent.protocol==='stdin'){answer=buffer;gotResult=true}
+      if(agent.protocol==='stdin'||listCodex){answer=buffer;gotResult=true}
       else if(buffer)accept(buffer)
       if(settled)return
       if(code!==0||!gotResult){fail(fromDiagnostic(diagnostic,agent));return}

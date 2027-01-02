@@ -136,7 +136,18 @@ test('only explicit connect wakes the selected editor and upgrades core mode', a
 test('offline tools are discoverable and the public contract is enforced at call time', async t => {
   const { call, profile, rpc, state } = await harness(t)
   const { tools } = await rpc('tools/list')
-  assert.equal(new Set(tools.map(x => x.name)).size, 59)
+  assert.equal(new Set(tools.map(x => x.name)).size, 63)
+  for (const name of ['add_sticker','open_editor_panel','plan_dashan_film','make_dashan_2d']) {
+    const tool = tools.find(x=>x.name===name)
+    assert.equal(tool.annotations.readOnlyHint, false)
+    assert.ok(!('voicePath' in tool.inputSchema.properties))
+  }
+  const shot = tools.find(x=>x.name==='plan_dashan_film').inputSchema.properties.shots
+  assert.equal(shot.items.additionalProperties, false)
+  assert.equal(shot.maxItems, 180)
+  for (const args of [{shots:[]},{shots:[{frames:0}]},{shots:[{sourceFile:'private'}]},{shots:[{example:'true'}]}]) {
+    assert.equal((await call('plan_dashan_film', args)).isError, true)
+  }
   assert.equal(tools.find(x => x.name === 'get_agent_access').annotations.readOnlyHint, true)
   assert.equal(tools.find(x => x.name === 'set_agent_access').annotations.readOnlyHint, false)
   assert.equal(tools.find(x => x.name === 'connect_editor').annotations.readOnlyHint, false)
