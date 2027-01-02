@@ -17,12 +17,12 @@
 </p>
 
 <p align="center">
-  <a href="https://jjgs9527.github.io/clip-master-9527-open/">中文主页</a> · <a href="docs/codex-plugin.md"><b>安装 Codex 插件</b></a> · <a href="https://github.com/JJGS9527/clip-master-9527-open/releases/tag/v0.1.8">v0.1.8</a> · <a href="LICENSE"><code>GPL-3.0-only</code></a>
+  <a href="https://jjgs9527.github.io/clip-master-9527-open/">中文主页</a> · <a href="https://github.com/JJGS9527/clip-master-9527-open/wiki"><b>Wiki 使用手册</b></a> · <a href="docs/codex-plugin.md"><b>安装 Codex 插件</b></a> · <a href="https://github.com/JJGS9527/clip-master-9527-open/releases/tag/v0.1.8">v0.1.8</a> · <a href="LICENSE"><code>GPL-3.0-only</code></a>
 </p>
 
 **剪辑高手9527 开源版**（ClipMaster9527 Open）是免费的 Windows x64 多轨视频编辑器。你可以手动剪片、配音、做动画，也能通过 [`原生 MCP`](#agent) 让 Codex 等 AI 助手调整镜头和字幕，再回到时间线上精修。
 
-[**下载便携版**](https://github.com/JJGS9527/clip-master-9527-open/releases/download/v0.1.8/ClipMaster9527Open-0.1.8-Windows-x64.zip) 后[完整解压](docs/portable.md)，双击 `ClipMaster9527Open.exe`，`无需注册，无需卡密`。包内含 FFmpeg 和 [659 条剪辑样片](#samples)。大型模型和外部软件[按需配置](docs/setup.md)。付费云服务由服务商单独收费。
+[**下载便携版**](https://github.com/JJGS9527/clip-master-9527-open/releases/download/v0.1.8/ClipMaster9527Open-0.1.8-Windows-x64.zip) 后[完整解压](docs/portable.md)，双击 `ClipMaster9527Open.exe`，`无需注册，无需卡密`。包内含 FFmpeg 和 [659 条样片](#samples)，涵盖 [36 组、657 种剪辑风格](docs/style-counts.md)。大型模型和外部软件[按需配置](docs/setup.md)。付费云服务由服务商单独收费。
 
 **v0.1.8 · CLI 模型选择、Codex 右侧剪辑与猪大山动画**　[分层剪辑和多时间线](docs/editing-layers.md) · [更新说明](docs/updates.md) · [本地 Codex 插件 1.3.0](docs/codex-plugin.md)
 
@@ -140,7 +140,7 @@ Codex 的 HTTP 和 STDIO 连接均已实测，滑板示例走 HTTP。豆包电�
 
 [**浏览 38 个样片分组的 659 条样片**](https://jjgs9527.github.io/clip-master-9527-open/showcase.html)　·　[技能索引](docs/editing-skills.md)　·　[素材来源与署名](docs/media/SHOWCASE-SOURCES.md)
 
-在软件里打开 `对话 → 技能与任务`。36 组剪辑风格和 1 组行业剪辑技能都有样片，另有 16 项工具技能负责转写、整理和交付等任务。部分样片含快切与闪光。
+在软件里打开 `对话 → 技能与任务`。[36 组剪辑技能](docs/style-counts.md)提供 **657 种剪辑风格**。加上「室内设计」的 1 种行业样式和「去掉旁人说话」的 1 条工具示例，共 659 条样片。部分样片含快切与闪光。
 
 <a id="workbench"></a>
 
@@ -255,14 +255,16 @@ v0.1.8 中有 18 项实验功能定义，设置里可见 17 项。便携版使�
 
 ## 开源版和专业版怎么选
 
-<a href="docs/editions.md"><picture><source media="(max-width: 640px)" srcset="docs/media/readme/edition-zh-small.svg"><img src="docs/media/readme/edition-zh.svg" width="100%" alt="开源版免费，53 项技能，桌面程序 1,128,656 行。专业版 198 元，76 项技能，1,258,347 行。点击查看分项对比。"></picture></a>
+<a href="docs/editions.md"><picture><source media="(max-width: 640px)" srcset="docs/media/readme/edition-zh-small.svg"><img src="docs/media/readme/edition-zh.svg" width="100%" alt="开源版免费，53 项技能，36 组共 657 种剪辑风格。专业版 198 元，76 项技能，59 组共 1,140 种剪辑风格。点击查看分项对比。"></picture></a>
 
 两个版本都支持多轨剪辑、字幕与配音、人像处理、动画、三维合成和 `原生 MCP`。
 
-- **开源版**　`免费，无需卡密`。包含 36 组剪辑风格、1 组行业剪辑技能和 16 项工具技能。
-- **专业版**　`198 元，卡密激活`。在这 53 项技能的基础上，增加 23 项「剪辑师」系列技能，能按题材安排选段、镜头和字幕节奏。
+- **开源版**　`免费，无需卡密`。共 **53 项技能**。其中 **36 组剪辑技能提供 657 种剪辑风格**，另有 1 组行业剪辑技能和 16 项工具技能。
+- **专业版**　`198 元，卡密激活`。共 **76 项技能**，其中 **59 组剪辑技能提供 1,140 种剪辑风格**。新增的 23 组「剪辑师」系列带来 **483 种**剪法，能按题材安排选段、镜头和字幕节奏。
 
-桌面程序的源码相差 **103,784 行**。开源版和专业版采用相同的统计范围，只计算代码行。注释、空行、依赖、模型和授权服务不计入总数。
+两版还各有 1 种「室内设计」行业样式。计入这项后，开源版共 **658 种**，专业版共 **1,141 种**。[查看每组数量和样片](docs/style-counts.md)
+
+桌面程序源码分别为 1,128,656 行和 1,258,347 行，相差 **129,691 行**。开源版和专业版采用相同的统计范围，只计算代码行。注释、空行、依赖、模型和授权服务不计入总数。
 
 [版本与代码统计](docs/editions.md#size) · [通用技能](docs/skills.md) · [开源版验证记录](docs/validation.md#activation-check)
 
@@ -287,7 +289,7 @@ v0.1.8 中有 18 项实验功能定义，设置里可见 17 项。便携版使�
 
 [哔哩哔哩](https://space.bilibili.com/508715752) · [YouTube](https://youtube.com/@daiyude3d?si=EH11Kf9OsTDPoGa3) · [Instagram](https://www.instagram.com/jianjigaoshou9527) · [X](https://x.com/3DDaiyu)
 
-喜欢剪辑高手，欢迎给项目点个 Star，或[提出改进建议](https://github.com/JJGS9527/clip-master-9527-open/issues)。
+喜欢剪辑高手，欢迎给项目点个 Star，或[提出改进建议](https://github.com/JJGS9527/clip-master-9527-open/issues/new?template=feature.yml)。
 
 也可以选购 **专业版（198 元）** 支持开发。
 
@@ -311,7 +313,7 @@ npm start
 
 `setup:ffmpeg` 会下载并校验 FFmpeg 和 FFprobe。按 `Ctrl+O` 打开终端打印的 `人像实验室.jjgs9527`。在 **3.5 秒**降低磨皮强度，在 **8.5 秒**比较眼睛和嘴部比例，再另存工程。工程引用外部媒体，换电脑时请一起保留原片。
 
-[安装与排错](docs/setup.md)　·　[技术架构](docs/technical.md)　·　[插件 SDK](packages/plugin-sdk/README.md)　·　[三个示例工程](examples/README.md)　·　[贡献指南](CONTRIBUTING.md)　·　[验证记录](docs/validation.md)
+[安装与排错](docs/setup.md)　·　[技术架构](docs/technical.md)　·　[插件 SDK](packages/plugin-sdk/README.md)　·　[三个示例工程](examples/README.md)　·　[贡献指南](CONTRIBUTING.md)　·　[项目看板](https://github.com/JJGS9527/clip-master-9527-open/projects)　·　[验证记录](docs/validation.md)
 
 ### 许可与素材来源
 
@@ -322,7 +324,7 @@ npm start
 介绍片配乐经过截取、电平调整、混音和淡入淡出。海岸、暮色和夜空等影像来自 Pexels 的 Polina、Postcard Pictures、Dom Le Roy 和 Video Fullness。复用前请查阅[介绍片与本页素材来源](docs/media/SOURCES.md)和[样片作者与许可](docs/media/SHOWCASE-SOURCES.md)。
 
 <p align="center">
-  <a href="https://jjgs9527.github.io/clip-master-9527-open/">项目主页</a>　·　<a href="https://jjgs9527.github.io/clip-master-9527-open/windows.html">操作手册</a>　·　<a href="https://jjgs9527.github.io/clip-master-9527-open/catalog.html">功能目录</a>　·　<a href="https://github.com/JJGS9527/clip-master-9527-open/issues">反馈问题</a>
+  <a href="https://jjgs9527.github.io/clip-master-9527-open/">项目主页</a>　·　<a href="https://jjgs9527.github.io/clip-master-9527-open/windows.html">操作手册</a>　·　<a href="https://jjgs9527.github.io/clip-master-9527-open/catalog.html">功能目录</a>　·　<a href="https://github.com/JJGS9527/clip-master-9527-open/issues/new/choose">反馈问题</a>
 </p>
 
 </div>

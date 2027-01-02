@@ -20,8 +20,12 @@ assert.ok(read('README.md').startsWith('<div lang="zh-CN"') && read('README.md')
 assert.ok(read('README.en.md').startsWith('<div lang="en"') && read('README.en.md').includes('href="README.md"'))
 const sources = [
   ...guides, 'README.zh-CN.md', 'NOTICE.md', 'CONTRIBUTING.md', 'examples/README.md',
+  'SECURITY.md', 'CODE_OF_CONDUCT.md', '.github/pull_request_template.md',
   ...readdirSync(file('docs'), {recursive:true}).filter(p => /\.(md|html)$/.test(p)).map(p => 'docs/' + p)
 ]
+const showcase = read('docs/showcase-data.js')
+const {groups} = JSON.parse(showcase.slice(showcase.indexOf('{'),showcase.lastIndexOf('}')+1))
+const clips = new Set(groups.flatMap(g => g.samples.map(s => g.slug+'/'+s.id)))
 const local = new Set()
 let links = 0
 function check(from, input) {
@@ -50,6 +54,9 @@ function check(from, input) {
       cur = resolve(cur, part)
     }
     local.add(rel)
+  }
+  if (fragment && rel.split(sep).join('/') === 'docs/showcase.html' && fragment.includes('/')) {
+    assert.ok(clips.has(fragment), from + ' 样片编号不存在 ' + fragment)
   }
   if (fragment && /^[a-zA-Z][\w-]*$/.test(fragment) && statSync(dst).isFile()) {
     assert.ok(read(rel).includes('id="' + fragment + '"'), '锚点不存在 ' + value)

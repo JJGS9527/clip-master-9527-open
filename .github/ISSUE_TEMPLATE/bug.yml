@@ -1,0 +1,55 @@
+name: 报告程序问题
+description: 反馈崩溃、界面异常、声画不同步、导出失败或 AI 剪辑错误。
+title: "[问题] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        这里的内容**所有人可见**。请先[搜索已有问题](https://github.com/JJGS9527/clip-master-9527-open/issues)，安全问题走[私密报告](https://github.com/JJGS9527/clip-master-9527-open/security/advisories/new)。
+        分享前请移除令牌、账号、配对码、本机路径和私人素材。无需上传完整工程或「用户数据」文件夹。
+  - type: input
+    id: environment
+    attributes:
+      label: 软件版本与运行环境
+      placeholder: 例如 v0.1.8 便携版，Windows 11 x64。源码版请写提交号。
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: 出现问题的位置
+      options:
+        - 安装、启动或更新
+        - 素材、工程或时间线
+        - 效果、图形、封面或动画
+        - 转录、配音、字幕或音频
+        - AI 对话、模型或剪辑风格
+        - Codex 插件或 MCP
+        - 预览或导出
+        - 其他
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: 从新工程开始，怎样重现？
+      description: 若只在特定片段出现，请补充画幅、帧率、时间码和对应轨道。
+      placeholder: |
+        1. 在 1080p、30 fps 工程中拖入一段视频
+        2. 在第 2 秒添加字幕
+        3. 选择完整合成，导出前 5 秒
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: 预期结果和实际结果
+      description: 请说明是否每次都会发生，以及预览、保存重开、导出是否一致。
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: 附加信息（可选）
+      description: 请只提供可公开的信息，如脱敏报错、显卡与驱动版本、模型名、插件版本、实验开关或可公开的小样。

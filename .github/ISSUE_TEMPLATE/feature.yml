@@ -1,0 +1,28 @@
+name: 建议新功能或剪辑风格
+description: 用一个具体的剪辑场景说明你希望改进什么。
+title: "[建议] "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        可以先查[已有功能](https://jjgs9527.github.io/clip-master-9527-open/catalog.html)或[剪辑样片](https://jjgs9527.github.io/clip-master-9527-open/showcase.html)。这里的建议会公开展示，请只分享有权公开的示例。
+  - type: textarea
+    id: scenario
+    attributes:
+      label: 现在想剪什么，卡在哪一步？
+      placeholder: 例如剪竖屏口播时，连续演示镜头需要逐条回到同一个小窗位置。
+    validations:
+      required: true
+  - type: textarea
+    id: behavior
+    attributes:
+      label: 希望怎么操作，得到什么结果？
+      description: 建议新风格时，可说明镜头顺序、字幕位置、声音和节奏。希望交给 AI 时，可写一句实际会用的指令。
+    validations:
+      required: true
+  - type: textarea
+    id: verify
+    attributes:
+      label: 怎么判断改进有效？（可选）
+      placeholder: 例如切换 3 段演示素材，人物位置和大小都保持不变，导出和预览一致。

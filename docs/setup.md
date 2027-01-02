@@ -2,7 +2,7 @@
 
 [仓库首页](../README.md) · [三个示例](../examples/README.md) · [窗口指南](guide.md) · [技术说明](technical.md) · [验证记录](validation.md)
 
-**直接使用**　[下载并解压 Windows x64 便携版](portable.md)，从目录里的 `ClipMaster9527Open.exe` 启动。已经含 FFmpeg 和 659 条剪辑技能样片。下面的 Node.js、Git 和编译器用于开发与构建。
+**直接使用**　[下载并解压 Windows x64 便携版](portable.md)，从目录里的 `ClipMaster9527Open.exe` 启动。已经含 FFmpeg 和 659 条样片，其中有 [36 组、657 种剪辑风格](style-counts.md)。下面的 Node.js、Git 和编译器用于开发与构建。
 
 **从源码运行**　这里从一个新目录开始。推荐把仓库放在独立父目录的 `source` 子目录中。应用把模型、示例工程、临时文件和用户配置放在仓库旁边。这样克隆代码和更新版本时，可以单独保留个人资料。
 

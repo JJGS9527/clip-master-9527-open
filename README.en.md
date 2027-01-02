@@ -17,12 +17,12 @@
 </p>
 
 <p align="center">
-  <a href="https://jjgs9527.github.io/clip-master-9527-open/">Homepage (Chinese)</a> · <a href="docs/codex-plugin.md#english"><b>Install the Codex plugin</b></a> · <a href="https://github.com/JJGS9527/clip-master-9527-open/releases/tag/v0.1.8">v0.1.8</a> · <a href="LICENSE"><code>GPL-3.0-only</code></a>
+  <a href="https://jjgs9527.github.io/clip-master-9527-open/">Homepage (Chinese)</a> · <a href="https://github.com/JJGS9527/clip-master-9527-open/wiki"><b>Wiki (中文)</b></a> · <a href="docs/codex-plugin.md#english"><b>Install the Codex plugin</b></a> · <a href="https://github.com/JJGS9527/clip-master-9527-open/releases/tag/v0.1.8">v0.1.8</a> · <a href="LICENSE"><code>GPL-3.0-only</code></a>
 </p>
 
 **ClipMaster9527 Open** (剪辑高手9527 开源版) is a free multitrack video editor for Windows x64. You can cut, voice and animate by hand, or let AI assistants such as Codex adjust shots and captions through the [built-in MCP server](#agent), then fine-tune the result on the timeline.
 
-[**Download the portable build**](https://github.com/JJGS9527/clip-master-9527-open/releases/download/v0.1.8/ClipMaster9527Open-0.1.8-Windows-x64.zip), [extract the whole ZIP](docs/portable.md) and double-click `ClipMaster9527Open.exe`. `No sign-up, no license key.` The package includes FFmpeg and [659 sample clips](#samples). Large models and external software are [set up separately when you need them](docs/setup.md). Paid cloud services are billed by their providers.
+[**Download the portable build**](https://github.com/JJGS9527/clip-master-9527-open/releases/download/v0.1.8/ClipMaster9527Open-0.1.8-Windows-x64.zip), [extract the whole ZIP](docs/portable.md) and double-click `ClipMaster9527Open.exe`. `No sign-up, no license key.` The package includes FFmpeg and [659 sample clips](#samples) covering [657 editing styles in 36 groups](docs/style-counts.md). Large models and external software are [set up separately when you need them](docs/setup.md). Paid cloud services are billed by their providers.
 
 **v0.1.8 · CLI model selection, the Codex side panel and 2D animation** · [Layer editing and timelines](docs/editing-layers.md) · [Changes](docs/updates.md) · [Bundled Codex plugin 1.3.0](docs/codex-plugin.md)
 
@@ -94,7 +94,7 @@ Some transition and beat-sync examples contain fast cuts and flashes. Click a ti
 
 In this recording, Codex follows a script: it imports the skateboard clip, grabs a frame, adds a caption, then moves the caption from frame **416** to frame **410**. At 30 fps that is exactly **0.2 seconds** earlier, and the caption is still 37 frames long. If you want it a little later, drag the caption yourself.
 
-**[Install ClipMaster9527 from the GitHub marketplace](docs/codex-plugin.md#english)** to use the same Codex plugin with Open or Pro. Enable the editor's local MCP server, then try “Use ClipMaster to check the current timeline without changing it” in a local Windows session.
+**[Install ClipMaster9527 from the GitHub marketplace](docs/codex-plugin.md#english)** to use the same Codex plugin with Open or Pro. With the editor open, `connect_editor` in plugin 1.3.0 can enable the local MCP server with all tools. Try “Use ClipMaster to check the current timeline without changing it” in a local Windows session.
 
 For manual setup, open `设置 → MCP 接口（外部 Agent）` (Settings → MCP interface (external agent)), turn on the local server and generate the config for your client. On the first connection, ask the assistant to read the timeline and check the frame rate before it changes anything.
 
@@ -142,7 +142,7 @@ In Character Host (角色主播) you can pick each character on its own, such as
 
 [**Browse 659 samples from 38 sample groups**](https://jjgs9527.github.io/clip-master-9527-open/showcase.html)　·　[Skill index](docs/editing-skills.md)　·　[Media sources and credits](docs/media/SHOWCASE-SOURCES.md)
 
-In the app, open `对话 → 技能与任务` (Chat → Skills and tasks). All 36 editing styles and the 1 industry editing skill have samples. Another 16 utility skills handle transcription, cleanup and delivery. Some samples contain fast cuts and flashes.
+In the app, open `对话 → 技能与任务` (Chat → Skills and tasks). The 659 samples cover **657 editing styles** in [36 groups](docs/style-counts.md), one interior design style and one demo of the tool that removes other speakers. Some samples contain fast cuts and flashes.
 
 <a id="workbench"></a>
 
@@ -257,14 +257,16 @@ Counted from the v0.1.8 registry, including presets, no-animation options, hidde
 
 ## Open source or Pro?
 
-<a href="docs/editions.md"><picture><source media="(max-width: 640px)" srcset="docs/media/readme/edition-en-small.svg"><img src="docs/media/readme/edition-en.svg" width="100%" alt="Open source: free, 53 skills, 1,128,656 lines of desktop code. Pro: CNY 198, 76 skills, 1,258,347 lines. Click for the detailed comparison."></picture></a>
+<a href="docs/editions.md"><picture><source media="(max-width: 640px)" srcset="docs/media/readme/edition-en-small.svg"><img src="docs/media/readme/edition-en.svg" width="100%" alt="Open source is free with 53 skills and 657 editing styles in 36 groups. Pro costs CNY 198 with 76 skills and 1,140 editing styles in 59 groups. Click for the detailed comparison."></picture></a>
 
 Both editions support multitrack editing, captions and voice-over, portrait effects, animation, 3D compositing and the built-in MCP server.
 
-- **Open source**　`Free, no license key`. Includes 36 editing styles, one industry skill and 16 utility skills.
-- **Pro**　`CNY 198, activated with a license key`. Adds 23 skills in the Editor series (剪辑师) on top of these 53. They plan clip selection, shots and caption pacing for each kind of content.
+- **Open source**　`Free, no license key`. **53 skills** in total, with **657 editing styles in 36 groups**, one industry skill and 16 utility skills.
+- **Pro**　`CNY 198, activated with a license key`. **76 skills** in total, with **1,140 editing styles in 59 groups**. The 23 additional Editor (剪辑师) groups contribute **483 styles** for shot selection, sequencing and caption timing.
 
-The desktop source code differs by **103,784 lines**. Both editions are counted the same way, code lines only. Comments, blank lines, dependencies, models and licensing services are not counted.
+Both editions also include one interior design style. Including it brings the totals to **658** for Open and **1,141** for Pro. [See the breakdown and samples](docs/style-counts.md)
+
+The desktop apps contain 1,128,656 and 1,258,347 lines of code respectively, a difference of **129,691 lines**. Both editions are counted the same way, code lines only. Comments, blank lines, dependencies, models and licensing services are not counted.
 
 [Editions and code size](docs/editions.md#size) · [General skills](docs/skills.md) · [Open-source verification record](docs/validation.md#activation-check)
 
@@ -289,7 +291,7 @@ The desktop source code differs by **103,784 lines**. Both editions are counted 
 
 [Bilibili](https://space.bilibili.com/508715752) · [YouTube](https://youtube.com/@daiyude3d?si=EH11Kf9OsTDPoGa3) · [Instagram](https://www.instagram.com/jianjigaoshou9527) · [X](https://x.com/3DDaiyu)
 
-If you like ClipMaster9527, give the project a star or [suggest an improvement](https://github.com/JJGS9527/clip-master-9527-open/issues).
+If you like ClipMaster9527, give the project a star or [suggest an improvement](https://github.com/JJGS9527/clip-master-9527-open/issues/new?template=feature.yml).
 
 You can also buy the **Pro edition (CNY 198)** to support development.
 
@@ -313,7 +315,7 @@ npm start
 
 `setup:ffmpeg` downloads and verifies FFmpeg and FFprobe. Press `Ctrl+O` and open `人像实验室.jjgs9527` (Portrait Lab) at the path the terminal printed. At **3.5 s**, lower the skin-smoothing strength. At **8.5 s**, compare the eye and mouth proportions, then save the project under a new name. Projects reference external media, so keep the original footage together with the project when you move to another computer.
 
-[Setup and troubleshooting](docs/setup.md)　·　[Architecture](docs/technical.md)　·　[Plugin SDK](packages/plugin-sdk/README.md)　·　[Three example projects](examples/README.md)　·　[Contributing](CONTRIBUTING.md)　·　[Verification record](docs/validation.md)
+[Setup and troubleshooting](docs/setup.md)　·　[Architecture](docs/technical.md)　·　[Plugin SDK](packages/plugin-sdk/README.md)　·　[Three example projects](examples/README.md)　·　[Contributing](CONTRIBUTING.md)　·　[Project board](https://github.com/JJGS9527/clip-master-9527-open/projects)　·　[Verification record](docs/validation.md)
 
 ### License and media sources
 
@@ -324,7 +326,7 @@ The project's own source code is licensed under [`GPL-3.0-only`](LICENSE). Terms
 The intro music was trimmed, level-adjusted, mixed and faded in and out. The coast, dusk and night-sky footage comes from Polina, Postcard Pictures, Dom Le Roy and Video Fullness on Pexels. Before reusing anything, check the [sources for the intro film and this page](docs/media/SOURCES.md) and the [sample authors and licenses](docs/media/SHOWCASE-SOURCES.md).
 
 <p align="center">
-  <a href="https://jjgs9527.github.io/clip-master-9527-open/">Homepage</a>　·　<a href="https://jjgs9527.github.io/clip-master-9527-open/windows.html">User guide</a>　·　<a href="https://jjgs9527.github.io/clip-master-9527-open/catalog.html">Feature catalog</a>　·　<a href="https://github.com/JJGS9527/clip-master-9527-open/issues">Report an issue</a>
+  <a href="https://jjgs9527.github.io/clip-master-9527-open/">Homepage</a>　·　<a href="https://jjgs9527.github.io/clip-master-9527-open/windows.html">User guide</a>　·　<a href="https://jjgs9527.github.io/clip-master-9527-open/catalog.html">Feature catalog</a>　·　<a href="https://github.com/JJGS9527/clip-master-9527-open/issues/new/choose">Report an issue</a>
 </p>
 
 </div>

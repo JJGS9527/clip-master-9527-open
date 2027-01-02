@@ -1,0 +1,27 @@
+name: 纠正文档、Wiki 或样片
+description: 报告失效链接、步骤过期、数量不符、缺少示例或样片播放异常。
+title: "[文档] "
+labels: ["documentation"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        请贴公开页面地址，避免粘贴本机工作台、配对链接、令牌或私人文件地址。
+  - type: input
+    id: page
+    attributes:
+      label: 页面、章节或样片名称
+      placeholder: 例如 README 的开源版和专业版怎么选，或第 1 组的上下分屏
+    validations:
+      required: true
+  - type: textarea
+    id: detail
+    attributes:
+      label: 哪里不准确或看不懂？
+      description: 与软件界面不同时请注明版本。播放问题可补充浏览器、时间点和画面现象。
+    validations:
+      required: true
+  - type: textarea
+    id: suggestion
+    attributes:
+      label: 建议的写法、正确链接或想补的内容（可选）

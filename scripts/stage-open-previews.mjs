@@ -95,7 +95,7 @@ if (!process.argv.includes('--check')) {
   }
   writeMetadata('styles.json', JSON.stringify({version:1, skills:styles}, null, 2))
   writeMetadata('素材说明.txt', [
-    '剪辑高手9527 开源版 · ' + groups.length + ' 个剪辑技能，' + samples.size + ' 条样片。',
+    '剪辑高手9527 开源版 · ' + groups.length + ' 个样片分组，' + samples.size + ' 条样片。',
     '视频使用本次下载的 Pexels 镜头、软件自带的角色、图形和原创配音。三维与 AI 功能使用时需另配相应插件或模型。',
     '部分样片含快速切换和闪光。卡点配乐 Funkorama © Kevin MacLeod (incompetech.com)，CC BY 4.0，节选、裁切和混音。',
     'https://creativecommons.org/licenses/by/4.0/',
@@ -105,5 +105,5 @@ if (!process.argv.includes('--check')) {
 if (ensure) {
   if (missing.length) console.error('[样片] 已核验并补齐 %d 个文件，共 %d 条预览', missing.length, samples.size)
 } else {
-  console.log('[样片] %d 个技能，%d 条视频，%d 个文件通过 SHA-256 核验', groups.length, samples.size, files.length)
+  console.log('[样片] %d 个样片分组，%d 条视频，%d 个文件通过 SHA-256 核验', groups.length, samples.size, files.length)
 }

@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: 使用手册和排错指南
+    url: https://github.com/JJGS9527/clip-master-9527-open/wiki
+    about: 查看安装、剪辑风格、配音、Codex 连接和导出步骤。
+  - name: 私密报告安全问题
+    url: https://github.com/JJGS9527/clip-master-9527-open/security/advisories/new
+    about: 涉及令牌、权限或隐私泄露时使用此入口，请勿把细节发到公开 Issue。

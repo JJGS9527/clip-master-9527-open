@@ -1,21 +1,23 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="427" viewBox="0 0 1280 427" role="img">
-<title>Skills by edition</title>
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="446" viewBox="0 0 1280 446" role="img">
+<title>Editing styles by edition</title>
 <g font-family="Inter, Segoe UI, Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif" font-weight="650" fill="#f8fafc">
-<rect x="0" y="0" width="1280" height="427" rx="30" fill="#112333"/>
-<text x="48" y="55" font-size="32" fill="#f8fafc">Skills by edition</text>
-<text x="1232" y="54" font-size="24" fill="#bdd1df" text-anchor="end">v0.1.8</text>
-<text x="48" y="117" font-size="31" fill="#80e6d5">Open source   Free</text>
-<text x="1232" y="117" font-size="28" fill="#f8fafc" text-anchor="end">53 skills    /    1,128,656 desktop lines</text>
-<rect x="48" y="137" width="1184" height="37" rx="8" fill="#294052"/>
-<rect x="48" y="137" width="826" height="37" rx="8" fill="#80e6d5"/>
-<text x="48" y="242" font-size="31" fill="#ff984f">Pro   CNY 198</text>
-<text x="1232" y="242" font-size="28" fill="#f8fafc" text-anchor="end">76 skills    /    1,258,347 desktop lines</text>
-<rect x="48" y="262" width="1184" height="37" rx="8" fill="#294052"/>
-<rect x="48" y="262" width="826" height="37" rx="8" fill="#80e6d5"/>
-<rect x="879" y="262" width="353" height="37" rx="8" fill="#ff984f"/>
-<rect x="48" y="365" width="20" height="20" rx="4" fill="#80e6d5"/>
-<text x="81" y="386" font-size="24" fill="#f8fafc">53 shared skills</text>
-<rect x="450" y="365" width="20" height="20" rx="4" fill="#ff984f"/>
-<text x="483" y="386" font-size="24" fill="#f8fafc">23 Pro editor skills</text>
+<rect x="0" y="0" width="1280" height="446" rx="30" fill="#112333"/>
+<text x="48" y="60" font-size="36" fill="#f8fafc">Editing styles by edition</text>
+<text x="1232" y="58" font-size="24" fill="#bdd1df" text-anchor="end">v0.1.8</text>
+<text x="48" y="137" font-size="34" fill="#80e6d5">Open source  ·  Free</text>
+<text x="463" y="136" font-size="28" fill="#bdd1df">53 skills · 36 style groups</text>
+<text x="1232" y="137" font-size="44" fill="#f8fafc" text-anchor="end">657 styles</text>
+<rect x="48" y="157" width="1184" height="34" rx="8" fill="#294052"/>
+<rect x="48" y="157" width="682" height="34" rx="8" fill="#80e6d5"/>
+<text x="48" y="271" font-size="34" fill="#ff984f">Pro  ·  CNY 198</text>
+<text x="463" y="270" font-size="28" fill="#bdd1df">76 skills · 59 style groups</text>
+<text x="1232" y="271" font-size="44" fill="#f8fafc" text-anchor="end">1,140 styles</text>
+<rect x="48" y="291" width="1184" height="34" rx="8" fill="#294052"/>
+<rect x="48" y="291" width="682" height="34" rx="8" fill="#80e6d5"/>
+<rect x="735" y="291" width="497" height="34" rx="8" fill="#ff984f"/>
+<rect x="48" y="389" width="20" height="20" rx="4" fill="#80e6d5"/>
+<text x="81" y="410" font-size="26" fill="#f8fafc">657 shared styles</text>
+<rect x="530" y="389" width="20" height="20" rx="4" fill="#ff984f"/>
+<text x="563" y="410" font-size="26" fill="#f8fafc">483 more in Pro</text>
 </g>
 </svg>
