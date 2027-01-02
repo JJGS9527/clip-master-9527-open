@@ -673,6 +673,9 @@ async function audioCppRun(request: AudioCppRequest): Promise<AudioCppResult> {
         if (request.requestOptions?.[key] == null) args.push('--request-option', `${key}=${value}`)
       }
     }
+    if (!custom && family === 'qwen3_tts' && request.seed != null && Number.isFinite(request.seed)) {
+      args.push('--seed', String(Math.floor(request.seed)))
+    }
     if (request.voiceId) args.push('--voice-id', request.voiceId)
     if (request.speaker) args.push('--speaker', request.speaker)
     if (request.instruct) args.push('--instruct', request.instruct)

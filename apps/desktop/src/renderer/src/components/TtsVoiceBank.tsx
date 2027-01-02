@@ -1,3 +1,4 @@
+import { DASHAN_CODE, DASHAN_HINT, dashanModelChoice } from '../../../shared/dashanVoice'
 import { useVoiceProfile } from '../lib/voiceProfile'
 import type { Asset } from '@kb/project-schema'
 import { useCallback, useEffect, useMemo, useState, type MouseEvent, type ReactElement } from 'react'
@@ -124,6 +125,7 @@ export function TtsVoiceBank({ text, busy, audioAssets, onImportReference, onSyn
     (entry: VoiceEntry): string => {
       if (entry.engine !== 'local') return cloudReady[entry.engine] === false ? `${engineLabel(entry.engine)}还没配 Key` : ''
       if (!installed) return ''
+      if (entry.code === DASHAN_CODE) return dashanModelChoice(installed) ? '' : DASHAN_HINT
       if (entry.kind === 'preset') return installed.some((id) => localModelKey(id) === localModelKey(entry.model)) ? '' : `本机没装 ${entry.model}`
       const need = entry.kind === 'design' ? 'design' : 'clone'
       return installed.some((id) => localModelSupports(id)[need]) ? '' : '本机没装能克隆的本地模型'

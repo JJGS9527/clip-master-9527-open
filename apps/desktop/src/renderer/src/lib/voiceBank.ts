@@ -1,3 +1,4 @@
+import { DASHAN_CODE, DASHAN_HINT, dashanModelChoice, isDashanModel, isDashanName } from '../../../shared/dashanVoice'
 import { toolSession } from './toolSession'
 import { afengScope } from './voiceProfile'
 import { QWEN_CUSTOM } from '../../../shared/qwenCustomVoice'
@@ -49,7 +50,7 @@ export function useVoiceEntries(): VoiceEntry[] {
 }
 
 export function findVoice(ref: string, engine?: string): { entry?: VoiceEntry; ambiguous?: VoiceEntry[] } {
-  return findVoiceEntry(allVoiceEntries(), ref, engine)
+  return findVoiceEntry(allVoiceEntries(), isDashanName(ref) ? DASHAN_CODE : ref, engine)
 }
 
 export function defaultVoiceEntry(channel?: unknown): VoiceEntry | undefined {
@@ -111,6 +112,12 @@ export async function resolveVoiceSynthesis(entry: VoiceEntry): Promise<VoiceSyn
     return { ok: true, request: { engine: entry.engine, model: entry.model, ...base } }
   }
   const installed = await installedLocalTts()
+  if (entry.code === DASHAN_CODE) {
+    if (!isDashanModel(entry.model)) return { ok: false, message: '猪大山固定使用 Qwen3-TTS 1.7B Base，不能换用其他模型。' }
+    if (!base.referencePath || !base.referenceText) return { ok: false, message: '猪大山的参考音或原文缺失，请检查内置音色。' }
+    const model = dashanModelChoice(installed)
+    return model ? { ok: true, request: { engine: 'local', model, ...base } } : { ok: false, message: DASHAN_HINT }
+  }
   const family = localModelKey(entry.model)
   const same = installed.find((id) => localModelKey(id) === family)
   if (same) return { ok: true, request: { engine: 'local', model: same, ...base } }

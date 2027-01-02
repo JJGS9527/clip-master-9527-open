@@ -2,6 +2,22 @@
   "说明": "由本次发布制作的合成参考音频。使用声音前请确认授权。详见 README.md。",
   "voices": [
     {
+      "id": "zhu-dashan",
+      "name": "猪大山",
+      "file": "qwen3-zhu-dashan.wav",
+      "text": "二零二七年了，现在学AI还来得及吗？我说来得及。你可能不信，咱们拿明天的早饭试一试。",
+      "model": "qwen3-tts-1.7b",
+      "tags": [
+        "普通话",
+        "男声",
+        "动画角色",
+        "合成音色",
+        "猪大山",
+        "讲解"
+      ],
+      "detail": "猪大山的固定合成原声。使用本地 Qwen3-TTS 1.7B Base，建议语速 1.00、音调 0。编号 b-zhu-dashan。"
+    },
+    {
       "id": "alaska-narrator",
       "name": "合成示例 · 海岸",
       "file": "voxcpm2-default.wav",

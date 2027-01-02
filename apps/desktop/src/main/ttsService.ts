@@ -1,3 +1,4 @@
+import { DASHAN_ID, DASHAN_MODEL, DASHAN_NAME, DASHAN_OPTIONS, DASHAN_SEEDS, isDashanModel, isDashanName } from '../shared/dashanVoice'
 import { QWEN_CUSTOM, RYAN_ID, RYAN_SEED } from '../shared/qwenCustomVoice'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { extname, join } from 'node:path'
@@ -11,7 +12,7 @@ import {
   type TtsUsed
 } from '../shared/tts'
 import { audioCppRunQueued } from './audioCpp'
-import { builtinVoiceId } from './builtinVoices'
+import { builtinVoiceId, listBuiltinVoices } from './builtinVoices'
 import { runFfmpeg, runFfprobeJson } from './ffmpeg'
 import { loadApiSettings } from './apiSettingsStore'
 import { mainCount, mainError, mainLog, mainSpan } from './fileLog'
@@ -153,7 +154,20 @@ function baseFields(settings: ApiSettings, id: ApiProviderId | undefined): Recor
  */
 const LOCAL_NEEDS_REFERENCE = /^(cosyvoice|index-tts|glm-tts|sopro-|fireredtts3-base|omnivoice)/i
 
-async function localTts(request: TtsRequest, session?: Narration): Promise<TtsResult> {
+async function localTts(request: TtsRequest, session?: Narration, referenceId?: string): Promise<TtsResult> {
+  if (referenceId === DASHAN_ID) {
+    if (!isDashanModel(request.model || '') || !request.referencePath || !request.referenceText) {
+      return { ok: false, message: '猪大山需要本地 Qwen3-TTS 1.7B Base 和完整内置参考音。' }
+    }
+    const fixed = { ...request, voice: undefined, speed: 1, instruct: undefined, emotion: undefined, styleTags: undefined, energyScale: undefined }
+    const result = await checkedSegmentsTts(request, (text, seed) => localTtsOnce({ ...fixed, text }, seed, true),
+      'qwen-dashan', DASHAN_SEEDS[0], session)
+    if (result.used) {
+      result.used.builtinVoice = DASHAN_ID
+      result.used.voice = DASHAN_NAME
+    }
+    return result
+  }
   /**
    * VoxCPM2 走稳定版：固定音色 + 按句分段 + 逐段转写质检 + 拼接（见 ttsRobust.ts）。
    * 整段直接合成会随机换说话人（普通话里冒方言）、长文本切块续写会吞掉块开头的句子、结尾念成乱码，
@@ -204,7 +218,7 @@ const LOCAL_CHECKED = /^(cosyvoice|index-tts|omnivoice)/i
 const STYLELESS_LOCAL = new Set<string>([QWEN_CUSTOM])
 
 /** 本地 audio.cpp 单次合成（seed：逐段重配时换种子） */
-async function localTtsOnce(request: TtsRequest, seed?: number): Promise<TtsResult> {
+async function localTtsOnce(request: TtsRequest, seed?: number, dashan = false): Promise<TtsResult> {
   const voice = request.voice?.trim() ?? ''
   const spoken = effectiveTtsLanguage(request.language, request.text).id
   const langArgs = localLanguageArgs(request.model || '', spoken)
@@ -228,7 +242,7 @@ async function localTtsOnce(request: TtsRequest, seed?: number): Promise<TtsResu
       styleTags: withStyle ? request.styleTags?.filter((item) => item.trim()) : undefined,
       voiceRef: request.referencePath,
       referenceText: request.referenceText,
-      ...(request.model === QWEN_CUSTOM ? { seed } : seed !== undefined || langArgs.requestOptions ? { requestOptions: { ...(langArgs.requestOptions ?? {}), ...(seed !== undefined ? { seed: String(seed) } : {}) } } : {})
+      ...(dashan ? { seed, requestOptions: { ...DASHAN_OPTIONS } } : request.model === QWEN_CUSTOM ? { seed } : seed !== undefined || langArgs.requestOptions ? { requestOptions: { ...(langArgs.requestOptions ?? {}), ...(seed !== undefined ? { seed: String(seed) } : {}) } } : {})
     })
   const hasStyle = Boolean(speed || request.instruct || request.emotion || request.styleTags?.length)
   const modelKey = (request.model || '').toLowerCase()
@@ -1077,6 +1091,12 @@ async function generateTake(request: TtsRequest, session?: Narration): Promise<T
     mainLog('tts', 'warn', '没有要合成的文本')
     return { ok: false, message: '没有要合成的文本' }
   }
+  if (request.engine === 'local' && isDashanName(request.voice || '')) {
+    const preset = listBuiltinVoices().find(v => v.id === DASHAN_ID)
+    if (!preset) return { ok: false, message: '未找到猪大山的内置参考音，请检查音色库。' }
+    if (request.model && !isDashanModel(request.model)) return { ok: false, message: '猪大山固定使用 Qwen3-TTS 1.7B Base。' }
+    request = { ...request, model: DASHAN_MODEL, voice: undefined, referencePath: preset.path, referenceText: preset.text }
+  }
   const engine = ttsEngineById(request.engine)
   if (!engine) {
     mainCount('tts.unknownEngine')
@@ -1118,7 +1138,13 @@ async function generateTake(request: TtsRequest, session?: Narration): Promise<T
   // 本地克隆模型对参考音频挑长度、挑音量（见 ttsMaster.ts 的 prepareReference）
   const reference = engine.kind === 'local' ? request.referencePath?.trim() : undefined
   const referenceId = reference ? builtinVoiceId(reference) : undefined
-  const prepared = engine.kind === 'local' ? await prepareReference(request) : { request }
+  if (referenceId === DASHAN_ID) {
+    const sample = listBuiltinVoices().find(v => v.id === DASHAN_ID)
+    if (!sample?.text) return { ok: false, message: '内置猪大山缺少参考文字。' }
+    request = { ...request, referenceText: sample.text, model: request.model || DASHAN_MODEL }
+  }
+  // 角色音已按原片标准制作，保留原始采样和对应原文。
+  const prepared = engine.kind === 'local' && referenceId !== DASHAN_ID ? await prepareReference(request) : { request }
   const refNote = [defaultRefNote, prepared.note].filter(Boolean).join('；')
   request = prepared.request
   const settings = await loadApiSettings()
@@ -1127,7 +1153,7 @@ async function generateTake(request: TtsRequest, session?: Narration): Promise<T
     `tts:${engine.kind}`,
     async (): Promise<TtsResult> => {
       try {
-        if (engine.kind === 'local') return await localTts(request, session)
+        if (engine.kind === 'local') return await localTts(request, session, referenceId)
         if (engine.kind === 'doubao') return await doubaoTts(fields, request)
         if (engine.kind === 'openai') {
           if (!fields.apiKey) {

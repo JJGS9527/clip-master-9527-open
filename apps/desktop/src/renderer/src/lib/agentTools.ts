@@ -1,3 +1,4 @@
+import { DASHAN_CODE, isDashanName } from '../../../shared/dashanVoice'
 import { survivingElement } from './elementParams'
 import { objectControls, visualControls, hasPictureControls, hasOpacityControl } from '@kb/preview-engine'
 import { pictureFields, type PictureKey } from '@kb/project-schema'
@@ -7626,7 +7627,7 @@ async function runAgentToolInnerRaw(name: string, rawArgs: string): Promise<Agen
         message: `${scoped ? '科普旁白 ' : ''}默认音色：${found.entry.name}（${found.entry.code}）。之后配音没指定音色就用它`,
         参数: describeVoiceEntry(found.entry),
         现在能用: check.ok,
-        ...(check.ok ? {} : { 原因: scoped || found.entry.code === RYAN_CODE ? check.message : `${check.message}（用不了时配音会退回自动挑选并说明）` })
+        ...(check.ok ? {} : { 原因: scoped || (found.entry.code === RYAN_CODE || found.entry.code === DASHAN_CODE) ? check.message : `${check.message}（用不了时配音会退回自动挑选并说明）` })
       })
     )
   }
@@ -7708,6 +7709,9 @@ async function runAgentToolInnerRaw(name: string, rawArgs: string): Promise<Agen
         )
       }
       bankEntry = found.entry
+      if (!bankEntry && isDashanName(wantVoice)) {
+        return text(JSON.stringify({ ok: false, message: '猪大山需要本机内置音色，请检查随包资源，选择本地引擎。' }))
+      }
       voiceSource = '这次指定的音色'
     } else if ((!wantEngine || (wantEngine === 'local' && afengScope(args.channel) && useVoiceBank.getState().afengDefaultCode === RYAN_CODE))
       && !wantModel && !refAsset && !instructDescribesVoice(wantInstruct)) {
@@ -7741,7 +7745,7 @@ async function runAgentToolInnerRaw(name: string, rawArgs: string): Promise<Agen
           instruct: [resolved.request.instruct, wantInstruct].filter(Boolean).join('，') || undefined
         }
         voiceNote = resolved.note ?? ''
-      } else if (voiceSource.startsWith('默认音色') && bankEntry.code !== RYAN_CODE) {
+      } else if (voiceSource.startsWith('默认音色') && bankEntry.code !== RYAN_CODE && bankEntry.code !== DASHAN_CODE) {
         // 默认音色这会儿用不了（模型没装 / Key 没了）：不卡住配音，退回自动挑选并说明
         voiceNote = `默认音色「${bankEntry.name}」（${bankEntry.code}）现在用不了：${resolved.message}；这次改为自动挑选`
         voiceSource = '自动挑选（默认音色用不了）'

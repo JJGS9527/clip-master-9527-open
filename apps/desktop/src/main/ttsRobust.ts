@@ -1,3 +1,7 @@
+import { DASHAN_HZ, DASHAN_MAX_CHARS, DASHAN_NAME, DASHAN_SEEDS, dashanReadingMismatch } from '../shared/dashanVoice'
+import { dashanDrift, dashanColorCost, polishDashanPcm } from './dashanPitch'
+import { writeFile as writeDashanPcm } from 'node:fs/promises'
+import { wavBytes as dashanWav } from './ttsMaster'
 /**
  * 本地 VoxCPM2 配音的「稳定版」流程：固定音色 + 按句分段合成 + 每段转写质检 + 拼接。
  *
@@ -14,7 +18,7 @@
  *    合成一句固定的开场白当锚点，转写验过、存在 userData/tts-voices 里 —— 之后每一段、每一次配音都克隆这同一个声音；
  * 2. 分段：按句子切、几句拼成一段（每段不超过 SEG_CHARS 字），整句不拆；[停顿] / [长停顿] / 空行 变成段间的静音；
  * 3. 质检：每段合成完马上本地转写，和这一段的文字比字（最长公共子序列占比）、看语速是否离谱；
- *    不合格就换种子重配（最多 SEG_TRIES 次），留最好的那一次；
+ *    不合格就换种子重配（常规最多 SEG_TRIES 次，猪大山按固定候选数），留最好的那一次；
  * 4. 拼接：每段裁掉首尾静音，按句间 / 段间 / 停顿标签的时长插静音拼成一条；要变速用 atempo（VoxCPM2 不收语速）。
  * 质检结果（几段、重配了几段、还有哪几句没对上）交回给调用方，AI 据此决定要不要改写那几句，而不是盲目重配。
  */
@@ -224,7 +228,7 @@ async function heardText(path: string, tag: string, language: string = 'zh'): Pr
 }
 
 type Synth = { path: string; heard: string; score: number; tries: number; register?: Register; drift?: number }
-export type Narration = { anchor?: Register; prev?: Register }
+export type Narration = { anchor?: Register; prev?: Register; dashan?: boolean }
 const resourceLimit = /out of memory|cuda.*(?:alloc|memory)|alloc.*fail|显存不足|内存不足|context length/i
 
 /** 用某个种子合成一段字（各模型自己的调用方式） */
@@ -266,7 +270,9 @@ async function synthChecked(
   for (let k = 0; k < limit; k += 1) {
     // 粤语多试的那几次只给「过了线但没对齐全」的段：到了原来的次数还没过线的，照原来收（不过线的多试也多半不过）
     if (k >= tries && !(best && best.score >= passScoreFor(language))) break
-    const r = await synth(text, k === 0 && firstSeed != null ? firstSeed : SEEDS[k % SEEDS.length])
+    const seed = narration?.dashan ? DASHAN_SEEDS[k % DASHAN_SEEDS.length]
+      : k === 0 && firstSeed != null ? firstSeed : SEEDS[k % SEEDS.length]
+    const r = await synth(text, seed)
     if (!r.ok || !r.path) {
       lastError = r.message || '本地 TTS 失败'
       if (narration && resourceLimit.test(lastError)) break
@@ -304,11 +310,24 @@ async function synthChecked(
     let drift = 0
     if (narration) {
       if (heard && !intactRead(text, heard)) score = Math.min(score, pass - 0.01)
+      if (narration.dashan && heard && dashanReadingMismatch(normalizeForMatch(text), normalizeForMatch(heard))) {
+        // 交给现有候选重选和未通过提示，仍然只合成原稿。
+        score = Math.min(score, pass - 0.02)
+        mainLog('tts', 'info', '猪大山剪辑术语读音待复核', { 段: tag, 次数: k + 1 })
+      }
       // ASR 服务可能未配置。即使没有转写也要测音区，并继续在 qc.bad 中标明文案未经核对。
-      if (score >= pass || !heard) {
+      if (narration.dashan || score >= pass || !heard) {
         try {
           register = speechRegister(await decodeTtsPcm(r.path, 8000)) ?? undefined
-          if (register) drift = registerCost(register, narration.anchor, narration.prev)
+          if (register) drift = narration.dashan ? dashanDrift(register, n < 7) : registerCost(register, narration.anchor, narration.prev)
+          else if (narration.dashan && n > 6) drift = 4
+          if (narration.dashan) {
+            const cost = dashanColorCost(await decodeTtsPcm(r.path, 24000))
+            if (cost) {
+              drift = Math.max(drift, cost)
+              mainLog('tts', 'info', '猪大山频谱复核偏差', { 段: tag, 次数: k + 1, 偏差: Number(cost.toFixed(2)) })
+            }
+          }
         } catch (e) {
           mainLog('tts', 'warn', '无法检查音区，保留转写结果', { 段: tag, 原因: String(e) })
         }
@@ -533,14 +552,19 @@ export async function voxcpmRobustTts(request: TtsRequest): Promise<TtsResult & 
 export async function checkedSegmentsTts(request: TtsRequest, synth: SeededSynth, label: string, firstSeed?: number, session?: Narration): Promise<TtsResult & { qc?: TtsQc }> {
   const started = Date.now()
   const lang = effectiveTtsLanguage(request.language, request.text).id
-  const narration: Narration | undefined = request.model === QWEN_CUSTOM && lang === 'zh' ? session ?? {} : undefined
-  const { pieces } = splitScript(request.text, lang, narration ? RYAN_CHARS : undefined)
+  const dashan = label === 'qwen-dashan'
+  const narration: Narration | undefined = dashan && lang === 'zh'
+    ? { ...session, dashan: true }
+    : request.model === QWEN_CUSTOM && lang === 'zh' ? session ?? {} : undefined
+  const { pieces } = splitScript(request.text, lang, dashan ? DASHAN_MAX_CHARS : narration ? RYAN_CHARS : undefined)
   if (!pieces.length) return { ok: false, message: '没有要念的字' }
   const paths: string[] = []
   const gaps: number[] = []
   const bad: TtsQc['bad'] = []
   let retried = 0
   let lastMessage = ''
+  let adjusted = 0
+  const unverified: number[] = []
   const review: number[] = []
   const stamp = Date.now()
   for (let i = 0; i < pieces.length; i += 1) {
@@ -554,7 +578,7 @@ export async function checkedSegmentsTts(request: TtsRequest, synth: SeededSynth
       },
       piece.text,
       `${label}-${stamp}-${i}`,
-      SEG_TRIES,
+      dashan ? DASHAN_SEEDS.length : SEG_TRIES,
       undefined,
       lang,
       firstSeed,
@@ -575,27 +599,54 @@ export async function checkedSegmentsTts(request: TtsRequest, synth: SeededSynth
     if (narration && made.register) {
       narration.anchor ??= made.register
       narration.prev = made.register
-      if (made.drift) review.push(i + 1)
-      mainLog('tts', 'info', 'Ryan 连续讲述音区复核', { 段: i + 1, 中位Hz: made.register.hz, 窗口Hz: made.register.windows, 超出半音: made.drift })
+      if (made.drift && !dashan) review.push(i + 1)
+      mainLog('tts', 'info', dashan ? '猪大山音区复核' : 'Ryan 连续讲述音区复核', { 段: i + 1, 中位Hz: made.register.hz, 窗口Hz: made.register.windows, 超出半音: made.drift })
     }
     if (made.score < passScoreFor(lang)) bad.push({ text: piece.text, heard: made.heard, score: Number(made.score.toFixed(2)) })
     if (made.tries > 1) retried += 1
-    paths.push(made.path)
+    let selectedPath = made.path
+    if (dashan) {
+      if (!made.heard) unverified.push(i + 1)
+      if (made.drift) review.push(i + 1)
+      if (made.register && plainChars(piece.text).length >= 7) {
+        try {
+          const original = await decodeTtsPcm(made.path, 24000)
+          const fixed = polishDashanPcm(original, made.register.hz)
+          if (fixed.groups > 0) {
+            const candidate = join(ttsDir(), 'dashan-' + stamp + '-' + i + '-pitch.wav')
+            await mkdir(dirname(candidate), { recursive: true })
+            await writeDashanPcm(candidate, dashanWav(fixed.pcm, 24000))
+            const register = speechRegister(await decodeTtsPcm(candidate, 8000))
+            if (register && Math.abs(register.hz - DASHAN_HZ) < Math.abs(made.register.hz - DASHAN_HZ)) {
+              selectedPath = candidate
+              adjusted++
+              mainLog('tts','info','猪大山按句校正音区',{ 段: i + 1, 校正前: made.register.hz, 校正后: register.hz })
+            }
+          }
+        } catch (error) {
+          if (!review.includes(i + 1)) review.push(i + 1)
+          mainLog('tts','warn','本段保留原始语调',{ 段: i + 1, 原因: String(error) })
+        }
+      } else if (!made.register && plainChars(piece.text).length >= 7 && !review.includes(i + 1)) review.push(i + 1)
+    }
+    paths.push(selectedPath)
     gaps.push(piece.gapAfter)
     lastMessage = message
   }
   const out = join(ttsDir(), `${label}-${stamp}.wav`)
   await mkdir(dirname(out), { recursive: true })
-  await joinPieces(paths, gaps, undefined, out, await segmentGains(paths))
-  const voiceNote = request.referencePath ? '参考音频克隆' : request.voice || '模型默认音色'
+  await joinPieces(paths, gaps, dashan ? request.speed : undefined, out, await segmentGains(paths))
+  const voiceNote = dashan ? DASHAN_NAME : request.referencePath ? '参考音频克隆' : request.voice || '模型默认音色'
   const qc: TtsQc = { segments: pieces.length, retried, bad, voice: voiceNote }
   mainLog('tts', 'info', '本地模型分段配音完成', { 模型: request.model, 段数: pieces.length, 重配段数: retried, 没对上: bad.length, 用时ms: Date.now() - started })
   mainCount(bad.length ? `tts.${label}.qcBad` : `tts.${label}.qcOk`)
   // 单次合成里的说明（例如「这个模型不收语速，已用变速不变调做到 1.2 倍」）留着
   const extra = /（[^）]*）\s*$/.exec(lastMessage)?.[0] ?? ''
   const msg =
-    `${narration ? 'Ryan 连续讲述，' : ''}分 ${pieces.length} 段合成、逐段转写核对过${retried ? `（${retried} 段重配过）` : ''}${extra}` +
-    (review.length ? `。第 ${review.join('、')} 段语调起伏较大，建议试听` : '') +
+    (dashan ? '猪大山 · 固定参考音，' + (adjusted ? adjusted + ' 段音区已校正，' : '') : narration ? 'Ryan 连续讲述，' : '') +
+    '分 ' + pieces.length + ' 段合成' + (unverified.length ? '，第 ' + unverified.join('、') + ' 段未取得转写，请复听' : '、逐段转写核对过') +
+    `${retried ? `（${retried} 段重配过）` : ''}${extra}` +
+    (review.length ? `。第 ${review.join('、')} 段${dashan ? '音色或音高可能有偏差' : '语调起伏较大'}，建议试听` : '') +
     (bad.length ? `；还有 ${bad.length} 段没对上：${bad.map((b) => `「${b.text.slice(0, 18)}」`).join('、')}` : '')
   return {
     ok: true,
