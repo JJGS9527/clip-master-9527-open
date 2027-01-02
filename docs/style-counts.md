@@ -53,7 +53,7 @@
 
 ## 怎样复核
 
-v0.1.8 按[软件内的分类](../apps/desktop/src/renderer/src/lib/skillCategory.ts)筛选内置技能。每个[技能标识与样式标识的组合](../scripts/skill-previews.json)计一次。各组可使用相同的样式名。用户自建样式、另装的插件、工具分项和总览单独处理。
+v0.1.9 按[软件内的分类](../apps/desktop/src/renderer/src/lib/skillCategory.ts)筛选内置技能。每个[技能标识与样式标识的组合](../scripts/skill-previews.json)计一次。各组可使用相同的样式名。用户自建样式、另装的插件、工具分项和总览单独处理。
 
 在项目根目录运行 `npm run docs:check`，可核对开源注册表、[网页样片清单](showcase-data.js)和本页。更新清单后，用 `npm run docs:stats` 重建本表和中英文对比图。
 

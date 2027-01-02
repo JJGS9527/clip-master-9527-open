@@ -6,7 +6,7 @@
 
 ## 从本地包连接
 
-开源版 0.1.8 的便携包在 Codex 子目录附带插件 1.3.0，源码归档的根目录也提供同一份清单。安装旧版插件后，单独更新编辑器不会自动替换插件。以下方式均不需要把个人密钥写进插件。
+开源版 0.1.9 的便携包在 Codex 子目录附带插件 1.3.0，源码归档的根目录也提供同一份清单。安装旧版插件后，单独更新编辑器不会自动替换插件。以下方式均不需要把个人密钥写进插件。
 
 1. 先打开剪辑高手。新配置默认关闭 MCP。用户要求剪辑时，Codex 插件 1.3.0 的 `connect_editor` 会为正在运行的 0.1.8 编辑器开启本机 MCP 并选择「全部工具」。只读检查 `app_status` 不会开启服务。两版都打开时，请用 `edition` 指定 `open` 或 `pro`。其他本地助手可以在程序目录运行 `kb-agent.cmd start`，已有窗口也可以用 `kb-agent.cmd enable`。首次接入仍需在客户端添加 MCP 服务，设置会保留，随时可以在编辑器里关闭。请只使用可信的本机软件。
 2. 在支持本地插件市场的客户端选含有 `.agents/plugins/marketplace.json` 的目录。清单中的插件路径为 `codex-plugins/clip-master`。保留整个目录结构。
@@ -90,7 +90,7 @@ codex plugin marketplace remove jjgs9527
 
 ## English
 
-The local 0.1.8 ZIP includes the 1.3.0 plugin in the Codex folder. For a local stdio client, run Node.js 22 or later with the absolute path of `Codex/codex-plugins/clip-master/server/index.mjs` as its only argument. The GitHub commands below install the published version.
+The local 0.1.9 ZIP includes the 1.3.0 plugin in the Codex folder. For a local stdio client, run Node.js 22 or later with the absolute path of `Codex/codex-plugins/clip-master/server/index.mjs` as its only argument. The GitHub commands below install the published version.
 
 **ClipMaster9527 for Codex** connects to the local Windows x64 editor, Open or Pro. This repository hosts the GitHub marketplace. Install the [Open portable build](https://github.com/JJGS9527/clip-master-9527-open/releases/latest) or use an existing Pro installation. Start the editor. In 0.1.8, connect_editor enables the local server with all tools. Use list_local_models and install_model to fetch missing task dependencies. Install Git, Node.js 22+ and a Codex CLI with plugin support. Run these two commands in PowerShell.
 

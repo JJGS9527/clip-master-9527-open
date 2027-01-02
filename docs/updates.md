@@ -1,8 +1,14 @@
-# 剪辑高手9527 开源版 0.1.8
+# 剪辑高手9527 开源版 0.1.9
 
 [逐元素编辑入门](editing-layers.md) · [插件接入](codex-plugin.md) · [Windows 便携版](portable.md)
 
-[下载 Windows x64 便携版](https://github.com/JJGS9527/clip-master-9527-open/releases/download/v0.1.8/ClipMaster9527Open-0.1.8-Windows-x64.zip)，完整解压到新目录。运行便携版不会自动安装 Codex 插件。
+[下载 Windows x64 便携版](https://github.com/JJGS9527/clip-master-9527-open/releases/download/v0.1.9/ClipMaster9527Open-0.1.9-Windows-x64.zip)，完整解压到新目录。运行便携版不会自动安装 Codex 插件。
+
+## 0.1.9 增量更新与猪大山配音
+
+- **启动后检查更新**。在「帮助 → 软件更新」查看版本、说明和下载量。默认每天检查一次，可关闭。按需开启后台下载，支持暂停和续传。安装前会再次询问。
+- **只下载差异**。从官方 0.1.8 升级请按[首次增量升级说明](portable.md)操作。安装前核验发布签名、文件哈希和版本，保留用户目录。遇到本地程序文件冲突会停止，启动检查失败会尝试回滚。
+- **内置猪大山音色**。在「TTS → 音色」搜索“猪大山”，可直接试听 8.53 秒合成参考音。合成新台词需安装 Qwen3-TTS 1.7B Base。长稿按句处理，复用同一份参考音。助手可指定 `b-zhu-dashan`。
 
 ## 0.1.8 在时间线上看 AI 怎么剪
 

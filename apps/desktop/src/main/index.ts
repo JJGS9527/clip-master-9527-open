@@ -1,3 +1,4 @@
+import { registerProgramUpdates } from './updates/controller'
 import './openProfile'
 import { firstProjectPath, suggestedProjectPath } from './directoryPaths'
 import { captureEditorFrame, registerEditorSurface } from './captureEditorFrame'
@@ -638,6 +639,7 @@ function createWindow(): void {
   })
 
   const contents = window.webContents
+  const updates = registerProgramUpdates(window, () => closeAsking.has(window.id))
   attachDeskEditor(contents)
   attachPublishEditor(contents)
   bindExportEditor(contents)
@@ -739,12 +741,15 @@ function createWindow(): void {
     closeAsking.add(window.id)
     void (async () => {
       try {
-        await askAndClose(window, state)
+        await askAndClose(window, state, updates.installing)
       } catch (error) {
         // 对话框本身失败（窗口已销毁等）不能让窗口从此关不掉，也不能静默
         mainError('window', '关闭确认流程出错，窗口保持打开', error, { windowId: window.id })
       } finally {
-        closeAsking.delete(window.id)
+        if (!window.isDestroyed()) {
+          closeAsking.delete(window.id)
+          if (!closeApproved.has(window.id)) updates.cancelClose()
+        }
       }
     })()
   })
@@ -795,7 +800,7 @@ function createWindow(): void {
 }
 
 /** 关窗口前的三选确认 + 「保存并退出」的握手。抽出来是为了让 close 回调保持可读。 */
-async function askAndClose(window: BrowserWindow, state: ProjectDirtyState): Promise<void> {
+async function askAndClose(window: BrowserWindow, state: ProjectDirtyState, savingForUpdate: boolean): Promise<void> {
   const prompt: Electron.MessageBoxOptions = {
     type: 'warning',
     buttons: ['保存并退出', '直接退出', '取消'],
@@ -808,7 +813,8 @@ async function askAndClose(window: BrowserWindow, state: ProjectDirtyState): Pro
       ? '选择「保存并退出」会写回原来的工程文件。'
       : '这个工程还没保存过，选择「保存并退出」会先让你挑一个保存位置。'
   }
-  const choice = window.webContents.isOffscreen()
+  // 更新已确认过重启。有未保存工程时只走保存握手，取消或失败都留在编辑器。
+  const choice = savingForUpdate ? { response: 0 } : window.webContents.isOffscreen()
     ? await dialog.showMessageBox(prompt)
     : await dialog.showMessageBox(window, prompt)
   mainLog('window', 'info', '关闭确认', {

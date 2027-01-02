@@ -7,7 +7,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/JJGS9527/clip-master-9527-open/releases/download/v0.1.8/ClipMaster9527Open-0.1.8-Windows-x64.zip"><img src="docs/media/readme/download-en.svg" width="32%" alt="Download the Windows x64 portable build, about 1 GiB"></a>
+  <a href="https://github.com/JJGS9527/clip-master-9527-open/releases/download/v0.1.9/ClipMaster9527Open-0.1.9-Windows-x64.zip"><img src="docs/media/readme/download-en.svg" width="32%" alt="Download the Windows x64 portable build, about 1 GiB"></a>
   <a href="https://jjgs9527.github.io/clip-master-9527-open/film/"><img src="docs/media/readme/film-en.svg" width="32%" alt="Play the open-source film The Next Frame Is Yours, 2 min 20 s, 1080p"></a>
   <a href="https://jjgs9527.github.io/clip-master-9527-open/showcase.html"><img src="docs/media/readme/clips-en.svg" width="32%" alt="Browse 659 sample clips from 38 sample groups"></a>
 </p>
@@ -17,14 +17,16 @@
 </p>
 
 <p align="center">
-  <a href="https://jjgs9527.github.io/clip-master-9527-open/">Homepage (Chinese)</a> · <a href="https://github.com/JJGS9527/clip-master-9527-open/wiki"><b>Wiki (中文)</b></a> · <a href="docs/codex-plugin.md#english"><b>Install the Codex plugin</b></a> · <a href="https://github.com/JJGS9527/clip-master-9527-open/releases/tag/v0.1.8">v0.1.8</a> · <a href="LICENSE"><code>GPL-3.0-only</code></a>
+  <a href="https://jjgs9527.github.io/clip-master-9527-open/">Homepage (Chinese)</a> · <a href="https://github.com/JJGS9527/clip-master-9527-open/wiki"><b>Wiki (中文)</b></a> · <a href="docs/codex-plugin.md#english"><b>Install the Codex plugin</b></a> · <a href="https://github.com/JJGS9527/clip-master-9527-open/releases/tag/v0.1.9">v0.1.9</a> · <a href="LICENSE"><code>GPL-3.0-only</code></a>
 </p>
 
 **ClipMaster9527 Open** (剪辑高手9527 开源版) is a free multitrack video editor for Windows x64. You can cut, voice and animate by hand, or let AI assistants such as Codex adjust shots and captions through the [built-in MCP server](#agent), then fine-tune the result on the timeline.
 
-[**Download the portable build**](https://github.com/JJGS9527/clip-master-9527-open/releases/download/v0.1.8/ClipMaster9527Open-0.1.8-Windows-x64.zip), [extract the whole ZIP](docs/portable.md) and double-click `ClipMaster9527Open.exe`. `No sign-up, no license key.` The package includes FFmpeg and [659 sample clips](#samples) covering [657 editing styles in 36 groups](docs/style-counts.md). Large models and external software are [set up separately when you need them](docs/setup.md). Paid cloud services are billed by their providers.
+[**Download the portable build**](https://github.com/JJGS9527/clip-master-9527-open/releases/download/v0.1.9/ClipMaster9527Open-0.1.9-Windows-x64.zip), [extract the whole ZIP](docs/portable.md) and double-click `ClipMaster9527Open.exe`. `No sign-up, no license key.` The package includes FFmpeg and [659 sample clips](#samples) covering [657 editing styles in 36 groups](docs/style-counts.md). Large models and external software are [set up separately when you need them](docs/setup.md). Paid cloud services are billed by their providers.
 
-**v0.1.8 · CLI model selection, the Codex side panel and 2D animation** · [Layer editing and timelines](docs/editing-layers.md) · [Changes](docs/updates.md) · [Bundled Codex plugin 1.3.0](docs/codex-plugin.md)
+**v0.1.9 · Incremental updates and the Zhu Dashan voice**. On the official 0.1.8 portable build, save your project and quit. Verify the [updater](https://github.com/JJGS9527/clip-master-9527-open/releases/download/v0.1.9/ClipMaster9527OpenUpdater.exe) and [delta](https://github.com/JJGS9527/clip-master-9527-open/releases/download/v0.1.9/ClipMaster9527Open-0.1.8-to-0.1.9.kbu) against SHA256SUMS.txt, then run the updater and select the old executable and patch. From 0.1.9 onward, use Help → Software Updates to check, pause, resume and install after saving. The built-in voice preview works offline. Generating new lines requires a separate local TTS model.
+
+**Editing and plugins** · [Layer editing and timelines](docs/editing-layers.md) · [Changes](docs/updates.md) · [Bundled Codex plugin 1.3.0](docs/codex-plugin.md)
 
 Edit text, graphics and 3D models on separate tracks, split covers into layers, and run a workflow for each video. This release also adds model-free matting and queues local AI tasks according to available RAM and GPU memory.
 
@@ -33,7 +35,7 @@ After an AI edit, the built-in chat and MCP return a title, caption and full pat
 
 Try word highlighting, head-locked framing and the Bluepaper illustrated tutorial style. Drag the file from the portable build’s “风格包” folder into the media library. The source build also includes a [Codex workspace](scripts/codex-panel/README.md).
 
-[What's new](docs/updates.md) · [Watch Bluepaper](https://jjgs9527.github.io/clip-master-9527-open/showcase.html#gsmotion/bluepaper) · [Download the style](https://github.com/JJGS9527/clip-master-9527-open/releases/download/v0.1.8/Bluepaper-1.0.2.GSmotion)
+[What's new](docs/updates.md) · [Watch Bluepaper](https://jjgs9527.github.io/clip-master-9527-open/showcase.html#gsmotion/bluepaper) · [Download the style](https://github.com/JJGS9527/clip-master-9527-open/releases/download/v0.1.9/Bluepaper-1.0.2.GSmotion)
 
 > The app interface, the documents under `docs/` and the demo videos are in Simplified Chinese. Menu paths below give the Chinese label first, followed by an English translation.
 
@@ -225,7 +227,7 @@ In [Hand-drawn animation](docs/guide.md#handanim), draw a small boat frame by fr
 
 [Motion design](docs/guide.md#motiondesign) makes reusable titles, charts and animations. The [AI canvas](docs/guide.md#canvas) connects reference images, prompts and generation jobs as nodes. The image shows how the nodes are organized; actual generation needs a configured service.
 
-v0.1.8 defines 18 experimental features, and 17 of them appear in Settings. With a fresh config, the portable build keeps them all off. Plugins, models, external hosts, character projects and platform authorization are prepared per feature.
+v0.1.9 defines 18 experimental features, and 17 of them appear in Settings. With a fresh config, the portable build keeps them all off. Plugins, models, external hosts, character projects and platform authorization are prepared per feature.
 
 - **Creation and assistance**　3D compositing, hand-drawn animation, tutorial screen recording, mouse-swarm intro, fruit assistant, quick workflows.
 - **Character animation**　Blender block-figure presenter, MetaHuman digital-human host, Blender podcast expression balls, Blender singing character. The AIR SUIT motion-capture dance MV is hidden for now.
@@ -249,7 +251,7 @@ The [online catalog](https://jjgs9527.github.io/clip-master-9527-open/catalog.ht
 | [Caption animations](https://jjgs9527.github.io/clip-master-9527-open/catalog.html?kind=字幕动画) | 69 | [TTS engines and models](docs/reference/voice.md) | 62 |
 | [Experimental features](docs/experiments.md) | 18 | **Total** | **8,602** |
 
-Counted from the v0.1.8 registry, including presets, no-animation options, hidden items and placeholder entries. Several presets may share one implementation. [See what was tested](docs/validation.md)
+Counted from the v0.1.9 registry, including presets, no-animation options, hidden items and placeholder entries. Several presets may share one implementation. [See what was tested](docs/validation.md)
 
 </details>
 
@@ -266,7 +268,7 @@ Both editions support multitrack editing, captions and voice-over, portrait effe
 
 Both editions also include one interior design style. Including it brings the totals to **658** for Open and **1,141** for Pro. [See the breakdown and samples](docs/style-counts.md)
 
-The desktop apps contain 1,128,656 and 1,258,347 lines of code respectively, a difference of **129,691 lines**. Both editions are counted the same way, code lines only. Comments, blank lines, dependencies, models and licensing services are not counted.
+The desktop apps contain 1,129,996 and 1,259,701 lines of code respectively, a difference of **129,705 lines**. Both editions are counted the same way, code lines only. Comments, blank lines, dependencies, models and licensing services are not counted.
 
 [Editions and code size](docs/editions.md#size) · [General skills](docs/skills.md) · [Open-source verification record](docs/validation.md#activation-check)
 

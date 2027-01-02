@@ -1,6 +1,6 @@
 {
   "name": "clip-master-9527-open",
-  "version": "0.1.8",
+  "version": "0.1.9",
   "private": true,
   "description": "剪辑高手9527 开源版 · 多轨视频剪辑与动画创作",
   "workspaces": [
@@ -8,6 +8,7 @@
     "packages/*"
   ],
   "scripts": {
+    "test:update": "node --test scripts/test-program-update.mjs scripts/test-update-controller.mjs scripts/test-updater-windows.mjs",
     "test:studio": "node --test scripts/test-cli-models.cjs scripts/test-editor-panel.mjs scripts/test-presenter.cjs",
     "test:craft": "node scripts/test-craft-film.mjs",
     "check:craft": "node scripts/sync-craft-catalog.mjs --check && node scripts/test-craft-film.mjs",

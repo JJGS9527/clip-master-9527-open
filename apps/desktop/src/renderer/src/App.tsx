@@ -1,3 +1,4 @@
+import { ProgramUpdates, openProgramUpdates } from './components/ProgramUpdates'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Actions, Layout, Model, TabNode, type Action, type ILayoutApi } from 'flexlayout-react'
 import 'flexlayout-react/style/dark.css'
@@ -1359,6 +1360,7 @@ export function App() {
       title: '设置',
       items: [
         { label: '设置…', action: run('view.settings') },
+        { label: '软件更新…', action: openProgramUpdates },
         { label: '硬件自检…', action: () => setHardwareCheckOpen(true) },
         menuDivider,
         // 插件列表：悬停在「扩展」上右边展开，点一个插件打开它的窗口（见 lib/pluginMenu.ts）
@@ -1372,6 +1374,7 @@ export function App() {
     {
       title: '帮助',
       items: [
+        { label: '软件更新…', action: openProgramUpdates },
         { label: '支持与关注…', action: () => setCommunityOpen(true) },
         { label: '剪辑技能样片 ↗', action: () => viewPublicLink(publicLinks.skills) },
         { label: '原生 MCP 接入指南 ↗', action: () => viewPublicLink(publicLinks.mcp) },
@@ -1494,6 +1497,7 @@ export function App() {
       />
       <ApiSettingsDialog open={apiOpen} onClose={() => setApiOpen(false)} onSaved={setStatus} />
       <SettingsDialog />
+      <ProgramUpdates />
       {fleetOn && fleetOpen && <CursorFleetDialog onClose={() => setFleetOpen(false)} />}
       {referenceOn && <DouyinReferenceDialog open={referenceOpen} onClose={() => setReferenceOpen(false)} onLearn={openChat} />}
       {hardwareCheckOpen && <HardwareCheckDialog onClose={() => setHardwareCheckOpen(false)} />}

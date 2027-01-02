@@ -1,12 +1,12 @@
 {
   "name": "@kb/desktop",
-  "version": "0.1.8",
+  "version": "0.1.9",
   "private": true,
   "main": "out/main/index.js",
   "scripts": {
     "dev": "electron-vite dev",
     "build": "electron-vite build",
-    "dist": "node packaging/verify-lip-resources.cjs && node --max-old-space-size=8192 ../../node_modules/electron-vite/bin/electron-vite.js build && node packaging/check-hardcoded-paths.mjs && node packaging/check-release.mjs && node packaging/check-version.mjs && node packaging/stage-vcrt.mjs && node packaging/stage-icecube.mjs && node packaging/stage-kbhost.mjs && node packaging/stage-podcast-balls.mjs && node packaging/stage-dhs.mjs && node packaging/stage-plugins.mjs && node packaging/stage-free-music.mjs && node packaging/stage-mg.mjs && node packaging/collect-licenses.mjs && node packaging/portable-release.mjs",
+    "dist": "node packaging/verify-lip-resources.cjs && node --max-old-space-size=8192 ../../node_modules/electron-vite/bin/electron-vite.js build && node packaging/check-hardcoded-paths.mjs && node packaging/updater/build.mjs && node packaging/check-release.mjs && node packaging/check-version.mjs && node packaging/stage-vcrt.mjs && node packaging/stage-icecube.mjs && node packaging/stage-kbhost.mjs && node packaging/stage-podcast-balls.mjs && node packaging/stage-dhs.mjs && node packaging/stage-plugins.mjs && node packaging/stage-free-music.mjs && node packaging/stage-mg.mjs && node packaging/collect-licenses.mjs && node packaging/portable-release.mjs",
     "typecheck": "npm run typecheck:node && npm run typecheck:web",
     "typecheck:node": "tsc -p tsconfig.check-node.json",
     "typecheck:web": "tsc -p tsconfig.web.json"

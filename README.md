@@ -7,7 +7,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/JJGS9527/clip-master-9527-open/releases/download/v0.1.8/ClipMaster9527Open-0.1.8-Windows-x64.zip"><img src="docs/media/readme/download-zh.svg" width="32%" alt="下载 Windows x64 便携版，约 1 GiB"></a>
+  <a href="https://github.com/JJGS9527/clip-master-9527-open/releases/download/v0.1.9/ClipMaster9527Open-0.1.9-Windows-x64.zip"><img src="docs/media/readme/download-zh.svg" width="32%" alt="下载 Windows x64 便携版，约 1 GiB"></a>
   <a href="https://jjgs9527.github.io/clip-master-9527-open/film/"><img src="docs/media/readme/film-zh.svg" width="32%" alt="播放开源宣传片《下一帧交给你》，2 分 20 秒，1080p"></a>
   <a href="https://jjgs9527.github.io/clip-master-9527-open/showcase.html"><img src="docs/media/readme/clips-zh.svg" width="32%" alt="浏览 38 个样片分组的 659 条样片"></a>
 </p>
@@ -17,14 +17,16 @@
 </p>
 
 <p align="center">
-  <a href="https://jjgs9527.github.io/clip-master-9527-open/">中文主页</a> · <a href="https://github.com/JJGS9527/clip-master-9527-open/wiki"><b>Wiki 使用手册</b></a> · <a href="docs/codex-plugin.md"><b>安装 Codex 插件</b></a> · <a href="https://github.com/JJGS9527/clip-master-9527-open/releases/tag/v0.1.8">v0.1.8</a> · <a href="LICENSE"><code>GPL-3.0-only</code></a>
+  <a href="https://jjgs9527.github.io/clip-master-9527-open/">中文主页</a> · <a href="https://github.com/JJGS9527/clip-master-9527-open/wiki"><b>Wiki 使用手册</b></a> · <a href="docs/codex-plugin.md"><b>安装 Codex 插件</b></a> · <a href="https://github.com/JJGS9527/clip-master-9527-open/releases/tag/v0.1.9">v0.1.9</a> · <a href="LICENSE"><code>GPL-3.0-only</code></a>
 </p>
 
 **剪辑高手9527 开源版**（ClipMaster9527 Open）是免费的 Windows x64 多轨视频编辑器。你可以手动剪片、配音、做动画，也能通过 [`原生 MCP`](#agent) 让 Codex 等 AI 助手调整镜头和字幕，再回到时间线上精修。
 
-[**下载便携版**](https://github.com/JJGS9527/clip-master-9527-open/releases/download/v0.1.8/ClipMaster9527Open-0.1.8-Windows-x64.zip) 后[完整解压](docs/portable.md)，双击 `ClipMaster9527Open.exe`，`无需注册，无需卡密`。包内含 FFmpeg 和 [659 条样片](#samples)，涵盖 [36 组、657 种剪辑风格](docs/style-counts.md)。大型模型和外部软件[按需配置](docs/setup.md)。付费云服务由服务商单独收费。
+[**下载便携版**](https://github.com/JJGS9527/clip-master-9527-open/releases/download/v0.1.9/ClipMaster9527Open-0.1.9-Windows-x64.zip) 后[完整解压](docs/portable.md)，双击 `ClipMaster9527Open.exe`，`无需注册，无需卡密`。包内含 FFmpeg 和 [659 条样片](#samples)，涵盖 [36 组、657 种剪辑风格](docs/style-counts.md)。大型模型和外部软件[按需配置](docs/setup.md)。付费云服务由服务商单独收费。
 
-**v0.1.8 · CLI 模型选择、Codex 右侧剪辑与猪大山动画**　[分层剪辑和多时间线](docs/editing-layers.md) · [更新说明](docs/updates.md) · [本地 Codex 插件 1.3.0](docs/codex-plugin.md)
+**v0.1.9 · 增量更新与猪大山配音**　正在用官方 0.1.8 的用户，可下载[更新工具](https://github.com/JJGS9527/clip-master-9527-open/releases/download/v0.1.9/ClipMaster9527OpenUpdater.exe)和[增量包](https://github.com/JJGS9527/clip-master-9527-open/releases/download/v0.1.9/ClipMaster9527Open-0.1.8-to-0.1.9.kbu)，按[升级说明](docs/portable.md)操作。新版从「帮助 → 软件更新」检查、续传和导入补丁，安装前会请求保存。TTS 音色库可搜索“猪大山”试听，生成新台词需单独安装语音模型。
+
+**剪辑与插件**　[分层剪辑和多时间线](docs/editing-layers.md) · [更新说明](docs/updates.md) · [更新包发布说明](docs/program-updates.md) · [本地 Codex 插件 1.3.0](docs/codex-plugin.md)
 
 可以在时间线上分别调整文字、图形和三维模型，拆开封面图层，或让多个工作流分别处理不同视频。新增纯算法抠像，本地模型会根据可用内存和显存排队。
 
@@ -33,7 +35,7 @@ AI 导出后，内置对话和 MCP 会按成片给出标题、简介、封面和
 
 这版还加入了逐词高亮、头部锁定运镜和「蓝纸片场」。打开便携包的「风格包」目录，拖入素材库即可试用。用源码开发时，可以在 [Codex 工作台](scripts/codex-panel/README.md) 里边聊边剪。
 
-[查看版本更新](docs/updates.md)　·　[看蓝纸片场样片](https://jjgs9527.github.io/clip-master-9527-open/showcase.html#gsmotion/bluepaper)　·　[单独下载风格包](https://github.com/JJGS9527/clip-master-9527-open/releases/download/v0.1.8/Bluepaper-1.0.2.GSmotion)
+[查看版本更新](docs/updates.md)　·　[看蓝纸片场样片](https://jjgs9527.github.io/clip-master-9527-open/showcase.html#gsmotion/bluepaper)　·　[单独下载风格包](https://github.com/JJGS9527/clip-master-9527-open/releases/download/v0.1.9/Bluepaper-1.0.2.GSmotion)
 
 <p align="center">
   <a href="#workbench">功能手册</a>　<a href="#editions">版本对比</a>　<a href="#support">支持与关注</a>　<a href="#start">源码</a>
@@ -223,7 +225,7 @@ Codex 的 HTTP 和 STDIO 连接均已实测，滑板示例走 HTTP。豆包电�
 
 [动效设计](docs/guide.md#motiondesign)可以制作可复用的标题、图表和动画。[AI 画布](docs/guide.md#canvas)用节点连接参考图、提示词和生成任务。图中演示节点组织，实际生成需要配置服务。
 
-v0.1.8 中有 18 项实验功能定义，设置里可见 17 项。便携版使用全新配置时默认关闭。插件、模型、外部宿主、角色工程和平台授权按功能准备。
+v0.1.9 中有 18 项实验功能定义，设置里可见 17 项。便携版使用全新配置时默认关闭。插件、模型、外部宿主、角色工程和平台授权按功能准备。
 
 - **创作与辅助**　3D 合成、手绘动画、教程录屏、鼠标集群片头、水果助手、快捷工作流。
 - **角色动画**　Blender 方块人口播、MetaHuman 数字人主播、Blender 播客表情球、Blender 角色唱歌。AIR SUIT 动捕歌舞 MV 目前隐藏。
@@ -247,7 +249,7 @@ v0.1.8 中有 18 项实验功能定义，设置里可见 17 项。便携版使�
 | [字幕动画](https://jjgs9527.github.io/clip-master-9527-open/catalog.html?kind=字幕动画) | 69 | [TTS 引擎和模型](docs/reference/voice.md) | 62 |
 | [实验功能](docs/experiments.md) | 18 | **共计** | **8,602** |
 
-按 v0.1.8 的注册记录统计，包含预设、无动画选项、隐藏项与预留入口。多个预设可能共用同一个实现。[查看实测范围](docs/validation.md)
+按 v0.1.9 的注册记录统计，包含预设、无动画选项、隐藏项与预留入口。多个预设可能共用同一个实现。[查看实测范围](docs/validation.md)
 
 </details>
 
@@ -264,7 +266,7 @@ v0.1.8 中有 18 项实验功能定义，设置里可见 17 项。便携版使�
 
 两版还各有 1 种「室内设计」行业样式。计入这项后，开源版共 **658 种**，专业版共 **1,141 种**。[查看每组数量和样片](docs/style-counts.md)
 
-桌面程序源码分别为 1,128,656 行和 1,258,347 行，相差 **129,691 行**。开源版和专业版采用相同的统计范围，只计算代码行。注释、空行、依赖、模型和授权服务不计入总数。
+桌面程序源码分别为 1,129,996 行和 1,259,701 行，相差 **129,705 行**。开源版和专业版采用相同的统计范围，只计算代码行。注释、空行、依赖、模型和授权服务不计入总数。
 
 [版本与代码统计](docs/editions.md#size) · [通用技能](docs/skills.md) · [开源版验证记录](docs/validation.md#activation-check)
 

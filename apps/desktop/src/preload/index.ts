@@ -1,3 +1,4 @@
+import type { ProgramUpdateApi, ProgramUpdate } from '../shared/programUpdate'
 import type { LivePipeMedia, LivePipeState } from '../shared/livePipe'
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import { connect, type Socket } from 'node:net'
@@ -829,6 +830,7 @@ export type ImportResult = {
 }
 
 export type DesktopApi = {
+  programUpdate: ProgramUpdateApi
   /**
    * 是不是打包出来的正式版（安装包 / 便携版）。主进程建窗口时用 additionalArguments 传进来，启动时同步可读。
    * 实验功能的默认开关按它定：开发版（没打包运行，含 build:test 的自检）默认开，正式版默认关。
@@ -1907,6 +1909,14 @@ export type DesktopApi = {
 }
 
 const api: DesktopApi = {
+  programUpdate: {
+    command: action => ipcRenderer.invoke('program-update:command', action),
+    subscribe: listener => {
+      const receive = (_event: Electron.IpcRendererEvent, state: ProgramUpdate): void => listener(state)
+      ipcRenderer.on('program-update:state', receive)
+      return () => { ipcRenderer.removeListener('program-update:state', receive) }
+    }
+  },
   isPackaged: process.argv.includes('--kb-packaged=1'),
   toMediaUrl: (filePath) => {
     if (!filePath) {

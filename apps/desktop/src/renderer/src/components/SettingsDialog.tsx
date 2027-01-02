@@ -1,3 +1,4 @@
+import { openProgramUpdates } from './ProgramUpdates'
 import { Pig2dSetup } from './Pig2dSetup'
 import { useEffect, useMemo, useState } from 'react'
 import {
@@ -1300,6 +1301,7 @@ export function SettingsDialog() {
         >
           <strong>{t('settings.title')}</strong>
           <span className="win-head-tools">
+            <button type="button" className="btn" onClick={openProgramUpdates}>软件更新</button>
             <MaximizeButton maximized={maximized} onToggle={toggleMaximized} />
             <button type="button" className="btn" onClick={() => setOpen(false)}>
               {t('settings.close')}

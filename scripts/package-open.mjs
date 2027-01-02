@@ -38,6 +38,7 @@ assert.equal(check, '954ac6237509737af17e9d84ce738ee91f21ed28c18ceb4663583d60cce
 const run = (script, ...args) => execFileSync(process.execPath, [join(root,script), ...args], {cwd:root,stdio:'inherit',windowsHide:true})
 run('scripts/verify-open.mjs', '--built')
 run('apps/desktop/packaging/check-hardcoded-paths.mjs')
+run('apps/desktop/packaging/updater/build.mjs')
 run('scripts/clip-master-codex-tools.mjs', '--check')
 run('scripts/stage-open-previews.mjs')
 run('scripts/build-open-style.cjs')
@@ -98,7 +99,7 @@ if (existsSync(debugLog)) {
   assert(lstatSync(debugLog).isFile())
   unlinkSync(debugLog)
 }
-for (const name of ['ClipMaster9527Open.exe','resources/app.asar','resources/mg/worker.cjs','resources/mg/sceneObjects.js','resources/ball-visuals/index.json','resources/ball-visuals/render.py','resources/素材/技能预览/styles.json','kb-agent.cmd','AGENTS.md','resources/LICENSE-GPL-3.0.txt','resources/licenses/THIRD-PARTY-LICENSES.txt']) {
+for (const name of ['ClipMaster9527Open.exe','ClipMaster9527OpenUpdater.exe','resources/app.asar','resources/mg/worker.cjs','resources/mg/sceneObjects.js','resources/ball-visuals/index.json','resources/ball-visuals/render.py','resources/素材/技能预览/styles.json','kb-agent.cmd','AGENTS.md','resources/LICENSE-GPL-3.0.txt','resources/licenses/THIRD-PARTY-LICENSES.txt']) {
   assert(lstatSync(join(pkg,name)).size > 0, name)
 }
 for (const name of ffFiles) assert.equal(hash(readFileSync(join(pkg,'resources/库',ff,name))),hash(readFileSync(join(ffDir,name))),name)

@@ -253,6 +253,8 @@ extraResources:
 # 用户把安装目录、或设置页「MCP 接口 → 让你的 AI 工具自己接入 → 复制给 AI 的接入指令」交给 AI 工具，
 # 它读 AGENTS.md、跑 kb-agent.cmd setup --client <自己> 就把 kb-clip 写进自己的 MCP 配置（命令行模式见 src/main/agentCli.ts）。
 extraFiles:
+  - from: out/updater/ClipMaster9527OpenUpdater.exe
+    to: ClipMaster9527OpenUpdater.exe
   - from: agent
     to: .
     filter:

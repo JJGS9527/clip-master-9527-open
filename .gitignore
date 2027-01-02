@@ -47,3 +47,8 @@ tmp-audit/
 /库/
 /示例工程/
 /apps/desktop/resources/visual/clip/
+
+# Release credentials, delta assets and interrupted update journals
+*.dpapi
+*.kbu
+.clipmaster-update/
