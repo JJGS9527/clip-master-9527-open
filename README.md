@@ -255,12 +255,12 @@ v0.1.8 中有 18 项实验功能定义，设置里可见 17 项。便携版使�
 
 ## 开源版和专业版怎么选
 
-<a href="docs/editions.md"><picture><source media="(max-width: 640px)" srcset="docs/media/readme/edition-zh-small.svg"><img src="docs/media/readme/edition-zh.svg" width="100%" alt="开源版免费，53 项技能，桌面程序 1,128,656 行。专业版 198 元，75 项技能，1,258,347 行。点击查看分项对比。"></picture></a>
+<a href="docs/editions.md"><picture><source media="(max-width: 640px)" srcset="docs/media/readme/edition-zh-small.svg"><img src="docs/media/readme/edition-zh.svg" width="100%" alt="开源版免费，53 项技能，桌面程序 1,128,656 行。专业版 198 元，76 项技能，1,258,347 行。点击查看分项对比。"></picture></a>
 
 两个版本都支持多轨剪辑、字幕与配音、人像处理、动画、三维合成和 `原生 MCP`。
 
 - **开源版**　`免费，无需卡密`。包含 36 组剪辑风格、1 组行业剪辑技能和 16 项工具技能。
-- **专业版**　`198 元，卡密激活`。在这 53 项技能的基础上，增加 22 项「剪辑师」系列技能，能按题材安排选段、镜头和字幕节奏。
+- **专业版**　`198 元，卡密激活`。在这 53 项技能的基础上，增加 23 项「剪辑师」系列技能，能按题材安排选段、镜头和字幕节奏。
 
 桌面程序的源码相差 **103,784 行**。开源版和专业版采用相同的统计范围，只计算代码行。注释、空行、依赖、模型和授权服务不计入总数。
 

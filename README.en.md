@@ -257,12 +257,12 @@ Counted from the v0.1.8 registry, including presets, no-animation options, hidde
 
 ## Open source or Pro?
 
-<a href="docs/editions.md"><picture><source media="(max-width: 640px)" srcset="docs/media/readme/edition-en-small.svg"><img src="docs/media/readme/edition-en.svg" width="100%" alt="Open source: free, 53 skills, 1,128,656 lines of desktop code. Pro: CNY 198, 75 skills, 1,258,347 lines. Click for the detailed comparison."></picture></a>
+<a href="docs/editions.md"><picture><source media="(max-width: 640px)" srcset="docs/media/readme/edition-en-small.svg"><img src="docs/media/readme/edition-en.svg" width="100%" alt="Open source: free, 53 skills, 1,128,656 lines of desktop code. Pro: CNY 198, 76 skills, 1,258,347 lines. Click for the detailed comparison."></picture></a>
 
 Both editions support multitrack editing, captions and voice-over, portrait effects, animation, 3D compositing and the built-in MCP server.
 
 - **Open source**　`Free, no license key`. Includes 36 editing styles, one industry skill and 16 utility skills.
-- **Pro**　`CNY 198, activated with a license key`. Adds 22 skills in the Editor series (剪辑师) on top of these 53. They plan clip selection, shots and caption pacing for each kind of content.
+- **Pro**　`CNY 198, activated with a license key`. Adds 23 skills in the Editor series (剪辑师) on top of these 53. They plan clip selection, shots and caption pacing for each kind of content.
 
 The desktop source code differs by **103,784 lines**. Both editions are counted the same way, code lines only. Comments, blank lines, dependencies, models and licensing services are not counted.
 
